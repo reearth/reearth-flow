@@ -82,12 +82,14 @@ mod tests {
                         "id":"1379a497-9e4e-40fb-8361-d2eeeb491762",
                         "from":"a1a91180-ab88-4c1a-aab5-48c242a218ca",
                         "to":"1efa785f-6550-4a54-9983-537a3d4bf341",
-                        "fromOutput":"property02_output"
+                        "edgeProperties": {
+                            "fromOutput":"property02_output"
+                        }
                      }
                   ]
                },
                {
-                  "id":"c6863b71-953b-4d15-af56-396fc93fc617",
+                  "id":"c6863b71-953b-4d15-af56-396fc93fc620",
                   "name":"sub-graph",
                   "nodes":[
                      {
@@ -131,7 +133,9 @@ mod tests {
                         "id":"1fc55186-2156-4283-bee5-fc86a90923ae",
                         "from":"05a17b1c-40d0-433d-8d17-f47ca49e5e9b",
                         "to":"1fc55186-2156-4283-bee5-fc86a90923ae",
-                        "fromOutput":"property02_output"
+                        "edgeProperties": {
+                            "fromOutput":"property02_output"
+                        }
                      }
                   ]
                }
