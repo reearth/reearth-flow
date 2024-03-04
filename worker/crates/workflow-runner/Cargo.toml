@@ -12,6 +12,7 @@ version.workspace = true
 
 [dependencies]
 reearth-flow-action-log.workspace = true
+reearth-flow-action-universal.workspace = true
 reearth-flow-action.workspace = true
 reearth-flow-common.workspace = true
 reearth-flow-eval-expr.workspace = true
