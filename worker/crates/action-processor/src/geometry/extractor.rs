@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use reearth_flow_common::str::base64_encode;
 use reearth_flow_runtime::{
     channels::ProcessorChannelForwarder,
     errors::BoxedError,
@@ -7,7 +8,7 @@ use reearth_flow_runtime::{
     executor_operation::{ExecutorContext, NodeContext},
     node::{Port, Processor, ProcessorFactory, DEFAULT_PORT},
 };
-use reearth_flow_types::Attribute;
+use reearth_flow_types::{Attribute, AttributeValue};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -102,9 +103,11 @@ impl Processor for GeometryExtractor {
                 e
             ))
         })?;
+        let dump = serde_json::to_string(&value)?;
+        let dump = base64_encode(dump);
         feature
             .attributes
-            .insert(self.output_attribute.clone(), value.into());
+            .insert(self.output_attribute.clone(), AttributeValue::String(dump));
         fw.send(ctx.new_with_feature_and_port(feature, DEFAULT_PORT.clone()));
         Ok(())
     }
