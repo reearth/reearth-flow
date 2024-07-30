@@ -1,6 +1,6 @@
 [package]
 description = "Re:Earth Flow Websocket Domain library"
-name = "infra"
+name = "flow-websocket-infra"
 
 authors.workspace = true
 edition.workspace = true

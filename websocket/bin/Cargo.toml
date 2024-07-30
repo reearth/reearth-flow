@@ -1,0 +1,32 @@
+[package]
+name = "bin"
+
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+flow-websocket-domain.workspace = true
+flow-websocket-infra.workspace = true
+
+async-trait.workspace = true
+axum-extra.workspace = true
+axum-macros.workspace = true
+axum.workspace = true
+chrono.workspace = true
+google-cloud-storage.workspace = true
+redis.workspace = true
+rslock.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tower.workspace = true
+tracing-subscriber.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+yrs.workspace = true
