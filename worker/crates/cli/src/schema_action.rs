@@ -4,50 +4,15 @@ use clap::Command;
 use reearth_flow_runtime::node::{NodeKind, RouterFactory};
 use serde::{Deserialize, Serialize};
 
-use crate::factory::{BUILTIN_ACTION_FACTORIES, PLATEAU_ACTION_FACTORIES};
+use crate::{
+    factory::{BUILTIN_ACTION_FACTORIES, PLATEAU_ACTION_FACTORIES},
+    utils::ActionSchema,
+};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RootActionSchema {
     pub actions: Vec<ActionSchema>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionSchema {
-    pub name: String,
-    pub r#type: String,
-    pub description: String,
-    pub parameter: serde_json::Value,
-    pub builtin: bool,
-    pub input_ports: Vec<String>,
-    pub output_ports: Vec<String>,
-    pub categories: Vec<String>,
-}
-
-impl ActionSchema {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        name: String,
-        r#type: String,
-        description: String,
-        parameter: serde_json::Value,
-        builtin: bool,
-        input_ports: Vec<String>,
-        output_ports: Vec<String>,
-        categories: Vec<String>,
-    ) -> Self {
-        Self {
-            name,
-            r#type,
-            description,
-            parameter,
-            builtin,
-            input_ports,
-            output_ports,
-            categories,
-        }
-    }
 }
 
 pub fn build_schema_action_command() -> Command {
