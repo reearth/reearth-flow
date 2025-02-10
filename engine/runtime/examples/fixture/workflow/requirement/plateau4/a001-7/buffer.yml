@@ -4,7 +4,6 @@ name: "PLATEAU4-A001-7-buffer-workflow"
 entryGraphId: 3e3450c8-2344-4728-afa9-5fdb81eec33a
 with:
   geojson: !include ./files/buffer.geojson.txt
-  outputPath:
 graphs:
   - id: 3e3450c8-2344-4728-afa9-5fdb81eec33a
     name: entry_point
@@ -33,7 +32,7 @@ graphs:
         action: GeoJsonWriter
         with:
           output: |
-            file::join_path(env.get("outputPath"), "a001-7-buffer.geojson")
+            file::join_path(env.get("currentPath"), "a001-7-buffer.geojson")
 
     edges:
       - id: c064cf52-705f-443a-b2de-6795266c540d
