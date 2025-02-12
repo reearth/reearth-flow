@@ -3,7 +3,7 @@ id: 3da19dc4-1ebd-4762-8250-2a4bc8043409
 name: "unifier-workflow"
 entryGraphId: 3e3450c8-2344-4728-afa9-5fdb81eec33a
 with:
-  geojson: !include ./files/tsugaru_strait.geojson.txt
+  geojson: !include ./files/buffered_tsugaru_strait.geojson.txt
   outputPath:
 graphs:
   - id: 3e3450c8-2344-4728-afa9-5fdb81eec33a
@@ -17,32 +17,14 @@ graphs:
           format: geojson
           inline: |
             env.get("geojson")
-      
-      - id: 61e89fd2-ea66-4fa1-b426-6f84484a9d38
-        name: Buffer
-        type: action
-        action: Bufferer
-        with:
-          bufferType: area2d
-          distance: 0.02
-          interpolationAngle: 0.01
 
       - id: 61e89fd2-ea66-4fa1-b426-6f84484a9d40
-        name: Unifier
+        name: AreaOnAreaOverlayer
         type: action
-        action: Unifier
+        action: AreaOnAreaOverlayer
         with:
           groupBy:
-            - boundary
-
-      - id: f5e66920-24c0-4c70-ae16-6be1ed3b906c
-        name: GeoJsonWriter
-        type: action
-        action: GeoJsonWriter
-        with:
-          output: |
-            file::join_path(env.get("outputPath"), "bufferer.geojson")
-
+            - municipality
 
       - id: f5e66920-24c0-4c70-ae16-6be1ed3b906d
         name: GeoJsonWriter
@@ -50,26 +32,21 @@ graphs:
         action: GeoJsonWriter
         with:
           output: |
-            file::join_path(env.get("outputPath"), "unifier.geojson")
+            file::join_path(env.get("outputPath"), "a001-7-union.geojson")
 
     edges:
       - id: c064cf52-705f-443a-b2de-6795266c540d
         from: 90f40a3e-61d3-48e2-a328-e7226c2ad1ae
-        to: 61e89fd2-ea66-4fa1-b426-6f84484a9d38
-        fromPort: default
-        toPort: default
-      - id: c064cf52-705f-443a-b2de-6795266c540d
-        from: 61e89fd2-ea66-4fa1-b426-6f84484a9d38
         to: 61e89fd2-ea66-4fa1-b426-6f84484a9d40
-        fromPort: default
-        toPort: default
-      - id: c064cf52-705f-443a-b2de-6795266c540d
-        from: 61e89fd2-ea66-4fa1-b426-6f84484a9d38
-        to: f5e66920-24c0-4c70-ae16-6be1ed3b906c
         fromPort: default
         toPort: default
       - id: c81ea200-9aa1-4522-9f72-10e8b9184cb9
         from: 61e89fd2-ea66-4fa1-b426-6f84484a9d40
         to: f5e66920-24c0-4c70-ae16-6be1ed3b906d
         fromPort: area
+        toPort: default
+      - id: c81ea200-9aa1-4522-9f72-10e8b9184cb9
+        from: 61e89fd2-ea66-4fa1-b426-6f84484a9d40
+        to: f5e66920-24c0-4c70-ae16-6be1ed3b906d
+        fromPort: remnants
         toPort: default
