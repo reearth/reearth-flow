@@ -1,4 +1,4 @@
-﻿city_code,city_name_jp,city_name_en,ward_code,ward_name_jp,ward_name_en
+city_code,city_name_jp,city_name_en,ward_code,ward_name_jp,ward_name_en
 01100,札幌市,sapporo-shi,01101,中央区,chuo-ku
 01100,札幌市,sapporo-shi,01102,北区,kita-ku
 01100,札幌市,sapporo-shi,01103,東区,higashi-ku
