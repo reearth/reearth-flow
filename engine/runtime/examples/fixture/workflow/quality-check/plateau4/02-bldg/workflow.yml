@@ -38,6 +38,11 @@ graphs:
         type: subGraph
         subGraphId: 5db64758-df36-486d-86bd-437b72fd9fc8
 
+      - id: 9309842a-a3a7-4d1b-9216-ef523a6b4789
+        name: PLATEAU4.CommonQualityCheck-01-02-common
+        type: subGraph
+        subGraphId: b7a4c316-112e-4473-bd25-4c158db4e561
+
       - id: 65074ffc-9113-4fbf-8957-9ba1de4c56ab
         name: ZipFileWriter
         type: action
@@ -52,8 +57,18 @@ graphs:
         to: d376f32b-7ce8-4721-8b9e-bfa39d71b860
         fromPort: default
         toPort: default
+      - id: f47c77ad-c465-48cf-bdf5-36e385ffbd41
+        from: 90f40a3e-61d3-48e2-a328-e7226c2ad1ae
+        to: 9309842a-a3a7-4d1b-9216-ef523a6b4789
+        fromPort: default
+        toPort: default
       - id: 7b81f501-3f07-4cec-bf9b-9cefcebdf47d
         from: d376f32b-7ce8-4721-8b9e-bfa39d71b860
+        to: 65074ffc-9113-4fbf-8957-9ba1de4c56ab
+        fromPort: default
+        toPort: default
+      - id: f69a4e59-b7b8-4fab-97cd-112b4d1e4a53
+        from: 9309842a-a3a7-4d1b-9216-ef523a6b4789
         to: 65074ffc-9113-4fbf-8957-9ba1de4c56ab
         fromPort: default
         toPort: default
