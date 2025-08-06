@@ -31,7 +31,7 @@ export default ({
 
   const { searchTerm, setSearchTerm } = useDebouncedSearch({
     initialSearchTerm: "",
-    delay: 500,
+    delay: 300,
     onDebounced: () => {
       refetch();
     },
@@ -51,6 +51,7 @@ export default ({
     orderDir: currentOrderDir,
     orderBy: currentOrderBy,
   });
+
   const totalPages = page?.totalPages as number;
 
   const assets = page?.assets;
@@ -165,11 +166,7 @@ export default ({
         const link = document.createElement("a");
         link.href = blobUrl;
 
-        const contentDisposition = response.headers.get("Content-Disposition");
-        const fileName =
-          contentDisposition?.split("filename=")[1] ??
-          asset.url.split("/").pop() ??
-          asset.name;
+        const fileName = `${asset.name}.${asset.url.split("/").pop()?.split(".").pop()}`;
 
         link.download = fileName.replace(/"/g, "");
         document.body.appendChild(link);
@@ -189,17 +186,12 @@ export default ({
     (asset: Asset) => {
       if (onAssetDoubleClick) {
         onAssetDoubleClick(asset);
+        onDialogClose();
       } else {
-        const v = asset.url;
-        copyToClipboard(v);
-        toast({
-          title: t("Copied to clipboard"),
-          description: t("asset's URL copied to clipboard"),
-        });
+        setAssetToBeEdited(asset);
       }
-      onDialogClose();
     },
-    [onAssetDoubleClick, t, toast, onDialogClose],
+    [onAssetDoubleClick, setAssetToBeEdited, onDialogClose],
   );
 
   return {
