@@ -4,7 +4,7 @@ id: 2d4e1c6a-eb70-11f0-9b6c-7c70db10a7e3
 name: CalculateCloudCorrectionFactor
 entryGraphId: 2c8e0b08-eb72-11f0-b371-7c70db10a7e3
 with:
-  inputCloudFactorCsv: !include ./input-calculate-cloud-correction.csv
+  inputCloudFactorCsv: !include ./input.csv
 graphs:
   - id: 2c8e0b08-eb72-11f0-b371-7c70db10a7e3
     name: CalculateCloudCorrectionFactorWorkflow
