@@ -1,4 +1,5 @@
 use super::errors::PlateauProcessorError;
+use super::PlateauProfile;
 use once_cell::sync::Lazy;
 use reearth_flow_runtime::{
     errors::BoxedError,
@@ -16,16 +17,26 @@ use std::collections::{BTreeSet, HashMap};
 static PORT_A: Lazy<Port> = Lazy::new(|| Port::new("A"));
 static PORT_B: Lazy<Port> = Lazy::new(|| Port::new("B"));
 
-#[derive(Debug, Clone, Default)]
-pub struct SolidIntersectionTestPairCreatorFactory;
+#[derive(Debug, Clone)]
+pub(crate) struct SolidIntersectionTestPairCreatorFactory {
+    name: String,
+}
+
+impl SolidIntersectionTestPairCreatorFactory {
+    pub(crate) fn new(profile: &PlateauProfile) -> Self {
+        Self {
+            name: profile.action_name("SolidIntersectionTestPairCreator"),
+        }
+    }
+}
 
 impl ProcessorFactory for SolidIntersectionTestPairCreatorFactory {
     fn name(&self) -> &str {
-        "PLATEAU4.SolidIntersectionTestPairCreator"
+        &self.name
     }
 
     fn description(&self) -> &str {
-        "Creates pairs of features from AreaOnAreaOverlayer output for solid intersection testing"
+        "Creates pairs of features from Area On Area Overlayer output for solid intersection testing"
     }
 
     fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
@@ -37,7 +48,7 @@ impl ProcessorFactory for SolidIntersectionTestPairCreatorFactory {
     }
 
     fn get_input_ports(&self) -> Vec<Port> {
-        vec![reearth_flow_runtime::node::DEFAULT_PORT.clone()]
+        vec![reearth_flow_runtime::node::FEATURES_PORT.clone()]
     }
 
     fn get_output_ports(&self) -> Vec<Port> {
@@ -79,12 +90,12 @@ impl ProcessorFactory for SolidIntersectionTestPairCreatorFactory {
 
 #[derive(Serialize, Deserialize, Debug, Clone, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct SolidIntersectionTestPairCreatorParam {
+pub(crate) struct SolidIntersectionTestPairCreatorParam {
     /// Attribute name to store the pair ID (default: "pair_id")
     #[serde(default = "default_pair_id_attribute")]
     pair_id_attribute: String,
 
-    /// Attribute name containing the list of overlapping features from AreaOnAreaOverlayer (default: "list")
+    /// Attribute name containing the list of overlapping features from Area On Area Overlayer (default: "list")
     #[serde(default = "default_list_attribute")]
     list_attribute: String,
 
@@ -130,7 +141,7 @@ impl GmlIdPair {
 }
 
 #[derive(Debug, Clone)]
-pub struct SolidIntersectionTestPairCreator {
+pub(crate) struct SolidIntersectionTestPairCreator {
     pair_id_attribute: String,
     list_attribute: String,
     gml_id_attribute: String,
@@ -149,13 +160,13 @@ impl Processor for SolidIntersectionTestPairCreator {
     ) -> Result<(), BoxedError> {
         let feature = &ctx.feature;
 
-        // Get the list attribute from the AreaOnAreaOverlayer output
+        // Get the list attribute from the Area On Area Overlayer output
         let list_attr = feature
             .attributes
             .get(&Attribute::new(&self.list_attribute))
             .ok_or_else(|| {
                 PlateauProcessorError::SolidIntersectionTestPairCreator(format!(
-                    "Missing '{}' attribute. This processor expects input from AreaOnAreaOverlayer with generateList configured.",
+                    "Missing '{}' attribute. This processor expects input from Area On Area Overlayer with generateList configured.",
                     self.list_attribute
                 ))
             })?;

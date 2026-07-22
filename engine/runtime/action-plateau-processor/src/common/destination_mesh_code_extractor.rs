@@ -12,7 +12,7 @@ use reearth_flow_runtime::{
     event::EventHub,
     executor_operation::{ExecutorContext, NodeContext},
     forwarder::ProcessorChannelForwarder,
-    node::{Port, Processor, ProcessorFactory, DEFAULT_PORT},
+    node::{Port, Processor, ProcessorFactory, FEATURES_PORT},
 };
 use reearth_flow_types::jpmesh::{JPMeshCode, JPMeshType};
 use reearth_flow_types::{
@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use serde_json::Value;
 
-use crate::plateau4::errors::PlateauProcessorError;
+use super::errors::PlateauProcessorError;
+use super::PlateauProfile;
 
 // Thread-local cache for PROJ transformations.
 // Stores both forward (6697 -> target) and inverse (target -> 6697) projections.
@@ -36,12 +37,22 @@ thread_local! {
     static PROJ_FROM_CACHE: RefCell<HashMap<String, proj::Proj>> = RefCell::new(HashMap::new());
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct DestinationMeshCodeExtractorFactory;
+#[derive(Debug, Clone)]
+pub(crate) struct DestinationMeshCodeExtractorFactory {
+    name: String,
+}
+
+impl DestinationMeshCodeExtractorFactory {
+    pub(crate) fn new(profile: &PlateauProfile) -> Self {
+        Self {
+            name: profile.action_name("DestinationMeshCodeExtractor"),
+        }
+    }
+}
 
 impl ProcessorFactory for DestinationMeshCodeExtractorFactory {
     fn name(&self) -> &str {
-        "PLATEAU4.DestinationMeshCodeExtractor"
+        &self.name
     }
 
     fn description(&self) -> &str {
@@ -57,11 +68,11 @@ impl ProcessorFactory for DestinationMeshCodeExtractorFactory {
     }
 
     fn get_input_ports(&self) -> Vec<Port> {
-        vec![DEFAULT_PORT.clone()]
+        vec![FEATURES_PORT.clone()]
     }
 
     fn get_output_ports(&self) -> Vec<Port> {
-        vec![DEFAULT_PORT.clone(), REJECTED_PORT.clone()]
+        vec![FEATURES_PORT.clone(), REJECTED_PORT.clone()]
     }
 
     fn build(
@@ -72,10 +83,16 @@ impl ProcessorFactory for DestinationMeshCodeExtractorFactory {
         with: Option<HashMap<String, Value>>,
     ) -> Result<Box<dyn Processor>, BoxedError> {
         let params: DestinationMeshCodeExtractorParam = if let Some(with) = with {
-            let value: Value = serde_json::to_value(with)
-                .map_err(|e| format!("Failed to serialize parameters: {e}"))?;
-            serde_json::from_value(value)
-                .map_err(|e| format!("Failed to deserialize parameters: {e}"))?
+            let value: Value = serde_json::to_value(with).map_err(|e| {
+                PlateauProcessorError::DestinationMeshCodeExtractorFactory(format!(
+                    "Failed to serialize parameters: {e}"
+                ))
+            })?;
+            serde_json::from_value(value).map_err(|e| {
+                PlateauProcessorError::DestinationMeshCodeExtractorFactory(format!(
+                    "Failed to deserialize parameters: {e}"
+                ))
+            })?
         } else {
             DestinationMeshCodeExtractorParam::default()
         };
@@ -247,7 +264,7 @@ impl Processor for DestinationMeshCodeExtractor {
                     ),
                 );
 
-                fw.send(ctx.new_with_feature_and_port(new_feature, DEFAULT_PORT.clone()));
+                fw.send(ctx.new_with_feature_and_port(new_feature, FEATURES_PORT.clone()));
             }
             _ => {
                 fw.send(ctx.new_with_feature_and_port(feature.clone(), REJECTED_PORT.clone()));
