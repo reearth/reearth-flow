@@ -10,7 +10,7 @@ use reearth_flow_geometry::coordinate::EpsgCode;
 use reearth_flow_types::{Attribute, AttributeValue, Attributes, CitygmlFeatureExt, Feature};
 use url::Url;
 
-use super::geometry;
+use super::malformation::Malformation;
 use super::resolver::GeomRegistry;
 use super::srsname;
 pub use super::utils::CityGmlVersion;
@@ -33,14 +33,16 @@ pub(crate) enum RawChild {
     Element(Arc<RawNode>),
     Text(String),
     Ref(RawNodeKey),
+    Geometry(super::utils::GeomMeta, Arc<super::resolver::GeomNode>),
 }
 
 pub(crate) type RawRegistry = HashMap<RawNodeKey, Arc<RawNode>>;
 
 /// Everything [`Parser::finish`] hands off to pass-2 reference resolution.
 pub(super) struct ParserOutput {
-    /// The features awaiting geometry resolution.
-    pub(super) pending: Vec<PendingFeature>,
+    /// The features awaiting geometry resolution, each with its geometry already
+    /// embedded in its own tree as [`RawChild::Geometry`] nodes.
+    pub(super) pending: Vec<Arc<RawNode>>,
     /// Attribute trees, keyed for `xlink:href` lookup.
     pub(super) raw_registry: RawRegistry,
     /// Parsed geometry nodes, keyed for `xlink:href` lookup.
@@ -51,6 +53,10 @@ pub(super) struct ParserOutput {
     pub(super) srs_by_file: HashMap<String, EpsgCode>,
     /// Interned namespace URIs.
     pub(super) ns_registry: NamespaceRegistry,
+    /// Every present-but-malformed input site collected during parsing, per
+    /// Action Standard §4.3. A strict caller can fail the read from these;
+    /// `build_features` itself stays lenient and discards them.
+    pub(super) malformations: Vec<Malformation>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -84,14 +90,19 @@ pub struct Parser {
     /// resolves.
     appearance_members: Vec<Arc<RawNode>>,
     pub(super) ns_registry: NamespaceRegistry,
-    pending: Vec<PendingFeature>,
-    /// Whether to record each geometry's enclosing `gml:id`s, needed only when
-    /// `flatten` will hoist children into separate features.
-    pub(super) track_owners: bool,
+    pending: Vec<Arc<RawNode>>,
     /// Each file's CRS, parsed from its `gml:boundedBy/gml:Envelope/@srsName`; a
     /// file with no entry declared no (or an unrecognized) srsName.
     pub(super) srs_by_file: HashMap<String, EpsgCode>,
     version: CityGmlVersion,
+    /// Counter for synthesizing a `gml:id` on `extract_tags`-matched elements that have none.
+    pub(super) synthetic_gml_id_seq: u64,
+    /// Tags `strip()` may synthesize a `gml:id` for; same set the reader will later hoist
+    /// with `flatten::extract`.
+    pub(super) extract_tags: std::collections::HashSet<String>,
+    /// Present-but-malformed input sites collected during parsing; see
+    /// [`ParserOutput::malformations`].
+    pub(super) malformations: Vec<Malformation>,
 }
 
 impl std::fmt::Debug for Parser {
@@ -106,21 +117,25 @@ impl std::fmt::Debug for Parser {
 
 impl Parser {
     pub fn new(version: CityGmlVersion) -> Self {
-        Self::with_owner_tracking(true, version)
+        Self::with_extract_tags(version, Default::default())
     }
 
-    /// A parser that records geometry owner `gml:id`s only when `track_owners` is
-    /// set; leave it off unless `flatten` will hoist children.
-    pub(super) fn with_owner_tracking(track_owners: bool, version: CityGmlVersion) -> Self {
+    /// `extract_tags` is the set `strip()` may synthesize a `gml:id` for.
+    pub fn with_extract_tags(
+        version: CityGmlVersion,
+        extract_tags: std::collections::HashSet<String>,
+    ) -> Self {
         Self {
             raw_registry: RawRegistry::new(),
             geom_registry: GeomRegistry::new(),
             appearance_members: Vec::new(),
             ns_registry: NamespaceRegistry::new(),
             pending: Vec::new(),
-            track_owners,
             srs_by_file: HashMap::new(),
             version,
+            synthetic_gml_id_seq: 0,
+            extract_tags,
+            malformations: Vec::new(),
         }
     }
 
@@ -163,6 +178,7 @@ impl Parser {
                             attrs,
                             &source_url_arc,
                             &mut self.ns_registry,
+                            &mut self.malformations,
                         )?;
                         if let Some(feature_node) =
                             member.children.iter().find_map(|child| match child {
@@ -170,13 +186,10 @@ impl Parser {
                                 _ => None,
                             })
                         {
-                            let (stripped, geoms) = self.split_geometry(&feature_node);
+                            let stripped = self.split_geometry(&feature_node);
                             collect_ids(&stripped, source_url_arc.as_str(), &mut self.raw_registry);
                             collect_nested_appearances(&stripped, &mut self.appearance_members);
-                            self.pending.push(PendingFeature {
-                                root: stripped,
-                                geoms,
-                            });
+                            self.pending.push(stripped);
                         } else {
                             tracing::warn!(
                                 "citygml: empty cityObjectMember/featureMember, skipped"
@@ -190,6 +203,7 @@ impl Parser {
                             attrs,
                             &source_url_arc,
                             &mut self.ns_registry,
+                            &mut self.malformations,
                         )?);
                         collect_ids(&member, source_url_arc.as_str(), &mut self.raw_registry);
                         self.appearance_members.push(member);
@@ -201,6 +215,7 @@ impl Parser {
                             attrs,
                             &source_url_arc,
                             &mut self.ns_registry,
+                            &mut self.malformations,
                         )?;
                         if let Some(epsg) = envelope_epsg(&bounded_by) {
                             self.srs_by_file
@@ -215,9 +230,9 @@ impl Parser {
                     // A self-closing appearanceMember carries a whole shared
                     // `app:Appearance` by `xlink:href`; retain it as a reference to
                     // resolve in pass 2.
-                    if let Some(key) = xlink_href_attr(&attrs)
-                        .and_then(|href| href_to_key(href, source_url_arc.as_ref()))
-                    {
+                    if let Some(key) = xlink_href_attr(&attrs).and_then(|href| {
+                        href_to_key(href, source_url_arc.as_ref(), &mut self.malformations)
+                    }) {
                         self.appearance_members.push(Arc::new(RawNode {
                             name,
                             attrs: attrs
@@ -249,6 +264,7 @@ impl Parser {
             appearance_members: self.appearance_members,
             srs_by_file: self.srs_by_file,
             ns_registry: self.ns_registry,
+            malformations: self.malformations,
         }
     }
 }
@@ -274,13 +290,6 @@ fn envelope_epsg(bounded_by: &RawNode) -> Option<EpsgCode> {
         }
         epsg
     })
-}
-
-/// A top-level city object awaiting pass-2 resolution: its attribute tree, with
-/// geometry stripped out, plus the geometries carved from it.
-pub(super) struct PendingFeature {
-    pub(super) root: Arc<RawNode>,
-    pub(super) geoms: Vec<geometry::PendingGeom>,
 }
 
 pub fn to_feature(
@@ -369,6 +378,7 @@ pub fn node_to_attribute_value(
                     ));
             }
             XmlChild::Text(t) => text_parts.push(t.clone()),
+            XmlChild::Geometry(..) => {}
         }
     }
 
@@ -377,19 +387,24 @@ pub fn node_to_attribute_value(
         return AttributeValue::String(text_parts.join(""));
     }
 
-    // currently unordered because AttributeValue::Map is unordered
-    let mut map: HashMap<String, AttributeValue> = HashMap::new();
+    let mut map = Attributes::new();
 
     if keep_attributes {
         for ((qname, _), v) in &node.attrs {
-            map.insert(format!("@{qname}"), AttributeValue::String(v.clone()));
+            map.insert(
+                Attribute::new(format!("@{qname}")),
+                AttributeValue::String(v.clone()),
+            );
         }
     }
     if !text_parts.is_empty() {
-        map.insert("$".into(), AttributeValue::String(text_parts.join("")));
+        map.insert(
+            Attribute::new("$"),
+            AttributeValue::String(text_parts.join("")),
+        );
     }
     for (key, val) in leaf_attr_entries {
-        map.insert(key, AttributeValue::String(val));
+        map.insert(Attribute::new(key), AttributeValue::String(val));
     }
     for (name, mut values) in elem_groups {
         let av = if values.len() == 1 {
@@ -397,7 +412,7 @@ pub fn node_to_attribute_value(
         } else {
             AttributeValue::Array(values)
         };
-        map.insert(name, av);
+        map.insert(Attribute::new(name), av);
     }
 
     AttributeValue::Map(map)
@@ -447,7 +462,11 @@ fn collect_nested_appearances(node: &Arc<RawNode>, out: &mut Vec<Arc<RawNode>>) 
     }
 }
 
-fn href_to_key(href: &str, base: &Url) -> Option<RawNodeKey> {
+fn href_to_key(
+    href: &str,
+    base: &Url,
+    malformations: &mut Vec<Malformation>,
+) -> Option<RawNodeKey> {
     if let Some(frag) = href.strip_prefix('#') {
         Some((base.as_str().to_string(), frag.to_string()))
     } else if let Some((file, frag)) = href.split_once('#') {
@@ -456,6 +475,11 @@ fn href_to_key(href: &str, base: &Url) -> Option<RawNodeKey> {
             .map(|u| (u.to_string(), frag.to_string()))
     } else {
         tracing::warn!(href, "citygml: unsupported xlink:href format, skipped");
+        malformations.push(Malformation {
+            file: base.as_str().to_string(),
+            location: String::new(),
+            reason: "citygml: unsupported xlink:href format, skipped".to_string(),
+        });
         None
     }
 }
@@ -507,6 +531,7 @@ fn next_event<R: BufRead>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_element<R: BufRead>(
     reader: &mut NsReader<R>,
     buf: &mut Vec<u8>,
@@ -514,9 +539,10 @@ fn parse_element<R: BufRead>(
     attrs: Vec<(QName, String)>,
     source_url_arc: &Arc<Url>,
     ns_reg: &mut NamespaceRegistry,
+    malformations: &mut Vec<Malformation>,
 ) -> Result<RawNode, ParseError> {
     let href = xlink_href_attr(&attrs)
-        .and_then(|href| href_to_key(href, source_url_arc.as_ref()))
+        .and_then(|href| href_to_key(href, source_url_arc.as_ref(), malformations))
         .map(|key| {
             let filtered = attrs
                 .iter()
@@ -533,7 +559,8 @@ fn parse_element<R: BufRead>(
                 name: cn,
                 attrs: ca,
             } => {
-                let child = parse_element(reader, buf, cn, ca, source_url_arc, ns_reg)?;
+                let child =
+                    parse_element(reader, buf, cn, ca, source_url_arc, ns_reg, malformations)?;
                 children.push(RawChild::Element(Arc::new(child)));
             }
             OwnedEvent::Empty {
@@ -541,7 +568,7 @@ fn parse_element<R: BufRead>(
                 attrs: ca,
             } => {
                 if let Some(href) = xlink_href_attr(&ca) {
-                    if let Some(key) = href_to_key(href, source_url_arc.as_ref()) {
+                    if let Some(key) = href_to_key(href, source_url_arc.as_ref(), malformations) {
                         let filtered: Vec<(QName, String)> = ca
                             .into_iter()
                             .filter(|((q, ns), _)| !(local_name(q) == "href" && *ns == XLINK_NS_ID))
@@ -697,7 +724,7 @@ mod tests {
     use reearth_flow_types::CitygmlFeatureExt;
     use url::Url;
 
-    use crate::citygml_parser::utils::{test_url, XmlChild, XmlNode, EMPTY_NS_ID, GML_NS_ID};
+    use crate::utils::{test_url, XmlChild, XmlNode, EMPTY_NS_ID, GML_NS_ID};
 
     fn dummy_url() -> Url {
         Url::parse("file:///test.gml").unwrap()
@@ -763,9 +790,9 @@ mod tests {
         let ParserOutput { pending, .. } = parser.finish();
 
         assert_eq!(pending.len(), 2);
-        assert_eq!(raw_gml_id(&pending[0].root), Some("bldg001".to_string()));
-        assert_eq!(raw_gml_id(&pending[1].root), Some("bldg002".to_string()));
-        assert_eq!(pending[0].root.name.0, "bldg:Building");
+        assert_eq!(raw_gml_id(&pending[0]), Some("bldg001".to_string()));
+        assert_eq!(raw_gml_id(&pending[1]), Some("bldg002".to_string()));
+        assert_eq!(pending[0].name.0, "bldg:Building");
     }
 
     #[test]
@@ -787,7 +814,7 @@ mod tests {
             raw_registry: raw_reg,
             ..
         } = parser.finish();
-        assert_eq!(raw_gml_id(&pending[0].root), Some("bldg001".to_string()));
+        assert_eq!(raw_gml_id(&pending[0]), Some("bldg001".to_string()));
         assert!(raw_reg.contains_key(&(dummy_url().to_string(), "bldg001".to_string())));
     }
 
@@ -993,11 +1020,10 @@ mod tests {
 
         assert_eq!(
             pending[0]
-                .root
                 .attrs
                 .iter()
                 .find(|((q, _), _)| q == "codeSpace")
-                .map(|(_, v)| v.as_str()),
+                .map(|(_, v): &(QName, String)| v.as_str()),
             Some("A & B <test>")
         );
     }

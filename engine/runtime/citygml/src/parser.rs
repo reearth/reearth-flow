@@ -79,6 +79,15 @@ impl Parser {
         }
     }
 
+    /// Same shape as the new-geometry `Parser`'s constructor, ignored here: this
+    /// legacy parser doesn't do `gml:id` synthesis.
+    pub fn with_extract_tags(
+        version: CityGmlVersion,
+        _extract_tags: std::collections::HashSet<String>,
+    ) -> Self {
+        Self::new(version)
+    }
+
     pub fn parse(&mut self, source: &[u8], source_url: &Url) -> Result<(), ParseError> {
         let src = std::str::from_utf8(source)
             .map_err(|e| ParseError::Encoding(format!("Non-UTF-8 content: {e}")))?;
@@ -189,6 +198,7 @@ fn single_object_child(node: &XmlNode) -> Option<&XmlNode> {
             }
             XmlChild::Text(t) if !t.trim().is_empty() => return None,
             XmlChild::Text(_) => {}
+            XmlChild::Geometry(..) => return None,
         }
     }
     sole
@@ -289,6 +299,7 @@ pub fn node_to_attribute_value(
                 elem_groups.entry(key).or_default().push(val);
             }
             XmlChild::Text(t) => text_parts.push(t.clone()),
+            XmlChild::Geometry(..) => {}
         }
     }
 
@@ -297,16 +308,21 @@ pub fn node_to_attribute_value(
         return AttributeValue::String(text_parts.join(""));
     }
 
-    // currently unordered because AttributeValue::Map is unordered
-    let mut map: HashMap<String, AttributeValue> = HashMap::new();
+    let mut map = Attributes::new();
 
     if keep_attributes {
         for ((qname, _), v) in &node.attrs {
-            map.insert(format!("@{qname}"), AttributeValue::String(v.clone()));
+            map.insert(
+                Attribute::new(format!("@{qname}")),
+                AttributeValue::String(v.clone()),
+            );
         }
     }
     if !text_parts.is_empty() {
-        map.insert("$".into(), AttributeValue::String(text_parts.join("")));
+        map.insert(
+            Attribute::new("$"),
+            AttributeValue::String(text_parts.join("")),
+        );
     }
     for (name, values) in elem_groups {
         let av = if values.len() == 1 {
@@ -322,10 +338,10 @@ pub fn node_to_attribute_value(
         } else {
             AttributeValue::Array(values)
         };
-        map.insert(name, av);
+        map.insert(Attribute::new(name), av);
     }
     for (key, val) in leaf_attr_entries {
-        map.insert(key, AttributeValue::String(val));
+        map.insert(Attribute::new(key), AttributeValue::String(val));
     }
 
     AttributeValue::Map(map)
@@ -575,9 +591,7 @@ fn build_feature(
         }
         None => {
             if let AttributeValue::Map(map) = content {
-                for (k, v) in map {
-                    attrs.insert(Attribute::new(k), v);
-                }
+                attrs.extend(map);
             }
         }
     }
@@ -600,7 +614,7 @@ mod tests {
     use reearth_flow_types::CitygmlFeatureExt;
     use url::Url;
 
-    use crate::citygml_parser::utils::{test_url, XmlChild, XmlNode, EMPTY_NS_ID, GML_NS_ID};
+    use crate::utils::{test_url, XmlChild, XmlNode, EMPTY_NS_ID, GML_NS_ID};
 
     fn dummy_url() -> Url {
         Url::parse("file:///test.gml").unwrap()

@@ -1,11 +1,13 @@
 //! Pass-1 geometry extraction for the CityGML reader.
 //!
-//! Splits geometry out of a feature's attribute tree while streaming: each
-//! `lod<N>…` / `tin` property is converted into a [`GeomNode`] and removed from
-//! the tree, so coordinate text is never carried into the feature's attributes.
-//! Fully-inline geometry is parsed to [`Euclidean3DGeometry`] here; containers are
-//! left as [`Unresolved`] nodes and any `xlink:href` as a [`GeomNode::Ref`], both
-//! assembled in pass 2. See `GEOMETRY_MAPPING.md` for the type mapping.
+//! Parses geometry out of a feature's attribute tree while streaming: each
+//! `lod<N>…` / `tin` property is converted into a [`GeomNode`] and replaced, in
+//! its own child slot, by a [`RawChild::Geometry`] node, so coordinate text is
+//! never carried into the feature's attributes but the geometry stays exactly
+//! where it was found. Fully-inline geometry is parsed to [`Euclidean3DGeometry`]
+//! here; containers are left as [`Unresolved`] nodes and any `xlink:href` as a
+//! [`GeomNode::Ref`], both assembled in pass 2. See `GEOMETRY_MAPPING.md` for the
+//! type mapping.
 
 use std::sync::Arc;
 
@@ -16,76 +18,30 @@ use reearth_flow_geometry::polygon::Polygon3D;
 use reearth_flow_geometry::triangular_mesh::TriangularMesh3D;
 use reearth_flow_geometry::Euclidean3DGeometry;
 
-use super::parser::{raw_gml_id, CityGmlVersion, Parser, RawChild, RawNode};
+use super::malformation::Malformation;
+use super::parser::{raw_gml_id, Parser, RawChild, RawNode};
 use super::resolver::{FaceIds, GeomNode, GmlGeometryType, LeafIds, Role, Unresolved};
-use super::utils::{frame_for, local_name, GML_NS_311_ID, GML_NS_ID};
-
-/// A geometry carved from a feature, tagged with the LOD of the property it came
-/// from (`None` for `tin`) and its enclosing `gml:id`-bearing elements (nearest
-/// first), used to attach it to the right feature when `flatten` hoists children
-/// and to name the object a surface belongs to.
-pub(super) struct PendingGeom {
-    pub(super) lod: Option<u8>,
-    pub(super) node: GeomNode,
-    pub(super) owners: Vec<GeomOwner>,
-}
-
-/// An element that encloses a geometry and carries a `gml:id`.
-pub(super) struct GeomOwner {
-    pub(super) gml_id: String,
-    /// The qualified element name, e.g. `tran:AuxiliaryTrafficArea`.
-    pub(super) feature_type: String,
-}
-
-/// A `gml:id`-bearing ancestor, chained on the stack so the enclosing-owner list
-/// is materialized only where a geometry is actually found.
-struct Owner<'a> {
-    id: &'a str,
-    name: &'a str,
-    parent: Option<&'a Owner<'a>>,
-}
-
-/// The enclosing `gml:id`-bearing elements, nearest first.
-fn owner_chain(mut owner: Option<&Owner>) -> Vec<GeomOwner> {
-    let mut owners = Vec::new();
-    while let Some(o) = owner {
-        owners.push(GeomOwner {
-            gml_id: o.id.to_string(),
-            feature_type: o.name.to_string(),
-        });
-        owner = o.parent;
-    }
-    owners
-}
+use super::utils::{frame_for, local_name, GeomMeta, GML_NS_311_ID, GML_NS_ID};
 
 impl Parser {
-    /// Strip every geometry property from `node`, returning the geometry-free
-    /// attribute tree and the geometries carved out of it. Geometries carrying a
+    /// Strip every geometry property from `node`, replacing each in place with a
+    /// [`RawChild::Geometry`] holding its parsed content. Geometries carrying a
     /// `gml:id` are registered as `xlink` reference targets.
-    pub(super) fn split_geometry(
-        &mut self,
-        node: &Arc<RawNode>,
-    ) -> (Arc<RawNode>, Vec<PendingGeom>) {
-        let mut geoms = Vec::new();
-        let stripped = self.strip(node, None, &mut geoms);
-        (stripped, geoms)
+    pub(super) fn split_geometry(&mut self, node: &Arc<RawNode>) -> Arc<RawNode> {
+        self.strip(node)
     }
 
-    /// Recursively rebuild `node` without its geometry-property children, collecting
-    /// the parsed geometries into `geoms`. `owner` is the chain of enclosing
-    /// `gml:id`-bearing elements above `node`.
-    fn strip(
-        &mut self,
-        node: &Arc<RawNode>,
-        owner: Option<&Owner>,
-        geoms: &mut Vec<PendingGeom>,
-    ) -> Arc<RawNode> {
-        let here = gml_id_ref(node).map(|id| Owner {
-            id,
-            name: node.name.0.as_str(),
-            parent: owner,
+    /// Recursively rebuild `node`, replacing each geometry property with the
+    /// [`GeomNode`] parsed from it, in the same child slot.
+    fn strip(&mut self, node: &Arc<RawNode>) -> Arc<RawNode> {
+        let real_id = gml_id_ref(node).map(str::to_string);
+        let needs_synthetic_id = real_id.is_none()
+            && (self.extract_tags.contains(&node.name.0)
+                || self.extract_tags.contains(local_name(&node.name.0)));
+        let synthetic_id = needs_synthetic_id.then(|| {
+            self.synthetic_gml_id_seq += 1;
+            format!("_synid{}", self.synthetic_gml_id_seq)
         });
-        let owner = here.as_ref().or(owner);
         let mut new_children: Option<Vec<RawChild>> = None;
 
         for (i, child) in node.children.iter().enumerate() {
@@ -108,23 +64,17 @@ impl Parser {
             let lod = lod.filter(|_| is_geometry_property(e));
 
             if let Some(lod) = lod {
-                if let Some(gnode) = self.property_geometry(e) {
-                    let owners = if self.track_owners {
-                        owner_chain(owner)
-                    } else {
-                        Vec::new()
-                    };
-                    geoms.push(PendingGeom {
+                let nc = new_children.get_or_insert_with(|| node.children[..i].to_vec());
+                if let Some((gnode, gml_type)) = self.property_geometry(e) {
+                    let meta = GeomMeta {
                         lod,
-                        node: gnode,
-                        owners,
-                    });
-                }
-                if new_children.is_none() {
-                    new_children = Some(node.children[..i].to_vec());
+                        property: ln.to_string(),
+                        gml_type,
+                    };
+                    nc.push(RawChild::Geometry(meta, Arc::new(gnode)));
                 }
             } else {
-                let stripped_child = self.strip(e, owner, geoms);
+                let stripped_child = self.strip(e);
                 match new_children {
                     None => {
                         if !Arc::ptr_eq(&stripped_child, e) {
@@ -138,7 +88,7 @@ impl Parser {
             }
         }
 
-        match new_children {
+        let node = match new_children {
             None => Arc::clone(node),
             Some(children) => Arc::new(RawNode {
                 name: node.name.clone(),
@@ -146,17 +96,36 @@ impl Parser {
                 children,
                 source_url: Arc::clone(&node.source_url),
             }),
+        };
+        match synthetic_id {
+            None => node,
+            Some(sid) => {
+                let mut attrs = node.attrs.clone();
+                attrs.push((("gml:id".to_string(), GML_NS_ID), sid));
+                Arc::new(RawNode {
+                    name: node.name.clone(),
+                    attrs,
+                    children: node.children.clone(),
+                    source_url: Arc::clone(&node.source_url),
+                })
+            }
         }
     }
 
     /// Parse the single geometry element (or `xlink:href`) inside a `lod<N>…` /
     /// `tin` property into a [`GeomNode`].
-    fn property_geometry(&mut self, prop: &RawNode) -> Option<GeomNode> {
+    fn property_geometry(&mut self, prop: &RawNode) -> Option<(GeomNode, Option<String>)> {
         for child in &prop.children {
             match child {
-                RawChild::Ref(key) => return Some(GeomNode::Ref(key.clone())),
-                RawChild::Element(e) => return self.geometry_node(e),
-                RawChild::Text(_) => {}
+                RawChild::Ref(key) => return Some((GeomNode::Ref(key.clone()), None)),
+                RawChild::Element(e) => {
+                    // Read the type name here rather than off the returned node:
+                    // `geometry_node` registers a gml:id-bearing geometry and hands
+                    // back a `Ref` in its place, which no longer names its type.
+                    let ty = local_name(&e.name.0).to_string();
+                    return self.geometry_node(e).map(|node| (node, Some(ty)));
+                }
+                RawChild::Text(_) | RawChild::Geometry(..) => {}
             }
         }
         None
@@ -177,7 +146,26 @@ impl Parser {
         let id = raw_gml_id(node);
         let file = node.source_url.as_str().to_string();
         let geom = if ty.is_inline() {
-            let (geometry, faces) = build_leaf(node, &ty, &self.frame(node))?;
+            let frame = self.frame(node);
+            // Pass-1 leaves push bare (file/location empty) Malformations when
+            // they hit invalid coordinate content; backfill this node's own
+            // file and gml:id here, at the owning Parser method, since deeper
+            // functions only see text and have neither. Backfilling runs
+            // before the `?` below so it still applies when the malformed
+            // content leaves the leaf with no coordinates at all (`None`).
+            let before = self.malformations.len();
+            let result = build_leaf(node, &ty, &frame, &mut self.malformations);
+            for m in &mut self.malformations[before..] {
+                if m.file.is_empty() {
+                    m.file = file.clone();
+                }
+                if m.location.is_empty() {
+                    if let Some(rid) = &id {
+                        m.location = rid.clone();
+                    }
+                }
+            }
+            let (geometry, faces) = result?;
             GeomNode::Resolved(geometry, LeafIds { file, faces })
         } else {
             GeomNode::Unresolved(Unresolved {
@@ -217,7 +205,7 @@ impl Parser {
                             members.push((role, g));
                         }
                     }
-                    RawChild::Text(_) => {}
+                    RawChild::Text(_) | RawChild::Geometry(..) => {}
                 }
             }
         }
@@ -247,7 +235,7 @@ fn is_geometry_property(prop: &RawNode) -> bool {
         match child {
             RawChild::Ref(_) => return true,
             RawChild::Element(e) => return geometry_type(local_name(&e.name.0)).is_some(),
-            RawChild::Text(_) => {}
+            RawChild::Text(_) | RawChild::Geometry(..) => {}
         }
     }
     false
@@ -260,20 +248,21 @@ fn build_leaf(
     node: &RawNode,
     ty: &GmlGeometryType,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
     match ty {
-        GmlGeometryType::Point => build_point(node, frame),
-        GmlGeometryType::LineString => build_line_string(node, frame),
+        GmlGeometryType::Point => build_point(node, frame, malformations),
+        GmlGeometryType::LineString => build_line_string(node, frame, malformations),
         // TODO: gml:Curve support is deferred. Its segments may be arcs or splines,
         // which cannot be handled by sweeping control points into a straight chain.
         GmlGeometryType::Curve => {
             tracing::warn!("citygml geometry: gml:Curve is not supported yet, skipped");
             None
         }
-        GmlGeometryType::LinearRing => build_ring_polygon(node, frame),
-        GmlGeometryType::Polygon => build_polygon(node, frame),
+        GmlGeometryType::LinearRing => build_ring_polygon(node, frame, malformations),
+        GmlGeometryType::Polygon => build_polygon(node, frame, malformations),
         GmlGeometryType::TriangulatedSurface | GmlGeometryType::Tin => {
-            build_triangulated(node, frame)
+            build_triangulated(node, frame, malformations)
         }
         _ => None,
     }
@@ -284,8 +273,9 @@ fn build_leaf(
 fn build_point(
     node: &RawNode,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
-    let coords = gather_coords(node);
+    let coords = gather_coords(node, malformations);
     coords.first().map(|&c| {
         (
             Euclidean3DGeometry::Point(Point3D::new(frame.clone(), c)),
@@ -299,8 +289,9 @@ fn build_point(
 fn build_line_string(
     node: &RawNode,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
-    let coords = gather_coords(node);
+    let coords = gather_coords(node, malformations);
     if coords.is_empty() {
         return None;
     }
@@ -313,8 +304,9 @@ fn build_line_string(
 fn build_ring_polygon(
     node: &RawNode,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
-    let exterior = gather_coords(node);
+    let exterior = gather_coords(node, malformations);
     if exterior.is_empty() {
         return None;
     }
@@ -330,8 +322,9 @@ fn build_ring_polygon(
 fn build_polygon(
     node: &RawNode,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
-    let (polygon, face) = polygon_from_rings(node, frame)?;
+    let (polygon, face) = polygon_from_rings(node, frame, malformations)?;
     Some((Euclidean3DGeometry::Polygon(Box::new(polygon)), vec![face]))
 }
 
@@ -343,6 +336,7 @@ fn build_polygon(
 fn build_triangulated(
     node: &RawNode,
     frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
     let surface = raw_gml_id(node);
     let mut soup: Vec<[f64; 3]> = Vec::new();
@@ -350,7 +344,7 @@ fn build_triangulated(
     for prop in element_children(node) {
         if matches!(local_name(&prop.name.0), "trianglePatches" | "patches") {
             for triangle in element_children(prop) {
-                let ring = gather_coords(triangle);
+                let ring = gather_coords(triangle, malformations);
                 if ring.len() >= 3 {
                     soup.extend_from_slice(&ring[..3]);
                     face_ids.push(FaceIds {
@@ -382,19 +376,23 @@ fn triangle_ring_id(triangle: &RawNode) -> Option<String> {
 /// Build a polygon from an element's `exterior` / `interior` ring properties,
 /// capturing the element's own gml:id as the face's surface id and each
 /// `LinearRing`'s gml:id in exterior-first, holes-next order.
-fn polygon_from_rings(node: &RawNode, frame: &CoordinateFrame) -> Option<(Polygon3D, FaceIds)> {
+fn polygon_from_rings(
+    node: &RawNode,
+    frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
+) -> Option<(Polygon3D, FaceIds)> {
     let mut exterior: Option<Ring> = None;
     let mut interiors: Vec<Ring> = Vec::new();
     for prop in element_children(node) {
         match local_name(&prop.name.0) {
             "exterior" => {
-                let ring = read_ring(prop);
+                let ring = read_ring(prop, malformations);
                 if !ring.coords.is_empty() {
                     exterior = Some(ring);
                 }
             }
             "interior" => {
-                let ring = read_ring(prop);
+                let ring = read_ring(prop, malformations);
                 if !ring.coords.is_empty() {
                     interiors.push(ring);
                 }
@@ -428,32 +426,36 @@ struct Ring {
 
 /// Read a `exterior` / `interior` ring property: its coordinates and the enclosing
 /// `LinearRing`'s gml:id.
-fn read_ring(prop: &RawNode) -> Ring {
+fn read_ring(prop: &RawNode, malformations: &mut Vec<Malformation>) -> Ring {
     let id = element_children(prop)
         .find(|e| local_name(&e.name.0) == "LinearRing")
         .and_then(raw_gml_id);
     Ring {
         id,
-        coords: gather_coords(prop),
+        coords: gather_coords(prop, malformations),
     }
 }
 
 /// Collect every coordinate under `node`, descending through property and ring
 /// wrappers to the `posList` / `pos` leaves.
-fn gather_coords(node: &RawNode) -> Vec<[f64; 3]> {
+fn gather_coords(node: &RawNode, malformations: &mut Vec<Malformation>) -> Vec<[f64; 3]> {
     let mut out = Vec::new();
-    gather_coords_into(node, &mut out);
+    gather_coords_into(node, &mut out, malformations);
     out
 }
 
 /// Collect every coordinate under `node` into `out`, descending through wrappers
 /// to the `posList` / `pos` leaves.
-fn gather_coords_into(node: &RawNode, out: &mut Vec<[f64; 3]>) {
+fn gather_coords_into(
+    node: &RawNode,
+    out: &mut Vec<[f64; 3]>,
+    malformations: &mut Vec<Malformation>,
+) {
     for child in element_children(node) {
         match local_name(&child.name.0) {
-            "posList" => out.extend(parse_pos_list(text_content(child))),
-            "pos" => out.extend(parse_pos(text_content(child))),
-            _ => gather_coords_into(child, out),
+            "posList" => out.extend(parse_pos_list(text_content(child), malformations)),
+            "pos" => out.extend(parse_pos(text_content(child), malformations)),
+            _ => gather_coords_into(child, out, malformations),
         }
     }
 }
@@ -468,26 +470,54 @@ fn parse_ordinates(text: &str) -> Option<Vec<f64>> {
 
 /// Parse a `gml:posList` into ordinate triples, in the source's own axis order.
 /// A list with any unparseable token, or whose ordinate count is not a multiple
-/// of 3, is skipped whole rather than producing misaligned coordinates.
-fn parse_pos_list(text: &str) -> Vec<[f64; 3]> {
+/// of 3, is skipped whole rather than producing misaligned coordinates. Present
+/// but malformed input, so a strict caller can fail the read on it (Action
+/// Standard §4.3); pushed here with `file`/`location` empty since only the raw
+/// text reaches this deep — `geometry_node` backfills both from the enclosing
+/// node once this returns.
+fn parse_pos_list(text: &str, malformations: &mut Vec<Malformation>) -> Vec<[f64; 3]> {
     let Some(values) = parse_ordinates(text) else {
         tracing::warn!("citygml geometry: invalid gml:posList content, skipped");
+        malformations.push(Malformation {
+            file: String::new(),
+            location: String::new(),
+            reason: "citygml geometry: invalid gml:posList content, skipped".to_string(),
+        });
         return Vec::new();
     };
     if !values.len().is_multiple_of(3) {
         tracing::warn!("citygml geometry: gml:posList length not a multiple of 3, skipped");
+        malformations.push(Malformation {
+            file: String::new(),
+            location: String::new(),
+            reason: "citygml geometry: gml:posList length not a multiple of 3, skipped".to_string(),
+        });
         return Vec::new();
     }
     values.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
 }
 
-/// Parse a single `gml:pos` into one ordinate triple, in the source's own axis order.
-fn parse_pos(text: &str) -> Option<[f64; 3]> {
+/// Parse a single `gml:pos` into one ordinate triple, in the source's own axis
+/// order. See [`parse_pos_list`] on why `file`/`location` are left empty here.
+fn parse_pos(text: &str, malformations: &mut Vec<Malformation>) -> Option<[f64; 3]> {
     let Some(values) = parse_ordinates(text) else {
         tracing::warn!("citygml geometry: invalid gml:pos content, skipped");
+        malformations.push(Malformation {
+            file: String::new(),
+            location: String::new(),
+            reason: "citygml geometry: invalid gml:pos content, skipped".to_string(),
+        });
         return None;
     };
     if values.len() != 3 {
+        // Deliberately no new tracing warning macro call here: the allowlist
+        // pins this file's per-site count, and this branch was previously
+        // silent. Collect only.
+        malformations.push(Malformation {
+            file: String::new(),
+            location: String::new(),
+            reason: "citygml geometry: gml:pos ordinate count is not 3, skipped".to_string(),
+        });
         return None;
     }
     Some([values[0], values[1], values[2]])
@@ -568,13 +598,37 @@ fn text_content(node: &RawNode) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::citygml_parser::parser::{Parser, ParserOutput};
-    use crate::citygml_parser::resolver::{resolve_root_bare, GeomRegistry};
+    use crate::parser::{CityGmlVersion, Parser, ParserOutput};
+    use crate::resolver::{resolve_root_bare, GeomRegistry};
     use url::Url;
 
+    /// A geometry found embedded in a parsed tree, in the same shape the old
+    /// `PendingGeom` list exposed to tests.
+    struct FoundGeom {
+        lod: Option<u8>,
+        property: String,
+        gml_type: Option<String>,
+        node: Arc<GeomNode>,
+    }
+
+    fn collect_geoms(node: &RawNode, out: &mut Vec<FoundGeom>) {
+        for child in &node.children {
+            match child {
+                RawChild::Geometry(meta, g) => out.push(FoundGeom {
+                    lod: meta.lod,
+                    property: meta.property.clone(),
+                    gml_type: meta.gml_type.clone(),
+                    node: Arc::clone(g),
+                }),
+                RawChild::Element(e) => collect_geoms(e, out),
+                RawChild::Text(_) | RawChild::Ref(_) => {}
+            }
+        }
+    }
+
     /// Parse one CityGML feature wrapping `inner`, returning its stripped attribute
-    /// tree, its carved geometries, and the geometry registry.
-    fn parse_one_feature(inner: &str) -> (Arc<RawNode>, Vec<PendingGeom>, GeomRegistry) {
+    /// tree, the geometries embedded in it, and the geometry registry.
+    fn parse_one_feature(inner: &str) -> (Arc<RawNode>, Vec<FoundGeom>, GeomRegistry) {
         let xml = format!(
             r#"<core:CityModel
                  xmlns:core="http://www.opengis.net/citygml/3.0"
@@ -595,13 +649,15 @@ mod tests {
             geom_registry,
             ..
         } = parser.finish();
-        let feature = pending.into_iter().next().expect("one feature");
-        (feature.root, feature.geoms, geom_registry)
+        let root = pending.into_iter().next().expect("one feature");
+        let mut geoms = Vec::new();
+        collect_geoms(&root, &mut geoms);
+        (root, geoms, geom_registry)
     }
 
-    /// Parse one CityGML feature wrapping `inner`, returning its carved geometries
-    /// and the geometry registry.
-    fn parse_one(inner: &str) -> (Vec<PendingGeom>, GeomRegistry) {
+    /// Parse one CityGML feature wrapping `inner`, returning the geometries
+    /// embedded in it and the geometry registry.
+    fn parse_one(inner: &str) -> (Vec<FoundGeom>, GeomRegistry) {
         let (_root, geoms, registry) = parse_one_feature(inner);
         (geoms, registry)
     }
@@ -640,6 +696,58 @@ mod tests {
     }
 
     #[test]
+    fn carved_geometry_records_its_property_and_gml_type() {
+        // The two names tell apart what the resolved geometry cannot: `lod2Solid`
+        // from any other LOD 2 property, and a `Solid` from the other GML types.
+        let (geoms, _registry) = parse_one(&format!(
+            "<bldg:lod2Solid><gml:Solid><gml:exterior><gml:Shell><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:Shell></gml:exterior></gml:Solid></bldg:lod2Solid>"
+        ));
+        assert_eq!(geoms[0].property, "lod2Solid");
+        assert_eq!(geoms[0].gml_type.as_deref(), Some("Solid"));
+    }
+
+    #[test]
+    fn gml_type_survives_registration_of_an_identified_geometry() {
+        // A geometry carrying a gml:id is registered and the property is left
+        // holding a `Ref`, which no longer names its own type.
+        let (geoms, _registry) = parse_one(&format!(
+            "<bldg:lod2MultiSurface><gml:MultiSurface gml:id=\"ms1\"><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface>"
+        ));
+        assert!(matches!(*geoms[0].node, GeomNode::Ref(_)));
+        assert_eq!(geoms[0].property, "lod2MultiSurface");
+        assert_eq!(geoms[0].gml_type.as_deref(), Some("MultiSurface"));
+    }
+
+    #[test]
+    fn same_lod_properties_are_told_apart_by_property_name() {
+        // Both resolve to a Collection, so only the property and type names
+        // separate a lod1MultiSurface from a lod1Geometry holding a MultiSurface.
+        let (geoms, _registry) = parse_one(&format!(
+            "<bldg:lod1MultiSurface><gml:MultiSurface><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:MultiSurface></bldg:lod1MultiSurface>
+             <uro:lod1Geometry><gml:MultiSurface><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:MultiSurface></uro:lod1Geometry>"
+        ));
+        assert_eq!(geoms.len(), 2);
+        assert_eq!(geoms[0].lod, geoms[1].lod);
+        assert_eq!(geoms[0].property, "lod1MultiSurface");
+        assert_eq!(geoms[1].property, "lod1Geometry");
+        for g in &geoms {
+            assert_eq!(g.gml_type.as_deref(), Some("MultiSurface"));
+        }
+    }
+
+    #[test]
+    fn tin_records_its_property_name() {
+        let (geoms, _registry) = parse_one(
+            r#"<dem:tin><gml:TriangulatedSurface><gml:patches>
+                 <gml:Triangle><gml:exterior><gml:LinearRing><gml:posList>1 2 0 3 2 0 1 4 5 1 2 0</gml:posList></gml:LinearRing></gml:exterior></gml:Triangle>
+               </gml:patches></gml:TriangulatedSurface></dem:tin>"#,
+        );
+        assert_eq!(geoms[0].lod, None);
+        assert_eq!(geoms[0].property, "tin");
+        assert_eq!(geoms[0].gml_type.as_deref(), Some("TriangulatedSurface"));
+    }
+
+    #[test]
     fn inline_solid_resolves_to_solid() {
         let (geoms, registry) = parse_one(&format!(
             "<bldg:lod2Solid><gml:Solid><gml:exterior><gml:Shell><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:Shell></gml:exterior></gml:Solid></bldg:lod2Solid>"
@@ -662,22 +770,27 @@ mod tests {
     }
 
     #[test]
-    fn geometry_tagged_with_enclosing_owners() {
-        // The wrapping feature is `b1`; a nested WallSurface `wall1` owns the geometry.
-        let (geoms, _) = parse_one(&format!(
+    fn geometry_replaces_property_on_its_own_node() {
+        // The geometry is nested inside `wall1`; it must end up as a child of
+        // `wall1` itself, not hoisted onto the wrapping `b1` feature.
+        let (root, geoms, _) = parse_one_feature(&format!(
             r#"<core:boundary><con:WallSurface gml:id="wall1">
                  <core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember>{POLYGON}</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface>
                </con:WallSurface></core:boundary>"#
         ));
         assert_eq!(geoms.len(), 1);
-        let owners: Vec<(&str, &str)> = geoms[0]
-            .owners
-            .iter()
-            .map(|o| (o.gml_id.as_str(), o.feature_type.as_str()))
-            .collect();
-        assert_eq!(
-            owners,
-            vec![("wall1", "con:WallSurface"), ("b1", "bldg:Building")]
+        let boundary = element_children(&root)
+            .find(|e| local_name(&e.name.0) == "boundary")
+            .expect("boundary property");
+        let wall = element_children(boundary)
+            .find(|e| local_name(&e.name.0) == "WallSurface")
+            .expect("WallSurface element");
+        assert_eq!(gml_id_ref(wall), Some("wall1"));
+        assert!(
+            wall.children
+                .iter()
+                .any(|c| matches!(c, RawChild::Geometry(..))),
+            "geometry should be a direct child of wall1"
         );
     }
 
@@ -896,6 +1009,42 @@ mod tests {
         );
     }
 
+    /// Action Standard §4.3: the same malformed `gml:posList` above must also
+    /// be collected as a [`Malformation`], not just warned about, so a strict
+    /// caller can fail the read naming the offending location. The leaf that
+    /// actually sees the bad text (`parse_pos_list`) has neither the file nor
+    /// a `gml:id` in scope, so `geometry_node` backfills both from the
+    /// enclosing node it was invoked for — here the `Polygon`, since that's
+    /// the element `build_polygon` (and so `geometry_node`) was called with.
+    #[test]
+    fn poslist_with_invalid_token_is_collected_as_a_malformation_naming_the_polygon() {
+        let xml = r#"<core:CityModel
+                 xmlns:core="http://www.opengis.net/citygml/3.0"
+                 xmlns:bldg="http://www.opengis.net/citygml/building/3.0"
+                 xmlns:gml="http://www.opengis.net/gml/3.2"
+                 xmlns:xlink="http://www.w3.org/1999/xlink">
+               <core:cityObjectMember><bldg:Building gml:id="b1">
+                 <bldg:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember>
+                   <gml:Polygon gml:id="poly_bad"><gml:exterior><gml:LinearRing>
+                     <gml:posList>0 0 0 1 0 0 0 1 bad 0 0 0</gml:posList>
+                   </gml:LinearRing></gml:exterior></gml:Polygon>
+                 </gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface>
+               </bldg:Building></core:cityObjectMember>
+             </core:CityModel>"#;
+        let url = Url::parse("file:///test.gml").unwrap();
+        let mut parser = Parser::new(CityGmlVersion::V3);
+        parser.parse(xml.as_bytes(), &url).unwrap();
+        let ParserOutput { malformations, .. } = parser.finish();
+        assert_eq!(
+            malformations,
+            vec![Malformation {
+                file: "file:///test.gml".to_string(),
+                location: "poly_bad".to_string(),
+                reason: "citygml geometry: invalid gml:posList content, skipped".to_string(),
+            }]
+        );
+    }
+
     #[test]
     fn poslist_length_not_multiple_of_three_is_dropped_whole() {
         // An 8-ordinate list (e.g. a 2D posList, or a data error) is not a multiple
@@ -1010,7 +1159,7 @@ mod tests {
                  </gml:LinearRing></gml:exterior></gml:Polygon>
                </gml:surfaceMember></gml:MultiSurface></bldg:lod2MultiSurface>"#,
         );
-        let GeomNode::Unresolved(container) = &geoms[0].node else {
+        let GeomNode::Unresolved(container) = geoms[0].node.as_ref() else {
             panic!("expected an unresolved container");
         };
         let GeomNode::Resolved(_, ids) = &container.members[0].1 else {
