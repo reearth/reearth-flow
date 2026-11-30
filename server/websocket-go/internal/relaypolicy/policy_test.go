@@ -164,54 +164,41 @@ func TestPayloadInvalid_LargeDependentUpdateIsValid(t *testing.T) {
 	}
 }
 
-func TestRetryDeadline(t *testing.T) {
+func TestDrain(t *testing.T) {
 	t.Parallel()
 
-	t.Run("no deadline", func(t *testing.T) {
+	t.Run("active room", func(t *testing.T) {
 		t.Parallel()
-		d, ok := RetryDeadline(time.Time{}, 2*time.Second)
-		if !ok || d != 2*time.Second {
-			t.Errorf("RetryDeadline = %v, %v; want 2s, true", d, ok)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := NewDrain(ctx)
+		defer d.Close()
+		if d.Context().Err() != nil {
+			t.Fatal("the drain context ended while the room is active")
+		}
+		if !d.Wait(10 * time.Millisecond) {
+			t.Error("Wait refused a retry while the room is active")
 		}
 	})
 
-	t.Run("deadline shortens the attempt", func(t *testing.T) {
+	t.Run("deactivated room", func(t *testing.T) {
 		t.Parallel()
-		d, ok := RetryDeadline(time.Now().Add(500*time.Millisecond), 2*time.Second)
-		if !ok || d > 500*time.Millisecond || d <= 0 {
-			t.Errorf("RetryDeadline = %v, %v; want at most 500ms, true", d, ok)
+		ctx, cancel := context.WithCancel(context.Background())
+		d := NewDrain(ctx)
+		defer d.Close()
+		cancel()
+		if d.Context().Err() != nil {
+			t.Fatal("the drain context ended with the room's, not DrainBudget after it")
 		}
-	})
-
-	t.Run("deadline passed", func(t *testing.T) {
-		t.Parallel()
-		if _, ok := RetryDeadline(time.Now().Add(-time.Millisecond), 2*time.Second); ok {
-			t.Error("RetryDeadline allowed an attempt past the deadline")
+		deadline := time.Now().Add(time.Second)
+		for d.until.Load() == 0 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
 		}
-	})
-}
-
-func TestRetryWait(t *testing.T) {
-	t.Parallel()
-
-	t.Run("no deadline", func(t *testing.T) {
-		t.Parallel()
-		if !RetryWait(time.Time{}, time.Hour) {
-			t.Error("RetryWait refused a wait with no deadline")
+		if d.Wait(DrainBudget + time.Second) {
+			t.Error("Wait allowed a retry whose wait ends past the deadline")
 		}
-	})
-
-	t.Run("wait ends past the deadline", func(t *testing.T) {
-		t.Parallel()
-		if RetryWait(time.Now().Add(time.Second), 1600*time.Millisecond) {
-			t.Error("RetryWait allowed a wait that ends past the deadline")
-		}
-	})
-
-	t.Run("wait fits", func(t *testing.T) {
-		t.Parallel()
-		if !RetryWait(time.Now().Add(time.Second), 100*time.Millisecond) {
-			t.Error("RetryWait refused a wait that fits")
+		if !d.Wait(10 * time.Millisecond) {
+			t.Error("Wait refused a retry that fits before the deadline")
 		}
 	})
 }

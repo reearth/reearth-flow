@@ -374,6 +374,16 @@ func TestTrimStream_WaitsForAPendingReplay(t *testing.T) {
 	}
 }
 
+// deactivatedDrain is a writer's drain once its room has deactivated.
+func deactivatedDrain(t *testing.T) *relaypolicy.Drain {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	d := relaypolicy.NewDrain(ctx)
+	cancel()
+	t.Cleanup(d.Close)
+	return d
+}
+
 // queuedState is a room state whose write queue holds n sync updates, as a
 // writer finds it when its room deactivates.
 func queuedState(n int) *roomState {
@@ -396,7 +406,7 @@ func TestDrain_RetriesAFailedXAdd(t *testing.T) {
 	t.Cleanup(func() { _ = relay.Close() })
 	rs := queuedState(3)
 
-	relay.drainRemaining(room, streamKey(room), rs)
+	relay.drainRemaining(deactivatedDrain(t), room, streamKey(room), rs)
 	if n, err := c.XLen(context.Background(), streamKey(room)).Result(); err != nil || n != 3 {
 		t.Errorf("stream holds %d entries (err %v), want the 3 drained", n, err)
 	}
@@ -418,7 +428,7 @@ func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
 	rs := queuedState(3 * syncBatch) // three batches, each about 2 s of retries
 
 	start := time.Now()
-	relay.drainRemaining(room, streamKey(room), rs)
+	relay.drainRemaining(deactivatedDrain(t), room, streamKey(room), rs)
 	if took := time.Since(start); took > relaypolicy.DrainBudget+time.Second {
 		t.Errorf("the drain took %v, want at most its budget (%v)", took, relaypolicy.DrainBudget)
 	}
@@ -430,5 +440,38 @@ func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
 	relay.mu.Unlock()
 	if !gap {
 		t.Error("a room whose drain dropped updates is not flagged")
+	}
+}
+
+// TestRoomDeactivated_BoundsAFailingWriterByTheDrainBudget: the batch in flight
+// at deactivation, and any taken off the queue after it, retried with no
+// deadline, so RoomDeactivated could wait about 10 s before the drain's own
+// budget even started.
+func TestRoomDeactivated_BoundsAFailingWriterByTheDrainBudget(t *testing.T) {
+	t.Parallel()
+	_, mr := newTestClient(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const room = "deactivate-budget"
+	relay := mustRelay(t, mr.Addr())
+	hook := &failXAdd{left: -1}
+	relay.client.AddHook(hook)
+	t.Cleanup(func() { _ = relay.Close() })
+	if err := relay.Start(ctx, &fakeSink{}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	relay.RoomActivated(room)
+	for i := 0; i < 3*syncBatch; i++ {
+		publish(t, relay, room, byte(i))
+	}
+	waitFor(t, 3*time.Second, func() bool { return hook.failures() >= 1 }) // a batch is in flight
+
+	start := time.Now()
+	relay.RoomDeactivated(room)
+	if took := time.Since(start); took > relaypolicy.DrainBudget+time.Second {
+		t.Errorf("RoomDeactivated took %v with a failing writer, want at most the drain budget (%v)", took, relaypolicy.DrainBudget)
+	}
+	if d := relay.DroppedWrites(); d != 3*syncBatch {
+		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
 	}
 }

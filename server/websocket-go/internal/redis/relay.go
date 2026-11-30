@@ -922,41 +922,36 @@ func (r *Relay) heartbeatLoop(ctx context.Context, room string, rs *roomState) {
 func (r *Relay) writeLoop(ctx context.Context, room string, rs *roomState) {
 	defer rs.wg.Done()
 	key := streamKey(room)
+	drain := relaypolicy.NewDrain(ctx)
+	defer drain.Close()
 	for {
 		select {
 		case <-ctx.Done():
-			r.drainRemaining(room, key, rs)
+			r.drainRemaining(drain, room, key, rs)
 			return
 		case first := <-rs.writeCh:
 			batch := r.collectBatch(room, rs, first)
-			r.writeWithRetry(ctx, room, key, rs, batch, time.Time{})
+			r.writeWithRetry(drain, room, key, rs, batch)
 		}
 	}
 }
 
 // writeWithRetry writes a batch, retrying a failure before the writer takes
 // anything else off the queue so this instance's order holds; once every attempt
-// fails, or deadline (zero for none) passes, the batch is dropped and the room
-// flagged. It writes even after RoomDeactivated cancels ctx, since a room's last
-// edits are published just before it deactivates and every later edit builds on
-// them.
-func (r *Relay) writeWithRetry(ctx context.Context, room, key string, rs *roomState, batch []writeItem, deadline time.Time) {
+// fails, or the drain's deadline passes, the batch is dropped and the room
+// flagged. See relaypolicy.Drain for why it writes after the room deactivates.
+func (r *Relay) writeWithRetry(drain *relaypolicy.Drain, room, key string, rs *roomState, batch []writeItem) {
 	err := errDrainTimeUp
-	for attempt := 0; ; attempt++ {
-		timeout, ok := relaypolicy.RetryDeadline(deadline, writeTimeout)
-		if !ok {
-			break
-		}
-		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	for attempt := 0; drain.Context().Err() == nil; attempt++ {
+		wctx, cancel := context.WithTimeout(drain.Context(), writeTimeout)
 		err = pipelineXAdd(wctx, r.client, key, r.clientID, batch)
 		cancel()
 		if err == nil {
 			return
 		}
-		if attempt == len(relaypolicy.WriteRetryDelays) || !relaypolicy.RetryWait(deadline, relaypolicy.WriteRetryDelays[attempt]) {
+		if attempt == len(relaypolicy.WriteRetryDelays) || !drain.Wait(relaypolicy.WriteRetryDelays[attempt]) {
 			break
 		}
-		time.Sleep(relaypolicy.WriteRetryDelays[attempt])
 	}
 	r.droppedWrites.Add(uint64(len(batch)))
 	r.markGap(room, rs, "batched XADD failed after retries", err)
@@ -1001,13 +996,12 @@ func (r *Relay) requeue(room string, rs *roomState, it writeItem) {
 }
 
 // drainRemaining writes the items buffered at shutdown, each batch retried like
-// any other, within relaypolicy.DrainBudget; what it cannot write flags the room.
-func (r *Relay) drainRemaining(room, key string, rs *roomState) {
+// any other within the drain's deadline; what it cannot write flags the room.
+func (r *Relay) drainRemaining(drain *relaypolicy.Drain, room, key string, rs *roomState) {
 	n := len(rs.writeCh)
 	if n == 0 {
 		return
 	}
-	deadline := time.Now().Add(relaypolicy.DrainBudget)
 	pending := make([]writeItem, 0, n)
 	for i := 0; i < n; i++ {
 		select {
@@ -1025,7 +1019,7 @@ func (r *Relay) drainRemaining(room, key string, rs *roomState) {
 		for end < len(pending) && end < limit && pending[end].kind == first.kind {
 			end++
 		}
-		r.writeWithRetry(context.Background(), room, key, rs, pending[:end], deadline)
+		r.writeWithRetry(drain, room, key, rs, pending[:end])
 		pending = pending[end:]
 	}
 }
