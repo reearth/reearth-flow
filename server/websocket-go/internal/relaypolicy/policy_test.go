@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/reearth/ygo/awareness"
 	"github.com/reearth/ygo/cluster"
@@ -161,4 +162,56 @@ func TestPayloadInvalid_LargeDependentUpdateIsValid(t *testing.T) {
 	if payloadInvalid(syncIn(diff)) {
 		t.Error("a valid update that parks more than 100,000 items was judged invalid")
 	}
+}
+
+func TestRetryDeadline(t *testing.T) {
+	t.Parallel()
+
+	t.Run("no deadline", func(t *testing.T) {
+		t.Parallel()
+		d, ok := RetryDeadline(time.Time{}, 2*time.Second)
+		if !ok || d != 2*time.Second {
+			t.Errorf("RetryDeadline = %v, %v; want 2s, true", d, ok)
+		}
+	})
+
+	t.Run("deadline shortens the attempt", func(t *testing.T) {
+		t.Parallel()
+		d, ok := RetryDeadline(time.Now().Add(500*time.Millisecond), 2*time.Second)
+		if !ok || d > 500*time.Millisecond || d <= 0 {
+			t.Errorf("RetryDeadline = %v, %v; want at most 500ms, true", d, ok)
+		}
+	})
+
+	t.Run("deadline passed", func(t *testing.T) {
+		t.Parallel()
+		if _, ok := RetryDeadline(time.Now().Add(-time.Millisecond), 2*time.Second); ok {
+			t.Error("RetryDeadline allowed an attempt past the deadline")
+		}
+	})
+}
+
+func TestRetryWait(t *testing.T) {
+	t.Parallel()
+
+	t.Run("no deadline", func(t *testing.T) {
+		t.Parallel()
+		if !RetryWait(time.Time{}, time.Hour) {
+			t.Error("RetryWait refused a wait with no deadline")
+		}
+	})
+
+	t.Run("wait ends past the deadline", func(t *testing.T) {
+		t.Parallel()
+		if RetryWait(time.Now().Add(time.Second), 1600*time.Millisecond) {
+			t.Error("RetryWait allowed a wait that ends past the deadline")
+		}
+	})
+
+	t.Run("wait fits", func(t *testing.T) {
+		t.Parallel()
+		if !RetryWait(time.Now().Add(time.Second), 100*time.Millisecond) {
+			t.Error("RetryWait refused a wait that fits")
+		}
+	})
 }

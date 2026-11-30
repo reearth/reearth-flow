@@ -7,6 +7,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/reearth/ygo/crdt"
+	"github.com/reearth/ygo/persistence"
 )
 
 // TestFlushRoomHoldsReadLock proves FlushRoom persists the doc state and holds
@@ -210,6 +211,34 @@ func TestFlusher_CheckpointLiveReportsResidentState(t *testing.T) {
 		live, err := f.CheckpointLive(context.Background(), "room")
 		if err != nil || live {
 			t.Errorf("CheckpointLive = %v, %v; want false, nil", live, err)
+		}
+	})
+
+	// A rollback that commits after the flusher reads the marks drops the
+	// resident document, so the checkpoint did not write it.
+	t.Run("rollback drops the resident document", func(t *testing.T) {
+		t.Parallel()
+		ctx := context.Background()
+		a, _, _ := newFenceAdapters(t)
+		const room = "flush-live-dropped"
+		_, rolled := seedFence(t, a, room)
+		live := appendLettersState(t, 6) // the resident room, "abcdef"
+		calls := 0
+		f := NewFlusher(FlusherOptions{Adapter: a, StateOf: func(string) []byte {
+			calls++
+			if calls == 2 { // after the marks are read, before the state is taken
+				if err := a.PruneAfter(ctx, room, persistence.Version(3), rolled); err != nil {
+					t.Errorf("PruneAfter: %v", err)
+				}
+			}
+			return live
+		}})
+		got, err := f.CheckpointLive(ctx, room)
+		if err != nil || got {
+			t.Errorf("CheckpointLive = %v, %v; want false, nil: the rollback dropped the candidate", got, err)
+		}
+		if s, err := loadText(t, a, room); err != nil || s != "abc" {
+			t.Errorf("Load = %q, %v; want %q", s, err, "abc")
 		}
 	})
 }

@@ -14,6 +14,8 @@ import (
 	"github.com/reearth/ygo/cluster"
 	"github.com/reearth/ygo/crdt"
 	ygows "github.com/reearth/ygo/provider/websocket"
+
+	"github.com/reearth/reearth-flow/websocket-go/internal/relaypolicy"
 )
 
 // failXAdd fails pipelines that carry an XADD: the next left of them, or all of
@@ -369,5 +371,64 @@ func TestTrimStream_WaitsForAPendingReplay(t *testing.T) {
 	}
 	if oldLeft() {
 		t.Error("trimming did not resume once the replay was done")
+	}
+}
+
+// queuedState is a room state whose write queue holds n sync updates, as a
+// writer finds it when its room deactivates.
+func queuedState(n int) *roomState {
+	rs := &roomState{writeCh: make(chan writeItem, writeQueueCap)}
+	for i := 0; i < n; i++ {
+		rs.writeCh <- writeItem{kind: cluster.KindSync, data: []byte{byte(i)}}
+	}
+	return rs
+}
+
+// TestDrain_RetriesAFailedXAdd: the shutdown drain tried each batch once, so a
+// transient failure lost a room's last edits.
+func TestDrain_RetriesAFailedXAdd(t *testing.T) {
+	t.Parallel()
+	c, mr := newTestClient(t)
+	const room = "drain-retry"
+	relay := mustRelay(t, mr.Addr())
+	hook := &failXAdd{left: 2}
+	relay.client.AddHook(hook)
+	t.Cleanup(func() { _ = relay.Close() })
+	rs := queuedState(3)
+
+	relay.drainRemaining(room, streamKey(room), rs)
+	if n, err := c.XLen(context.Background(), streamKey(room)).Result(); err != nil || n != 3 {
+		t.Errorf("stream holds %d entries (err %v), want the 3 drained", n, err)
+	}
+	if hook.failures() != 2 || relay.DroppedWrites() != 0 || rs.outboundGap {
+		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", hook.failures(), relay.DroppedWrites(), rs.outboundGap)
+	}
+}
+
+// TestDrain_FlagsTheRoomWithinItsBudget: what the drain cannot write is counted
+// and flagged, and a store that stays down holds RoomDeactivated no longer than
+// the drain's budget, however many batches are queued.
+func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
+	t.Parallel()
+	_, mr := newTestClient(t)
+	const room = "drain-budget"
+	relay := mustRelay(t, mr.Addr())
+	relay.client.AddHook(&failXAdd{left: -1})
+	t.Cleanup(func() { _ = relay.Close() })
+	rs := queuedState(3 * syncBatch) // three batches, each about 2 s of retries
+
+	start := time.Now()
+	relay.drainRemaining(room, streamKey(room), rs)
+	if took := time.Since(start); took > relaypolicy.DrainBudget+time.Second {
+		t.Errorf("the drain took %v, want at most its budget (%v)", took, relaypolicy.DrainBudget)
+	}
+	if d := relay.DroppedWrites(); d != 3*syncBatch {
+		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
+	}
+	relay.mu.Lock()
+	gap := rs.outboundGap
+	relay.mu.Unlock()
+	if !gap {
+		t.Error("a room whose drain dropped updates is not flagged")
 	}
 }

@@ -54,8 +54,9 @@ func (f *Flusher) FlushRoom(ctx context.Context, room string) error {
 }
 
 // CheckpointLive is FlushRoom that also reports whether it wrote the resident
-// document (true) or, with none resident, rebuilt the checkpoint from storage
-// (false). The relay trims a stream only after the former.
+// document (true) or not (false): none was resident and the checkpoint was
+// rebuilt from storage, or a rollback dropped it. The relay trims a stream only
+// after the former.
 func (f *Flusher) CheckpointLive(ctx context.Context, room string) (live bool, err error) {
 	err = f.withReadLock(ctx, room, func(ctx context.Context) error {
 		live = false
@@ -76,8 +77,9 @@ func (f *Flusher) CheckpointLive(ctx context.Context, room string) (live bool, e
 				return err
 			}
 			if state := f.stateOf(room); len(state) > 0 {
-				live = true
-				return f.adapter.flushSnapshotSince(ctx, room, state, before)
+				wrote, err := f.adapter.flushSnapshotSince(ctx, room, state, before)
+				live = wrote
+				return err
 			}
 		}
 		// ygo removes the live doc from GetDoc before firing RoomDeactivated, so

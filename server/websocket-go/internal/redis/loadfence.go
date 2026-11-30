@@ -10,19 +10,25 @@ import (
 )
 
 // ygo loads a room before it calls RoomActivated, so until a catch-up pass that
-// began after the load completes, no instance may trim or delete stream entries
+// began after the load completed, no instance may trim or delete stream entries
 // the loaded room may lack. LoadStarting fences each load locally and in the
 // Go-only doc:loads:{room} hash (field clientId, value deadline in unix seconds),
-// cleared by such a pass, a failed load, or the deadline.
+// cleared by such a pass, a failed load, or the deadline. While a pass is owed,
+// every attempt at one and the room's heartbeat refresh the deadline, so it
+// lapses only once nothing on this instance is trying to cover the load.
 const (
-	// loadFenceTTL is a fence's life without a pass refreshing it.
+	// loadFenceTTL is a finished load's fence life without a refresh.
 	loadFenceTTL = 2 * time.Minute
-	// loadFenceMax caps a fence from its load's start, however often a pass
-	// refreshes it, so a catch-up that keeps failing cannot hold trims forever.
+	// loadFenceMax caps the fence of a load still reading storage, which nothing
+	// refreshes. A finished load's fence that a pass has not covered by then is
+	// still refreshed, and warned about once.
 	loadFenceMax = 10 * time.Minute
 	// loadFenceWriteTimeout bounds the fence write a load waits on: the load's own
 	// context lives as long as the server.
 	loadFenceWriteTimeout = 2 * time.Second
+	// loadFenceRetryEvery paces the background rewrite of a fence whose write
+	// failed, so other instances see it soon after Redis is reachable again.
+	loadFenceRetryEvery = 200 * time.Millisecond
 )
 
 // loadsKey is the per-doc load-fence hash. Go-only, like cursorsKey.
@@ -36,6 +42,10 @@ type loadFence struct {
 	// last is the newest load's sequence number (Relay.loadSeq); 0 if none yet.
 	last    uint64
 	pending map[uint64]fenceEntry
+	// unadvertised: the last write of this fence to Redis failed, so other
+	// instances may not see it; retrying: a goroutine is rewriting it. Under mu.
+	unadvertised bool
+	retrying     bool
 }
 
 type fenceEntry struct {
@@ -44,6 +54,8 @@ type fenceEntry struct {
 	// loading: the load is still reading storage. Its fence lasts to the cap,
 	// however long the load takes, and is re-armed when the load ends.
 	loading bool
+	// overdue: the fence outlived loadFenceMax waiting for a pass, and said so.
+	overdue bool
 }
 
 // fenceLocked returns room's fence, creating it. Caller holds r.mu.
@@ -84,15 +96,6 @@ func (r *Relay) lockFence(room string, create bool) *loadFence {
 	}
 }
 
-// capped is now + loadFenceTTL, but never past the load's cap.
-func (e fenceEntry) capped(now time.Time) time.Time {
-	d := now.Add(loadFenceTTL)
-	if limit := e.started.Add(loadFenceMax); d.After(limit) {
-		return limit
-	}
-	return d
-}
-
 // pruneLocked drops expired loads and returns the latest remaining deadline,
 // zero when none remain. Caller holds r.mu.
 func (r *Relay) pruneLocked(room string, f *loadFence) time.Time {
@@ -113,7 +116,8 @@ func (r *Relay) pruneLocked(room string, f *loadFence) time.Time {
 
 // LoadStarting fences a load of room before it reads storage; call the returned
 // func with the load's result, and a failed load drops its fence at once. A Redis
-// failure is logged and never fails or stalls the load past loadFenceWriteTimeout.
+// failure never fails or stalls the load past loadFenceWriteTimeout: the fence is
+// rewritten in the background until other instances can see it.
 func (r *Relay) LoadStarting(ctx context.Context, room string) func(err error) {
 	f := r.lockFence(room, true)
 	r.loadSeq++
@@ -123,7 +127,7 @@ func (r *Relay) LoadStarting(ctx context.Context, room string) func(err error) {
 	f.pending[seq] = fenceEntry{started: now, deadline: now.Add(loadFenceMax), loading: true}
 	latest := r.pruneLocked(room, f)
 	r.mu.Unlock()
-	r.writeFence(ctx, room, latest)
+	r.advertise(ctx, room, f, latest)
 	f.io.Unlock()
 
 	return func(err error) {
@@ -140,29 +144,43 @@ func (r *Relay) LoadStarting(ctx context.Context, room string) func(err error) {
 				delete(f.pending, seq)
 			} else {
 				e.loading = false
-				e.deadline = e.capped(r.now())
+				e.deadline = r.now().Add(loadFenceTTL)
 				f.pending[seq] = e
 			}
 		}
 		latest := r.pruneLocked(room, f)
 		r.mu.Unlock()
-		r.writeFence(ctx, room, latest)
+		r.advertise(ctx, room, f, latest)
 	}
 }
 
-// passBegin returns the newest load a pass starting now covers.
-func (r *Relay) passBegin(room string) uint64 {
+// passBegin returns the loads a pass starting now covers: those that have
+// finished reading storage. A load still reading can take its snapshot after the
+// pass reads the stream, so it waits for a later pass, as does every load that
+// starts or finishes after this; sequence numbers cannot express that.
+func (r *Relay) passBegin(room string) map[uint64]struct{} {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if f, ok := r.fences[room]; ok {
-		return f.last
+	f, ok := r.fences[room]
+	if !ok {
+		return nil
 	}
-	return 0
+	var covered map[uint64]struct{}
+	for seq, e := range f.pending {
+		if e.loading {
+			continue
+		}
+		if covered == nil {
+			covered = make(map[uint64]struct{})
+		}
+		covered[seq] = struct{}{}
+	}
+	return covered
 }
 
-// passRefresh keeps every finished load of room fenced while a pass runs, each
-// up to its cap: a load that began after the pass is waiting for the next pass,
-// which cannot start until this one ends.
+// passRefresh keeps every finished load of room fenced while a pass is owed: a
+// load that began after a running pass is waiting for the next one, and a pass
+// that keeps failing still owes the room the entries it lacks.
 func (r *Relay) passRefresh(ctx context.Context, room string) {
 	f := r.lockFence(room, false)
 	if f == nil {
@@ -171,33 +189,39 @@ func (r *Relay) passRefresh(ctx context.Context, room string) {
 	defer f.io.Unlock()
 	now := r.now()
 	for seq, e := range f.pending {
-		if !e.loading {
-			e.deadline = e.capped(now)
-			f.pending[seq] = e
+		if e.loading {
+			continue
 		}
+		e.deadline = now.Add(loadFenceTTL)
+		if !e.overdue && now.Sub(e.started) > loadFenceMax {
+			e.overdue = true
+			r.log.Warn("relay load fence still waiting for a catch-up pass; the room's stream is not trimmed meanwhile", "room", room, "age", now.Sub(e.started))
+		}
+		f.pending[seq] = e
 	}
 	latest := r.pruneLocked(room, f)
 	r.mu.Unlock()
 	if !latest.IsZero() {
-		r.writeFence(ctx, room, latest)
+		r.advertise(ctx, room, f, latest)
 	}
 }
 
-// passEnd clears the loads a completed pass covered.
-func (r *Relay) passEnd(ctx context.Context, room string, snapshot uint64) {
+// passEnd clears the loads a completed pass covered, as passBegin returned them.
+func (r *Relay) passEnd(ctx context.Context, room string, covered map[uint64]struct{}) {
+	if len(covered) == 0 {
+		return
+	}
 	f := r.lockFence(room, false)
 	if f == nil {
 		return
 	}
 	defer f.io.Unlock()
-	for seq := range f.pending {
-		if seq <= snapshot {
-			delete(f.pending, seq)
-		}
+	for seq := range covered {
+		delete(f.pending, seq)
 	}
 	latest := r.pruneLocked(room, f)
 	r.mu.Unlock()
-	r.writeFence(ctx, room, latest)
+	r.advertise(ctx, room, f, latest)
 }
 
 // localFenceLive reports whether a load of room on this instance is still fenced.
@@ -211,37 +235,109 @@ func (r *Relay) localFenceLive(room string) bool {
 // loadGen is the newest load of room on this instance; it changes whenever a
 // load starts, even one that is fenced and cleared again in between two reads.
 func (r *Relay) loadGen(room string) uint64 {
-	return r.passBegin(room)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if f, ok := r.fences[room]; ok {
+		return f.last
+	}
+	return 0
+}
+
+// passOwed reports whether rs's reader still owes the room a pass: its first
+// catch-up has not finished, or a replay was asked for and has not.
+func (r *Relay) passOwed(rs *roomState) bool {
+	select {
+	case <-rs.caughtUp:
+	default:
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return rs.replay || rs.replayed != nil
 }
 
 // dropFenceIfIdleLocked forgets room's fence state, when nothing is pending, as
-// the room's relay state is torn down. Caller holds r.mu.
+// the room's relay state is torn down. A fence still being rewritten stays, so
+// its retry can remove the field it left. Caller holds r.mu.
 func (r *Relay) dropFenceIfIdleLocked(room string) {
-	if f, ok := r.fences[room]; ok && r.pruneLocked(room, f).IsZero() {
+	if f, ok := r.fences[room]; ok && !f.unadvertised && r.pruneLocked(room, f).IsZero() {
 		delete(r.fences, room)
+	}
+}
+
+// advertise writes room's fence (see writeFence). On a failure the fence is
+// rewritten in the background until a write lands, since until then another
+// instance can trim what the load needs. Caller holds f.io, not r.mu.
+func (r *Relay) advertise(ctx context.Context, room string, f *loadFence, latest time.Time) {
+	err := r.writeFence(ctx, room, latest)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err == nil {
+		f.unadvertised = false
+		return
+	}
+	if !f.unadvertised {
+		r.log.Warn("relay could not advertise a load fence; retrying until other instances can see it", "room", room, "err", err)
+	}
+	f.unadvertised = true
+	if !f.retrying && !r.closed {
+		// Added under mu while not closed, so Close's bgWG.Wait follows every Add.
+		f.retrying = true
+		r.bgWG.Go(func() { r.retryAdvertise(room, f) })
+	}
+}
+
+// retryAdvertise rewrites f, room's current fence, every loadFenceRetryEvery
+// until a write lands, the fence is written by other means, or the relay closes.
+func (r *Relay) retryAdvertise(room string, f *loadFence) {
+	t := time.NewTicker(loadFenceRetryEvery)
+	defer t.Stop()
+	for attempts := 1; ; attempts++ {
+		<-t.C
+		f.io.Lock()
+		r.mu.Lock()
+		if r.closed || !f.unadvertised || r.fences[room] != f {
+			f.retrying = false
+			r.mu.Unlock()
+			f.io.Unlock()
+			return
+		}
+		latest := r.pruneLocked(room, f)
+		r.mu.Unlock()
+		err := r.writeFence(context.Background(), room, latest)
+		r.mu.Lock()
+		landed := err == nil
+		if landed {
+			f.unadvertised, f.retrying = false, false
+			if _, active := r.rooms[room]; !active {
+				r.dropFenceIfIdleLocked(room)
+			}
+		}
+		r.mu.Unlock()
+		f.io.Unlock()
+		if landed {
+			r.log.Info("relay advertised a load fence after retrying", "room", room, "attempts", attempts)
+			return
+		}
 	}
 }
 
 // writeFence advertises this instance's latest fence deadline for room, or
 // removes its field when latest is zero. Caller holds the fence's io lock.
-func (r *Relay) writeFence(ctx context.Context, room string, latest time.Time) {
+func (r *Relay) writeFence(ctx context.Context, room string, latest time.Time) error {
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadFenceWriteTimeout)
 	defer cancel()
 	key := loadsKey(room)
 	field := strconv.FormatUint(r.clientID, 10)
-	var err error
 	if latest.IsZero() {
-		err = r.client.HDel(wctx, key, field).Err()
-	} else {
-		_, err = r.client.TxPipelined(wctx, func(p goredis.Pipeliner) error {
-			p.HSet(wctx, key, field, latest.Unix())
-			p.Expire(wctx, key, loadFenceMax)
-			return nil
-		})
+		return r.client.HDel(wctx, key, field).Err()
 	}
-	if err != nil {
-		r.log.Warn("relay could not advertise a load fence; other instances may trim what this load needs", "room", room, "err", err)
-	}
+	_, err := r.client.TxPipelined(wctx, func(p goredis.Pipeliner) error {
+		p.HSet(wctx, key, field, latest.Unix())
+		p.Expire(wctx, key, loadFenceMax)
+		return nil
+	})
+	return err
 }
 
 // loadFenced reports whether any instance holds a live load fence on room.

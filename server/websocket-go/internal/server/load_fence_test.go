@@ -67,10 +67,9 @@ func (notLiveFlusher) CheckpointLive(context.Context, string) (bool, error) { re
 // only through this wrapper, so its answer must come through.
 func TestVersionedFlusher_ForwardsCheckpointLive(t *testing.T) {
 	t.Parallel()
-	s := &Server{}
-
 	t.Run("inner reports", func(t *testing.T) {
 		t.Parallel()
+		s := &Server{}
 		live, err := s.VersionedFlusher(notLiveFlusher{}).CheckpointLive(context.Background(), "r")
 		if err != nil || live {
 			t.Errorf("CheckpointLive = %v, %v; want false, nil", live, err)
@@ -79,6 +78,7 @@ func TestVersionedFlusher_ForwardsCheckpointLive(t *testing.T) {
 
 	t.Run("inner cannot tell", func(t *testing.T) {
 		t.Parallel()
+		s := &Server{}
 		live, err := s.VersionedFlusher(plainFlusher{}).CheckpointLive(context.Background(), "r")
 		if err != nil || !live {
 			t.Errorf("CheckpointLive = %v, %v; want true, nil", live, err)

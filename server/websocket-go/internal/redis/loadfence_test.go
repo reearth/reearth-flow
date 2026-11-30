@@ -5,8 +5,11 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	goredis "github.com/redis/go-redis/v9"
 )
 
 // fakeClock is a settable relay clock.
@@ -119,7 +122,10 @@ func TestLoadFence_ExpiresWithoutPass(t *testing.T) {
 	}
 }
 
-func TestLoadFence_RefreshStopsAtCap(t *testing.T) {
+// TestLoadFence_RefreshOutlivesTheCapWhilePassesAreTried: a pass that keeps
+// failing still owes the room the entries it lacks, so its fence must not lapse
+// at loadFenceMax; it lapses only once nothing refreshes it.
+func TestLoadFence_RefreshOutlivesTheCapWhilePassesAreTried(t *testing.T) {
 	t.Parallel()
 	c, mr := newTestClient(t)
 	r, clk := clockedRelay(t, mr.Addr())
@@ -127,23 +133,49 @@ func TestLoadFence_RefreshStopsAtCap(t *testing.T) {
 	const room = "fence-cap"
 
 	r.LoadStarting(ctx, room)(nil)
-	for elapsed := time.Minute; elapsed <= 9*time.Minute; elapsed += time.Minute {
+	for elapsed := time.Minute; elapsed <= loadFenceMax+5*time.Minute; elapsed += time.Minute {
 		clk.advance(time.Minute)
 		r.passRefresh(ctx, room)
 	}
 	if !r.localFenceLive(room) {
-		t.Fatal("a refreshed fence lapsed during a long pass")
+		t.Fatal("a fence lapsed past loadFenceMax while passes were still being tried")
 	}
 	if fenced, err := loadFenced(ctx, c, room, clk.now().Unix()); err != nil || !fenced {
-		t.Fatalf("refreshed redis fence: fenced=%v err=%v", fenced, err)
+		t.Fatalf("redis fence past loadFenceMax while refreshed: fenced=%v err=%v", fenced, err)
 	}
-	clk.advance(time.Minute + time.Second) // past start + loadFenceMax
-	r.passRefresh(ctx, room)
+	clk.advance(loadFenceTTL + time.Second) // nothing refreshes it any more
 	if r.localFenceLive(room) {
-		t.Error("a pass that never ends kept the fence past its cap")
+		t.Error("a fence nothing refreshed outlived loadFenceTTL")
 	}
 	if fenced, err := loadFenced(ctx, c, room, clk.now().Unix()); err != nil || fenced {
-		t.Errorf("redis fence past its cap: fenced=%v err=%v", fenced, err)
+		t.Errorf("redis fence nothing refreshed: fenced=%v err=%v", fenced, err)
+	}
+}
+
+// TestLoadFence_PassSkipsALoadStillReading: a pass that began while a load was
+// still reading storage may have read the stream before the load's snapshot, so
+// it must not clear that load's fence, even once the load finishes during it.
+func TestLoadFence_PassSkipsALoadStillReading(t *testing.T) {
+	t.Parallel()
+	c, mr := newTestClient(t)
+	r, clk := clockedRelay(t, mr.Addr())
+	ctx := context.Background()
+	const room = "fence-reading"
+
+	r.LoadStarting(ctx, room)(nil) // finished before the pass
+	done := r.LoadStarting(ctx, room)
+	covered := r.passBegin(room)
+	done(nil) // finishes during the pass
+	r.passEnd(ctx, room, covered)
+	if !r.localFenceLive(room) {
+		t.Fatal("a pass cleared a load that was still reading storage when it began")
+	}
+	if fenced, err := loadFenced(ctx, c, room, clk.now().Unix()); err != nil || !fenced {
+		t.Fatalf("redis fence of a load the pass did not cover: fenced=%v err=%v", fenced, err)
+	}
+	r.passEnd(ctx, room, r.passBegin(room))
+	if r.localFenceLive(room) {
+		t.Error("a pass that began after the load finished left its fence")
 	}
 }
 
@@ -214,9 +246,9 @@ func TestLoadFence_LongLoadStaysFenced(t *testing.T) {
 	if !r.localFenceLive(room) {
 		t.Fatal("a load that just finished is not fenced until its pass")
 	}
-	clk.advance(loadFenceMax)
+	clk.advance(loadFenceTTL)
 	if r.localFenceLive(room) {
-		t.Error("a load's fence outlived its cap")
+		t.Error("a finished load's fence outlived loadFenceTTL with nothing refreshing it")
 	}
 }
 
@@ -267,5 +299,78 @@ func TestLoadFence_DropRacingALoadKeepsItsFence(t *testing.T) {
 	}
 	if _, ok := fenceField(t, r, room); !ok {
 		t.Error("a load whose fence state was dropped as it began has no redis fence")
+	}
+}
+
+// failFenceWrite fails the fence's HSET pipelines while on is set.
+type failFenceWrite struct {
+	on     atomic.Bool
+	failed atomic.Int64
+}
+
+func (f *failFenceWrite) DialHook(next goredis.DialHook) goredis.DialHook { return next }
+
+func (f *failFenceWrite) ProcessHook(next goredis.ProcessHook) goredis.ProcessHook { return next }
+
+func (f *failFenceWrite) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []goredis.Cmder) error {
+		if f.on.Load() {
+			for _, c := range cmds {
+				if c.Name() == "hset" {
+					f.failed.Add(1)
+					return errors.New("injected fence write failure")
+				}
+			}
+		}
+		return next(ctx, cmds)
+	}
+}
+
+// TestLoadFence_RetriesAFailedWriteUntilItLands: a fence whose write failed
+// was only logged, so other instances never saw the load.
+func TestLoadFence_RetriesAFailedWriteUntilItLands(t *testing.T) {
+	t.Parallel()
+	_, mr := newTestClient(t)
+	r, _ := clockedRelay(t, mr.Addr())
+	hook := &failFenceWrite{}
+	hook.on.Store(true)
+	r.client.AddHook(hook)
+	const room = "fence-retry"
+
+	done := r.LoadStarting(context.Background(), room)
+	if _, ok := fenceField(t, r, room); ok {
+		t.Fatal("setup: the fence write did not fail")
+	}
+	waitFor(t, 3*time.Second, func() bool { return hook.failed.Load() >= 3 })
+	hook.on.Store(false)
+	waitFor(t, 3*time.Second, func() bool { _, ok := fenceField(t, r, room); return ok })
+	done(nil)
+	r.mu.Lock()
+	f := r.fences[room]
+	unadvertised, retrying := f.unadvertised, f.retrying
+	r.mu.Unlock()
+	if unadvertised || retrying {
+		t.Errorf("unadvertised=%v retrying=%v after the write landed", unadvertised, retrying)
+	}
+}
+
+// TestLoadFence_CloseStopsTheRetry: a fence Redis never takes must not hold up
+// Close.
+func TestLoadFence_CloseStopsTheRetry(t *testing.T) {
+	t.Parallel()
+	_, mr := newTestClient(t)
+	r := mustRelay(t, mr.Addr())
+	hook := &failFenceWrite{}
+	hook.on.Store(true)
+	r.client.AddHook(hook)
+	r.LoadStarting(context.Background(), "fence-close")
+	waitFor(t, 3*time.Second, func() bool { return hook.failed.Load() >= 2 })
+
+	start := time.Now()
+	if err := r.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if took := time.Since(start); took > loadFenceWriteTimeout+time.Second {
+		t.Errorf("Close took %v with a fence retry running", took)
 	}
 }

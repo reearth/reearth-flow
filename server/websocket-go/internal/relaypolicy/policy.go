@@ -19,6 +19,29 @@ import (
 // which Yjs ignores.
 var WriteRetryDelays = []time.Duration{100 * time.Millisecond, 400 * time.Millisecond, 1600 * time.Millisecond}
 
+// DrainBudget bounds a writer's drain of its queue when its room deactivates,
+// which RoomDeactivated waits for. Batches it cannot write in time are dropped.
+const DrainBudget = 5 * time.Second
+
+// RetryDeadline reports how long one write attempt may take, and whether there
+// is time for it at all, given a drain deadline (zero for none).
+func RetryDeadline(deadline time.Time, attempt time.Duration) (time.Duration, bool) {
+	if deadline.IsZero() {
+		return attempt, true
+	}
+	left := time.Until(deadline)
+	if left <= 0 {
+		return 0, false
+	}
+	return min(attempt, left), true
+}
+
+// RetryWait reports whether a retry after waiting d still fits before deadline
+// (zero for none); a wait that would end past it is not worth starting.
+func RetryWait(deadline time.Time, d time.Duration) bool {
+	return deadline.IsZero() || time.Until(deadline) > d
+}
+
 // InjectOutcome is what the reader does with an entry after injecting it.
 type InjectOutcome int
 
