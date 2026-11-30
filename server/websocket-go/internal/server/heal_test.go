@@ -271,3 +271,55 @@ func TestHeal_RepublishesARoomTheRelayLostAnUpdateFor(t *testing.T) {
 		t.Fatalf("alice's tab = %q, want %q", alice.doc.GetText("content").ToString(), want)
 	}
 }
+
+// TestHealer_AReloadDoesNotWaitOutTheOldCopysBackoff: ygo gives every load a new
+// doc, so a room reloaded between two ticks is healed at once rather than after
+// the backoff its previous copy had reached.
+func TestHealer_AReloadDoesNotWaitOutTheOldCopysBackoff(t *testing.T) {
+	t.Parallel()
+	h := newHealer()
+	at := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return at }
+	const room = "reloaded"
+	old := crdt.New()
+	for range 6 { // the backoff reaches healMaxRetry
+		if !h.start(room, old, true) {
+			t.Fatal("a due heal did not start")
+		}
+		h.finish(room, true)
+		at = at.Add(healMaxRetry)
+	}
+	at = at.Add(-healMaxRetry + time.Second)
+	if h.start(room, old, true) {
+		t.Fatal("the same copy skipped its backoff")
+	}
+
+	reloaded := crdt.New()
+	if !h.start(room, reloaded, true) {
+		t.Fatal("a reloaded room waited out the backoff of the copy it replaced")
+	}
+	h.finish(room, true)
+	at = at.Add(healFirstRetry)
+	if !h.start(room, reloaded, true) {
+		t.Fatal("the reloaded room's second heal did not start after the first retry")
+	}
+}
+
+// TestHealer_AReloadWaitsForTheOldCopysHealInFlight: a heal still running on the
+// replaced copy is not joined by a second; the next tick starts it.
+func TestHealer_AReloadWaitsForTheOldCopysHealInFlight(t *testing.T) {
+	t.Parallel()
+	h := newHealer()
+	const room = "reloaded"
+	old, reloaded := crdt.New(), crdt.New()
+	if !h.start(room, old, true) {
+		t.Fatal("a first heal did not start")
+	}
+	if h.start(room, reloaded, true) {
+		t.Fatal("a second heal ran beside one in flight")
+	}
+	h.finish(room, true)
+	if !h.start(room, reloaded, true) {
+		t.Fatal("the reloaded room was held by the replaced copy's backoff")
+	}
+}

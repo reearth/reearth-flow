@@ -35,6 +35,7 @@ type healer struct {
 }
 
 type healState struct {
+	doc     *crdt.Doc // the load the backoff belongs to; a reload starts afresh
 	running bool
 	next    time.Time
 	retry   time.Duration
@@ -44,8 +45,10 @@ func newHealer() *healer {
 	return &healer{now: time.Now, rooms: map[string]*healState{}}
 }
 
-// start reports whether a heal of room may begin now, and marks it running.
-func (h *healer) start(room string, parked bool) bool {
+// start reports whether a heal of room's loaded doc may begin now, and marks it
+// running. A room reloaded since its last heal does not wait out the backoff of
+// the copy it replaced: ygo gives every load a new doc.
+func (h *healer) start(room string, doc *crdt.Doc, parked bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	st := h.rooms[room]
@@ -58,8 +61,11 @@ func (h *healer) start(room string, parked bool) bool {
 	if h.stopped {
 		return false
 	}
+	if st != nil && st.doc != doc && !st.running {
+		st = nil
+	}
 	if st == nil {
-		st = &healState{}
+		st = &healState{doc: doc}
 		h.rooms[room] = st
 	}
 	if st.running || h.now().Before(st.next) {
@@ -154,7 +160,7 @@ func (s *Server) healRooms(ctx context.Context) {
 			continue
 		}
 		s.republishIfGap(ctx, room, doc)
-		if s.heals.start(room, isParked(doc)) {
+		if s.heals.start(room, doc, isParked(doc)) {
 			go s.healRoom(ctx, room)
 		}
 	}

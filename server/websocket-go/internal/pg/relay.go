@@ -391,6 +391,11 @@ func (r *Relay) markGap(room string, rs *roomState, reason string, err error) {
 
 func (r *Relay) markGapLocked(room string, rs *roomState, reason string, err error) {
 	rs.outboundGap = true
+	// An evicting state's writer drains after a reload replaced it; the gap goes
+	// to the replacement, whose copy is the one that can be republished.
+	if next, ok := r.rooms[room]; ok && next != rs {
+		next.outboundGap = true
+	}
 	if rs.gapWarned {
 		return
 	}
@@ -541,6 +546,11 @@ func (r *Relay) RoomActivated(room string) {
 		wake:        make(chan struct{}, 1),
 		caughtUp:    make(chan struct{}),
 		done:        make(chan struct{}),
+	}
+	if ok {
+		// It replaces a room whose state is still evicting, and that room's loss
+		// is still owed a republish.
+		rs.outboundGap = old.outboundGap
 	}
 	r.rooms[room] = rs
 	sink := r.sink
