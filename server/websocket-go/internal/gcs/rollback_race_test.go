@@ -120,8 +120,12 @@ func TestFlush_DropsACandidateWhoseMarksWereReadMidRollback(t *testing.T) {
 	a.afterRollbackMark = nil
 	appendOn(t, a, room, 77, rolled, "Z")
 
-	if err := a.flushSnapshotSince(ctx, room, live, before); err != nil {
+	wrote, err := a.flushSnapshotSince(ctx, room, live, before)
+	if err != nil {
 		t.Fatalf("flushSnapshotSince: %v", err)
+	}
+	if wrote {
+		t.Error("flushSnapshotSince reported the pre-rollback candidate written")
 	}
 	if s, err := loadText(t, a, room); err != nil || s != "abcZ" {
 		t.Errorf("Load = %q, %v; want %q: the candidate built before the rollback was applied", s, err, "abcZ")
