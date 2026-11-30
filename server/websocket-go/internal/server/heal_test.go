@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/reearth/reearth-flow/websocket-go/internal/pg"
 	redisrelay "github.com/reearth/reearth-flow/websocket-go/internal/redis"
+	"github.com/reearth/reearth-flow/websocket-go/internal/relaypolicy"
 )
 
 // Both production relays report lost updates: AttachRedisRelay finds this by
@@ -27,8 +29,18 @@ var (
 // so the other instances miss an edit the stream never had.
 type lossyRelay struct {
 	*redisrelay.Relay
-	dropOut atomic.Int32 // outbound sync updates still to drop
-	gap     atomic.Bool  // a lost update to report, as the relay reports its own
+	dropOut  atomic.Int32 // outbound sync updates still to drop
+	keepLost atomic.Bool  // hand dropped updates to the republish, as the relay does its own
+
+	mu   sync.Mutex
+	lost relaypolicy.Lost
+}
+
+// lose records update as one the relay failed to deliver.
+func (l *lossyRelay) lose(update []byte) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lost.Add(cluster.KindSync, update)
 }
 
 func lossy(out **lossyRelay) func(*redisrelay.Relay) cluster.Relay {
@@ -53,13 +65,22 @@ func takeOne(n *atomic.Int32) bool {
 
 func (l *lossyRelay) Publish(ctx context.Context, out cluster.Outbound) error {
 	if out.Kind == cluster.KindSync && takeOne(&l.dropOut) {
+		if l.keepLost.Load() {
+			l.lose(append([]byte(nil), out.Data...))
+		}
 		return nil
 	}
 	return l.Relay.Publish(ctx, out)
 }
 
-func (l *lossyRelay) TakeOutboundGap(room string) bool {
-	return l.gap.Swap(false) || l.Relay.TakeOutboundGap(room)
+func (l *lossyRelay) TakeOutboundGap(room string) (relaypolicy.Lost, bool) {
+	l.mu.Lock()
+	if l.lost.Any() {
+		defer l.mu.Unlock()
+		return l.lost.Take(), true
+	}
+	l.mu.Unlock()
+	return l.Relay.TakeOutboundGap(room)
 }
 
 func (p *lcInstance) parked() bool {
@@ -238,38 +259,86 @@ func TestHeal_BacksOffWhileTheMissingEditExistsNowhere(t *testing.T) {
 	}
 }
 
-// TestHeal_RepublishesARoomTheRelayLostAnUpdateFor: B's relay lost x and nothing
-// builds on it, so nothing parks on A. B republishes its full state and A and
-// alice's tab get x.
-func TestHeal_RepublishesARoomTheRelayLostAnUpdateFor(t *testing.T) {
-	t.Parallel()
+// lostEdit is two instances where B's relay lost x and nothing builds on it, so
+// nothing parks on A.
+type lostEdit struct {
+	A, B  *lcInstance
+	alice *lcTab
+	lr    *lossyRelay
+}
+
+func loseEdit(t *testing.T) lostEdit {
+	t.Helper()
 	e := newLCEnv(t)
 	var lr *lossyRelay
 	A := e.instance("A", testConfig())
 	B := e.instanceWith("B", testConfig(), lossy(&lr))
 	alice := openLCTab(t, A, "alice", 101)
-	defer runtime.KeepAlive(alice)
 	bob := openLCTab(t, B, "bob", 202)
-	defer runtime.KeepAlive(bob)
+	t.Cleanup(func() { runtime.KeepAlive(alice); runtime.KeepAlive(bob) })
 	bob.insertText("b1 ")
 	waitFor(t, "b1 on A", func() bool { return strings.Contains(A.text(), "b1 ") })
 
 	lr.dropOut.Store(1)
-	lr.gap.Store(true)
+	lr.keepLost.Store(true)
 	bob.insertText("x")
 	waitFor(t, "B's relay to drop x", func() bool { return lr.dropOut.Load() == 0 })
 	if within(300*time.Millisecond, func() bool { return strings.Contains(A.text(), "x") }) {
 		t.Fatal("A got x although B's relay dropped it; the test exercises nothing")
 	}
+	return lostEdit{A: A, B: B, alice: alice, lr: lr}
+}
 
-	B.heal(t)
-	want := B.text()
-	if !within(3*time.Second, func() bool { return A.text() == want }) {
-		t.Fatalf("A's copy = %q, want %q", A.text(), want)
+// converged checks that A's copy and alice's tab reach want.
+func (l lostEdit) converged(t *testing.T, want string) {
+	t.Helper()
+	if !within(3*time.Second, func() bool { return l.A.text() == want }) {
+		t.Fatalf("A's copy = %q, want %q", l.A.text(), want)
 	}
-	if !waitForText(t, alice.e2eClient, "content", want) {
-		t.Fatalf("alice's tab = %q, want %q", alice.doc.GetText("content").ToString(), want)
+	if !waitForText(t, l.alice.e2eClient, "content", want) {
+		t.Fatalf("alice's tab = %q, want %q", l.alice.doc.GetText("content").ToString(), want)
 	}
+}
+
+// TestHeal_RepublishesARoomTheRelayLostAnUpdateFor: one tick on B republishes
+// the update its relay lost, and A and alice's tab get x.
+func TestHeal_RepublishesARoomTheRelayLostAnUpdateFor(t *testing.T) {
+	t.Parallel()
+	l := loseEdit(t)
+	l.B.heal(t)
+	l.converged(t, l.B.text())
+}
+
+// TestHeal_RepublishesALostUpdateTheLoadedCopyLacks: a room reloaded before its
+// lost update was stored loads without it, so republishing the loaded copy would
+// send everything but that update. The lost update itself is sent.
+func TestHeal_RepublishesALostUpdateTheLoadedCopyLacks(t *testing.T) {
+	t.Parallel()
+	l := loseEdit(t)
+	l.B.heal(t) // x reaches A
+	l.converged(t, l.B.text())
+
+	other := crdt.New()
+	txt := other.GetText("content")
+	other.Transact(func(txn *crdt.Transaction) { txt.Insert(txn, 0, "z", nil) })
+	l.lr.lose(crdt.EncodeStateAsUpdateV1(other, nil)) // lost by the copy B replaced
+	l.B.heal(t)
+	if !within(3*time.Second, func() bool { return strings.Contains(l.A.text(), "z") }) {
+		t.Fatalf("A's copy = %q, want the lost z", l.A.text())
+	}
+	if strings.Contains(l.B.text(), "z") {
+		t.Fatal("B's copy has z; the test exercises nothing")
+	}
+}
+
+// TestHeal_RepublishesTheStateWhenTooManyWereLost: past the relay's cap the lost
+// updates are not kept, so B sends its loaded copy and stored state instead.
+func TestHeal_RepublishesTheStateWhenTooManyWereLost(t *testing.T) {
+	t.Parallel()
+	l := loseEdit(t)
+	l.lr.lose(make([]byte, relaypolicy.LostCap+1))
+	l.B.heal(t)
+	l.converged(t, l.B.text())
 }
 
 // TestHealer_AReloadDoesNotWaitOutTheOldCopysBackoff: ygo gives every load a new

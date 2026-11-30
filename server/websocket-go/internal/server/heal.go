@@ -7,6 +7,8 @@ import (
 
 	"github.com/reearth/ygo/cluster"
 	"github.com/reearth/ygo/crdt"
+
+	"github.com/reearth/reearth-flow/websocket-go/internal/relaypolicy"
 )
 
 // A copy of a room that missed an edit parks every later edit that builds on it,
@@ -17,10 +19,10 @@ const (
 	healMaxRetry   = 15 * time.Minute
 )
 
-// gapTaker is a relay that reports, once, that an update for a room failed to
-// reach the other instances.
+// gapTaker is a relay that hands over, once, the updates for a room that failed
+// to reach the other instances.
 type gapTaker interface {
-	TakeOutboundGap(room string) bool
+	TakeOutboundGap(room string) (relaypolicy.Lost, bool)
 }
 
 // healer tracks, per room, the heal in flight and when the next may start.
@@ -159,7 +161,7 @@ func (s *Server) healRooms(ctx context.Context) {
 		if doc == nil {
 			continue
 		}
-		s.republishIfGap(ctx, room, doc)
+		s.republishIfGap(ctx, room)
 		if s.heals.start(room, doc, isParked(doc)) {
 			go s.healRoom(ctx, room)
 		}
@@ -167,18 +169,56 @@ func (s *Server) healRooms(ctx context.Context) {
 	s.heals.forget(rooms)
 }
 
-// republishIfGap sends room's full state to the other instances once the relay
-// reports that an update for it never reached them.
-func (s *Server) republishIfGap(ctx context.Context, room string, doc *crdt.Doc) {
-	if s.gaps == nil || !s.gaps.TakeOutboundGap(room) {
+// republishIfGap sends the other instances the updates for room that the relay
+// lost. They are published themselves, since the loaded copy may be a reload
+// that never had them; a relay that kept too many to hold sends what this
+// instance has instead. A republish the relay loses is kept for the next tick.
+func (s *Server) republishIfGap(ctx context.Context, room string) {
+	if s.gaps == nil {
 		return
 	}
-	err := s.relay.Publish(ctx, cluster.Outbound{Room: room, Kind: cluster.KindSync, Data: encodeFullState(doc)})
+	lost, ok := s.gaps.TakeOutboundGap(room)
+	if !ok {
+		return
+	}
+	update, err := lost.Update()
 	if err != nil {
-		s.log.Warn("republishing a room the relay lost an update for failed", "room", room, "err", err)
-		return
+		s.log.Warn("merging a room's lost updates failed; republishing its state instead", "room", room, "err", err)
+		update = nil
 	}
-	s.log.Info("republished a room's full state after the relay lost an update for it", "room", room)
+	parts := [][]byte{update}
+	full := lost.Overflow() || err != nil
+	if full {
+		parts = append(parts, s.republishState(ctx, room)...)
+	}
+	for _, data := range parts {
+		if len(data) == 0 {
+			continue
+		}
+		if err := s.relay.Publish(ctx, cluster.Outbound{Room: room, Kind: cluster.KindSync, Data: data}); err != nil {
+			s.log.Warn("republishing a room the relay lost updates for failed", "room", room, "err", err)
+			return
+		}
+	}
+	s.log.Info("republished the updates the relay lost for a room", "room", room, "full_state", full)
+}
+
+// republishState is what this instance has of room when its lost updates were
+// not all kept: the loaded copy and the stored state, which holds every update
+// this instance has persisted.
+func (s *Server) republishState(ctx context.Context, room string) [][]byte {
+	var parts [][]byte
+	if doc := s.ws.GetDoc(room); doc != nil {
+		parts = append(parts, encodeFullState(doc))
+	}
+	if s.stored != nil {
+		state, err := s.stored(ctx, room)
+		if err != nil {
+			s.log.Warn("reading a room's stored state to republish it failed", "room", room, "err", err)
+		}
+		parts = append(parts, state)
+	}
+	return parts
 }
 
 // healRoom folds room's stored state into its copy and logs whether that left
