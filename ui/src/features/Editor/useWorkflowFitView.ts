@@ -6,7 +6,7 @@ import {
 import type { NodesStore } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 
-const FIT_VIEW_PADDING = 0.5;
+const FIT_VIEW_PADDING = "16.7%";
 
 /** Fit anyway if some node never reports a size, so the switch still lands. */
 const MEASURE_TIMEOUT = 500;

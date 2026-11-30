@@ -239,7 +239,7 @@ export default ({
             jobs.push(jobState(data.job.id, data.job.status));
           }
           await updateValue({ jobs });
-          fitView({ duration: 400, padding: 0.5 });
+          fitView({ duration: 400, padding: "16.7%" });
         }
       } finally {
         isStartingRef.current = false;
