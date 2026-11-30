@@ -49,7 +49,17 @@ func readLockName(room string) string { return "read:lock:" + room }
 // FlushRoom persists the room's current in-memory state to GCS while holding
 // read:lock:{room}. No-op when there is no resident state.
 func (f *Flusher) FlushRoom(ctx context.Context, room string) error {
-	return f.withReadLock(ctx, room, func(ctx context.Context) error {
+	_, err := f.CheckpointLive(ctx, room)
+	return err
+}
+
+// CheckpointLive is FlushRoom that also reports whether it wrote the resident
+// document (true) or not (false): none was resident and the checkpoint was
+// rebuilt from storage, or a rollback dropped it. The relay trims a stream only
+// after the former.
+func (f *Flusher) CheckpointLive(ctx context.Context, room string) (live bool, err error) {
+	err = f.withReadLock(ctx, room, func(ctx context.Context) error {
+		live = false
 		// Write the COMPLETE state as doc_v2 (not an incremental update): the Rust
 		// reader loads doc_v2 alone and folds no tail updates, so a Go-flushed room
 		// must leave a complete doc_v2 for cross-implementation cold-loads.
@@ -67,7 +77,9 @@ func (f *Flusher) FlushRoom(ctx context.Context, room string) error {
 				return err
 			}
 			if state := f.stateOf(room); len(state) > 0 {
-				return f.adapter.flushSnapshotSince(ctx, room, state, before)
+				wrote, err := f.adapter.flushSnapshotSince(ctx, room, state, before)
+				live = wrote
+				return err
 			}
 		}
 		// ygo removes the live doc from GetDoc before firing RoomDeactivated, so
@@ -75,6 +87,7 @@ func (f *Flusher) FlushRoom(ctx context.Context, room string) error {
 		// so the full state is already in GCS: reconstruct it and write doc_v2.
 		return f.adapter.SnapshotFromStore(ctx, room)
 	})
+	return live && err == nil, err
 }
 
 // withReadLock runs fn while holding read:lock:{room}. The lock is best-effort:
