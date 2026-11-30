@@ -117,7 +117,7 @@
   "Download Asset": "Descargar activo",
   "Delete Asset": "Eliminar activo",
   "Are you absolutely sure?": "¿Estás absolutamente seguro?",
-  "This action cannot be undone. Deleting this asset will permanently remove it from your account and may cause issues with any projects or deployments that reference it. Please ensure this asset is no longer in use before proceeding.": "Esta acción no se puede deshacer. Eliminar este activo lo eliminará permanentemente de tu cuenta y puede causar problemas con cualquier proyecto o despliegue que lo haga referencia. Por favor, asegúrate de que este activo ya no esté en uso antes de continuar.",
+  "This action cannot be undone. Deleting this asset will permanently remove it from the workspace and may cause issues with any projects or deployments that reference it. Please ensure this asset is no longer in use before proceeding.": "Esta acción no se puede deshacer. Eliminar este activo lo eliminará permanentemente del espacio de trabajo y puede causar problemas con cualquier proyecto o despliegue que lo haga referencia. Por favor, asegúrate de que este activo ya no esté en uso antes de continuar.",
   "Give your asset name": "Asigna un nombre a tu activo",
   "Are you sure you want to proceed?": "¿Estás seguro de que deseas continuar?",
   "Update Asset": "Actualizar activo",
