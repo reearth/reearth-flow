@@ -64,10 +64,11 @@ impl Storage {
             .concurrent(WRITE_CONCURRENCY)
             .await
             .map_err(|err| format_object_store_error(err, p))?;
-        let result = match w.write(bytes).await {
-            Ok(()) => w.close().await.map(|_| ()),
-            Err(err) => Err(err),
-        };
+        let result = async {
+            w.write(bytes).await?;
+            w.close().await
+        }
+        .await;
         if let Err(err) = result {
             // Discard uploaded parts. A no-op if no multipart upload was started.
             if let Err(abort_err) = w.abort().await {
@@ -79,40 +80,6 @@ impl Storage {
             return Err(format_object_store_error(err, p));
         }
         Ok(())
-    }
-
-    /// Like [`Storage::put`], but after a failed write, an object of the
-    /// expected size counts as written (the response was lost).
-    ///
-    /// Precondition: no other call writes `location`.
-    pub async fn put_idempotent(&self, location: &Path, bytes: Bytes) -> Result<()> {
-        let p = location.to_str().ok_or(object_store::Error::InvalidPath {
-            source: object_store::path::Error::InvalidPath {
-                path: format!("{location:?}").into(),
-            },
-        })?;
-        let size = bytes.len() as u64;
-        match self.put(location, bytes).await {
-            Ok(()) => Ok(()),
-            Err(err) => {
-                if self.has_object_with_size(p, size).await.unwrap_or(false) {
-                    warn!(
-                        "Write to {p} reported an error, but the object exists with the expected size; treating as written: {err}"
-                    );
-                    Ok(())
-                } else {
-                    Err(err)
-                }
-            }
-        }
-    }
-
-    async fn has_object_with_size(&self, p: &str, size: u64) -> Result<bool> {
-        match self.inner.stat(p).await {
-            Ok(meta) => Ok(meta.content_length() == size),
-            Err(err) if err.kind() == opendal::ErrorKind::NotFound => Ok(false),
-            Err(err) => Err(format_object_store_error(err, p)),
-        }
     }
 
     pub async fn create_dir(&self, location: &Path) -> Result<()> {
@@ -378,36 +345,18 @@ mod tests {
         object_store
     }
 
-    fn memory_store() -> Storage {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
-        Storage::new(Uri::for_test("ram://"), op)
-    }
-
-    async fn read_all(store: &Storage, path: &Path) -> Bytes {
-        store.get(path).await.unwrap().bytes().await.unwrap()
-    }
-
     #[tokio::test]
     async fn test_put_larger_than_chunk() {
-        let store = memory_store();
+        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let store = Storage::new(Uri::for_test("ram://"), op);
         let path = Path::new("/data/large.bin");
         let bytes: Bytes = (0..(2 * WRITE_CHUNK_SIZE + 123))
             .map(|i| (i % 251) as u8)
             .collect::<Vec<_>>()
             .into();
         store.put(path, bytes.clone()).await.unwrap();
-        assert_eq!(read_all(&store, path).await, bytes);
-    }
-
-    #[tokio::test]
-    async fn test_put_idempotent_writes_missing_object() {
-        let store = memory_store();
-        let path = Path::new("/data/new.txt");
-        store
-            .put_idempotent(path, Bytes::from_static(b"hello"))
-            .await
-            .unwrap();
-        assert_eq!(read_all(&store, path).await, Bytes::from_static(b"hello"));
+        let read = store.get(path).await.unwrap().bytes().await.unwrap();
+        assert_eq!(read, bytes);
     }
 
     #[tokio::test]
