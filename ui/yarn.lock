@@ -2501,119 +2501,121 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@navaramap/core@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/core@npm:0.3.1"
+"@navaramap/core@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/core@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
-    d3: "npm:7.9.0"
-  checksum: 10c0/1674bd17458ef4ea397d004a75e00c1b721f4a5877bc44e41a8cf5d2a3528b4b01c85b6e8d2c39b0f2ddd6764b323ae5611d3d19534d885bcd16c4f3da32b5a0
+    d3: "npm:7.9.2"
+  checksum: 10c0/7ea7e4db1a3d9ac0a99e34998b2cf28f08c903f1dcb2911cc606620d80837ad0000191c863d4ba9fe6d9ab54626a1db7a4b08085b05481b149ef6d168fcdf3f9
   languageName: node
   linkType: hard
 
-"@navaramap/engine-api@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/engine-api@npm:0.3.1"
-  checksum: 10c0/6e5681b41c5bd558c1720551fd6422b6cecc9837cabca51bd1d6a899f6b4d896a524a2b05b91f5dd5e2991e33cc6de3b3ba4eb964411a32a643b3aa0e68a13e8
+"@navaramap/engine-api@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/engine-api@npm:0.3.2-nightly.92.gba0d360"
+  checksum: 10c0/5af34774f644f15894bf2feb6c529ef734c30a606470a4547797d583dd463652a16ec1082e92110cda7e612a338cb372479aaf3fe3abda92049f5a3536524d41
   languageName: node
   linkType: hard
 
-"@navaramap/engine-font-worker@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/engine-font-worker@npm:0.3.1"
-  checksum: 10c0/77cfe320df39d20b900236a8d1e23eda32d76a80d7f00f0ad83e4e63a22a692bee8f8d37a7ead929c10bee4f381030354f91ea9a9029e44ae1c63ba9b14b5e6c
+"@navaramap/engine-font-worker@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/engine-font-worker@npm:0.3.2-nightly.92.gba0d360"
+  checksum: 10c0/c7f150d851295db6d760eac68af1d422077143c1f4709582be582082e44d9b079acea7f5a4f874bc38ed05f8a79a0f93f351e63c7e49043c23d7a7815d4b117b
   languageName: node
   linkType: hard
 
-"@navaramap/engine-worker@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/engine-worker@npm:0.3.1"
-  checksum: 10c0/fa62cb8b30c07f3b71f8449c7eaba4e7a79c220f809276bef97a966dd72546404e1a780c4883c7f04f7ab0e4f416fc77910755a9b5fac1e030211524042632b9
+"@navaramap/engine-worker@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/engine-worker@npm:0.3.2-nightly.92.gba0d360"
+  checksum: 10c0/6c609b44fec34316ec93c64bc273ddd9c4a8f0aadbee1a2c67469cb63c9f77532efba6f098a4bc7fa32c90d61dd3c292af2c6a92ce6f5cfde17814e67fddd615
   languageName: node
   linkType: hard
 
-"@navaramap/engine@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/engine@npm:0.3.1"
-  checksum: 10c0/12e4dfa154d3bfc469ff6b5c4ad61f08745937504093590d8e57a102e3ebc3a898bdce1d070cee01a0fe362fb140c04c099aeecfd1af832cfff048f6d5f7b6dd
+"@navaramap/engine@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/engine@npm:0.3.2-nightly.92.gba0d360"
+  checksum: 10c0/5d8588e2e23e4488f85d9f54f7611fc1a24657fd09e7c3236e92e6caf43909804353661f8ac69b314e9195c7c30faebe13cfc720eb49909995c59087532be508
   languageName: node
   linkType: hard
 
-"@navaramap/font@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/font@npm:0.3.1"
+"@navaramap/font@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/font@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
-    "@navaramap/engine-api": "npm:0.3.1"
-    "@navaramap/engine-font-worker": "npm:0.3.1"
-    "@navaramap/worker": "npm:0.3.1"
-    three: "npm:0.186.1"
-  checksum: 10c0/f8b25f396dbdedab582d71d1b83e65bdc04ccc1af34b0771ea098e0f0c4860b3653747cbba6d307108e2e95c656472f471ab517e8ccab251d2d58b4dd28fc1db
-  languageName: node
-  linkType: hard
-
-"@navaramap/three-api@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/three-api@npm:0.3.1"
-  dependencies:
-    "@navaramap/core": "npm:0.3.1"
-    "@navaramap/engine-api": "npm:0.3.1"
+    "@navaramap/engine-api": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-font-worker": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/worker": "npm:0.3.2-nightly.92.gba0d360"
   peerDependencies:
     three: ">=0.183.0"
-  checksum: 10c0/52bf9aa171f3c54a5589203810c6ec9e34ad8028b215e4dbffad794104727daf2f7d705fc629807387d52efaadb9b233d0aa47e7b9beb3cba6671acd305c7435
+  checksum: 10c0/7e8f8fcb16189c594d707e828f910990d682a5677329402bb3bf9385d0110bdbc85f198a4576b4886a248ece2d8b35a996b91c4b4fccf059f88196ad39b5ccb3
   languageName: node
   linkType: hard
 
-"@navaramap/three-csm@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/three-csm@npm:0.3.1"
+"@navaramap/three-api@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/three-api@npm:0.3.2-nightly.92.gba0d360"
+  dependencies:
+    "@navaramap/core": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-api": "npm:0.3.2-nightly.92.gba0d360"
   peerDependencies:
     three: ">=0.183.0"
-  checksum: 10c0/72f90302ae3de24e25f786a51000b647f962f44e115a234f80b504fa0201a32c320c6658f49c110651d09221c6b6a56f9fe0777b36e1ddcab792ce38075885b6
+  checksum: 10c0/a9c3aad596b1e4a516ea166a0a2aa7a8898bab566804ee3881d2727654332f832de57def39cfd61d5780fedefafb561d70b78aa2885e4d93b57940c824a2f186
   languageName: node
   linkType: hard
 
-"@navaramap/three-default-descs@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/three-default-descs@npm:0.3.1"
+"@navaramap/three-csm@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/three-csm@npm:0.3.2-nightly.92.gba0d360"
+  peerDependencies:
+    three: ">=0.183.0"
+  checksum: 10c0/5188c4d84fa0b77704d1c1519a37c17580986745554c647ca3318b829f05873607a866f86c7ced6792d296bd99179556fe10092217bff27d0ab0bb2fe354800e
+  languageName: node
+  linkType: hard
+
+"@navaramap/three-default-descs@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/three-default-descs@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
     "@sparkjsdev/spark": "npm:2.4.0"
     "@takram/three-atmosphere": "npm:0.19.1"
     "@takram/three-clouds": "npm:0.7.6"
     "@takram/three-geospatial": "npm:0.9.1"
     "@takram/three-geospatial-effects": "npm:0.6.4"
-    n8ao: "npm:2.0.1"
+    n8ao: "npm:2.1.0"
+    opentype.js: "npm:2.0.0"
     tiny-invariant: "npm:1.3.3"
   peerDependencies:
-    "@navaramap/three": 0.3.1
+    "@navaramap/three": 0.3.2-nightly.92.gba0d360
     postprocessing: ">=6.38.0"
     three: ">=0.183.0"
-  checksum: 10c0/d229230651878c6a6685d29a67c8c55b83eba87894f13b20ba45e1907a79526dbfb2355086689ffe7ea914c50a4f05a5f775f9f1b967ae2ed5ae5eed59134352
+  checksum: 10c0/3478f61cb9dfac857adcf13c1e6e01a84a8a1c2050b6b108ea19eba1d4db3cbbaeb43eaa0b5f90083df6a77685b2228e34d457f6cf7afab7547816434d4223a7
   languageName: node
   linkType: hard
 
-"@navaramap/three-default-plugin@npm:^0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/three-default-plugin@npm:0.3.1"
+"@navaramap/three-default-plugin@npm:nightly":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/three-default-plugin@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
-    "@navaramap/three-default-descs": "npm:0.3.1"
+    "@navaramap/three-default-descs": "npm:0.3.2-nightly.92.gba0d360"
   peerDependencies:
-    "@navaramap/three": 0.3.1
-  checksum: 10c0/ed93a3c497e4f38df5ec14e575d29fc07d01b833e35678e9088d00d4964ac5be1531d409fe4a01ebd6b8fdbdb9c5df06bfa7ed6c73d3b986be187f67b1b8977b
+    "@navaramap/three": 0.3.2-nightly.92.gba0d360
+  checksum: 10c0/890160a3eeba3b3d3ea5e6ca6ad2c2f1f069e8e39805a501b6967c4867840030cac476865cd3992b01cd382e74acb1acbe690a77a8fdb68a4dd7a0ad443714ed
   languageName: node
   linkType: hard
 
-"@navaramap/three@npm:^0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/three@npm:0.3.1"
+"@navaramap/three@npm:nightly":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/three@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
-    "@navaramap/core": "npm:0.3.1"
-    "@navaramap/engine": "npm:0.3.1"
-    "@navaramap/engine-api": "npm:0.3.1"
-    "@navaramap/engine-font-worker": "npm:0.3.1"
-    "@navaramap/engine-worker": "npm:0.3.1"
-    "@navaramap/font": "npm:0.3.1"
-    "@navaramap/three-api": "npm:0.3.1"
-    "@navaramap/three-csm": "npm:0.3.1"
-    "@navaramap/worker": "npm:0.3.1"
+    "@navaramap/core": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-api": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-font-worker": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-worker": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/font": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/three-api": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/three-csm": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/worker": "npm:0.3.2-nightly.92.gba0d360"
     "@takram/three-atmosphere": "npm:0.19.1"
     "@takram/three-clouds": "npm:0.7.6"
     "@takram/three-geospatial": "npm:0.9.1"
@@ -2625,18 +2627,18 @@ __metadata:
   peerDependencies:
     postprocessing: ">=6.38.0"
     three: ">=0.183.0"
-  checksum: 10c0/5cc56c34e0a636de6b84e887808e45b3d763f07026002069023c23ee01b6646ca10be1cd1481a96f2f774432e4bea3f00a2180d0c2c6d60ef5035282645edec6
+  checksum: 10c0/211c115be9472674b26229dc3e9ae4b80ed840a785fb80848abaae159db5030c0fa7e3f1141b30243492e4367e0b75bd92ee76ba8ac4276cb8a290d08c7404c9
   languageName: node
   linkType: hard
 
-"@navaramap/worker@npm:0.3.1":
-  version: 0.3.1
-  resolution: "@navaramap/worker@npm:0.3.1"
+"@navaramap/worker@npm:0.3.2-nightly.92.gba0d360":
+  version: 0.3.2-nightly.92.gba0d360
+  resolution: "@navaramap/worker@npm:0.3.2-nightly.92.gba0d360"
   dependencies:
-    "@navaramap/core": "npm:0.3.1"
-    "@navaramap/engine-worker": "npm:0.3.1"
+    "@navaramap/core": "npm:0.3.2-nightly.92.gba0d360"
+    "@navaramap/engine-worker": "npm:0.3.2-nightly.92.gba0d360"
     workerpool: "npm:10.0.3"
-  checksum: 10c0/6e9ff373c81f9d7f86dc522749ffa5fc5da9299d53b669c3c093d6b9ebe316720b6890287b9b8edd7b84ad8d116f8e6680999a66de257935171f2eda295fed35
+  checksum: 10c0/f143a557e0da4d77e948269e3225479544d9fe8d734d5d20e5927fa186d6545e47b99c1d92f6b8ad47be36827da2092493fc44ad74de78d73764feb6f6493a30
   languageName: node
   linkType: hard
 
@@ -3504,8 +3506,8 @@ __metadata:
     "@graphql-tools/schema": "npm:11.0.10"
     "@graphql-tools/utils": "npm:13.2.3"
     "@monaco-editor/react": "npm:4.7.0"
-    "@navaramap/three": "npm:^0.3.1"
-    "@navaramap/three-default-plugin": "npm:^0.3.1"
+    "@navaramap/three": "npm:nightly"
+    "@navaramap/three-default-plugin": "npm:nightly"
     "@parcel/watcher": "npm:2.6.0"
     "@phosphor-icons/react": "npm:2.1.10"
     "@react-three/drei": "npm:10.7.9"
@@ -7327,7 +7329,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-array@npm:3, d3-array@npm:^3.2.4":
+"d3-array@npm:^3.2.4, d3-array@npm:^3.2.5":
   version: 3.2.5
   resolution: "d3-array@npm:3.2.5"
   dependencies:
@@ -7336,14 +7338,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-axis@npm:3":
+"d3-axis@npm:^3.0.1":
   version: 3.0.1
   resolution: "d3-axis@npm:3.0.1"
   checksum: 10c0/7b95b1c72fb24e1b499598ef3a5226c713910131300779f2ceb28e3302e712e7721baf4a6404c4cae8963b0f0e135cb04d21d4bc587475a45000644ff662ab97
   languageName: node
   linkType: hard
 
-"d3-brush@npm:3":
+"d3-brush@npm:^3.0.1":
   version: 3.0.1
   resolution: "d3-brush@npm:3.0.1"
   dependencies:
@@ -7356,7 +7358,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-chord@npm:3":
+"d3-chord@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-chord@npm:3.0.2"
   dependencies:
@@ -7372,14 +7374,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-color@npm:3":
+"d3-color@npm:^3.1.1":
   version: 3.1.1
   resolution: "d3-color@npm:3.1.1"
   checksum: 10c0/2ff5524c39469eca2d20d33b441c68429c39a19bdd9b6a7d9ddc0e6267d47a9a7ec9a3d013ba7b9dce5bfb1f4f04fe5a8dabdf3c13a9514dbc5907ef3e076953
   languageName: node
   linkType: hard
 
-"d3-contour@npm:4":
+"d3-contour@npm:^4.0.3":
   version: 4.0.3
   resolution: "d3-contour@npm:4.0.3"
   dependencies:
@@ -7388,7 +7390,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-delaunay@npm:6":
+"d3-delaunay@npm:^6.0.6":
   version: 6.0.6
   resolution: "d3-delaunay@npm:6.0.6"
   dependencies:
@@ -7404,7 +7406,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-dispatch@npm:3":
+"d3-dispatch@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-dispatch@npm:3.0.2"
   checksum: 10c0/5a2215a341aa8b027e5d8a5760496ac70fca957bb03bb066c6550db1fbd81f1c4800a3af688946a3ce781dcaadb94e1642220bca18876c32c952a12370f4256c
@@ -7421,7 +7423,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-drag@npm:3":
+"d3-drag@npm:^3.0.1":
   version: 3.0.1
   resolution: "d3-drag@npm:3.0.1"
   dependencies:
@@ -7452,7 +7454,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-dsv@npm:3":
+"d3-dsv@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-dsv@npm:3.0.2"
   dependencies:
@@ -7480,14 +7482,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-ease@npm:3":
+"d3-ease@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-ease@npm:3.0.2"
   checksum: 10c0/1e4aefa32246830d0f43b59c823201392a9ca8e9ce39587f3aadf32c9adce23add29d84bf7d68bf15c25050356bf4307dbb125cd9726524b98d7ff5ea0e73eef
   languageName: node
   linkType: hard
 
-"d3-fetch@npm:3":
+"d3-fetch@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-fetch@npm:3.0.2"
   dependencies:
@@ -7496,7 +7498,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-force@npm:3":
+"d3-force@npm:^3.0.1":
   version: 3.0.1
   resolution: "d3-force@npm:3.0.1"
   dependencies:
@@ -7514,14 +7516,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-format@npm:3":
+"d3-format@npm:^3.1.3":
   version: 3.1.3
   resolution: "d3-format@npm:3.1.3"
   checksum: 10c0/3cab2232239797711be706ce6a803420879abc84962abeeab062dae3c77e5b0827c0db6233c2d0901e78c4f5edd484a85fea0d36bf4952e69fafe0006dcaa5ca
   languageName: node
   linkType: hard
 
-"d3-geo@npm:3":
+"d3-geo@npm:^3.1.2":
   version: 3.1.2
   resolution: "d3-geo@npm:3.1.2"
   dependencies:
@@ -7530,7 +7532,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-hierarchy@npm:3":
+"d3-hierarchy@npm:^3.1.3":
   version: 3.1.3
   resolution: "d3-hierarchy@npm:3.1.3"
   checksum: 10c0/539382d5eabac5ef18b8f8c5b601511183e0496d9d42c15b802e7af37f76ae3bbe4f52326a686c21ff58e38f3fc0b0d4342640ddd5685243d5496da47c725561
@@ -7546,7 +7548,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-interpolate@npm:3":
+"d3-interpolate@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-interpolate@npm:3.0.2"
   dependencies:
@@ -7562,14 +7564,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-path@npm:3, d3-path@npm:^3.1.1":
+"d3-path@npm:^3.1.1":
   version: 3.1.1
   resolution: "d3-path@npm:3.1.1"
   checksum: 10c0/abcf3c2cd8fb0861d96ce7290c349557d2328c018f7a65cbd05fed4af77b492c34a65feba2ae52634a7273df0e7830813a5a00859f90079d5c4f129c08bfe3b6
   languageName: node
   linkType: hard
 
-"d3-polygon@npm:3":
+"d3-polygon@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-polygon@npm:3.0.2"
   checksum: 10c0/d4c3ee86bcbafd8f9cb21e300f906bca4369f1102d3a09f783b3bd2d743d5f7698c4c9c77dd36a466acfcef7855e3fa9283e682b5a0a0ce1a47fc19294806080
@@ -7583,21 +7585,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-quadtree@npm:3":
+"d3-quadtree@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-quadtree@npm:3.0.2"
   checksum: 10c0/f4c9d970785467c858306bda91d2340053304e73727d6359ffffc4a46a617256afb24a66ff6d0fc64e19cc59a93ae988a01276353a7bcf0c463db69d51e597f7
   languageName: node
   linkType: hard
 
-"d3-random@npm:3":
+"d3-random@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-random@npm:3.0.2"
   checksum: 10c0/ffe94741a4e994216fbcfbcf8bc47138a239b02e589a89e1ca75a99f35112e54f83c5e7da8c964fbecee4d41224c6d6e97d49e8303a403fdc6ea77ba74b5842f
   languageName: node
   linkType: hard
 
-"d3-scale-chromatic@npm:3":
+"d3-scale-chromatic@npm:^3.1.1":
   version: 3.1.1
   resolution: "d3-scale-chromatic@npm:3.1.1"
   dependencies:
@@ -7608,7 +7610,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-scale@npm:1 - 4, d3-scale@npm:4":
+"d3-scale@npm:1 - 4, d3-scale@npm:^4.0.3":
   version: 4.0.3
   resolution: "d3-scale@npm:4.0.3"
   dependencies:
@@ -7628,7 +7630,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-shape@npm:3":
+"d3-selection@npm:^3.0.1":
+  version: 3.0.1
+  resolution: "d3-selection@npm:3.0.1"
+  checksum: 10c0/7efd83b1bd6ce00e791e2eaa721ce9413d15f7037fa4c30b2106e80c147be6f37ad5ebf4bf2c0a7118b984b68a4ee92780dc91ae418a72e1fce0534d4c09d5a3
+  languageName: node
+  linkType: hard
+
+"d3-shape@npm:^3.2.1":
   version: 3.2.1
   resolution: "d3-shape@npm:3.2.1"
   dependencies:
@@ -7646,7 +7655,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-time-format@npm:4":
+"d3-time-format@npm:^4.1.1":
   version: 4.1.1
   resolution: "d3-time-format@npm:4.1.1"
   dependencies:
@@ -7664,7 +7673,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-time@npm:3":
+"d3-time@npm:^3.1.1":
   version: 3.1.1
   resolution: "d3-time@npm:3.1.1"
   dependencies:
@@ -7680,7 +7689,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-timer@npm:3":
+"d3-timer@npm:^3.0.2":
   version: 3.0.2
   resolution: "d3-timer@npm:3.0.2"
   checksum: 10c0/79c189d9596fda50ddac39b1f0b3976d466504c9d0f4d68e2ff3616a3d7506901797de371cf88264f77759d1f0e0f01faedfb6ed3082bf4cabdde855d91ef378
@@ -7702,16 +7711,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3-zoom@npm:3":
-  version: 3.0.1
-  resolution: "d3-zoom@npm:3.0.1"
+"d3-transition@npm:^3.0.2":
+  version: 3.0.2
+  resolution: "d3-transition@npm:3.0.2"
   dependencies:
+    d3-color: "npm:1 - 3"
     d3-dispatch: "npm:1 - 3"
-    d3-drag: "npm:2 - 3"
+    d3-ease: "npm:1 - 3"
     d3-interpolate: "npm:1 - 3"
-    d3-selection: "npm:2 - 3"
-    d3-transition: "npm:2 - 3"
-  checksum: 10c0/0d19ed18cafa08de623ff0a8dd55fe9526a404e652fa70b361d02fd760a6c53659a8c892cdc2ec9196c795595eaab6acbea21fb6033ab44c586c7bb31ca1d09c
+    d3-timer: "npm:1 - 3"
+  peerDependencies:
+    d3-selection: 2 - 3
+  checksum: 10c0/44e389a5599c6eb24d3f70f7367a661060b12f98a6fa10279255e6c171c23b07b8b77dad0df0fd6d4ef4225d1bb5747bfdc2a5131a1c55dc08980c6e87e1dbab
   languageName: node
   linkType: hard
 
@@ -7728,41 +7739,54 @@ __metadata:
   languageName: node
   linkType: hard
 
-"d3@npm:7.9.0":
-  version: 7.9.0
-  resolution: "d3@npm:7.9.0"
+"d3-zoom@npm:^3.0.1":
+  version: 3.0.1
+  resolution: "d3-zoom@npm:3.0.1"
   dependencies:
-    d3-array: "npm:3"
-    d3-axis: "npm:3"
-    d3-brush: "npm:3"
-    d3-chord: "npm:3"
-    d3-color: "npm:3"
-    d3-contour: "npm:4"
-    d3-delaunay: "npm:6"
-    d3-dispatch: "npm:3"
-    d3-drag: "npm:3"
-    d3-dsv: "npm:3"
-    d3-ease: "npm:3"
-    d3-fetch: "npm:3"
-    d3-force: "npm:3"
-    d3-format: "npm:3"
-    d3-geo: "npm:3"
-    d3-hierarchy: "npm:3"
-    d3-interpolate: "npm:3"
-    d3-path: "npm:3"
-    d3-polygon: "npm:3"
-    d3-quadtree: "npm:3"
-    d3-random: "npm:3"
-    d3-scale: "npm:4"
-    d3-scale-chromatic: "npm:3"
-    d3-selection: "npm:3"
-    d3-shape: "npm:3"
-    d3-time: "npm:3"
-    d3-time-format: "npm:4"
-    d3-timer: "npm:3"
-    d3-transition: "npm:3"
-    d3-zoom: "npm:3"
-  checksum: 10c0/3dd9c08c73cfaa69c70c49e603c85e049c3904664d9c79a1a52a0f52795828a1ff23592dc9a7b2257e711d68a615472a13103c212032f38e016d609796e087e8
+    d3-dispatch: "npm:1 - 3"
+    d3-drag: "npm:2 - 3"
+    d3-interpolate: "npm:1 - 3"
+    d3-selection: "npm:2 - 3"
+    d3-transition: "npm:2 - 3"
+  checksum: 10c0/0d19ed18cafa08de623ff0a8dd55fe9526a404e652fa70b361d02fd760a6c53659a8c892cdc2ec9196c795595eaab6acbea21fb6033ab44c586c7bb31ca1d09c
+  languageName: node
+  linkType: hard
+
+"d3@npm:7.9.2":
+  version: 7.9.2
+  resolution: "d3@npm:7.9.2"
+  dependencies:
+    d3-array: "npm:^3.2.5"
+    d3-axis: "npm:^3.0.1"
+    d3-brush: "npm:^3.0.1"
+    d3-chord: "npm:^3.0.2"
+    d3-color: "npm:^3.1.1"
+    d3-contour: "npm:^4.0.3"
+    d3-delaunay: "npm:^6.0.6"
+    d3-dispatch: "npm:^3.0.2"
+    d3-drag: "npm:^3.0.1"
+    d3-dsv: "npm:^3.0.2"
+    d3-ease: "npm:^3.0.2"
+    d3-fetch: "npm:^3.0.2"
+    d3-force: "npm:^3.0.1"
+    d3-format: "npm:^3.1.3"
+    d3-geo: "npm:^3.1.2"
+    d3-hierarchy: "npm:^3.1.3"
+    d3-interpolate: "npm:^3.0.2"
+    d3-path: "npm:^3.1.1"
+    d3-polygon: "npm:^3.0.2"
+    d3-quadtree: "npm:^3.0.2"
+    d3-random: "npm:^3.0.2"
+    d3-scale: "npm:^4.0.3"
+    d3-scale-chromatic: "npm:^3.1.1"
+    d3-selection: "npm:^3.0.1"
+    d3-shape: "npm:^3.2.1"
+    d3-time: "npm:^3.1.1"
+    d3-time-format: "npm:^4.1.1"
+    d3-timer: "npm:^3.0.2"
+    d3-transition: "npm:^3.0.2"
+    d3-zoom: "npm:^3.0.1"
+  checksum: 10c0/779dab79424e3d9cea7151059e6770369f13d5e7dc11eb6d08ead0e9bf5dbca134b32b6559a635ca6c62b18e7cba202919931cafa54a6306c305d190a8b6c502
   languageName: node
   linkType: hard
 
@@ -12160,13 +12184,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"n8ao@npm:2.0.1":
-  version: 2.0.1
-  resolution: "n8ao@npm:2.0.1"
+"n8ao@npm:2.1.0":
+  version: 2.1.0
+  resolution: "n8ao@npm:2.1.0"
   peerDependencies:
     postprocessing: ">=6.30.0"
     three: ">=0.137"
-  checksum: 10c0/f0269375fb4219be7eb79343feb2205e6eee6529c94fd3bbbac8898c2a8ad4acac9f6f20ce58f4c5493bf1802a2066fc23dab5797acc7225fd9f73db3e65d35a
+  checksum: 10c0/71ec328861506dbb409fa8a6b3e0c554f3f1a627a3344e68f5499ea9a08f7843f095b4d63bce3bda846c12038f726736e1c0661a97255067d2d79f2fc3963145
   languageName: node
   linkType: hard
 
@@ -12463,6 +12487,15 @@ __metadata:
     jose: "npm:^6.2.2"
     oauth4webapi: "npm:^3.8.5"
   checksum: 10c0/bb062df77d48368f99f776f26d94e11053da80b89d2baeea9f069b7a2b359ef5dc10e0c9b0f9a90fb361eded7ff02dba3f5419b8909ec3f0c379d09807824c49
+  languageName: node
+  linkType: hard
+
+"opentype.js@npm:2.0.0":
+  version: 2.0.0
+  resolution: "opentype.js@npm:2.0.0"
+  bin:
+    ot: bin/ot
+  checksum: 10c0/85539aca7b99ec10019adcdd2bcc74d0ab2757277f775394826db0fb465c5e075fa67cff83ce30082c990640225c1c678ddd23c1ba1c9580d167335ad5300b91
   languageName: node
   linkType: hard
 
@@ -14672,13 +14705,6 @@ __metadata:
   peerDependencies:
     three: ">=0.128.0"
   checksum: 10c0/6d04a3e6e1cf5a23e1d8807085609e5cfa999d342a8f4a3168432c4152e99ab555f7fd7ab22903d9639f33d8d19d2183c62931be34ad6c3ac8bd3ed879d973c2
-  languageName: node
-  linkType: hard
-
-"three@npm:0.186.1":
-  version: 0.186.1
-  resolution: "three@npm:0.186.1"
-  checksum: 10c0/8c8ed2d421da7cb4459bf3ad2961770d35173ef80885a594cb22fb44d275a9ba534b7ae92e93c99f50691b67febb913363ec5b64105fb7647289771d2bd32bc8
   languageName: node
   linkType: hard
 
