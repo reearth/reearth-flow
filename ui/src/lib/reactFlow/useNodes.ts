@@ -53,7 +53,7 @@ export default ({
   const { handleNodesDropInBatch } = useBatch();
 
   const handleNodesChange: OnNodesChange<Node> = useCallback(
-    (changes) => onNodesChange?.(changes),
+    (changes) => onNodesChange?.(changes.toArray()),
     [onNodesChange],
   );
 
@@ -249,11 +249,14 @@ export default ({
               droppedNode.handles?.find((h) => h.type === "source")?.id ?? null;
           }
 
+          const inEdgeId = generateUUID();
+          const outEdgeId = generateUUID();
           const addChanges: EdgeChange[] = [
             {
+              id: inEdgeId,
               type: "add" as const,
               item: {
-                id: generateUUID(),
+                id: inEdgeId,
                 source: e.source,
                 target: droppedNode.id,
                 sourceHandle: e.sourceHandle ?? null,
@@ -261,9 +264,10 @@ export default ({
               },
             },
             {
+              id: outEdgeId,
               type: "add" as const,
               item: {
-                id: generateUUID(),
+                id: outEdgeId,
                 source: droppedNode.id,
                 target: e.target,
                 sourceHandle: droppedNodeSourceHandle,
@@ -293,10 +297,10 @@ export default ({
           item: node,
         }));
 
-        handleNodesChange(changes);
+        onNodesChange?.(changes);
       }
     },
-    [handleNodesDropInBatch, handleNodesChange],
+    [handleNodesDropInBatch, onNodesChange],
   );
 
   const handleNodeDragStop: OnNodeDrag<Node> = useCallback(

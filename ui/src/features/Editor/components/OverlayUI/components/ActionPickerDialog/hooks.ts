@@ -240,16 +240,20 @@ export default ({
             id: e.id,
             type: "remove" as const,
           }));
-          const addChanges: EdgeChange[] = outgoingEdges.map((e) => ({
-            type: "add" as const,
-            item: {
-              id: generateUUID(),
-              source: newNode.id,
-              target: e.target,
-              sourceHandle: e.sourceHandle ?? null,
-              targetHandle: e.targetHandle ?? null,
-            },
-          }));
+          const addChanges: EdgeChange[] = outgoingEdges.map((e) => {
+            const id = generateUUID();
+            return {
+              id,
+              type: "add" as const,
+              item: {
+                id,
+                source: newNode.id,
+                target: e.target,
+                sourceHandle: e.sourceHandle ?? null,
+                targetHandle: e.targetHandle ?? null,
+              },
+            };
+          });
           onEdgesChange?.([...removeChanges, ...addChanges]);
         }
       }

@@ -7,8 +7,8 @@ let state: { nodeLookup: Map<string, any> };
 
 vi.mock("@xyflow/react", () => ({
   useReactFlow: () => ({ fitView }),
-  useStoreApi: () => ({ getState: () => state }),
-  useStore: (selector: (s: typeof state) => unknown) => selector(state),
+  useReactFlowStoreApi: () => ({ nodesStore: { getState: () => state } }),
+  useNodesStore: (selector: (s: typeof state) => unknown) => selector(state),
 }));
 
 const nodes = (...sizes: [number, number][]) => ({
