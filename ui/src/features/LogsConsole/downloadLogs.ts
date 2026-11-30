@@ -1,5 +1,4 @@
 import type { UserFacingLog } from "@flow/types";
-import { formatTimestamp } from "@flow/utils";
 
 export type LogDownloadFormat = "csv" | "json";
 
@@ -14,6 +13,20 @@ export type LogCsvHeaders = {
 const BOM = "﻿";
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 
+const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+
+const csvTimestamp = (input: string) => {
+  const date = new Date(input);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+};
+
+const utcOffset = (date: Date) => {
+  const minutes = -date.getTimezoneOffset();
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+};
+
 const csvField = (value: string | undefined) => {
   const text = value ?? "";
   const safe = FORMULA_TRIGGER.test(text) ? `'${text}` : text;
@@ -27,14 +40,14 @@ export const logsToCsv = (
   BOM +
   [
     [
-      headers.timestamp,
+      `${headers.timestamp} (${utcOffset(new Date(logs[0]?.timestamp ?? Date.now()))})`,
       headers.nodeId,
       headers.nodeName,
       headers.level,
       headers.message,
     ],
     ...logs.map(({ timestamp, nodeId, nodeName, level, message }) => [
-      formatTimestamp(timestamp),
+      csvTimestamp(timestamp),
       nodeId,
       nodeName,
       level,

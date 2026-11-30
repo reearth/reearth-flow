@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { UserFacingLog } from "@flow/types";
 import { UserFacingLogLevel } from "@flow/types";
-import { formatTimestamp } from "@flow/utils";
 
 import { logsToCsv, logsToJson } from "./downloadLogs";
 
@@ -292,17 +291,24 @@ const headers = {
 
 describe("logsToCsv", () => {
   test("starts with a BOM so Excel reads UTF-8, then a header row and one row per log", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
     const csv = logsToCsv(
-      [liveLog("job-a", "first"), liveLog("job-a", "読み込み完了")],
+      [
+        liveLog("job-a", "first"),
+        {
+          ...liveLog("job-a", "読み込み完了"),
+          timestamp: "2026-10-07T10:00:00.123456789Z",
+        },
+      ],
       headers,
     );
-    const time = formatTimestamp("2026-10-07T10:00:00Z");
+    vi.unstubAllEnvs();
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv.slice(1).split("\r\n")).toEqual([
-      '"Timestamp","Action Id","Action Name","Status","Message"',
-      `"${time}","node-1","Reader","INFO","first"`,
-      `"${time}","node-1","Reader","INFO","読み込み完了"`,
+      '"Timestamp (UTC+09:00)","Action Id","Action Name","Status","Message"',
+      '"2026-10-07 19:00:00.000","node-1","Reader","INFO","first"',
+      '"2026-10-07 19:00:00.123","node-1","Reader","INFO","読み込み完了"',
       "",
     ]);
   });
