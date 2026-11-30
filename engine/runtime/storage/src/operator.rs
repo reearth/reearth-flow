@@ -23,11 +23,7 @@ pub(crate) fn resolve_operator(uri: &Uri) -> Result<Operator> {
     }
 }
 
-/// Builds an operator with timeout, logging and metrics layers.
-///
-/// `retry` adds a [`RetryLayer`]. Use it only for remote backends: local IO
-/// errors are rarely transient, and retrying a partially completed local write
-/// can duplicate data.
+/// `retry` adds a [`RetryLayer`]. Use it only for remote backends.
 pub(crate) fn build_operator<B: Builder>(builder: B, retry: bool) -> Result<Operator> {
     let op = Operator::new(builder)?
         .layer(
