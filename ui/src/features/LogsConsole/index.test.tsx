@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { UserFacingLog } from "@flow/types";
 import { UserFacingLogLevel } from "@flow/types";
+import { formatTimestamp } from "@flow/utils";
 
-import { logsToJsonl } from "./downloadLogs";
+import { logsToCsv, logsToJson } from "./downloadLogs";
 
 import LogsConsole from ".";
 
@@ -221,16 +222,10 @@ describe("LogsConsole", () => {
     ).toBeDisabled();
   });
 
-  test("downloads the stored log file of a finished run, named for the job", async () => {
-    jobs["job-a"] = finishedJob("job-a");
-    liveLogs["job-a"] = [liveLog("job-a", "live line")];
-    fetchMock.mockResolvedValue({
-      ok: true,
-      text: () => Promise.resolve(logLine("from the stored file")),
-    });
-    let blob: Blob | undefined;
+  const captureDownload = () => {
+    const download: { blob?: Blob; name?: string } = {};
     const createObjectURL = vi.fn((b: Blob) => {
-      blob = b;
+      download.blob = b;
       return "blob:logs";
     });
     const revokeObjectURL = vi.fn();
@@ -238,35 +233,126 @@ describe("LogsConsole", () => {
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(function (this: HTMLAnchorElement) {
-        expect(this.download).toBe("job_job-a_logs.jsonl");
+        download.name = this.download;
         expect(this.href).toBe("blob:logs");
       });
+    return { download, click, revokeObjectURL };
+  };
 
+  const renderFinishedWithStoredFile = async () => {
+    jobs["job-a"] = finishedJob("job-a");
+    liveLogs["job-a"] = [liveLog("job-a", "live line")];
+    fetchMock.mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve(logLine("from the stored file")),
+    });
     render(<LogsConsole jobId="job-a" />);
     await screen.findByText("from the stored file");
+  };
+
+  test("downloads the stored log file of a finished run as CSV, named for the job", async () => {
+    const { download, click, revokeObjectURL } = captureDownload();
+    await renderFinishedWithStoredFile();
+
     fireEvent.click(screen.getByRole("button", { name: "Download Logs" }));
 
     expect(click).toHaveBeenCalledOnce();
+    expect(download.name).toBe("job_job-a_logs.csv");
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:logs");
-    const text = await blob?.text();
+    const text = await download.blob?.text();
     expect(text).toContain("from the stored file");
     expect(text).not.toContain("live line");
     click.mockRestore();
   });
+
+  test("offers a JSON download from the format menu", async () => {
+    const { download, click } = captureDownload();
+    await renderFinishedWithStoredFile();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download Format" }));
+    fireEvent.click(await screen.findByText("Download as JSON"));
+
+    expect(click).toHaveBeenCalledOnce();
+    expect(download.name).toBe("job_job-a_logs.json");
+    const parsed = JSON.parse((await download.blob?.text()) ?? "");
+    expect(parsed.jobId).toBe("job-a");
+    expect(parsed.logs).toHaveLength(1);
+    expect(parsed.logs[0].message).toBe("from the stored file");
+    click.mockRestore();
+  });
 });
 
-describe("logsToJsonl", () => {
-  test("writes one log per line with the stored file's fields", () => {
-    const jsonl = logsToJsonl([
-      liveLog("job-a", "first"),
-      liveLog("job-a", "second"),
-    ]);
-    const lines = jsonl
-      .trimEnd()
-      .split("\n")
-      .map((l) => JSON.parse(l));
+const headers = {
+  timestamp: "Timestamp",
+  nodeId: "Action Id",
+  nodeName: "Action Name",
+  level: "Status",
+  message: "Message",
+};
 
-    expect(lines).toEqual([
+describe("logsToCsv", () => {
+  test("starts with a BOM so Excel reads UTF-8, then a header row and one row per log", () => {
+    const csv = logsToCsv(
+      [liveLog("job-a", "first"), liveLog("job-a", "読み込み完了")],
+      headers,
+    );
+    const time = formatTimestamp("2026-10-07T10:00:00Z");
+
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv.slice(1).split("\r\n")).toEqual([
+      '"Timestamp","Action Id","Action Name","Status","Message"',
+      `"${time}","node-1","Reader","INFO","first"`,
+      `"${time}","node-1","Reader","INFO","読み込み完了"`,
+      "",
+    ]);
+  });
+
+  test("keeps commas, quotes and line breaks inside one field", () => {
+    const csv = logsToCsv(
+      [liveLog("job-a", 'bad value "x", at\nline 2')],
+      headers,
+    );
+
+    expect(csv).toContain('"bad value ""x"", at\nline 2"');
+  });
+
+  test.each(["=SUM(A1)", "+1", "-1", "@cmd"])(
+    "stops Excel running %s as a formula",
+    (message) => {
+      const csv = logsToCsv([liveLog("job-a", message)], headers);
+
+      expect(csv).toContain(`"'${message}"`);
+    },
+  );
+
+  test("writes empty cells for a log without a node", () => {
+    const csv = logsToCsv(
+      [
+        {
+          ...liveLog("job-a", "job level"),
+          nodeId: undefined,
+          nodeName: undefined,
+        },
+      ],
+      headers,
+    );
+
+    expect(csv).toContain(',"","","INFO","job level"');
+  });
+});
+
+describe("logsToJson", () => {
+  test("wraps the stored file's fields with the job id", () => {
+    const parsed = JSON.parse(
+      logsToJson("job-a", [
+        liveLog("job-a", "first"),
+        liveLog("job-a", "second"),
+      ]),
+    );
+
+    expect(parsed.jobId).toBe("job-a");
+    expect(typeof parsed.exportedAt).toBe("string");
+    expect(parsed.logs).toEqual([
       {
         timestamp: "2026-10-07T10:00:00Z",
         level: "INFO",
@@ -282,10 +368,5 @@ describe("logsToJsonl", () => {
         message: "second",
       },
     ]);
-    expect(jsonl.endsWith("\n")).toBe(true);
-  });
-
-  test("is empty for no logs", () => {
-    expect(logsToJsonl([])).toBe("");
   });
 });
