@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/reearth/ygo/awareness"
 	"github.com/reearth/ygo/cluster"
@@ -161,4 +162,43 @@ func TestPayloadInvalid_LargeDependentUpdateIsValid(t *testing.T) {
 	if payloadInvalid(syncIn(diff)) {
 		t.Error("a valid update that parks more than 100,000 items was judged invalid")
 	}
+}
+
+func TestDrain(t *testing.T) {
+	t.Parallel()
+
+	t.Run("active room", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := NewDrain(ctx)
+		defer d.Close()
+		if d.Context().Err() != nil {
+			t.Fatal("the drain context ended while the room is active")
+		}
+		if !d.Wait(10 * time.Millisecond) {
+			t.Error("Wait refused a retry while the room is active")
+		}
+	})
+
+	t.Run("deactivated room", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		d := NewDrain(ctx)
+		defer d.Close()
+		cancel()
+		if d.Context().Err() != nil {
+			t.Fatal("the drain context ended with the room's, not DrainBudget after it")
+		}
+		deadline := time.Now().Add(time.Second)
+		for d.until.Load() == 0 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if d.Wait(DrainBudget + time.Second) {
+			t.Error("Wait allowed a retry whose wait ends past the deadline")
+		}
+		if !d.Wait(10 * time.Millisecond) {
+			t.Error("Wait refused a retry that fits before the deadline")
+		}
+	})
 }

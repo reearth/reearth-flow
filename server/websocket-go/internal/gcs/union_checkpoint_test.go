@@ -969,8 +969,12 @@ func TestWriteUnion_DropsACandidateBuiltBeforeARollback(t *testing.T) {
 		t.Fatalf("PruneAfter: %v", err)
 	}
 
-	if err := a.writeUnionOnce(ctx, room, oid, candidate, before); err != nil {
+	wrote, err := a.writeUnionOnce(ctx, room, oid, candidate, before)
+	if err != nil {
 		t.Fatalf("writeUnionOnce: %v", err)
+	}
+	if wrote {
+		t.Error("writeUnionOnce reported the pre-rollback candidate written")
 	}
 
 	v1, ok, err := a.loadV2(ctx, room)
@@ -1281,8 +1285,12 @@ func TestFlush_DropsACandidateOnceAnAppendClearedTheRollbackCeiling(t *testing.T
 		t.Fatal("setup: the append did not clear the ceiling")
 	}
 
-	if err := a.flushSnapshotSince(ctx, room, candidate, before); err != nil {
+	wrote, err := a.flushSnapshotSince(ctx, room, candidate, before)
+	if err != nil {
 		t.Fatalf("flushSnapshotSince: %v", err)
+	}
+	if wrote {
+		t.Error("flushSnapshotSince reported the pre-rollback candidate written")
 	}
 	lr, err := a.Load(ctx, room)
 	if err != nil {

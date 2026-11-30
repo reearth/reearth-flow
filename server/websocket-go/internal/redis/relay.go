@@ -148,9 +148,15 @@ type roomState struct {
 	// selfApplyUntil: until then the live reader applies this instance's own sync
 	// entries too. A room activated onto this state, onto a fresh state replacing
 	// an evicting one, or left on it by a deactivation, can lack updates the room
-	// it replaces published after the replacement's catch-up read the stream: the retiring room's lane drains after
-	// RoomDeactivated, and a write batch can be retried for about 2 s.
+	// it replaces published after the replacement's catch-up read the stream: the
+	// retiring room's lane drains after RoomDeactivated, and a write batch can be
+	// retried for about 2 s. Zero when no window is open or owed.
 	selfApplyUntil time.Time
+	// selfApplyThrough is the stream's head when the window closed: own sync
+	// entries up to it stay eligible until the cursor passes it, so an entry the
+	// room could not take yet, or one a Redis outage kept the reader from, is
+	// still applied after the window. Empty while the window is open.
+	selfApplyThrough string
 
 	// writeCh is the bounded outbound queue; Publish enqueues non-blockingly.
 	writeCh chan writeItem
@@ -451,7 +457,7 @@ func (r *Relay) RoomActivated(room string) {
 		old.activations++
 		old.replay = true
 		old.replayAsks++
-		old.selfApplyUntil = r.now().Add(selfReplayWindow)
+		r.openSelfApplyLocked(old)
 		if old.replayed == nil {
 			old.replayed = make(chan struct{})
 		}
@@ -472,7 +478,7 @@ func (r *Relay) RoomActivated(room string) {
 	if ok {
 		// It replaces a room whose state is still evicting, so that room can still
 		// publish after this state's catch-up; see roomState.selfApplyUntil.
-		rs.selfApplyUntil = r.now().Add(selfReplayWindow)
+		r.openSelfApplyLocked(rs)
 	}
 	r.rooms[room] = rs
 	sink := r.sink
@@ -707,7 +713,6 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 		}
 		r.mu.Lock()
 		from := rs.lastID
-		applyOwn := r.now().Before(rs.selfApplyUntil)
 		r.mu.Unlock()
 
 		res, err := r.client.XRead(ctx, &goredis.XReadArgs{
@@ -739,7 +744,9 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 		for _, stream := range res {
 			for _, m := range stream.Messages {
 				e := parseEntry(m, r.clientID)
-				if !e.isSelf || (applyOwn && r.applyOwn(room, sink, e)) {
+				// Eligibility is read per entry, after XRead returns: a deactivation
+				// can open a window while the read blocks.
+				if !e.isSelf || (r.selfApplying(ctx, room, rs, e.id) && r.applyOwn(room, sink, e)) {
 					switch r.inject(ctx, room, sink, e, !e.isSelf) {
 					case relaypolicy.Stop:
 						return
@@ -753,6 +760,10 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 		}
 		r.mu.Lock()
 		rs.lastID = newLast
+		if rs.selfApplyThrough != "" && !streamIDBefore(newLast, rs.selfApplyThrough) {
+			// Every own entry the window owed has been read past.
+			rs.selfApplyUntil, rs.selfApplyThrough = time.Time{}, ""
+		}
 		r.mu.Unlock()
 		if held {
 			select {
@@ -776,19 +787,27 @@ func (r *Relay) replayIfAsked(ctx context.Context, room string, rs *roomState, s
 		return false
 	}
 	last, err := r.catchUp(ctx, room, sink)
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if err != nil {
+		r.mu.Lock()
 		rs.replay = true
 		rs.replayAsks++
+		r.mu.Unlock()
 		if errors.Is(err, errStopReading) {
 			return true
 		}
 		if ctx.Err() == nil {
 			r.log.Debug("relay replay failed", "room", room, "err", err)
 		}
+		// Pace the retry: the live read returns at once while the stream has
+		// entries past the cursor, and the next pass rescans from the start.
+		select {
+		case <-ctx.Done():
+		case <-time.After(readBackoff):
+		}
 		return false
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if streamIDBefore(rs.lastID, last) {
 		rs.lastID = last
 	}
@@ -805,6 +824,47 @@ func (r *Relay) replayIfAsked(ctx context.Context, room string, rs *roomState, s
 // reload a room being torn down; a room loaded later gets e from its catch-up.
 func (r *Relay) applyOwn(room string, sink cluster.Sink, e parsedEntry) bool {
 	return e.kind == kindSync && sink.GetDoc(room) != nil
+}
+
+// openSelfApplyLocked opens, or extends, rs's window for applying this
+// instance's own sync entries. Caller holds r.mu.
+func (r *Relay) openSelfApplyLocked(rs *roomState) {
+	rs.selfApplyUntil = r.now().Add(selfReplayWindow)
+	rs.selfApplyThrough = ""
+}
+
+// selfApplying reports whether the live reader applies this instance's own
+// entry id: inside the window, or at or below the stream's head when the window
+// closed. When that head cannot be read yet it says yes, since applying an own
+// entry again is harmless and skipping one the room lacks is not.
+func (r *Relay) selfApplying(ctx context.Context, room string, rs *roomState, id string) bool {
+	r.mu.Lock()
+	until, through := rs.selfApplyUntil, rs.selfApplyThrough
+	r.mu.Unlock()
+	switch {
+	case until.IsZero():
+		return false
+	case r.now().Before(until):
+		return true
+	case through != "":
+		return !streamIDBefore(through, id)
+	}
+	head, err := r.client.XRevRangeN(ctx, streamKey(room), "+", "-", 1).Result()
+	if err != nil {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !rs.selfApplyUntil.Equal(until) || rs.selfApplyThrough != "" {
+		// Reopened, or settled, meanwhile: decide again on the next entry.
+		return true
+	}
+	if len(head) == 0 {
+		rs.selfApplyUntil = time.Time{}
+		return false
+	}
+	rs.selfApplyThrough = head[0].ID
+	return !streamIDBefore(head[0].ID, id)
 }
 
 // errInjectRetry reports an entry the room could not take yet; the reader keeps
@@ -861,6 +921,11 @@ func (r *Relay) heartbeatLoop(ctx context.Context, room string, rs *roomState) {
 			if err := updateHeartbeat(ctx, r.client, room, r.clientID); err != nil {
 				r.log.Debug("relay heartbeat refresh failed", "room", room, "err", err)
 			}
+			// A reader stuck in Inject, or between failed passes, still owes the
+			// room its pass, so its load fences must not lapse meanwhile.
+			if r.passOwed(rs) {
+				r.passRefresh(ctx, room)
+			}
 		}
 	}
 }
@@ -871,39 +936,44 @@ func (r *Relay) heartbeatLoop(ctx context.Context, room string, rs *roomState) {
 func (r *Relay) writeLoop(ctx context.Context, room string, rs *roomState) {
 	defer rs.wg.Done()
 	key := streamKey(room)
+	drain := relaypolicy.NewDrain(ctx)
+	defer drain.Close()
 	for {
 		select {
 		case <-ctx.Done():
-			r.drainRemaining(room, key, rs)
+			r.drainRemaining(drain, room, key, rs)
 			return
 		case first := <-rs.writeCh:
 			batch := r.collectBatch(room, rs, first)
-			r.writeWithRetry(ctx, room, key, rs, batch)
+			r.writeWithRetry(drain, room, key, rs, batch)
 		}
 	}
 }
 
 // writeWithRetry writes a batch, retrying a failure before the writer takes
 // anything else off the queue so this instance's order holds; once every attempt
-// fails, the batch is dropped and the room flagged. It writes even after
-// RoomDeactivated cancels ctx, since a room's last edits are published just
-// before it deactivates and every later edit builds on them.
-func (r *Relay) writeWithRetry(ctx context.Context, room, key string, rs *roomState, batch []writeItem) {
-	for attempt := 0; ; attempt++ {
-		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
-		err := pipelineXAdd(wctx, r.client, key, r.clientID, batch)
+// fails, or the drain's deadline passes, the batch is dropped and the room
+// flagged. See relaypolicy.Drain for why it writes after the room deactivates.
+func (r *Relay) writeWithRetry(drain *relaypolicy.Drain, room, key string, rs *roomState, batch []writeItem) {
+	err := errDrainTimeUp
+	for attempt := 0; drain.Context().Err() == nil; attempt++ {
+		wctx, cancel := context.WithTimeout(drain.Context(), writeTimeout)
+		err = pipelineXAdd(wctx, r.client, key, r.clientID, batch)
 		cancel()
 		if err == nil {
 			return
 		}
-		if attempt == len(relaypolicy.WriteRetryDelays) {
-			r.droppedWrites.Add(uint64(len(batch)))
-			r.markGap(room, rs, "batched XADD failed after retries", err)
-			return
+		if attempt == len(relaypolicy.WriteRetryDelays) || !drain.Wait(relaypolicy.WriteRetryDelays[attempt]) {
+			break
 		}
-		time.Sleep(relaypolicy.WriteRetryDelays[attempt])
 	}
+	r.droppedWrites.Add(uint64(len(batch)))
+	r.markGap(room, rs, "batched XADD failed after retries", err)
 }
+
+// errDrainTimeUp is the reason for a batch the shutdown drain had no time left
+// to write.
+var errDrainTimeUp = errors.New("relay: the shutdown drain ran out of time")
 
 // collectBatch accumulates queued items of the same kind as first, up to that
 // kind's cap, stopping at a kind boundary or when the queue drains.
@@ -939,15 +1009,13 @@ func (r *Relay) requeue(room string, rs *roomState, it writeItem) {
 	}
 }
 
-// drainRemaining flushes items buffered at shutdown, best-effort, on a short
-// background context so the already-cancelled ctx does not abort the XADDs.
-func (r *Relay) drainRemaining(room, key string, rs *roomState) {
+// drainRemaining writes the items buffered at shutdown, each batch retried like
+// any other within the drain's deadline; what it cannot write flags the room.
+func (r *Relay) drainRemaining(drain *relaypolicy.Drain, room, key string, rs *roomState) {
 	n := len(rs.writeCh)
 	if n == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	pending := make([]writeItem, 0, n)
 	for i := 0; i < n; i++ {
 		select {
@@ -965,11 +1033,7 @@ func (r *Relay) drainRemaining(room, key string, rs *roomState) {
 		for end < len(pending) && end < limit && pending[end].kind == first.kind {
 			end++
 		}
-		if err := pipelineXAdd(ctx, r.client, key, r.clientID, pending[:end]); err != nil {
-			r.droppedWrites.Add(uint64(end))
-			r.log.Warn("relay drain XADD failed; instances holding the room miss these updates until they reload it",
-				"room", room, "count", end, "err", err)
-		}
+		r.writeWithRetry(drain, room, key, rs, pending[:end])
 		pending = pending[end:]
 	}
 }
@@ -995,7 +1059,7 @@ func (r *Relay) RoomDeactivated(room string) {
 	rs.activations--
 	if rs.activations > 0 {
 		// The room that left may still publish: its lane drains after this call.
-		rs.selfApplyUntil = r.now().Add(selfReplayWindow)
+		r.openSelfApplyLocked(rs)
 		r.mu.Unlock()
 		return
 	}

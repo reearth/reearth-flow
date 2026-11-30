@@ -14,6 +14,8 @@ import (
 	"github.com/reearth/ygo/cluster"
 	"github.com/reearth/ygo/crdt"
 	ygows "github.com/reearth/ygo/provider/websocket"
+
+	"github.com/reearth/reearth-flow/websocket-go/internal/relaypolicy"
 )
 
 const deliveryRoom = "550e8400-e29b-41d4-a716-446655440077"
@@ -328,5 +330,86 @@ func TestPublish_SkipsALateUpdateNobodyElseHolds(t *testing.T) {
 	}
 	if n := relayA.LateWrites(); n != 0 {
 		t.Errorf("LateWrites = %d, want 0", n)
+	}
+}
+
+// deactivatedDrain is a writer's drain once its room has deactivated.
+func deactivatedDrain(t *testing.T) *relaypolicy.Drain {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	d := relaypolicy.NewDrain(ctx)
+	cancel()
+	t.Cleanup(d.Close)
+	return d
+}
+
+// queuedState is a room state whose write queue holds n sync updates, as a
+// writer finds it when its room deactivates.
+func queuedState(n int) *roomState {
+	rs := &roomState{writeCh: make(chan writeItem, writeQueueCap)}
+	for i := 0; i < n; i++ {
+		rs.writeCh <- writeItem{kind: cluster.KindSync, data: []byte{byte(i)}}
+	}
+	return rs
+}
+
+// TestDrain_RetriesAFailedInsert: the shutdown drain tried each batch once, so
+// a transient failure lost a room's last edits.
+func TestDrain_RetriesAFailedInsert(t *testing.T) {
+	t.Parallel()
+	q := &faultyQ{Pool: newPool(t), failLeft: 2}
+	relay := startRelayOn(t, q, &fakeSink{})
+	rs := queuedState(3)
+
+	relay.drainRemaining(deactivatedDrain(t), deliveryRoom, rs)
+	if q.failures() != 2 || relay.DroppedWrites() != 0 || rs.outboundGap {
+		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", q.failures(), relay.DroppedWrites(), rs.outboundGap)
+	}
+}
+
+// TestDrain_FlagsTheRoomWithinItsBudget: what the drain cannot insert is counted
+// and flagged, within the drain's budget however many batches are queued.
+func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
+	t.Parallel()
+	relay := startRelayOn(t, &faultyQ{Pool: newPool(t), failLeft: -1}, &fakeSink{})
+	rs := queuedState(3 * syncBatch)
+
+	start := time.Now()
+	relay.drainRemaining(deactivatedDrain(t), deliveryRoom, rs)
+	if took := time.Since(start); took > relaypolicy.DrainBudget+time.Second {
+		t.Errorf("the drain took %v, want at most its budget (%v)", took, relaypolicy.DrainBudget)
+	}
+	if d := relay.DroppedWrites(); d != 3*syncBatch {
+		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
+	}
+	relay.mu.Lock()
+	gap := rs.outboundGap
+	relay.mu.Unlock()
+	if !gap {
+		t.Error("a room whose drain dropped updates is not flagged")
+	}
+}
+
+// TestRoomDeactivated_BoundsAFailingWriterByTheDrainBudget: the batch in flight
+// at deactivation, and any taken off the queue after it, retried with no
+// deadline, so RoomDeactivated could wait about 10 s before the drain's own
+// budget even started.
+func TestRoomDeactivated_BoundsAFailingWriterByTheDrainBudget(t *testing.T) {
+	t.Parallel()
+	q := &faultyQ{Pool: newPool(t), failLeft: -1}
+	relay := startRelayOn(t, q, &fakeSink{})
+	relay.RoomActivated(deliveryRoom)
+	for i := 0; i < 3*syncBatch; i++ {
+		publishSync(t, relay, byte(i))
+	}
+	eventually(t, 3*time.Second, "a batch to be in flight", func() bool { return q.failures() >= 1 })
+
+	start := time.Now()
+	relay.RoomDeactivated(deliveryRoom)
+	if took := time.Since(start); took > relaypolicy.DrainBudget+time.Second {
+		t.Errorf("RoomDeactivated took %v with a failing writer, want at most the drain budget (%v)", took, relaypolicy.DrainBudget)
+	}
+	if d := relay.DroppedWrites(); d != 3*syncBatch {
+		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
 	}
 }
