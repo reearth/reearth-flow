@@ -1,10 +1,10 @@
+import { GraphQLClient, type RequestOptions } from 'graphql-request';
+import gql from 'graphql-tag';
+type GraphQLClientRequestHeaders = RequestOptions['requestHeaders'];
 /** Internal type. DO NOT USE DIRECTLY. */
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
-import { GraphQLClient, type RequestOptions } from 'graphql-request';
-import gql from 'graphql-tag';
-type GraphQLClientRequestHeaders = RequestOptions['requestHeaders'];
 export type AddMemberToWorkspaceInput = {
   role: Role;
   userId: string;
@@ -1084,7 +1084,7 @@ export const DeploymentFragmentDoc = gql`
     ...Parameter
   }
 }
-    ${ParameterFragmentDoc}`;
+    `;
 export const ProjectFragmentDoc = gql`
     fragment Project on Project {
   id
@@ -1108,7 +1108,7 @@ export const ProjectFragmentDoc = gql`
   starCount
   starred
 }
-    ${DeploymentFragmentDoc}`;
+    `;
 export const WorkspaceFragmentDoc = gql`
     fragment Workspace on Workspace {
   id
@@ -1161,8 +1161,7 @@ export const TriggerFragmentDoc = gql`
     retryUntil
   }
 }
-    ${DeploymentFragmentDoc}
-${VariableFragmentDoc}`;
+    `;
 export const DiagnosticFragmentDoc = gql`
     fragment Diagnostic on Diagnostic {
   code
@@ -1508,7 +1507,8 @@ export const CreateDeploymentDocument = gql`
     }
   }
 }
-    ${DeploymentFragmentDoc}`;
+    ${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const UpdateDeploymentDocument = gql`
     mutation UpdateDeployment($input: UpdateDeploymentInput!) {
   updateDeployment(input: $input) {
@@ -1517,7 +1517,8 @@ export const UpdateDeploymentDocument = gql`
     }
   }
 }
-    ${DeploymentFragmentDoc}`;
+    ${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const DeleteDeploymentDocument = gql`
     mutation DeleteDeployment($input: DeleteDeploymentInput!) {
   deleteDeployment(input: $input) {
@@ -1552,14 +1553,16 @@ export const GetDeploymentsDocument = gql`
     }
   }
 }
-    ${DeploymentFragmentDoc}`;
+    ${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const GetDeploymentHeadDocument = gql`
     query GetDeploymentHead($input: GetHeadInput!) {
   deploymentHead(input: $input) {
     ...Deployment
   }
 }
-    ${DeploymentFragmentDoc}`;
+    ${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const GetLatestProjectSnapshotDocument = gql`
     query GetLatestProjectSnapshot($projectId: ID!) {
   latestProjectSnapshot(projectId: $projectId) {
@@ -1696,7 +1699,9 @@ export const CreateProjectDocument = gql`
     }
   }
 }
-    ${ProjectFragmentDoc}`;
+    ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const GetProjectsDocument = gql`
     query GetProjects($workspaceId: ID!, $keyword: String, $createdBy: [ID!], $pagination: PageBasedPagination!) {
   projects(
@@ -1716,7 +1721,9 @@ export const GetProjectsDocument = gql`
     }
   }
 }
-    ${ProjectFragmentDoc}`;
+    ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const GetProjectByIdDocument = gql`
     query GetProjectById($projectId: ID!) {
   node(id: $projectId, type: PROJECT) {
@@ -1724,7 +1731,9 @@ export const GetProjectByIdDocument = gql`
     ...Project
   }
 }
-    ${ProjectFragmentDoc}`;
+    ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const UpdateProjectDocument = gql`
     mutation UpdateProject($input: UpdateProjectInput!) {
   updateProject(input: $input) {
@@ -1733,7 +1742,9 @@ export const UpdateProjectDocument = gql`
     }
   }
 }
-    ${ProjectFragmentDoc}`;
+    ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const DeleteProjectDocument = gql`
     mutation DeleteProject($input: DeleteProjectInput!) {
   deleteProject(input: $input) {
@@ -1789,7 +1800,9 @@ export const SetProjectStarDocument = gql`
     }
   }
 }
-    ${ProjectFragmentDoc}`;
+    ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}`;
 export const GetSharedProjectDocument = gql`
     query GetSharedProject($token: String!) {
   sharedProject(token: $token) {
@@ -1802,6 +1815,7 @@ export const GetSharedProjectDocument = gql`
   }
 }
     ${ProjectFragmentDoc}
+${DeploymentFragmentDoc}
 ${ParameterFragmentDoc}`;
 export const GetSharedProjectInfoDocument = gql`
     query GetSharedProjectInfo($projectId: ID!) {
@@ -1852,7 +1866,10 @@ export const CreateTriggerDocument = gql`
     authToken
   }
 }
-    ${TriggerFragmentDoc}`;
+    ${TriggerFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}
+${VariableFragmentDoc}`;
 export const UpdateTriggerDocument = gql`
     mutation UpdateTrigger($input: UpdateTriggerInput!) {
   updateTrigger(input: $input) {
@@ -1862,7 +1879,10 @@ export const UpdateTriggerDocument = gql`
     authToken
   }
 }
-    ${TriggerFragmentDoc}`;
+    ${TriggerFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}
+${VariableFragmentDoc}`;
 export const RegenerateTriggerTokenDocument = gql`
     mutation RegenerateTriggerToken($triggerId: ID!) {
   regenerateTriggerToken(triggerId: $triggerId) {
@@ -1872,7 +1892,10 @@ export const RegenerateTriggerTokenDocument = gql`
     authToken
   }
 }
-    ${TriggerFragmentDoc}`;
+    ${TriggerFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}
+${VariableFragmentDoc}`;
 export const DeleteTriggerDocument = gql`
     mutation DeleteTrigger($triggerId: ID!) {
   deleteTrigger(triggerId: $triggerId)
@@ -1892,7 +1915,10 @@ export const GetTriggersDocument = gql`
     }
   }
 }
-    ${TriggerFragmentDoc}`;
+    ${TriggerFragmentDoc}
+${DeploymentFragmentDoc}
+${ParameterFragmentDoc}
+${VariableFragmentDoc}`;
 export const GetMeDocument = gql`
     query GetMe {
   me {
