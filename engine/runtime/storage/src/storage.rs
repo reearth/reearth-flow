@@ -18,7 +18,6 @@ use opendal::Buffer;
 use opendal::Operator;
 
 use reearth_flow_common::uri::Uri;
-use tracing::info;
 use tracing::warn;
 
 /// Chunk size for [`Storage::put`]. GCS multipart parts must be at least 5 MiB.
@@ -82,14 +81,10 @@ impl Storage {
         Ok(())
     }
 
-    /// Like [`Storage::put`], but an existing object of the same size counts as
-    /// already written.
+    /// Like [`Storage::put`], but after a failed write, an object of the
+    /// expected size counts as written (the response was lost).
     ///
-    /// Checked before writing, to skip objects that a rerun already uploaded,
-    /// and after a failed write, because a write can land even when its
-    /// response is lost and the retry then fails (e.g. overwrite not permitted).
-    /// Only use it for paths owned by a single writer, since any object of the
-    /// same size is accepted.
+    /// Precondition: no other call writes `location`.
     pub async fn put_idempotent(&self, location: &Path, bytes: Bytes) -> Result<()> {
         let p = location.to_str().ok_or(object_store::Error::InvalidPath {
             source: object_store::path::Error::InvalidPath {
@@ -97,10 +92,6 @@ impl Storage {
             },
         })?;
         let size = bytes.len() as u64;
-        if self.has_object_with_size(p, size).await? {
-            info!("Object {p} already exists with the expected size; skipping write");
-            return Ok(());
-        }
         match self.put(location, bytes).await {
             Ok(()) => Ok(()),
             Err(err) => {
@@ -417,33 +408,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(read_all(&store, path).await, Bytes::from_static(b"hello"));
-    }
-
-    #[tokio::test]
-    async fn test_put_idempotent_skips_object_with_same_size() {
-        let store = memory_store();
-        let path = Path::new("/data/existing.txt");
-        store.put(path, Bytes::from_static(b"first")).await.unwrap();
-        store
-            .put_idempotent(path, Bytes::from_static(b"other"))
-            .await
-            .unwrap();
-        assert_eq!(read_all(&store, path).await, Bytes::from_static(b"first"));
-    }
-
-    #[tokio::test]
-    async fn test_put_idempotent_writes_when_size_differs() {
-        let store = memory_store();
-        let path = Path::new("/data/existing.txt");
-        store.put(path, Bytes::from_static(b"short")).await.unwrap();
-        store
-            .put_idempotent(path, Bytes::from_static(b"much longer"))
-            .await
-            .unwrap();
-        assert_eq!(
-            read_all(&store, path).await,
-            Bytes::from_static(b"much longer")
-        );
     }
 
     #[tokio::test]
