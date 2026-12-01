@@ -1,6 +1,6 @@
 import { GraphQLClient } from "graphql-request";
 import type { ReactNode } from "react";
-import { createContext, useState, useEffect, useContext } from "react";
+import { createContext, useState, useEffect, useContext, useRef } from "react";
 
 import { config } from "@flow/config";
 
@@ -25,12 +25,15 @@ export const useGraphQLContext = () => useContext(GraphQLContext);
 export const useGraphQLClient = () => useContext(GraphQLClientContext);
 
 export const GraphQLRequestProvider = ({
-  accesstoken,
+  getAccessToken,
   children,
 }: {
-  accesstoken?: string;
+  getAccessToken?: () => Promise<string>;
   children?: ReactNode;
 }) => {
+  const getAccessTokenRef = useRef(getAccessToken);
+  getAccessTokenRef.current = getAccessToken;
+
   const [graphQLSdk, setGraphQLSdk] = useState<Sdk | undefined>();
   const [graphQLClient, setGraphQLClient] = useState<
     GraphQLClient | undefined
@@ -44,22 +47,21 @@ export const GraphQLRequestProvider = ({
   useEffect(() => {
     if (graphQLSdk) return;
 
-    const headers: HeadersInit = {};
+    const getAuthHeaders = async (): Promise<Record<string, string>> => {
+      if (isMockMode) return { authorization: "Bearer mock-token" };
+      const getToken = getAccessTokenRef.current;
+      if (!getToken) return {};
+      return { authorization: `Bearer ${await getToken()}` };
+    };
 
-    if (accesstoken && !isMockMode) {
-      headers.authorization = `Bearer ${accesstoken}`;
-    } else if (isMockMode) {
-      headers.authorization = "Bearer mock-token";
-    }
     const graphQLClient = new GraphQLClient(endpoint, {
-      headers,
-      requestMiddleware: requestMiddleware(headers),
+      requestMiddleware: requestMiddleware(getAuthHeaders),
     });
 
     const sdk = getSdk(graphQLClient);
     setGraphQLClient(graphQLClient);
     setGraphQLSdk(sdk);
-  }, [graphQLSdk, endpoint, accesstoken, setGraphQLSdk, isMockMode]);
+  }, [graphQLSdk, endpoint, setGraphQLSdk, isMockMode]);
 
   return graphQLSdk ? (
     <GraphQLContext.Provider value={graphQLSdk}>
