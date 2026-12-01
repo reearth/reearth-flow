@@ -402,11 +402,27 @@
             "description": "The maximum value of the range (exclusive)"
           }
         }
+      },
+      "enumI18n": {
+        "MappedValue": {
+          "boolean": {
+            "title": "True or False",
+            "description": "Written as a true/false value."
+          },
+          "number": {
+            "title": "Number",
+            "description": "Written as a number."
+          },
+          "string": {
+            "title": "Text",
+            "description": "Written as text."
+          }
+        }
       }
     },
     {
       "name": "Attribute Table Extractor",
-      "description": "Déplace des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par un attribut de type d'entité. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
+      "description": "Copie des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par un attribut de type d'entité. Un chemin source traite les listes explicitement avec des étapes comme `[]`, `[*]` et `[n]`. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
       "parameterI18n": {
         "": {
           "title": "Paramètres Attribute Table Extractor",
@@ -437,7 +453,7 @@
           },
           "sourcePath": {
             "title": "Source Path",
-            "description": "Where the value is read from, as a space-separated chain of keys walked from the feature's top level. A segment matches either a key in a map or the first matching element of a list, so it works whether a wrapper element appears once or many times."
+            "description": "Where the value is read from, as whitespace-separated steps walked from the feature's top level: `k` takes key `k` of a map, `[]` makes a single value a one-item list, `[*]` expands a list into its items, `[n]` takes item `n` of a list (negative counts from the end), and `[k]` gathers the `k` values of all results into one list. The value is written only when exactly one result remains, e.g. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`."
           }
         }
       },
@@ -684,6 +700,24 @@
                 "description": "Name of the column containing WKT geometry"
               }
             }
+          },
+          "xColumn+yColumn": {
+            "title": "Coordinate Columns",
+            "description": "Geometry stored as separate X, Y, (optional Z) columns",
+            "properties": {
+              "xColumn": {
+                "title": "X Column Name",
+                "description": "Name of the column containing X coordinate (longitude)"
+              },
+              "yColumn": {
+                "title": "Y Column Name",
+                "description": "Name of the column containing Y coordinate (latitude)"
+              },
+              "zColumn": {
+                "title": "Z Column Name",
+                "description": "Optional name of the column containing Z coordinate (elevation)"
+              }
+            }
           }
         }
       }
@@ -736,6 +770,24 @@
               "column": {
                 "title": "WKT Column Name",
                 "description": "Name of the column to write WKT geometry"
+              }
+            }
+          },
+          "xColumn+yColumn": {
+            "title": "Coordinate Columns",
+            "description": "Write geometry as separate X, Y, (optional Z) columns\nNote: Only supports Point geometries. Non-point geometries will be skipped with a warning.",
+            "properties": {
+              "xColumn": {
+                "title": "X Column Name",
+                "description": "Name of the column for X coordinate (longitude)"
+              },
+              "yColumn": {
+                "title": "Y Column Name",
+                "description": "Name of the column for Y coordinate (latitude)"
+              },
+              "zColumn": {
+                "title": "Z Column Name",
+                "description": "Optional name of the column for Z coordinate (elevation)"
               }
             }
           }
@@ -4858,6 +4910,34 @@
         "": {
           "title": "XML Fragmenter Parameters",
           "description": "Configures where the XML document comes from and which of its elements become features."
+        },
+        "attribute": {
+          "title": "XML Attribute",
+          "description": "Attribute holding the XML document: the file path or URL to read when the source is a file, or the XML text itself when the source is text."
+        },
+        "elementsToExclude": {
+          "title": "Elements to Exclude",
+          "description": "Expression returning the list of element names to skip even when they also appear in the matched elements. Return an empty list to match everything."
+        },
+        "elementsToMatch": {
+          "title": "Elements to Match",
+          "description": "Expression returning the list of element names whose subtrees are emitted as fragments. Names include the namespace prefix as written in the document, such as `bldg:Building`."
+        },
+        "source": {
+          "title": "Source",
+          "description": "Whether the XML attribute holds a file path or URL to read, or the XML text itself."
+        }
+      },
+      "enumI18n": {
+        "XmlSource": {
+          "file": {
+            "title": "XML File",
+            "description": "Reads the XML document from the file path or URL held in the attribute."
+          },
+          "text": {
+            "title": "XML Text",
+            "description": "Uses the attribute value itself as the XML document."
+          }
         }
       }
     },
