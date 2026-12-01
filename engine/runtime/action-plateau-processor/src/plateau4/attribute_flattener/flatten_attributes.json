@@ -21,6 +21,11 @@
 			"json_path": "bldg:usage"
 		},
 		{
+			"attribute": "_bldg:usage_code",
+			"data_type": "int",
+			"json_path": "bldg:usage_code"
+		},
+		{
 			"attribute": "bldg:yearOfConstruction",
 			"data_type": "int16",
 			"json_path": "bldg:yearOfConstruction"
@@ -101,9 +106,19 @@
 			"json_path": "uro:BuildingDetailAttribute uro:buildingStructureType"
 		},
 		{
+			"attribute": "_uro:BuildingDetailAttribute_uro:buildingStructureType_code",
+			"data_type": "int",
+			"json_path": "uro:BuildingDetailAttribute uro:buildingStructureType_code"
+		},
+		{
 			"attribute": "uro:BuildingDetailAttribute_uro:fireproofStructureType",
 			"data_type": "buffer",
 			"json_path": "uro:BuildingDetailAttribute uro:fireproofStructureType"
+		},
+		{
+			"attribute": "_uro:BuildingDetailAttribute_uro:fireproofStructureType_code",
+			"data_type": "int",
+			"json_path": "uro:BuildingDetailAttribute uro:fireproofStructureType_code"
 		},
 		{
 			"attribute": "uro:BuildingDetailAttribute_uro:urbanPlanType",
@@ -278,6 +293,11 @@
 			"json_path": "bldg:usage"
 		},
 		{
+			"attribute": "_bldg:usage_code",
+			"data_type": "int",
+			"json_path": "bldg:usage_code"
+		},
+		{
 			"attribute": "bldg:yearOfConstruction",
 			"data_type": "int16",
 			"json_path": "bldg:yearOfConstruction"
@@ -358,9 +378,19 @@
 			"json_path": "uro:BuildingDetailAttribute uro:buildingStructureType"
 		},
 		{
+			"attribute": "_uro:BuildingDetailAttribute_uro:buildingStructureType_code",
+			"data_type": "int",
+			"json_path": "uro:BuildingDetailAttribute uro:buildingStructureType_code"
+		},
+		{
 			"attribute": "uro:BuildingDetailAttribute_uro:fireproofStructureType",
 			"data_type": "buffer",
 			"json_path": "uro:BuildingDetailAttribute uro:fireproofStructureType"
+		},
+		{
+			"attribute": "_uro:BuildingDetailAttribute_uro:fireproofStructureType_code",
+			"data_type": "int",
+			"json_path": "uro:BuildingDetailAttribute uro:fireproofStructureType_code"
 		},
 		{
 			"attribute": "uro:BuildingDetailAttribute_uro:urbanPlanType",
