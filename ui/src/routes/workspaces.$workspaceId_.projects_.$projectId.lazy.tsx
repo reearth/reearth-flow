@@ -7,6 +7,10 @@ import { Button, FlowLogo, LoadingSplashscreen } from "@flow/components";
 import BasicBoiler from "@flow/components/BasicBoiler";
 import ErrorPage from "@flow/components/errors/ErrorPage";
 import { ProjectCorruptionError } from "@flow/errors";
+import {
+  ConnectionBanner,
+  ConnectionFailedPage,
+} from "@flow/features/ConnectionStatus";
 import Editor from "@flow/features/Editor";
 import { ProjectRecoveryDialog } from "@flow/features/Editor/components/OverlayUI/components";
 import {
@@ -104,11 +108,17 @@ const EditorComponent = () => {
     undoTrackerActionWrapper,
     yDocState,
     yAwareness,
+    connectionStatus,
+    retryConnection,
   } = useYjsSetup({
     isProtected: true,
     projectId,
     workflowId: DEFAULT_ENTRY_GRAPH_ID,
   });
+
+  if (!isSynced && connectionStatus === "failed") {
+    return <ConnectionFailedPage onRetry={retryConnection} />;
+  }
 
   return !yWorkflows ||
     !isSynced ||
@@ -116,13 +126,16 @@ const EditorComponent = () => {
     !yAwareness ? (
     <LoadingSplashscreen />
   ) : (
-    <Editor
-      yWorkflows={yWorkflows}
-      undoManager={undoManager}
-      yDoc={yDocState}
-      yAwareness={yAwareness}
-      undoTrackerActionWrapper={undoTrackerActionWrapper}
-    />
+    <>
+      <Editor
+        yWorkflows={yWorkflows}
+        undoManager={undoManager}
+        yDoc={yDocState}
+        yAwareness={yAwareness}
+        undoTrackerActionWrapper={undoTrackerActionWrapper}
+      />
+      <ConnectionBanner status={connectionStatus} onRetry={retryConnection} />
+    </>
   );
 };
 
