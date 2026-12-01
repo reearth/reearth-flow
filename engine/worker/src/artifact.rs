@@ -1,9 +1,12 @@
 use std::{path::MAIN_SEPARATOR, str::FromStr, sync::Arc};
 
-use reearth_flow_common::{dir, uri::Uri};
+use reearth_flow_common::{
+    dir,
+    uri::{Protocol, Uri},
+};
 use reearth_flow_storage::resolve::StorageResolver;
 use tokio::sync::Semaphore;
-use tracing::info;
+use tracing::{info, warn};
 use walkdir::WalkDir;
 
 use reearth_flow_worker::errors::{self, Error};
@@ -103,10 +106,19 @@ pub(crate) async fn upload_artifact(
                     .map_err(Error::failed_to_upload_artifact)?;
 
                 info!("Uploading artifact from {:?} to {:?}", uri, location);
-                root_storage
-                    .put(location.path().as_path(), bytes)
-                    .await
-                    .map_err(Error::failed_to_upload_artifact)?;
+                let path = location.path();
+                if let Err(err) = root_storage.put(path.as_path(), bytes).await {
+                    // Only GCS guarantees an existing object is a completed upload.
+                    // No wildcard, so a new protocol must decide.
+                    let atomic = match location.protocol() {
+                        Protocol::Google => true,
+                        Protocol::File | Protocol::Ram | Protocol::Http | Protocol::Https => false,
+                    };
+                    if !atomic || root_storage.head(path.as_path()).await.is_err() {
+                        return Err(Error::failed_to_upload_artifact(err));
+                    }
+                    warn!("Upload to {location:?} failed but the object exists: {err}");
+                }
                 Ok(())
             }
         })

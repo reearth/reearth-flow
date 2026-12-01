@@ -18,6 +18,13 @@ use opendal::Buffer;
 use opendal::Operator;
 
 use reearth_flow_common::uri::Uri;
+use tracing::warn;
+
+/// Chunk size for [`Storage::put`]. GCS multipart parts must be at least 5 MiB.
+const WRITE_CHUNK_SIZE: usize = 16 * 1024 * 1024;
+
+/// Maximum number of chunks in flight per [`Storage::put`].
+const WRITE_CONCURRENCY: usize = 4;
 
 #[derive(Debug)]
 pub struct Storage {
@@ -39,17 +46,39 @@ impl Storage {
         }
     }
 
+    /// Writes `bytes` to `location` in chunks of [`WRITE_CHUNK_SIZE`].
+    ///
+    /// Each chunk is a separate IO call, so the operator's IO timeout applies
+    /// per chunk rather than to the whole object. On object stores, data larger
+    /// than one chunk goes up as a multipart upload, which is aborted on failure.
     pub async fn put(&self, location: &Path, bytes: Bytes) -> Result<()> {
         let p = location.to_str().ok_or(object_store::Error::InvalidPath {
             source: object_store::path::Error::InvalidPath {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let _ = self
+        let mut w = self
             .inner
-            .write(p, bytes)
+            .writer_with(p)
+            .chunk(WRITE_CHUNK_SIZE)
+            .concurrent(WRITE_CONCURRENCY)
             .await
             .map_err(|err| format_object_store_error(err, p))?;
+        let result = async {
+            w.write(bytes).await?;
+            w.close().await
+        }
+        .await;
+        if let Err(err) = result {
+            // Discard uploaded parts. A no-op if no multipart upload was started.
+            if let Err(abort_err) = w.abort().await {
+                // Fs without an atomic write dir cannot abort.
+                if abort_err.kind() != opendal::ErrorKind::Unsupported {
+                    warn!("Failed to abort write to {p}: {abort_err}");
+                }
+            }
+            return Err(format_object_store_error(err, p));
+        }
         Ok(())
     }
 
@@ -314,6 +343,20 @@ mod tests {
         let bytes = Bytes::from_static(b"hello, world! I am nested.");
         object_store.put(path, bytes).await.unwrap();
         object_store
+    }
+
+    #[tokio::test]
+    async fn test_put_larger_than_chunk() {
+        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let store = Storage::new(Uri::for_test("ram://"), op);
+        let path = Path::new("/data/large.bin");
+        let bytes: Bytes = (0..(2 * WRITE_CHUNK_SIZE + 123))
+            .map(|i| (i % 251) as u8)
+            .collect::<Vec<_>>()
+            .into();
+        store.put(path, bytes.clone()).await.unwrap();
+        let read = store.get(path).await.unwrap().bytes().await.unwrap();
+        assert_eq!(read, bytes);
     }
 
     #[tokio::test]
