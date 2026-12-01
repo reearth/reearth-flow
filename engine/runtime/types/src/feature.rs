@@ -138,7 +138,26 @@ impl From<&Feature> for nusamai_citygml::schema::Schema {
     }
 }
 
+/// Separator between a column key and the display name of the column in a schema feature key:
+/// `{column}@{name}`. A column key cannot have `@`, so the first one in a key is the separator.
+pub const DISPLAY_NAME_SEPARATOR: char = '@';
+
+/// Returns the schema feature key of `column` that states `name` as its display name.
+pub fn named_column_key(column: &str, name: &str) -> String {
+    format!("{column}{DISPLAY_NAME_SEPARATOR}{name}")
+}
+
+/// Splits a schema feature key into the column key and the display name it states, if any.
+pub fn split_named_column_key(key: &str) -> (&str, Option<&str>) {
+    match key.split_once(DISPLAY_NAME_SEPARATOR) {
+        Some((column, name)) => (column, Some(name)),
+        None => (key, None),
+    }
+}
+
 impl From<&Feature> for nusamai_citygml::schema::TypeDef {
+    /// Declares one attribute per key of the schema feature `v`. A `{column}@{name}` key declares
+    /// `column` with `name` as its `original_name`.
     fn from(v: &Feature) -> Self {
         let mut attributes = nusamai_citygml::schema::Map::default();
         for (k, v) in v
@@ -146,8 +165,11 @@ impl From<&Feature> for nusamai_citygml::schema::TypeDef {
             .iter()
             .filter(|(_, v)| v.convertible_nusamai_type_ref())
         {
+            let (column, name) = split_named_column_key(k.as_ref());
             // Use Number as-is without conversion (TypeRef::Integer/Double is auto-determined)
-            attributes.insert(k.to_string(), v.clone().into());
+            let mut attribute: nusamai_citygml::schema::Attribute = v.clone().into();
+            attribute.original_name = name.map(str::to_string);
+            attributes.insert(column.to_string(), attribute);
         }
         nusamai_citygml::schema::TypeDef::Feature(nusamai_citygml::schema::FeatureTypeDef {
             attributes,
@@ -501,5 +523,43 @@ impl Feature {
 
     pub fn update_feature_id(&mut self, feature_id: String) {
         self.metadata.feature_id = Some(feature_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_named_column_key_declares_its_column_with_the_display_name() {
+        let mut feature = Feature::new_with_attributes(Attributes::new());
+        feature.insert(
+            named_column_key("gen_1", "階数"),
+            AttributeValue::default_number(),
+        );
+        feature.insert("gml_id", AttributeValue::default_string());
+        // only the first separator splits the key
+        feature.insert(
+            named_column_key("gen_2", "a@b"),
+            AttributeValue::default_string(),
+        );
+
+        let nusamai_citygml::schema::TypeDef::Feature(typedef) = (&feature).into() else {
+            panic!("a feature type definition");
+        };
+
+        assert_eq!(
+            typedef.attributes.keys().collect::<Vec<_>>(),
+            ["gen_1", "gml_id", "gen_2"]
+        );
+        assert_eq!(
+            typedef.attributes["gen_1"].original_name.as_deref(),
+            Some("階数")
+        );
+        assert_eq!(typedef.attributes["gml_id"].original_name, None);
+        assert_eq!(
+            typedef.attributes["gen_2"].original_name.as_deref(),
+            Some("a@b")
+        );
     }
 }
