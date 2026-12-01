@@ -1,6 +1,6 @@
 import { createLazyFileRoute } from "@tanstack/react-router";
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { LoadingSplashscreen, TooltipProvider } from "@flow/components";
 import EmbedCanvas from "@flow/features/EmbedCanvas";
@@ -20,7 +20,11 @@ export const Route = createLazyFileRoute("/embed/$projectId")({
   ),
 });
 
-type Session = { accessToken?: string; theme?: EmbedTheme };
+type Session = {
+  accessToken?: string;
+  signedIn?: boolean;
+  theme?: EmbedTheme;
+};
 
 const useEmbedSession = () => {
   const [session, setSession] = useState<Session | undefined>();
@@ -47,20 +51,31 @@ const useEmbedSession = () => {
     }
     let cancelled = false;
     (async () => {
-      const accessToken = await getAccessToken().catch(() => undefined);
-      if (!cancelled) setSession({ accessToken });
+      const signedIn = await getAccessToken().then(
+        () => true,
+        () => false,
+      );
+      if (!cancelled) setSession({ signedIn });
     })();
     return () => {
       cancelled = true;
     };
   }, [isConnected, post, getAccessToken]);
 
-  return { session, workflowRequest };
+  const sessionToken = session?.accessToken;
+  const signedIn = session?.signedIn;
+  const getSessionToken = useMemo(() => {
+    if (sessionToken) return () => Promise.resolve(sessionToken);
+    if (signedIn) return getAccessToken;
+    return undefined;
+  }, [sessionToken, signedIn, getAccessToken]);
+
+  return { session, getSessionToken, workflowRequest };
 };
 
 const EmbedRoute = () => {
   const { projectId } = Route.useParams();
-  const { session, workflowRequest } = useEmbedSession();
+  const { session, getSessionToken, workflowRequest } = useEmbedSession();
   const { previewTheme } = useTheme();
 
   useEffect(() => {
@@ -70,7 +85,7 @@ const EmbedRoute = () => {
   if (!session) return <LoadingSplashscreen />;
 
   return (
-    <GraphQLProvider gqlAccessToken={session.accessToken}>
+    <GraphQLProvider getAccessToken={getSessionToken}>
       <I18nProvider>
         <TooltipProvider>
           <ReactFlowProvider>
