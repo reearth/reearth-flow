@@ -173,6 +173,10 @@ func (s *Server) healRooms(ctx context.Context) {
 // lost. They are published themselves, since the loaded copy may be a reload
 // that never had them; a relay that kept too many to hold sends what this
 // instance has instead. A republish the relay loses is kept for the next tick.
+//
+// The relays do not hand an instance its own entries back (Redis only briefly
+// after an activation), so the same updates are first applied to the loaded
+// copy here, or a reload that lacks them would stay behind.
 func (s *Server) republishIfGap(ctx context.Context, room string) {
 	if s.gaps == nil {
 		return
@@ -186,10 +190,18 @@ func (s *Server) republishIfGap(ctx context.Context, room string) {
 		s.log.Warn("merging a room's lost updates failed; republishing its state instead", "room", room, "err", err)
 		update = nil
 	}
-	parts := [][]byte{update}
+	var stored []byte
 	full := lost.Overflow() || err != nil
 	if full {
-		parts = append(parts, s.republishState(ctx, room)...)
+		stored = s.storedForRepublish(ctx, room)
+	}
+	s.applyLocally(ctx, room, update, stored)
+	parts := [][]byte{update}
+	if full {
+		if doc := s.ws.GetDoc(room); doc != nil {
+			parts = append(parts, encodeFullState(doc))
+		}
+		parts = append(parts, stored)
 	}
 	for _, data := range parts {
 		if len(data) == 0 {
@@ -203,22 +215,35 @@ func (s *Server) republishIfGap(ctx context.Context, room string) {
 	s.log.Info("republished the updates the relay lost for a room", "room", room, "full_state", full)
 }
 
-// republishState is what this instance has of room when its lost updates were
-// not all kept: the loaded copy and the stored state, which holds every update
-// this instance has persisted.
-func (s *Server) republishState(ctx context.Context, room string) [][]byte {
-	var parts [][]byte
-	if doc := s.ws.GetDoc(room); doc != nil {
-		parts = append(parts, encodeFullState(doc))
+// storedForRepublish is room's stored state, which holds every update this
+// instance has persisted, for a republish whose lost updates were not all kept.
+func (s *Server) storedForRepublish(ctx context.Context, room string) []byte {
+	if s.stored == nil {
+		return nil
 	}
-	if s.stored != nil {
-		state, err := s.stored(ctx, room)
-		if err != nil {
-			s.log.Warn("reading a room's stored state to republish it failed", "room", room, "err", err)
+	state, err := s.stored(ctx, room)
+	if err != nil {
+		s.log.Warn("reading a room's stored state to republish it failed", "room", room, "err", err)
+	}
+	return state
+}
+
+// applyLocally applies updates to room's loaded copy the way a relay entry is
+// applied: local peers receive what was new and it is not republished. A copy
+// that already holds an update is left as it is. A room no longer loaded is not
+// loaded again for this.
+func (s *Server) applyLocally(ctx context.Context, room string, updates ...[]byte) {
+	for _, data := range updates {
+		if len(data) == 0 {
+			continue
 		}
-		parts = append(parts, state)
+		if s.shuttingDown.Load() || s.ws.GetDoc(room) == nil {
+			return
+		}
+		if err := s.ws.Inject(ctx, cluster.Inbound{Room: room, Kind: cluster.KindSync, Data: data}); err != nil {
+			s.log.Warn("applying a room's lost updates to its loaded copy failed", "room", room, "err", err)
+		}
 	}
-	return parts
 }
 
 // healRoom folds room's stored state into its copy and logs whether that left

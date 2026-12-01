@@ -262,9 +262,9 @@ func TestHeal_BacksOffWhileTheMissingEditExistsNowhere(t *testing.T) {
 // lostEdit is two instances where B's relay lost x and nothing builds on it, so
 // nothing parks on A.
 type lostEdit struct {
-	A, B  *lcInstance
-	alice *lcTab
-	lr    *lossyRelay
+	A, B       *lcInstance
+	alice, bob *lcTab
+	lr         *lossyRelay
 }
 
 func loseEdit(t *testing.T) lostEdit {
@@ -286,7 +286,7 @@ func loseEdit(t *testing.T) lostEdit {
 	if within(300*time.Millisecond, func() bool { return strings.Contains(A.text(), "x") }) {
 		t.Fatal("A got x although B's relay dropped it; the test exercises nothing")
 	}
-	return lostEdit{A: A, B: B, alice: alice, lr: lr}
+	return lostEdit{A: A, B: B, alice: alice, bob: bob, lr: lr}
 }
 
 // converged checks that A's copy and alice's tab reach want.
@@ -309,26 +309,48 @@ func TestHeal_RepublishesARoomTheRelayLostAnUpdateFor(t *testing.T) {
 	l.converged(t, l.B.text())
 }
 
+// lostZ is an update B's loaded copy lacks, as one lost by the copy B replaced
+// when B reloaded before it was stored.
+func lostZ(t *testing.T, B *lcInstance) []byte {
+	t.Helper()
+	other := crdt.New()
+	txt := other.GetText("content")
+	other.Transact(func(txn *crdt.Transaction) { txt.Insert(txn, 0, "z", nil) })
+	if strings.Contains(B.text(), "z") {
+		t.Fatal("B's copy has z; the test exercises nothing")
+	}
+	return crdt.EncodeStateAsUpdateV1(other, nil)
+}
+
+// everyoneHasZ checks that both copies and both tabs reach z.
+func (l lostEdit) everyoneHasZ(t *testing.T) {
+	t.Helper()
+	if !within(3*time.Second, func() bool { return strings.Contains(l.A.text(), "z") }) {
+		t.Fatalf("A's copy = %q, want the lost z", l.A.text())
+	}
+	if !strings.Contains(l.B.text(), "z") {
+		t.Fatalf("B's copy = %q, want the lost z; B's relay does not hand B its own republish", l.B.text())
+	}
+	want := l.B.text()
+	l.converged(t, want)
+	if !waitForText(t, l.bob.e2eClient, "content", want) {
+		t.Fatalf("bob's tab = %q, want %q", l.bob.doc.GetText("content").ToString(), want)
+	}
+}
+
 // TestHeal_RepublishesALostUpdateTheLoadedCopyLacks: a room reloaded before its
 // lost update was stored loads without it, so republishing the loaded copy would
-// send everything but that update. The lost update itself is sent.
+// send everything but that update. The lost update itself is sent, and applied
+// to B's copy too, since B's relay does not hand B its own entries back.
 func TestHeal_RepublishesALostUpdateTheLoadedCopyLacks(t *testing.T) {
 	t.Parallel()
 	l := loseEdit(t)
 	l.B.heal(t) // x reaches A
 	l.converged(t, l.B.text())
 
-	other := crdt.New()
-	txt := other.GetText("content")
-	other.Transact(func(txn *crdt.Transaction) { txt.Insert(txn, 0, "z", nil) })
-	l.lr.lose(crdt.EncodeStateAsUpdateV1(other, nil)) // lost by the copy B replaced
+	l.lr.lose(lostZ(t, l.B))
 	l.B.heal(t)
-	if !within(3*time.Second, func() bool { return strings.Contains(l.A.text(), "z") }) {
-		t.Fatalf("A's copy = %q, want the lost z", l.A.text())
-	}
-	if strings.Contains(l.B.text(), "z") {
-		t.Fatal("B's copy has z; the test exercises nothing")
-	}
+	l.everyoneHasZ(t)
 }
 
 // TestHeal_RepublishesTheStateWhenTooManyWereLost: past the relay's cap the lost
@@ -339,6 +361,26 @@ func TestHeal_RepublishesTheStateWhenTooManyWereLost(t *testing.T) {
 	l.lr.lose(make([]byte, relaypolicy.LostCap+1))
 	l.B.heal(t)
 	l.converged(t, l.B.text())
+}
+
+// TestHeal_AppliesTheStoredStateWhenTooManyWereLost: past the cap, an update
+// only storage holds (the replaced copy stored it after B reloaded) reaches B's
+// copy and bob's tab as well as A.
+func TestHeal_AppliesTheStoredStateWhenTooManyWereLost(t *testing.T) {
+	t.Parallel()
+	l := loseEdit(t)
+	z := lostZ(t, l.B)
+	inner := l.B.s.stored
+	l.B.s.stored = func(ctx context.Context, room string) ([]byte, error) {
+		state, err := inner(ctx, room)
+		if err != nil || len(state) == 0 {
+			return z, err
+		}
+		return crdt.MergeUpdatesV1(state, z)
+	}
+	l.lr.lose(make([]byte, relaypolicy.LostCap+1))
+	l.B.heal(t)
+	l.everyoneHasZ(t)
 }
 
 // TestHealer_AReloadDoesNotWaitOutTheOldCopysBackoff: ygo gives every load a new
