@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
@@ -78,6 +79,13 @@ type roomLock struct {
 	// gates counts the peer updates gateLockedWrite is applying to doc. The
 	// gate repairs the entry itself, before the room sends the update on.
 	gates int
+	// deferred is set when the observer saw an older signed change while a
+	// gate was open and left the repair to it.
+	deferred bool
+	// loadedUnsigned is set while the document still holds the entry the
+	// server did not sign that it was loaded with. The next peer update
+	// repairs it once.
+	loadedUnsigned bool
 	// lastWarn and suppressed rate-limit the warning about unsigned entries,
 	// which a peer can drive as often as it writes.
 	lastWarn   time.Time
@@ -179,18 +187,29 @@ func (l *projectLocks) beginGate(room string, doc *crdt.Doc) *roomLock {
 	return rl
 }
 
-// endGate ends a beginGate.
-func (l *projectLocks) endGate(rl *roomLock) {
+// endGate ends a beginGate. It reports whether the entry needs a repair the
+// gate must make even if the peer's update left the entry alone: one an
+// observer left to an open gate, or the unsigned entry the document was loaded
+// with.
+func (l *projectLocks) endGate(rl *roomLock) (repair bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	rl.gates--
+	repair = rl.deferred || rl.loadedUnsigned
+	rl.deferred, rl.loadedUnsigned = false, false
+	return repair
 }
 
-// gated reports whether a peer update is being applied to rl's document.
-func (l *projectLocks) gated(rl *roomLock) bool {
+// deferToGate leaves a repair to a gate applying a peer update to rl's
+// document, if one is open.
+func (l *projectLocks) deferToGate(rl *roomLock) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return rl.gates > 0
+	if rl.gates == 0 {
+		return false
+	}
+	rl.deferred = true
+	return true
 }
 
 // warnUnsigned reports whether to log an unsigned entry now, and how many were
@@ -241,7 +260,9 @@ func (s *Server) watchProjectLock(_ context.Context, room string, doc *crdt.Doc)
 		// An entry the server did not sign reads as no change. One written
 		// before entries were repaired came back with the document; the next
 		// peer update repairs it (see gateLockedWrite).
-		rl.latest, _ = s.signedLock(room, v)
+		var signed bool
+		rl.latest, signed = s.signedLock(room, v)
+		rl.loadedUnsigned = !signed
 	}
 	s.locks.add(room, rl)
 	m.Observe(func(ev crdt.YMapEvent) {
@@ -249,18 +270,23 @@ func (s *Server) watchProjectLock(_ context.Context, room string, doc *crdt.Doc)
 			return
 		}
 		v, present := m.Get(projectLockKey)
-		if cur, signed := s.signedLock(room, v); signed {
-			if !s.locks.observe(rl, cur) {
-				return
+		cur, signed := s.signedLock(room, v)
+		if !signed {
+			// The instance whose peer wrote it repairs it in its gate. This
+			// one leaves it alone: an instance that cannot verify another's
+			// entries, during a secret rotation, would otherwise fight that
+			// instance over the entry for as long as both hold the room.
+			if present {
+				if warn, n := s.locks.warnUnsigned(rl, time.Now()); warn {
+					s.log.Warn("ignored a project lock entry the server did not sign", "room", room, "suppressed", n)
+				}
 			}
-		} else if present {
-			if warn, n := s.locks.warnUnsigned(rl, time.Now()); warn {
-				s.log.Warn("repairing a project lock entry the server did not sign", "room", room, "suppressed", n)
-			}
-		} else if _, ok := s.locks.newest(rl); !ok {
-			return // removed, and there is no signed change to put back
+			return
 		}
-		if s.locks.gated(rl) {
+		if !s.locks.observe(rl, cur) {
+			return
+		}
+		if s.locks.deferToGate(rl) {
 			// gateLockedWrite repairs it before the room sends the update on.
 			// A repair from here could reach the document first but other
 			// peers only after the update.
@@ -310,6 +336,7 @@ func (s *Server) repairProjectLock(ctx context.Context, room string, rl *roomLoc
 // room's document. A signed entry is left alone: it landed after the caller
 // found none.
 func (s *Server) clearProjectLock(ctx context.Context, room string) error {
+	loaded := s.ws.GetDoc(room) != nil
 	err := s.ws.Apply(ctx, room, func(doc *crdt.Doc, transact func(func(*crdt.Transaction))) {
 		// GetMap must be called outside transact, which already holds the doc lock.
 		m := doc.GetMap(metadataMapName)
@@ -327,6 +354,9 @@ func (s *Server) clearProjectLock(ctx context.Context, room string) error {
 	if errors.Is(err, ygws.ErrNoChanges) {
 		err = nil
 	}
+	if !loaded {
+		s.closeLoadedRoom(room, "a project lock repair")
+	}
 	return err
 }
 
@@ -334,27 +364,38 @@ func (s *Server) clearProjectLock(ctx context.Context, room string) error {
 // connected. Refusing closes the peer, whose reconnect is read-only. A write it
 // lets through is recorded as a user edit for versioning.
 //
-// A write that leaves the lock entry other than the newest signed change is
-// repaired before the hook returns. The room sends the peer's update on only
-// after that, so other peers receive the repair first. It builds on the peer's
-// entry, so they apply both together and see no change to the entry, which
-// would otherwise make each of them fetch the project again. The document is
-// read once the update is applied, rather than relying on its observer, which
-// can run after the hook returns.
+// A write that changes the lock entry to anything but the newest signed change
+// is repaired before the hook returns. The room sends the peer's update on only
+// after that, so other peers on this instance receive the repair first. It
+// builds on the peer's entry, so they apply both together and see no change to
+// the entry, which would otherwise make each of them fetch the project again.
+// Peers on other instances can still see the peer's entry before the repair:
+// the relay may publish the update on its own. The document is read once the
+// update is applied, rather than relying on its observer, which can run after
+// the hook returns.
+//
+// Only writes that change the entry are repaired, so an instance that cannot
+// verify the entry, during a secret rotation, does not remove it on every edit.
 func (s *Server) gateLockedWrite(info ygws.PeerUpdateInfo, apply func() error) error {
 	if s.locks.locked(info.Room, info.Doc) {
 		s.log.Info("refused write to locked project", "room", info.Room)
 		return &ygws.PeerClose{Code: CloseProjectLocked, Reason: "project locked"}
 	}
 	rl := s.locks.beginGate(info.Room, info.Doc)
-	err := s.applyAndRecord(info, apply)
 	if rl == nil {
-		return err
+		return s.applyAndRecord(info, apply)
 	}
+	// GetMap must be called outside the update's transaction.
+	m := rl.doc.GetMap(metadataMapName)
+	before, had := m.Get(projectLockKey)
+	err := s.applyAndRecord(info, apply)
 	// An observer that ran while the gate was open left the repair to it, and
 	// ran after the change it saw, so the read below sees that change too.
-	s.locks.endGate(rl)
-	s.repairProjectLock(context.Background(), info.Room, rl)
+	repair := s.locks.endGate(rl)
+	after, has := m.Get(projectLockKey)
+	if repair || had != has || !reflect.DeepEqual(before, after) {
+		s.repairProjectLock(context.Background(), info.Room, rl)
+	}
 	return err
 }
 

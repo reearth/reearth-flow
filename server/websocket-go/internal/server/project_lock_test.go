@@ -558,12 +558,18 @@ func TestSignalLock_PutsBackTheChangeAPeerOnAnotherInstanceOverwrote(t *testing.
 	if err := x.SignalLock(context.Background(), lockRoom, want.Locked, time.UnixMilli(want.At)); err != nil {
 		t.Fatalf("SignalLock: %v", err)
 	}
-	for _, s := range []*Server{x, y} {
-		waitFor(t, "the change", func() bool {
-			got, ok := storedLock(s, lockRoom)
+	hasChange := func(c *e2eClient) func() bool {
+		return func() bool {
+			v, _ := c.doc.GetMap(metadataMapName).Get(projectLockKey)
+			got, ok := x.signedLock(lockRoom, v)
 			return ok && got == want
-		})
+		}
 	}
+	// The peer must hold the change before overwriting it. An entry written
+	// concurrently with the change can lose to it on its own, and then there
+	// is nothing to repair.
+	clients[0].syncUntil(t, "the change at the writer", hasChange(clients[0]))
+	clients[1].syncUntil(t, "the change on the other instance", hasChange(clients[1]))
 
 	clients[0].setLockEntry(forgedLockEntry(9_000_000_000_000))
 	clients[0].insertText("2")
@@ -573,6 +579,71 @@ func TestSignalLock_PutsBackTheChangeAPeerOnAnotherInstanceOverwrote(t *testing.
 			got, ok := storedLock(s, lockRoom)
 			return ok && got == want
 		})
+	}
+	clients[1].syncUntil(t, "the change put back on the other instance", func() bool {
+		return hasChange(clients[1])() && clients[1].doc.GetText("content").ToString() == "12"
+	})
+}
+
+// During a secret rotation two instances can hold a room with different
+// secrets, so neither can verify the other's entry. Repairs must not chase
+// each other: each instance writes the entry once, and edits that leave the
+// entry alone do not touch it.
+func TestSignalLock_InstancesWithDifferentSecretsDoNotFightOverTheEntry(t *testing.T) {
+	t.Parallel()
+
+	relay := cluster.NewMemRelay()
+	defer func() { _ = relay.Close() }()
+	cx, cy := testConfig(), testConfig()
+	cx.APISecret, cy.APISecret = "secret-one", "secret-two"
+	x, y := New(cx), New(cy)
+	for _, s := range []*Server{x, y} {
+		if err := s.AttachRedisRelay(context.Background(), relay); err != nil {
+			t.Fatalf("attach relay: %v", err)
+		}
+		s.SetPresence(func(context.Context, string) (int, error) { return 2, nil })
+	}
+	var clients []*e2eClient
+	for i, s := range []*Server{x, y} {
+		ts := httptest.NewServer(s.Handler())
+		defer ts.Close()
+		c := dialE2E(t, ts, lockRoom, uint64(101+i))
+		defer c.close()
+		c.completeHandshake()
+		clients = append(clients, c)
+	}
+	clients[0].insertText("1")
+	for _, s := range []*Server{x, y} {
+		waitFor(t, "the edit before the change", func() bool { return serverText(s, lockRoom) == "1" })
+	}
+	var mu sync.Mutex
+	changes := map[*Server]int{}
+	for _, s := range []*Server{x, y} {
+		s.WSProvider().GetDoc(lockRoom).GetMap(metadataMapName).Observe(func(ev crdt.YMapEvent) {
+			if _, ok := ev.Keys[projectLockKey]; ok {
+				mu.Lock()
+				changes[s]++
+				mu.Unlock()
+			}
+		})
+	}
+
+	if err := x.SignalLock(context.Background(), lockRoom, false, time.UnixMilli(1000)); err != nil {
+		t.Fatalf("SignalLock: %v", err)
+	}
+	clients[0].insertText("2")
+	clients[1].insertText("3")
+	for _, s := range []*Server{x, y} {
+		waitFor(t, "the edits after the change", func() bool { return len(serverText(s, lockRoom)) == 3 })
+	}
+	time.Sleep(500 * time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, s := range []*Server{x, y} {
+		if changes[s] != 1 {
+			t.Fatalf("instances saw %d and %d entry changes, want 1 each", changes[x], changes[y])
+		}
 	}
 }
 
