@@ -50,7 +50,14 @@ func TestParkedLog_LogsAtOnceAfterItsItemsResolved(t *testing.T) {
 	p := &parkedLog{now: clk.now}
 
 	p.observe("a")
-	p.resolved("a")
+	p.observe("a")
+	p.observe("a")
+	if got := p.resolved("a"); got != 2 {
+		t.Errorf("resolved = %d, want the 2 unlogged Loads", got)
+	}
+	if got := p.resolved("a"); got != 0 {
+		t.Errorf("resolved again = %d, want 0", got)
+	}
 	clk.advance(time.Minute)
 	if ok, suppressed := p.observe("a"); !ok || suppressed != 0 {
 		t.Errorf("parked again after resolving: logged=%v suppressed=%d, want true and 0", ok, suppressed)
@@ -79,6 +86,13 @@ func TestParkedLog_SweepKeepsOnlyRoomsWithUnloggedLoads(t *testing.T) {
 // buf's JSON log lines.
 func parkedErrors(t *testing.T, buf *bytes.Buffer) []float64 {
 	t.Helper()
+	return parkedLines(t, buf, "ERROR", "serving a document with parked items")
+}
+
+// parkedLines returns the suppressed_loads value of each line in buf's JSON log
+// at level whose message contains msg.
+func parkedLines(t *testing.T, buf *bytes.Buffer, level, msg string) []float64 {
+	t.Helper()
 	var got []float64
 	sc := bufio.NewScanner(bytes.NewReader(buf.Bytes()))
 	for sc.Scan() {
@@ -86,8 +100,8 @@ func parkedErrors(t *testing.T, buf *bytes.Buffer) []float64 {
 		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
 			t.Fatalf("log line %q: %v", sc.Text(), err)
 		}
-		msg, _ := rec["msg"].(string)
-		if rec["level"] == "ERROR" && strings.Contains(msg, "parked items") {
+		m, _ := rec["msg"].(string)
+		if rec["level"] == level && strings.Contains(m, msg) {
 			n, _ := rec["suppressed_loads"].(float64)
 			got = append(got, n)
 		}
@@ -130,11 +144,16 @@ func TestLoad_RateLimitsTheParkedItemsError(t *testing.T) {
 		t.Errorf("ParkedLoads = %d, want 4", got)
 	}
 
+	mustLoad(t, a)
+	mustLoad(t, a)
 	if _, err := a.AppendUpdate(ctx, "room", first); err != nil {
 		t.Fatal(err)
 	}
 	if _, parked := loaded(t, mustLoad(t, a), "t"); parked != 0 {
 		t.Fatal("setup: the missing edit did not resolve the parked items")
+	}
+	if got := parkedLines(t, &buf, "INFO", "parked items resolved"); len(got) != 1 || got[0] != 2 {
+		t.Errorf("resolving Load logged %v, want one line reporting the 2 unlogged Loads", got)
 	}
 	a.parkedLog.mu.Lock()
 	_, kept := a.parkedLog.rooms["room"]

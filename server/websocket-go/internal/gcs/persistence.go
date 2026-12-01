@@ -162,7 +162,7 @@ func (a *Adapter) Load(ctx context.Context, room string) (res persistence.LoadRe
 		return persistence.LoadResult{}, err
 	}
 	if st.empty {
-		a.parkedLog.resolved(room)
+		a.parkedResolved(room)
 		return persistence.LoadResult{Version: persistence.Version(st.head)}, nil
 	}
 	// Served anyway: the parked items stay in every later encode, so they are
@@ -175,7 +175,7 @@ func (a *Adapter) Load(ctx context.Context, room string) (res persistence.LoadRe
 				"suppressed_loads", suppressed, "parked_loads_total", a.ParkedLoads())
 		}
 	} else {
-		a.parkedLog.resolved(room)
+		a.parkedResolved(room)
 	}
 	return persistence.LoadResult{Update: crdt.EncodeStateAsUpdateV1(st.doc, nil), Version: persistence.Version(st.head)}, nil
 }

@@ -61,11 +61,17 @@ func (p *parkedLog) observe(room string) (bool, uint64) {
 	return true, suppressed
 }
 
-// resolved forgets room after a Load found nothing parked in it.
-func (p *parkedLog) resolved(room string) {
+// resolved forgets room after a Load found nothing parked in it, and returns
+// how many parked Loads went unlogged since its last line.
+func (p *parkedLog) resolved(room string) uint64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	r, ok := p.rooms[room]
+	if !ok {
+		return 0
+	}
 	delete(p.rooms, room)
+	return r.suppressed
 }
 
 // sweep drops rooms logged a window ago with nothing suppressed since: their
@@ -79,6 +85,16 @@ func (p *parkedLog) sweep(now time.Time) {
 		if r.suppressed == 0 && now.Sub(r.logged) >= parkedLogEvery {
 			delete(p.rooms, room)
 		}
+	}
+}
+
+// parkedResolved forgets room after a Load found nothing parked in it. Parked
+// Loads the rate limit kept out of the log are reported now, or no line would
+// ever count them.
+func (a *Adapter) parkedResolved(room string) {
+	if suppressed := a.parkedLog.resolved(room); suppressed > 0 {
+		a.log.Info("gcs load: a room's parked items resolved",
+			"room", room, "suppressed_loads", suppressed, "parked_loads_total", a.ParkedLoads())
 	}
 }
 
