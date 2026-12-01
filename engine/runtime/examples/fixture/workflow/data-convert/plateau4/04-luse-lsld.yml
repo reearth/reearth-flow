@@ -200,69 +200,69 @@ graphs:
         valueAttribute: featureType
       - attribute: gml_id
         valueAttribute: gmlId
-      - attribute: core_creationDate
+      - attribute: core__creationDate
         expr: |
-          env.get("__value")["core:creationDate"]
-      - attribute: luse_class
+          env.get("__value")["core__creationDate"]
+      - attribute: luse__class
         expr: |
-          env.get("__value")["luse:class"]
-      - attribute: luse_usage
+          env.get("__value")["luse__class"]
+      - attribute: luse__usage
         expr: |
-          env.get("__value")["luse:usage"]
-      - attribute: uro_id
+          env.get("__value")["luse__usage"]
+      - attribute: uro__id
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:id"]
-      - attribute: uro_orgLandUse
+          env.get("__value")["uro__LandUseDetailAttribute_uro__id"]
+      - attribute: uro__orgLandUse
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:orgLandUse"]
-      - attribute: uro_nominalArea
+          env.get("__value")["uro__LandUseDetailAttribute_uro__orgLandUse"]
+      - attribute: uro__nominalArea
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:nominalArea"]
-      - attribute: uro_ownerType
+          env.get("__value")["uro__LandUseDetailAttribute_uro__nominalArea"]
+      - attribute: uro__ownerType
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:ownerType"]
-      - attribute: uro_areaInSquareMeter
+          env.get("__value")["uro__LandUseDetailAttribute_uro__ownerType"]
+      - attribute: uro__areaInSquareMeter
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:areaInSquareMeter"]
-      - attribute: uro_areaInHa
+          env.get("__value")["uro__LandUseDetailAttribute_uro__areaInSquareMeter"]
+      - attribute: uro__areaInHa
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:areaInHa"]
-      - attribute: uro_buildingCoverageRate
+          env.get("__value")["uro__LandUseDetailAttribute_uro__areaInHa"]
+      - attribute: uro__buildingCoverageRate
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:buildingCoverageRate"]
-      - attribute: uro_floorAreaRate
+          env.get("__value")["uro__LandUseDetailAttribute_uro__buildingCoverageRate"]
+      - attribute: uro__floorAreaRate
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:floorAreaRate"]
-      - attribute: uro_specifiedBuildingCoverageRate
+          env.get("__value")["uro__LandUseDetailAttribute_uro__floorAreaRate"]
+      - attribute: uro__specifiedBuildingCoverageRate
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:specifiedBuildingCoverageRate"]
-      - attribute: uro_specifiedFloorAreaRate
+          env.get("__value")["uro__LandUseDetailAttribute_uro__specifiedBuildingCoverageRate"]
+      - attribute: uro__specifiedFloorAreaRate
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:specifiedFloorAreaRate"]
-      - attribute: uro_standardFloorAreaRate
+          env.get("__value")["uro__LandUseDetailAttribute_uro__specifiedFloorAreaRate"]
+      - attribute: uro__standardFloorAreaRate
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:standardFloorAreaRate"]
-      - attribute: uro_urbanPlanType
+          env.get("__value")["uro__LandUseDetailAttribute_uro__standardFloorAreaRate"]
+      - attribute: uro__urbanPlanType
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:urbanPlanType"]
-      - attribute: uro_areaClassificationType
+          env.get("__value")["uro__LandUseDetailAttribute_uro__urbanPlanType"]
+      - attribute: uro__areaClassificationType
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:areaClassificationType"]
-      - attribute: uro_districtsAndZonesType
+          env.get("__value")["uro__LandUseDetailAttribute_uro__areaClassificationType"]
+      - attribute: uro__districtsAndZonesType
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:districtsAndZonesType"]
-      - attribute: uro_prefecture
+          env.get("__value")["uro__LandUseDetailAttribute_uro__districtsAndZonesType"]
+      - attribute: uro__prefecture
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:prefecture"]
-      - attribute: uro_city
+          env.get("__value")["uro__LandUseDetailAttribute_uro__prefecture"]
+      - attribute: uro__city
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:city"]
-      - attribute: uro_surveyYear
+          env.get("__value")["uro__LandUseDetailAttribute_uro__city"]
+      - attribute: uro__surveyYear
         expr: |
-          env.get("__value")["uro:LandUseDetailAttribute_uro:surveyYear"]
-      - attribute: uro_geometrySrcDescLod1
+          env.get("__value")["uro__LandUseDetailAttribute_uro__surveyYear"]
+      - attribute: uro__geometrySrcDescLod1
         expr: |
-          env.get("__value")["uro:DataQualityAttribute_uro:geometrySrcDescLod1"]
+          env.get("__value")["uro__DataQualityAttribute_uro__geometrySrcDescLod1"]
       - attribute: attributes
         valueAttribute: attributes
   - id: b4862d31-4bb2-49b1-8f0d-6d58dd4cb385
@@ -305,43 +305,43 @@ graphs:
         valueAttribute: gmlId
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core_creationDate
+      - attribute: core__creationDate
         expr: |
-          env.get("__value")["core:creationDate"]
-      - attribute: urf_validFrom
+          env.get("__value")["core__creationDate"]
+      - attribute: urf__validFrom
         expr: |
-          env.get("__value")["urf:validFrom"]
-      - attribute: urf_validFromType
+          env.get("__value")["urf__validFrom"]
+      - attribute: urf__validFromType
         expr: |
-          env.get("__value")["urf:validFromType"]
-      - attribute: urf_prefecture
+          env.get("__value")["urf__validFromType"]
+      - attribute: urf__prefecture
         expr: |
-          env.get("__value")["urf:prefecture"]
-      - attribute: urf_location
+          env.get("__value")["urf__prefecture"]
+      - attribute: urf__location
         expr: |
-          env.get("__value")["urf:location"]
-      - attribute: urf_disasterType
+          env.get("__value")["urf__location"]
+      - attribute: urf__disasterType
         expr: |
-          env.get("__value")["urf:disasterType"]
-      - attribute: urf_areaType
+          env.get("__value")["urf__disasterType"]
+      - attribute: urf__areaType
         expr: |
-          env.get("__value")["urf:areaType"]
-      - attribute: urf_zoneNumber
+          env.get("__value")["urf__areaType"]
+      - attribute: urf__zoneNumber
         expr: |
-          env.get("__value")["urf:zoneNumber"]
-      - attribute: urf_zoneName
+          env.get("__value")["urf__zoneNumber"]
+      - attribute: urf__zoneName
         expr: |
-          env.get("__value")["urf:zoneName"]
-      - attribute: urf_status
+          env.get("__value")["urf__zoneName"]
+      - attribute: urf__status
         expr: |
-          env.get("__value")["urf:status"]
-      - attribute: uro_geometrySrcDescLod1
+          env.get("__value")["urf__status"]
+      - attribute: uro__geometrySrcDescLod1
         expr: |
-          env.get("__value")["uro:DataQualityAttribute_uro:geometrySrcDescLod1"]
+          env.get("__value")["uro__DataQualityAttribute_uro__geometrySrcDescLod1"]
       - attribute: sort_order
         expr: |
-          let area_type = env.get("__value")["urf:areaType_code"];
-          if area_type == () { area_type = env.get("__value")["urf:areaType"]; }
+          let area_type = env.get("__value")["urf__areaType_code"];
+          if area_type == () { area_type = env.get("__value")["urf__areaType"]; }
           if area_type == "1" || area_type == 1 { 1 }
           else if area_type == "2" || area_type == 2 { 2 }
           else if area_type == "3" || area_type == 3 { 3 }
@@ -384,7 +384,127 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - 5);
         }
         file::join_path(artifact, city_gml + "_lsld_mvt.zip")
+  - id: c0a80001-5d1e-4c7a-9b11-3f2a6d7e8f01
+    name: SchemaMapperLuse
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: luse__class@luse:class
+        valueAttribute: luse__class@luse:class
+      - attribute: luse__usage@luse:usage
+        valueAttribute: luse__usage@luse:usage
+      - attribute: uro__id@uro:id
+        valueAttribute: uro__LandUseDetailAttribute_uro__id@uro:LandUseDetailAttribute_uro:id
+      - attribute: uro__orgLandUse@uro:orgLandUse
+        valueAttribute: uro__LandUseDetailAttribute_uro__orgLandUse@uro:LandUseDetailAttribute_uro:orgLandUse
+      - attribute: uro__nominalArea@uro:nominalArea
+        valueAttribute: uro__LandUseDetailAttribute_uro__nominalArea@uro:LandUseDetailAttribute_uro:nominalArea
+      - attribute: uro__ownerType@uro:ownerType
+        valueAttribute: uro__LandUseDetailAttribute_uro__ownerType@uro:LandUseDetailAttribute_uro:ownerType
+      - attribute: uro__areaInSquareMeter@uro:areaInSquareMeter
+        valueAttribute: uro__LandUseDetailAttribute_uro__areaInSquareMeter@uro:LandUseDetailAttribute_uro:areaInSquareMeter
+      - attribute: uro__areaInHa@uro:areaInHa
+        valueAttribute: uro__LandUseDetailAttribute_uro__areaInHa@uro:LandUseDetailAttribute_uro:areaInHa
+      - attribute: uro__buildingCoverageRate@uro:buildingCoverageRate
+        valueAttribute: uro__LandUseDetailAttribute_uro__buildingCoverageRate@uro:LandUseDetailAttribute_uro:buildingCoverageRate
+      - attribute: uro__floorAreaRate@uro:floorAreaRate
+        valueAttribute: uro__LandUseDetailAttribute_uro__floorAreaRate@uro:LandUseDetailAttribute_uro:floorAreaRate
+      - attribute: uro__specifiedBuildingCoverageRate@uro:specifiedBuildingCoverageRate
+        valueAttribute: uro__LandUseDetailAttribute_uro__specifiedBuildingCoverageRate@uro:LandUseDetailAttribute_uro:specifiedBuildingCoverageRate
+      - attribute: uro__specifiedFloorAreaRate@uro:specifiedFloorAreaRate
+        valueAttribute: uro__LandUseDetailAttribute_uro__specifiedFloorAreaRate@uro:LandUseDetailAttribute_uro:specifiedFloorAreaRate
+      - attribute: uro__standardFloorAreaRate@uro:standardFloorAreaRate
+        valueAttribute: uro__LandUseDetailAttribute_uro__standardFloorAreaRate@uro:LandUseDetailAttribute_uro:standardFloorAreaRate
+      - attribute: uro__urbanPlanType@uro:urbanPlanType
+        valueAttribute: uro__LandUseDetailAttribute_uro__urbanPlanType@uro:LandUseDetailAttribute_uro:urbanPlanType
+      - attribute: uro__areaClassificationType@uro:areaClassificationType
+        valueAttribute: uro__LandUseDetailAttribute_uro__areaClassificationType@uro:LandUseDetailAttribute_uro:areaClassificationType
+      - attribute: uro__districtsAndZonesType@uro:districtsAndZonesType
+        valueAttribute: uro__LandUseDetailAttribute_uro__districtsAndZonesType@uro:LandUseDetailAttribute_uro:districtsAndZonesType
+      - attribute: uro__prefecture@uro:prefecture
+        valueAttribute: uro__LandUseDetailAttribute_uro__prefecture@uro:LandUseDetailAttribute_uro:prefecture
+      - attribute: uro__city@uro:city
+        valueAttribute: uro__LandUseDetailAttribute_uro__city@uro:LandUseDetailAttribute_uro:city
+      - attribute: uro__surveyYear@uro:surveyYear
+        valueAttribute: uro__LandUseDetailAttribute_uro__surveyYear@uro:LandUseDetailAttribute_uro:surveyYear
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__DataQualityAttribute_uro__geometrySrcDescLod1@uro:DataQualityAttribute_uro:geometrySrcDescLod1
+      - attribute: attributes
+        valueAttribute: attributes
+  - id: c0a80002-5d1e-4c7a-9b11-3f2a6d7e8f02
+    name: SchemaMapperLsld
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: attributes
+        valueAttribute: attributes
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: urf__validFrom@urf:validFrom
+        valueAttribute: urf__validFrom@urf:validFrom
+      - attribute: urf__validFromType@urf:validFromType
+        valueAttribute: urf__validFromType@urf:validFromType
+      - attribute: urf__prefecture@urf:prefecture
+        valueAttribute: urf__prefecture@urf:prefecture
+      - attribute: urf__location@urf:location
+        valueAttribute: urf__location@urf:location
+      - attribute: urf__disasterType@urf:disasterType
+        valueAttribute: urf__disasterType@urf:disasterType
+      - attribute: urf__areaType@urf:areaType
+        valueAttribute: urf__areaType@urf:areaType
+      - attribute: urf__zoneNumber@urf:zoneNumber
+        valueAttribute: urf__zoneNumber@urf:zoneNumber
+      - attribute: urf__zoneName@urf:zoneName
+        valueAttribute: urf__zoneName@urf:zoneName
+      - attribute: urf__status@urf:status
+        valueAttribute: urf__status@urf:status
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__DataQualityAttribute_uro__geometrySrcDescLod1@uro:DataQualityAttribute_uro:geometrySrcDescLod1
   edges:
+  - id: c0a80003-5d1e-4c7a-9b11-3f2a6d7e8f03
+    from: 58ddef60-b0d0-4cbd-b6a4-c9326373ae08
+    to: c0a80001-5d1e-4c7a-9b11-3f2a6d7e8f01
+    fromPort: schema
+    toPort: default
+  - id: c0a80004-5d1e-4c7a-9b11-3f2a6d7e8f04
+    from: c0a80001-5d1e-4c7a-9b11-3f2a6d7e8f01
+    to: b4862d31-4bb2-49b1-8f0d-6d58dd4cb385
+    fromPort: default
+    toPort: schema
+  - id: c0a80005-5d1e-4c7a-9b11-3f2a6d7e8f05
+    from: 3820b7e2-a1ca-436b-acb0-72b907c8b246
+    to: c0a80002-5d1e-4c7a-9b11-3f2a6d7e8f02
+    fromPort: schema
+    toPort: default
+  - id: c0a80006-5d1e-4c7a-9b11-3f2a6d7e8f06
+    from: c0a80002-5d1e-4c7a-9b11-3f2a6d7e8f02
+    to: 0d4e5f6a-7b8c-9d0e-1f2a-3b4c5d6e7f8a
+    fromPort: default
+    toPort: schema
   - id: 5ebf24ab-1d98-49d5-8f58-eb7c18d27244
     from: 90f40a3e-61d3-48e2-a328-e7226c2ad1ae
     to: d376f32b-7ce8-4721-8b9e-bfa39d71b860

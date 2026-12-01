@@ -438,12 +438,12 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro__lodType@uro:lodType
+        valueAttribute: uro__lodType@uro:lodType
   - id: 35953fd4-5359-43cc-be03-a396259a4c8e
     name: GeometryFilterForFrn
     type: action
@@ -650,24 +650,24 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: gml:name
-        valueAttribute: gml:name
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: veg:class
-        valueAttribute: veg:class
-      - attribute: veg:function
-        valueAttribute: veg:function
-      - attribute: veg:height
-        valueAttribute: veg:height
-      - attribute: veg:trunkDiameter
-        valueAttribute: veg:trunkDiameter
-      - attribute: veg:crownDiameter
-        valueAttribute: veg:crownDiameter
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: gml__name@gml:name
+        valueAttribute: gml__name@gml:name
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: veg__class@veg:class
+        valueAttribute: veg__class@veg:class
+      - attribute: veg__function@veg:function
+        valueAttribute: veg__function@veg:function
+      - attribute: veg__height@veg:height
+        valueAttribute: veg__height@veg:height
+      - attribute: veg__trunkDiameter@veg:trunkDiameter
+        valueAttribute: veg__trunkDiameter@veg:trunkDiameter
+      - attribute: veg__crownDiameter@veg:crownDiameter
+        valueAttribute: veg__crownDiameter@veg:crownDiameter
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro__lodType@uro:lodType
+        valueAttribute: uro__lodType@uro:lodType
   - id: 4a1b2c3d-e5f6-7890-a1b2-c3d4e5f67891
     name: AttributeManagerByLodVeg1
     type: action
@@ -692,18 +692,18 @@ graphs:
     action: AttributeManager
     with:
       operations:
-      - attribute: veg:height
+      - attribute: veg__height
         method: convert
         value: |
-          env.get("__value")["veg:height"] * 1.0
-      - attribute: veg:trunkDiameter
+          env.get("__value")["veg__height"] * 1.0
+      - attribute: veg__trunkDiameter
         method: convert
         value: |
-          env.get("__value")["veg:trunkDiameter"] * 1.0
-      - attribute: veg:crownDiameter
+          env.get("__value")["veg__trunkDiameter"] * 1.0
+      - attribute: veg__crownDiameter
         method: convert
         value: |
-          env.get("__value")["veg:crownDiameter"] * 1.0
+          env.get("__value")["veg__crownDiameter"] * 1.0
   - id: b5222fc2-f67b-4e89-8b8a-029181748511
     name: Cesium3DTilesWriterVeg1
     type: action
@@ -805,22 +805,22 @@ graphs:
         valueAttribute: attributes
       - attribute: gml_name
         valueAttribute: gml_name
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: veg:class
-        valueAttribute: veg:class
-      - attribute: veg:function
-        valueAttribute: veg:function
-      - attribute: veg:height
-        valueAttribute: veg:height
-      - attribute: veg:trunkDiameter
-        valueAttribute: veg:trunkDiameter
-      - attribute: veg:crownDiameter
-        valueAttribute: veg:crownDiameter
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core__creationDate
+        valueAttribute: core__creationDate
+      - attribute: veg__class
+        valueAttribute: veg__class
+      - attribute: veg__function
+        valueAttribute: veg__function
+      - attribute: veg__height
+        valueAttribute: veg__height
+      - attribute: veg__trunkDiameter
+        valueAttribute: veg__trunkDiameter
+      - attribute: veg__crownDiameter
+        valueAttribute: veg__crownDiameter
+      - attribute: uro__geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1
+      - attribute: uro__lodType
+        valueAttribute: uro__lodType
       - attribute: dm_feature_type
         valueAttribute: dm_feature_type
       - attribute: dm_attributes
@@ -898,16 +898,16 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: veg:class
-        valueAttribute: veg:class
-      - attribute: veg:averageHeight
-        valueAttribute: veg:averageHeight
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: veg__class@veg:class
+        valueAttribute: veg__class@veg:class
+      - attribute: veg__averageHeight@veg:averageHeight
+        valueAttribute: veg__averageHeight@veg:averageHeight
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro__lodType@uro:lodType
+        valueAttribute: uro__lodType@uro:lodType
   - id: 6c3d4e5f-a7b8-9012-c3d4-e5f6a7b89013
     name: AttributeManagerByLodVeg2
     type: action
@@ -1025,16 +1025,16 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: veg:class
-        valueAttribute: veg:class
-      - attribute: veg:averageHeight
-        valueAttribute: veg:averageHeight
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core__creationDate
+        valueAttribute: core__creationDate
+      - attribute: veg__class
+        valueAttribute: veg__class
+      - attribute: veg__averageHeight
+        valueAttribute: veg__averageHeight
+      - attribute: uro__geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1
+      - attribute: uro__lodType
+        valueAttribute: uro__lodType
       - attribute: dm_feature_type
         valueAttribute: dm_feature_type
       - attribute: dm_attributes
@@ -1081,7 +1081,220 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
         file::join_path(artifact, city_gml + "_veg_PlantCover_dm_geometric_attributes.zip")
+  - id: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
+    name: AttributeManagerDmGeometricAttributeDefault
+    type: action
+    action: AttributeManager
+    with:
+      operations:
+      - attribute: dm_feature_type
+        method: create
+        value: '""'
+      - attribute: dm_attributes
+        method: create
+        value: '""'
+      - attribute: dm_dmCode
+        method: create
+        value: '""'
+      - attribute: dm_dmCode_code
+        method: create
+        value: '""'
+      - attribute: dm_geometryType
+        method: create
+        value: '""'
+      - attribute: dm_geometryType_code
+        method: create
+        value: '""'
+      - attribute: dm_mapLevel
+        method: create
+        value: '""'
+      - attribute: dm_mapLevel_code
+        method: create
+        value: '""'
+      - attribute: dm_shapeType
+        method: create
+        value: '""'
+      - attribute: dm_shapeType_code
+        method: create
+        value: '""'
+  - id: ea6f3cf4-5a45-5137-944c-77cae3b80b15
+    name: SchemaAttributeMapperDmGeometricAttributeFrn
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: attributes
+        valueAttribute: attributes
+      - attribute: dm_feature_type
+        valueAttribute: dm_feature_type
+      - attribute: dm_attributes
+        valueAttribute: dm_attributes
+      - attribute: dm_dmCode
+        valueAttribute: dm_dmCode
+      - attribute: dm_dmCode_code
+        valueAttribute: dm_dmCode_code
+      - attribute: dm_geometryType
+        valueAttribute: dm_geometryType
+      - attribute: dm_geometryType_code
+        valueAttribute: dm_geometryType_code
+      - attribute: dm_mapLevel
+        valueAttribute: dm_mapLevel
+      - attribute: dm_mapLevel_code
+        valueAttribute: dm_mapLevel_code
+      - attribute: dm_shapeType
+        valueAttribute: dm_shapeType
+      - attribute: dm_shapeType_code
+        valueAttribute: dm_shapeType_code
+  - id: 96e4b75e-b6d0-5d9a-a9d4-0c83be1ad2f4
+    name: SchemaAttributeMapperDmGeometricAttributeVeg1
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: attributes
+        valueAttribute: attributes
+      - attribute: gml_name
+        valueAttribute: gml_name
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: veg__class@veg:class
+        valueAttribute: veg__class@veg:class
+      - attribute: veg__function@veg:function
+        valueAttribute: veg__function@veg:function
+      - attribute: veg__height@veg:height
+        valueAttribute: veg__height@veg:height
+      - attribute: veg__trunkDiameter@veg:trunkDiameter
+        valueAttribute: veg__trunkDiameter@veg:trunkDiameter
+      - attribute: veg__crownDiameter@veg:crownDiameter
+        valueAttribute: veg__crownDiameter@veg:crownDiameter
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro__lodType@uro:lodType
+        valueAttribute: uro__lodType@uro:lodType
+      - attribute: dm_feature_type
+        valueAttribute: dm_feature_type
+      - attribute: dm_attributes
+        valueAttribute: dm_attributes
+      - attribute: dm_dmCode
+        valueAttribute: dm_dmCode
+      - attribute: dm_dmCode_code
+        valueAttribute: dm_dmCode_code
+      - attribute: dm_geometryType
+        valueAttribute: dm_geometryType
+      - attribute: dm_geometryType_code
+        valueAttribute: dm_geometryType_code
+      - attribute: dm_mapLevel
+        valueAttribute: dm_mapLevel
+      - attribute: dm_mapLevel_code
+        valueAttribute: dm_mapLevel_code
+      - attribute: dm_shapeType
+        valueAttribute: dm_shapeType
+      - attribute: dm_shapeType_code
+        valueAttribute: dm_shapeType_code
+  - id: 5240b101-8da6-5483-bd5b-9f4e6c23e4f1
+    name: SchemaAttributeMapperDmGeometricAttributeVeg2
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: attributes
+        valueAttribute: attributes
+      - attribute: core__creationDate@core:creationDate
+        valueAttribute: core__creationDate@core:creationDate
+      - attribute: veg__class@veg:class
+        valueAttribute: veg__class@veg:class
+      - attribute: veg__averageHeight@veg:averageHeight
+        valueAttribute: veg__averageHeight@veg:averageHeight
+      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro__lodType@uro:lodType
+        valueAttribute: uro__lodType@uro:lodType
+      - attribute: dm_feature_type
+        valueAttribute: dm_feature_type
+      - attribute: dm_attributes
+        valueAttribute: dm_attributes
+      - attribute: dm_dmCode
+        valueAttribute: dm_dmCode
+      - attribute: dm_dmCode_code
+        valueAttribute: dm_dmCode_code
+      - attribute: dm_geometryType
+        valueAttribute: dm_geometryType
+      - attribute: dm_geometryType_code
+        valueAttribute: dm_geometryType_code
+      - attribute: dm_mapLevel
+        valueAttribute: dm_mapLevel
+      - attribute: dm_mapLevel_code
+        valueAttribute: dm_mapLevel_code
+      - attribute: dm_shapeType
+        valueAttribute: dm_shapeType
+      - attribute: dm_shapeType_code
+        valueAttribute: dm_shapeType_code
   edges:
+  - id: 8cc4e7ad-9bc9-5c7c-a9eb-b5ce1e92135a
+    from: 70c07659-ed1b-4d2a-9e44-9e6c85ac4095
+    to: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
+    fromPort: schema
+    toPort: default
+  - id: 4a20edbe-e372-5b48-b43e-543b2f746304
+    from: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
+    to: ea6f3cf4-5a45-5137-944c-77cae3b80b15
+    fromPort: default
+    toPort: default
+  - id: 71423458-8a2b-5355-8f9c-552e56cbe29b
+    from: ea6f3cf4-5a45-5137-944c-77cae3b80b15
+    to: 9966a139-fdf3-4b67-8da3-e5cc83141b1e
+    fromPort: default
+    toPort: schema
+  - id: 971b82af-cffc-5159-85eb-8a21a691ac8e
+    from: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
+    to: 96e4b75e-b6d0-5d9a-a9d4-0c83be1ad2f4
+    fromPort: default
+    toPort: default
+  - id: d7ba0008-14a2-595f-9ee5-e0a797530d49
+    from: 96e4b75e-b6d0-5d9a-a9d4-0c83be1ad2f4
+    to: 751b9bca-ee1a-48ef-a2f8-bfc6ae879c37
+    fromPort: default
+    toPort: schema
+  - id: ede927ec-cc00-5ed7-800b-122f864ce5c9
+    from: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
+    to: 5240b101-8da6-5483-bd5b-9f4e6c23e4f1
+    fromPort: default
+    toPort: default
+  - id: 0886a1ac-5276-5414-8abc-a6d6f26b6f61
+    from: 5240b101-8da6-5483-bd5b-9f4e6c23e4f1
+    to: 7da667d4-032f-49f6-b398-18944866a327
+    fromPort: default
+    toPort: schema
   - id: 315405f0-0c40-41c7-989b-85ab55935795
     from: 281eeeee-5247-4032-afd6-539c762408b7
     to: e3a0b07a-6850-4942-9745-0a07d0da713d
