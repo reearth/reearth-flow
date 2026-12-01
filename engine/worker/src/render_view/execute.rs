@@ -101,7 +101,7 @@ fn render(
     // below, including an early `?`/`return Err`, without needing a cleanup
     // call at each one.
     let stage = Staging::new()
-        .map_err(|e| Fault::read(format!("cannot create a staging directory: {e}")))?;
+        .map_err(|e| Fault::save(format!("cannot create a staging directory: {e}")))?;
 
     // Fast path: a local `file://` input needs no copy, since `load_selected`'s
     // `get_sync` works fine against the `fs` backend.

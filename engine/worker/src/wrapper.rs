@@ -541,7 +541,10 @@ pub async fn serve_render_view(
     // however the request ends.
     let scratch = match ScratchRoot::new(work_base) {
         Ok(s) => s,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => {
+            record_failure(resolver, req, START_FAILED, report_budget).await;
+            return failed(e.to_string());
+        }
     };
 
     let mut command = tokio::process::Command::new(worker_bin);
@@ -569,9 +572,16 @@ pub async fn serve_render_view(
             record_failure(resolver, req, &error, report_budget).await;
             failed(error)
         }
-        Err(e) => failed(e.to_string()),
+        Err(e) => {
+            record_failure(resolver, req, START_FAILED, report_budget).await;
+            failed(e.to_string())
+        }
     }
 }
+
+/// What the user is told when the render process could not be started.
+#[cfg(feature = "new-geometry")]
+const START_FAILED: &str = "the renderer could not be started";
 
 /// What the user is told about a render that exited unsuccessfully without
 /// writing a report of its own.
@@ -586,8 +596,15 @@ fn exit_reason(status: std::process::ExitStatus) -> String {
             return "the render was killed, most likely because it ran out of memory".to_string();
         }
         // A panic aborts in release builds and exits 101 in debug ones.
-        if status.signal().is_some() || status.code() == Some(101) {
+        let crashed = matches!(
+            status.signal(),
+            Some(libc::SIGABRT | libc::SIGSEGV | libc::SIGBUS | libc::SIGILL | libc::SIGFPE)
+        );
+        if crashed || status.code() == Some(101) {
             return "the renderer crashed".to_string();
+        }
+        if status.signal().is_some() {
+            return "the render was stopped".to_string();
         }
     }
     "the render failed before it could record why".to_string()
@@ -613,6 +630,20 @@ async fn record_failure(
     }
 }
 
+/// Whether `head` found no report, so one should be written. Only a confirmed
+/// absence counts: any other error might hide the render's own report, which
+/// is left alone.
+#[cfg(feature = "new-geometry")]
+fn report_missing(head: object_store::Result<object_store::ObjectMeta>) -> Result<bool, String> {
+    match head {
+        Ok(_) => Ok(false),
+        Err(object_store::Error::NotFound { .. }) => Ok(true),
+        Err(e) => Err(format!(
+            "cannot tell whether the render left a report, so none was written: {e}"
+        )),
+    }
+}
+
 /// Write the report for a render that failed without one, so the reason
 /// reaches the user as the view's outcome rather than as a failed call.
 ///
@@ -635,7 +666,7 @@ async fn record_failed_render(
         .resolve(&uri)
         .map_err(|e| format!("cannot resolve report_url: {e}"))?;
     let path = uri.path();
-    if storage.head(path.as_path()).await.is_ok() {
+    if !report_missing(storage.head(path.as_path()).await)? {
         return Ok(());
     }
 
@@ -1744,5 +1775,47 @@ mod serve_render_view_tests {
 
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(report["error"], "the renderer crashed");
+    }
+
+    #[tokio::test]
+    async fn a_render_stopped_by_another_signal_is_not_reported_as_a_crash() {
+        let ((_, _), report) = render_ending_with("kill -TERM $$").await;
+
+        assert_eq!(report["error"], "the render was stopped");
+    }
+
+    #[tokio::test]
+    async fn a_render_that_cannot_be_started_is_given_a_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("no-such-worker").display().to_string();
+
+        let (status, _) = serve_render_view(
+            &missing,
+            dir.path(),
+            &StorageResolver::new(),
+            &request(dir.path()),
+            Duration::from_secs(10),
+            Duration::from_secs(5),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(read_report(dir.path())["error"], START_FAILED);
+    }
+
+    #[test]
+    fn only_a_confirmed_missing_report_is_written() {
+        let not_found = object_store::Error::NotFound {
+            path: "report.json".to_string(),
+            source: "missing".into(),
+        };
+        assert_eq!(report_missing(Err(not_found)), Ok(true));
+
+        // A storage error says nothing about whether the render wrote one.
+        let unavailable = object_store::Error::Generic {
+            store: "gcs",
+            source: "503 Service Unavailable".into(),
+        };
+        assert!(report_missing(Err(unavailable)).is_err());
     }
 }
