@@ -1,9 +1,10 @@
 //! Running a render and recording what happened.
 //!
 //! The report is written for every terminal outcome, including the ones that
-//! drew nothing, and only a system fault returns `Err`. That split is what lets
-//! "this row holds 2D geometry" reach the user as an explanation rather than as
-//! a failed job.
+//! drew nothing and the faults. That is what lets "this row holds 2D geometry"
+//! reach the user as an explanation, and a fault as a plain sentence, rather
+//! than as a failed job. A fault also returns `Err`, so its full detail reaches
+//! the log.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,10 +19,43 @@ use reearth_flow_feature_view::{
 use reearth_flow_storage::resolve::StorageResolver;
 
 use super::args::RenderViewArgs;
-use super::report::{Report, ReportLayer, Shape, Status, classify, relativise};
+use super::report::{
+    READ_FAILED, Report, ReportLayer, SAVE_FAILED, Shape, Status, classify, relativise,
+};
 
-/// Render, then write the report. Returns `Err` only for a fault the caller
-/// should see as a failed job.
+/// A render that could not finish: what its report tells the user, and the full
+/// error for the log.
+struct Fault {
+    shown: String,
+    detail: String,
+}
+
+impl Fault {
+    fn read(detail: String) -> Self {
+        Fault {
+            shown: READ_FAILED.to_string(),
+            detail,
+        }
+    }
+
+    fn save(detail: String) -> Self {
+        Fault {
+            shown: SAVE_FAILED.to_string(),
+            detail,
+        }
+    }
+
+    fn of(error: &reearth_flow_feature_view::Error, shown: Option<String>) -> Self {
+        let detail = error.to_string();
+        Fault {
+            shown: shown.unwrap_or_else(|| detail.clone()),
+            detail,
+        }
+    }
+}
+
+/// Render, then write the report. Returns `Err` for a fault the caller should
+/// see as a failed job, after writing a failed report for it where it can.
 pub fn execute(args: RenderViewArgs) -> Result<(), String> {
     let storage_resolver = Arc::new(StorageResolver::new());
 
@@ -43,20 +77,41 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
         .build()
         .map_err(|e| format!("cannot create tokio runtime: {e}"))?;
 
+    match render(&args, &input, &output, &storage_resolver, &runtime) {
+        Ok(report) => write_report(&args, &storage_resolver, &runtime, report),
+        Err(fault) => {
+            let report = Report::failed(args.shape, args.row, args.filter.clone(), fault.shown);
+            match write_report(&args, &storage_resolver, &runtime, report) {
+                Ok(()) => Err(fault.detail),
+                Err(e) => Err(format!("{}; {e}", fault.detail)),
+            }
+        }
+    }
+}
+
+/// Load the selection and render it, returning the report to write.
+fn render(
+    args: &RenderViewArgs,
+    input: &Uri,
+    output: &Uri,
+    storage_resolver: &Arc<StorageResolver>,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<Report, Fault> {
     // RAII: dropping `stage` removes the temp directory on every exit path
     // below, including an early `?`/`return Err`, without needing a cleanup
     // call at each one.
-    let stage = Staging::new().map_err(|e| format!("cannot create a staging directory: {e}"))?;
+    let stage = Staging::new()
+        .map_err(|e| Fault::save(format!("cannot create a staging directory: {e}")))?;
 
     // Fast path: a local `file://` input needs no copy, since `load_selected`'s
     // `get_sync` works fine against the `fs` backend.
     let local_input = if input.protocol() == Protocol::File {
         input.clone()
     } else {
-        stage_input(&input, &storage_resolver, &runtime, &stage.input_dir)?
+        stage_input(input, storage_resolver, runtime, &stage.input_dir).map_err(Fault::read)?
     };
 
-    let options = view_options(&args);
+    let options = view_options(args);
     let variables = Arc::new(serde_json::Map::new());
     let selection = match (args.shape, args.row, &args.filter) {
         (Shape::Gltf, Some(row), _) => Selection::Row(row),
@@ -67,12 +122,12 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
         _ => Selection::All,
     };
 
-    let loaded = match load_selected(&local_input, selection, &storage_resolver) {
+    let loaded = match load_selected(&local_input, selection, storage_resolver) {
         Ok(loaded) => loaded,
         Err(error) => {
             let outcome = classify(&error);
             if outcome.fatal {
-                return Err(outcome.error.unwrap_or_else(|| error.to_string()));
+                return Err(Fault::of(&error, outcome.error));
             }
             // A filter the user wrote lands here, and is theirs to fix.
             //
@@ -83,23 +138,18 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
             // expression failed are not surfaced to us. Reporting 0 is honest
             // about what we know; carrying the real count would mean adding it
             // to `feature_view::Error::FilterEval`.
-            return write_report(
-                &args,
-                &storage_resolver,
-                &runtime,
-                Report {
-                    status: outcome.status,
-                    shape: args.shape,
-                    row: args.row,
-                    filter: args.filter.clone(),
-                    selected_features: 0,
-                    rendered_features: 0,
-                    scanned: 0,
-                    layers: vec![],
-                    written: vec![],
-                    error: outcome.error,
-                },
-            );
+            return Ok(Report {
+                status: outcome.status,
+                shape: args.shape,
+                row: args.row,
+                filter: args.filter.clone(),
+                selected_features: 0,
+                rendered_features: 0,
+                scanned: 0,
+                layers: vec![],
+                written: vec![],
+                error: outcome.error,
+            });
         }
     };
 
@@ -108,23 +158,18 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
 
     // Nothing selected renders nothing. Say so rather than asking the renderer.
     if loaded.selection.is_empty() {
-        return write_report(
-            &args,
-            &storage_resolver,
-            &runtime,
-            Report {
-                status: Status::Empty,
-                shape: args.shape,
-                row: args.row,
-                filter: args.filter.clone(),
-                selected_features,
-                rendered_features: 0,
-                scanned,
-                layers: vec![],
-                written: vec![],
-                error: Some("the selection kept no features".to_string()),
-            },
-        );
+        return Ok(Report {
+            status: Status::Empty,
+            shape: args.shape,
+            row: args.row,
+            filter: args.filter.clone(),
+            selected_features,
+            rendered_features: 0,
+            scanned,
+            layers: vec![],
+            written: vec![],
+            error: Some("the selection kept no features".to_string()),
+        });
     }
 
     // Fast path: a local `file://` output needs no staging, since
@@ -134,14 +179,14 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
     // through `put_sync`.
     let stage_output = output.protocol() != Protocol::File;
     let render_root = if stage_output {
-        file_uri(&stage.output_dir)?
+        file_uri(&stage.output_dir).map_err(Fault::save)?
     } else {
         output.clone()
     };
     let destination = Destination {
         root: &render_root,
         prefix: &args.name,
-        storage_resolver: &storage_resolver,
+        storage_resolver,
     };
     let rendered: Result<RenderedView, _> = match args.shape {
         Shape::Gltf => render_feature(&loaded.selection[0], &options, &destination),
@@ -151,7 +196,8 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
     let report = match rendered {
         Ok(view) => {
             let view = if stage_output {
-                upload_rendered(&view, &render_root, &output, &storage_resolver, &runtime)?
+                upload_rendered(&view, &render_root, output, storage_resolver, runtime)
+                    .map_err(Fault::save)?
             } else {
                 view
             };
@@ -186,7 +232,7 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
         Err(error) => {
             let outcome = classify(&error);
             if outcome.fatal {
-                return Err(outcome.error.unwrap_or_else(|| error.to_string()));
+                return Err(Fault::of(&error, outcome.error));
             }
             Report {
                 status: outcome.status,
@@ -203,7 +249,7 @@ pub fn execute(args: RenderViewArgs) -> Result<(), String> {
         }
     };
 
-    write_report(&args, &storage_resolver, &runtime, report)
+    Ok(report)
 }
 
 /// Everything the request does not carry keeps the library default, so a request
@@ -655,7 +701,54 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let missing = format!("file://{}", dir.path().join("nope.jsonl").display());
         let result = execute(args_for(dir.path(), &missing, Shape::Tiles));
-        assert!(result.is_err(), "a storage fault must exit non-zero");
+        let detail = result.expect_err("a storage fault must exit non-zero");
+
+        // The user is told what failed, and the path is left to the log.
+        let report = read_report(dir.path());
+        assert_eq!(report["status"], "failed");
+        assert_eq!(report["error"], READ_FAILED);
+        assert!(detail.contains("nope.jsonl"), "{detail}");
+    }
+
+    /// Render `fixture` as `shape` into an output root that is a file, so no
+    /// tile can be written, and return the error and the report.
+    fn render_unwritable(
+        fixture: fn(&std::path::Path) -> String,
+        shape: Shape,
+    ) -> (String, serde_json::Value) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let input = fixture(dir.path());
+        std::fs::write(dir.path().join("out"), b"").expect("block the output root");
+        let detail =
+            execute(args_for(dir.path(), &input, shape)).expect_err("a fault must exit non-zero");
+        (detail, read_report(dir.path()))
+    }
+
+    #[test]
+    fn a_vector_tile_that_cannot_be_written_is_a_save_failure() {
+        let (detail, report) = render_unwritable(write_fixture, Shape::Tiles);
+
+        // The writer wraps the failed write in its own error; the user is told
+        // what failed, not which writer was running.
+        assert_eq!(report["status"], "failed");
+        assert_eq!(report["selectedFeatures"], 0);
+        assert_eq!(report["error"], SAVE_FAILED);
+        assert!(detail.contains(".mvt"), "{detail}");
+    }
+
+    #[test]
+    fn a_3d_tile_that_cannot_be_written_is_a_save_failure() {
+        let (detail, report) = render_unwritable(write_two_part_fixture, Shape::Tiles);
+
+        assert_eq!(report["error"], SAVE_FAILED);
+        assert!(detail.contains(".glb"), "{detail}");
+    }
+
+    #[test]
+    fn a_glb_that_cannot_be_written_is_a_save_failure() {
+        let (_, report) = render_unwritable(write_two_part_fixture, Shape::Gltf);
+
+        assert_eq!(report["error"], SAVE_FAILED);
     }
 
     /// I3: `"false"` compiles fine and exercises the empty-selection short
