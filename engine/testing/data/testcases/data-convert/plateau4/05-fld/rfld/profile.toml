@@ -27,6 +27,7 @@ key = ".name"
 
 [tests.json_attributes.tilesets]
 path = "12206_kisarazu-shi_city_2024_citygml_1_op_rfld_12_4_3dtiles_no_texture_jgd2024/tileset.json"
+ranged_properties = ".properties"
 extracted = true
 
 [tests.json_attributes.tilesets.casts]

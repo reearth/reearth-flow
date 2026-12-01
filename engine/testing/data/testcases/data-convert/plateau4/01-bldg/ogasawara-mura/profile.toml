@@ -31,6 +31,7 @@ json_path = ".properties"
 
 [tests.json_attributes_v2.tilesets_lod1]
 path = "3dtiles_lod1_tileset.json"
+ranged_properties = ""
 
 [filter.tree]
 "udx/bldg" = ["40425105_bldg_6697_op.gml"]
