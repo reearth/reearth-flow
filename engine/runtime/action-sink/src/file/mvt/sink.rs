@@ -270,7 +270,24 @@ impl Sink for MVTWriter {
 }
 
 impl MVTWriter {
+    /// Attribute key -> the display name the schema port declares for it.
+    fn field_names(&self) -> HashMap<String, String> {
+        let mut names = HashMap::new();
+        for typedef in self.schema.types.values() {
+            let TypeDef::Feature(typedef) = typedef else {
+                continue;
+            };
+            for (key, attribute) in typedef.attributes.iter() {
+                if let Some(name) = &attribute.original_name {
+                    names.entry(key.clone()).or_insert_with(|| name.clone());
+                }
+            }
+        }
+        names
+    }
+
     pub(crate) fn flush_buffer(&self, ctx: Context) -> crate::errors::Result<()> {
+        let field_names = self.field_names();
         for ((output, compress_output), buffer) in &self.buffer {
             let filtered_buffer: BufferValue = buffer
                 .iter()
@@ -296,6 +313,7 @@ impl MVTWriter {
                     max_tile_bytes: self.params.max_tile_bytes,
                     keep_all_at_max_zoom: self.params.keep_all_at_max_zoom,
                     name: None,
+                    field_names: Some(&field_names),
                 },
             )?;
         }

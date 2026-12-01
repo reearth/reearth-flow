@@ -63,6 +63,9 @@ pub(super) struct TileOptions<'a> {
     pub(super) keep_all_at_max_zoom: bool,
     /// `name` of the tilejson document.
     pub(super) name: Option<&'a str>,
+    /// Attribute key -> display name, written to the tilejson `fields` of
+    /// each layer the attribute occurs in.
+    pub(super) field_names: Option<&'a HashMap<String, String>>,
 }
 
 /// A tileset's non-tile output; the tiles stream out through [`build`]'s
@@ -99,7 +102,16 @@ pub(super) fn build(
         .par_iter()
         .enumerate()
         .fold(SliceAccum::default, |mut acc, (source, input)| {
-            acc.layer_names.insert(input.layer_name.to_string());
+            let named_fields = acc.layers.entry(input.layer_name.to_string()).or_default();
+            if let Some(field_names) = options.field_names {
+                for key in input.feature.attributes.keys() {
+                    if field_names.contains_key(key.as_ref())
+                        && !named_fields.contains(key.as_ref())
+                    {
+                        named_fields.insert(key.to_string());
+                    }
+                }
+            }
             let leaves = extract(&input.feature.geometry.value, &skipped);
             let (content, tiled) = slice_leaves(
                 leaves,
@@ -146,7 +158,7 @@ pub(super) fn build(
         .try_reduce(TileAccum::default, |a, b| Ok(a.merge(b)))?;
 
     Ok(BuiltTiles {
-        tilejson: tilejson(&options, &accum.content, &accum.layer_names)?,
+        tilejson: tilejson(&options, &accum.content, &accum.layers)?,
         tile_count: accum.by_tile.len(),
         rendered_features: tiles.rendered.len(),
         size_limited_features: tiles.size_limited_features.into_iter().collect(),
@@ -178,14 +190,17 @@ impl TileOptions<'_> {
 #[derive(Default)]
 struct SliceAccum {
     content: TileContent,
-    layer_names: BTreeSet<String>,
+    /// Layer name -> the attribute keys in it that have a display name
+    layers: BTreeMap<String, BTreeSet<String>>,
     by_tile: HashMap<TileKey, Vec<SlicedFeature>>,
 }
 
 impl SliceAccum {
     fn merge(mut self, other: Self) -> Self {
         self.content = self.content.union(other.content);
-        self.layer_names.extend(other.layer_names);
+        for (layer, named_fields) in other.layers {
+            self.layers.entry(layer).or_default().extend(named_fields);
+        }
         for (key, feats) in other.by_tile {
             self.by_tile.entry(key).or_default().extend(feats);
         }
@@ -332,15 +347,18 @@ fn to_sliced_feature(input: &TileFeature<'_>, source: usize, geom: SlicedGeom) -
 fn tilejson(
     options: &TileOptions<'_>,
     content: &TileContent,
-    layer_names: &BTreeSet<String>,
+    layers: &BTreeMap<String, BTreeSet<String>>,
 ) -> crate::errors::Result<String> {
     // Absolute path: the parent directory of tilejson.json is the HTTP root.
     let tiles = vec!["/{z}/{x}/{y}.mvt".to_string()];
-    let vector_layers: Vec<_> = layer_names
+    let vector_layers: Vec<_> = layers
         .iter()
-        .map(|id| VectorLayer {
+        .map(|(id, named_fields)| VectorLayer {
             id: id.clone(),
-            fields: HashMap::new(),
+            fields: named_fields
+                .iter()
+                .filter_map(|key| Some((key.clone(), options.field_names?.get(key)?.clone())))
+                .collect(),
         })
         .collect();
     let metadata = TileMetadata::from_tile_content(
@@ -402,6 +420,7 @@ mod tests {
             max_tile_bytes: 500_000,
             keep_all_at_max_zoom: false,
             name: None,
+            field_names: None,
         }
     }
 
@@ -529,5 +548,51 @@ mod tests {
         assert_eq!(kept_counts["16"], 100);
         assert!(kept.size_limited_features.is_empty());
         assert_eq!(kept_counts["14"], capped_counts["14"]);
+    }
+
+    #[test]
+    fn tilejson_fields_name_the_attributes_of_each_layer() {
+        let mut named = square(139.7, 35.6, 1e-4);
+        named.insert(
+            "gen_1",
+            reearth_flow_types::AttributeValue::String("a".into()),
+        );
+        named.insert(
+            "gml_id",
+            reearth_flow_types::AttributeValue::String("b".into()),
+        );
+        let plain = square(139.7, 35.6, 1e-4);
+        let input = [
+            TileFeature {
+                feature: &named,
+                layer_name: "named",
+            },
+            TileFeature {
+                feature: &plain,
+                layer_name: "plain",
+            },
+        ];
+        let field_names = HashMap::from([
+            ("gen_1".to_string(), "階数".to_string()),
+            ("gen_2".to_string(), "幅".to_string()),
+        ]);
+        let built = build(
+            &input,
+            TileOptions {
+                field_names: Some(&field_names),
+                ..options(12, 12, 4096)
+            },
+            |_, _| Ok(()),
+        )
+        .expect("build");
+
+        let tilejson: serde_json::Value = serde_json::from_str(&built.tilejson).unwrap();
+        assert_eq!(
+            tilejson["vector_layers"],
+            serde_json::json!([
+                {"id": "named", "fields": {"gen_1": "階数"}},
+                {"id": "plain", "fields": {}},
+            ])
+        );
     }
 }
