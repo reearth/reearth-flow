@@ -9,26 +9,34 @@ cd server/api/
 
 # Development
 make run-app          # Start API server
-make run-db           # Start MongoDB via Docker Compose
+make run-db           # Start MongoDB via Docker Compose (account data, and the e2e tests)
+make run-db-pg        # Start Postgres via Docker Compose
 make build            # Build the application
 
 # Code Quality
-make lint             # Run golangci-lint
-make test             # Run unit tests with race detection
-make e2e              # Run end-to-end tests
+make lint             # Runs go fmt (rewrites files) and go vet, not golangci-lint
+make test             # Run all tests with race detection, e2e included
+make e2e              # Run end-to-end tests (need MongoDB)
 
 # Code Generation
 make gql              # Generate GraphQL resolvers and types
 make gen-policies     # Generate RBAC policies
 make proto            # Generate gRPC code from protobuf
+make sqlc             # Generate Postgres query bindings
+make atlas-diff name=<change>  # Generate a Postgres migration from db/schema.hcl
 ```
+
+- CI lints with `golangci-lint run --new-from-rev=origin/main` (version pinned in `.github/workflows/ci_api.yml`); run that locally to match it.
+- Under Go 1.27, `make gql` fails and deletes `generated.go` and `models_gen.go`. Restore them with `git checkout` and run `GOTOOLCHAIN=go1.26.2 make gql`.
+- Without MongoDB running, the `e2e` package fails with `mongotest: no db uri was provided`; that alone doesn't mean your change broke anything.
 
 ## Key Directories
 
 - `api/cmd/reearth-flow/` - Application entry point
 - `api/internal/adapter/gql/` - GraphQL resolvers and loaders
 - `api/internal/usecase/interactor/` - Use case implementations
-- `api/internal/infrastructure/mongo/` - MongoDB repositories
+- `api/internal/infrastructure/postgres/` - Postgres repositories; its README has the recipe for adding one
+- `api/internal/infrastructure/mongo/` - MongoDB repositories, being removed (no deployment uses them)
 - `api/pkg/` - Domain models (project, job, workflow, deployment, schema)
 - `api/gql/` - GraphQL schema definitions (`.graphql` files)
 - `subscriber/` - Pub/Sub log processing service
@@ -40,7 +48,7 @@ Follows **Clean Architecture** with **DDD** patterns:
 
 1. **Domain** (`pkg/`) - Pure business entities, no external dependencies
 2. **Use Case** (`internal/usecase/`) - Business rules, repository/gateway interfaces
-3. **Infrastructure** (`internal/infrastructure/`) - MongoDB, Redis, GCP implementations
+3. **Infrastructure** (`internal/infrastructure/`) - Postgres, MongoDB, Redis, GCP implementations
 4. **Adapter** (`internal/adapter/`) - GraphQL API, DataLoader for N+1 optimization
 
 ## Key Constraints
@@ -48,6 +56,7 @@ Follows **Clean Architecture** with **DDD** patterns:
 - Server API must be running **before** starting WebSocket server
 - Run `make gql` after any `.graphql` schema changes
 - Run `make gen-policies` after RBAC policy changes
+- New repositories are Postgres-only: follow `api/internal/infrastructure/postgres/README.md` and don't add a MongoDB implementation
 
 ## Unit Tests
 
@@ -98,6 +107,7 @@ func TestSomething_Inputs(t *testing.T) {
 ```
 
 - Do not share mutable state between parallel tests or subtests; build fixtures inside each one
+- Interactor tests use an allow-all permission checker by default, so they can't catch a permission check the policy denies. Test a new `checkPermission` call with `policyChecker(role)` from `internal/usecase/interactor/utils_test.go`, which applies the real policy.
 
 ## Code Quality
 
@@ -107,6 +117,7 @@ func TestSomething_Inputs(t *testing.T) {
 make lint
 make test
 make gql              # If schema changed
+golangci-lint run --new-from-rev=origin/main
 ```
 
 ## Documentation

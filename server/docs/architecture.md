@@ -17,7 +17,7 @@
 ### 3. Infrastructure Layer (`internal/infrastructure/`)
 
 - Implements repository interfaces
-- External service integrations (MongoDB, Redis, GCP)
+- External service integrations (PostgreSQL, MongoDB for account data, Redis, GCP)
 - Authentication providers (Auth0/Cognito)
 
 ### 4. Adapter Layer (`internal/adapter/`)
@@ -59,7 +59,7 @@
 - UI connects to WebSocket server for Yjs synchronization
 - WebSocket server authenticates via API server
 - Real-time workflow changes propagate through Yjs
-- State persisted to MongoDB via GraphQL mutations
+- The WebSocket server persists document updates and snapshots to Cloud Storage
 
 ## Job Execution Coordination
 
@@ -88,8 +88,8 @@
 ### Starting Services
 
 ```bash
-# 1. Start MongoDB
-cd server/api/ && make run-db
+# 1. Start the databases (Postgres for flow data, MongoDB for account data)
+cd server/api/ && make run-db-pg && make run-db
 
 # 2. Start API server (must start before WebSocket!)
 cd server/api/ && make run-app
@@ -129,7 +129,7 @@ cd server/websocket-go/ && go run ./cmd/websocket
 
 - **DataLoader pattern**: Batch and cache related entity fetches
 - **Redis caching**: Cache frequently accessed data
-- **MongoDB indexes**: Ensure proper indexing for queries
+- **Postgres indexes**: Ensure proper indexing for queries
 - **GraphQL complexity**: Monitor query complexity and depth
 - **Connection pooling**: Reuse database connections
 
@@ -138,6 +138,6 @@ cd server/websocket-go/ && go run ./cmd/websocket
 - **Authentication**: Validate JWT tokens on all protected endpoints
 - **Authorization**: Check workspace/project permissions via RBAC
 - **Input validation**: Validate all GraphQL inputs
-- **Parameterized queries**: Use MongoDB parameterized queries
+- **Parameterized queries**: Use sqlc-generated queries, never string-built SQL
 - **Rate limiting**: Implement at API gateway level
 - **Secrets**: Never commit credentials or API keys
