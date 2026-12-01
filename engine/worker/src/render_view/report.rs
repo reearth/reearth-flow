@@ -91,12 +91,16 @@ pub(crate) const READ_FAILED: &str = "the intermediate data could not be read";
 /// What the user is told when the rendered view cannot be stored.
 pub(crate) const SAVE_FAILED: &str = "the rendered view could not be saved";
 
+/// What the user is told when the renderer fails on the selection. Which stage
+/// failed is only of use for debugging, so it goes to the log.
+pub(crate) const BUILD_FAILED: &str = "the view could not be built from this data";
+
 /// A classified error: what to report, and whether to exit non-zero.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Outcome {
     pub(crate) status: Status,
-    /// What the report tells the user. For a storage fault this leaves out the
-    /// paths and backend detail, which go to the log instead.
+    /// What the report tells the user. For a fault this is a fixed sentence,
+    /// and the error itself goes to the log.
     pub(crate) error: Option<String>,
     /// Whether this is a system fault rather than a user-visible outcome. A
     /// fault still writes a report, then exits non-zero so the full error
@@ -140,11 +144,11 @@ pub(crate) fn classify(error: &Error) -> Outcome {
             error: Some(SAVE_FAILED.to_string()),
             fatal: true,
         },
-        // The renderer broke, usually on something in the data, so its message
-        // is the most useful thing to show.
+        // The renderer broke. Its message names writer internals the user
+        // cannot act on.
         Error::Render(_) => Outcome {
             status: Status::Failed,
-            error: Some(message),
+            error: Some(BUILD_FAILED.to_string()),
             fatal: true,
         },
     }
@@ -426,9 +430,8 @@ mod tests {
         let outcome = classify(&error);
         assert_eq!(outcome.status, Status::Failed);
         assert!(outcome.fatal, "a renderer fault must exit non-zero");
-        // The renderer's own message is the reason the user needs.
-        let shown = outcome.error.expect("a message for the report");
-        assert!(shown.contains("boom"), "{shown}");
+        // The writer's message is for the log, not the user.
+        assert_eq!(outcome.error.as_deref(), Some(BUILD_FAILED));
     }
 
     #[test]

@@ -2,8 +2,9 @@
 //!
 //! The report is written for every terminal outcome, including the ones that
 //! drew nothing and the faults. That is what lets "this row holds 2D geometry"
-//! or a renderer error reach the user as an explanation rather than as a failed
-//! job. A fault also returns `Err`, so its full detail reaches the log.
+//! reach the user as an explanation, and a fault as a plain sentence, rather
+//! than as a failed job. A fault also returns `Err`, so its full detail reaches
+//! the log.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -709,21 +710,45 @@ mod tests {
         assert!(detail.contains("nope.jsonl"), "{detail}");
     }
 
-    #[test]
-    fn a_render_that_cannot_write_its_view_still_reports_why() {
-        // The output root is a file, so nothing can be written under it.
+    /// Render `fixture` as `shape` into an output root that is a file, so no
+    /// tile can be written, and return the error and the report.
+    fn render_unwritable(
+        fixture: fn(&std::path::Path) -> String,
+        shape: Shape,
+    ) -> (String, serde_json::Value) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let input = write_fixture(dir.path());
+        let input = fixture(dir.path());
         std::fs::write(dir.path().join("out"), b"").expect("block the output root");
+        let detail =
+            execute(args_for(dir.path(), &input, shape)).expect_err("a fault must exit non-zero");
+        (detail, read_report(dir.path()))
+    }
 
-        let result = execute(args_for(dir.path(), &input, Shape::Tiles));
-        assert!(result.is_err(), "a render fault must exit non-zero");
+    #[test]
+    fn a_vector_tile_that_cannot_be_written_is_a_save_failure() {
+        let (detail, report) = render_unwritable(write_fixture, Shape::Tiles);
 
-        let report = read_report(dir.path());
+        // The writer wraps the failed write in its own error; the user is told
+        // what failed, not which writer was running.
         assert_eq!(report["status"], "failed");
         assert_eq!(report["selectedFeatures"], 0);
-        let error = report["error"].as_str().expect("a reason for the user");
-        assert!(!error.is_empty());
+        assert_eq!(report["error"], SAVE_FAILED);
+        assert!(detail.contains(".mvt"), "{detail}");
+    }
+
+    #[test]
+    fn a_3d_tile_that_cannot_be_written_is_a_save_failure() {
+        let (detail, report) = render_unwritable(write_two_part_fixture, Shape::Tiles);
+
+        assert_eq!(report["error"], SAVE_FAILED);
+        assert!(detail.contains(".glb"), "{detail}");
+    }
+
+    #[test]
+    fn a_glb_that_cannot_be_written_is_a_save_failure() {
+        let (_, report) = render_unwritable(write_two_part_fixture, Shape::Gltf);
+
+        assert_eq!(report["error"], SAVE_FAILED);
     }
 
     /// I3: `"false"` compiles fine and exercises the empty-selection short
