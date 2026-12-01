@@ -492,18 +492,20 @@ func (a *Adapter) writeUnion(ctx context.Context, room DocID, oid uint32, candid
 	if err != nil {
 		return err
 	}
-	return a.writeUnionSince(ctx, room, oid, candidate, before)
+	_, err = a.writeUnionSince(ctx, room, oid, candidate, before)
+	return err
 }
 
 // writeUnionSince is writeUnion for a candidate built after before was read. A
 // caller that builds the candidate itself reads the marks first, so a rollback
-// landing between the build and the lock is seen too.
-func (a *Adapter) writeUnionSince(ctx context.Context, room DocID, oid uint32, candidate []byte, before marks) error {
-	err := a.writeUnionOnce(ctx, room, oid, candidate, before)
+// landing between the build and the lock is seen too. It reports whether the
+// candidate was written: false when a rollback since before dropped it.
+func (a *Adapter) writeUnionSince(ctx context.Context, room DocID, oid uint32, candidate []byte, before marks) (bool, error) {
+	wrote, err := a.writeUnionOnce(ctx, room, oid, candidate, before)
 	if errors.Is(err, errGenerationMoved) {
-		err = a.writeUnionOnce(ctx, room, oid, candidate, before)
+		wrote, err = a.writeUnionOnce(ctx, room, oid, candidate, before)
 	}
-	return err
+	return wrote, err
 }
 
 // rollbackCommitted reports whether a rollback published between two marks
@@ -532,34 +534,36 @@ func rollbackCommitted(before, now marks) bool {
 	return now.cp < before.cp
 }
 
-func (a *Adapter) writeUnionOnce(ctx context.Context, room DocID, oid uint32, candidate []byte, before marks) error {
+// writeUnionOnce reports whether it wrote the candidate; with no candidate it
+// reports false.
+func (a *Adapter) writeUnionOnce(ctx context.Context, room DocID, oid uint32, candidate []byte, before marks) (bool, error) {
 	st, err := a.readState(ctx, room, oid)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(candidate) > 0 {
 		now, err := a.readFlushMarks(ctx, room)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if rollbackCommitted(before, now) {
 			a.log.Warn("gcs: dropping a flush candidate built before a rollback",
 				"room", room, "cp_before", before.cp, "cp_now", now.cp,
 				"ceil_before", before.ceil, "ceil_now", now.ceil)
-			return nil
+			return false, nil
 		}
 		if err := crdt.ApplyUpdateV1(st.doc, candidate, nil); err != nil {
-			return err
+			return false, err
 		}
 		// The candidate can park items on an edit that only a checkpointed object
 		// holds, which readState did not fold when nothing was parked before.
 		if !st.folded {
 			if _, err := a.foldParked(ctx, room, st.doc, st.updates, st.checkpointed); err != nil {
-				return err
+				return false, err
 			}
 		}
 	} else if st.empty {
-		return nil
+		return false, nil
 	}
 	prev := st.marks.covers()
 	cov := coverage{clock: max(prev.clock, st.head)}
@@ -574,8 +578,10 @@ func (a *Adapter) writeUnionOnce(ctx context.Context, room DocID, oid uint32, ca
 		// every primary clock, as Backfill records it.
 		cov.clock = 0
 	}
-	_, err = a.writeV2DocIf(ctx, room, oid, st.doc, st.v2Gen, cov)
-	return err
+	if _, err := a.writeV2DocIf(ctx, room, oid, st.doc, st.v2Gen, cov); err != nil {
+		return false, err
+	}
+	return len(candidate) > 0, nil
 }
 
 // AppendUpdate persists one incremental V1 update at clock+1 and returns the
@@ -723,23 +729,28 @@ func (a *Adapter) flushMarks(ctx context.Context, room string) (marks, error) {
 
 // flushSnapshotSince is FlushSnapshot for a state built after before was read,
 // so a rollback committing before the doc lock is taken still drops the state.
-func (a *Adapter) flushSnapshotSince(ctx context.Context, room string, state []byte, before marks) error {
+// It reports whether state was written; false, with no error, when it was dropped.
+func (a *Adapter) flushSnapshotSince(ctx context.Context, room string, state []byte, before marks) (bool, error) {
 	if err := a.validate(room); err != nil {
-		return err
+		return false, err
 	}
 	oid, err := a.oidFor(ctx, room)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return a.locker.WithLock(ctx, gcsDocLockKey(room), func(ctx context.Context) error {
+	var wrote bool
+	err = a.locker.WithLock(ctx, gcsDocLockKey(room), func(ctx context.Context) error {
 		// This path skips writeUnion, so it settles a stopped rollback itself.
 		// before was read earlier: a rollback finished here moves the ceiling and
 		// drops the candidate, and one abandoned here leaves it as it was.
 		if err := a.settleRollback(ctx, room, oid); err != nil {
 			return err
 		}
-		return a.writeUnionSince(ctx, room, oid, state, before)
+		var err error
+		wrote, err = a.writeUnionSince(ctx, room, oid, state, before)
+		return err
 	})
+	return wrote && err == nil, err
 }
 
 // SnapshotFromStore rewrites doc_v2 from the stored state alone (doc_v2 plus the

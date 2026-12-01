@@ -258,8 +258,12 @@ func TestFlush_SettlesAStoppedRollbackInsteadOfFailing(t *testing.T) {
 	}
 	a.afterRollbackDocV2 = nil
 
-	if err := a.flushSnapshotSince(ctx, room, live, before); err != nil {
-		t.Fatalf("flushSnapshotSince = %v, want the stopped rollback settled", err)
+	wrote, err := a.flushSnapshotSince(ctx, room, live, before)
+	if err != nil {
+		t.Fatalf("flushSnapshotSince: %v", err)
+	}
+	if wrote {
+		t.Error("flushSnapshotSince reported the pre-rollback candidate written")
 	}
 	if s, err := loadText(t, a, room); err != nil || s != "abc" {
 		t.Errorf("Load = %q, %v; want %q: the pre-rollback candidate was applied", s, err, "abc")
