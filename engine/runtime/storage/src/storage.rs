@@ -4,8 +4,11 @@ use std::path::Path;
 use std::pin::Pin;
 use std::task::Context;
 use std::task::Poll;
+use std::time::SystemTime;
 
 use bytes::Bytes;
+use chrono::DateTime;
+use chrono::Utc;
 use futures::Stream;
 use futures::StreamExt;
 use futures::TryStreamExt;
@@ -15,6 +18,7 @@ use object_store::GetResultPayload;
 use object_store::ObjectMeta;
 use object_store::Result;
 use opendal::Buffer;
+use opendal::Metadata;
 use opendal::Operator;
 
 use reearth_flow_common::uri::Uri;
@@ -105,7 +109,7 @@ impl Storage {
 
         let meta = ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: last_modified(&meta),
             size: meta.content_length(),
             e_tag: meta.etag().map(|x| x.to_string()),
             version: None,
@@ -166,7 +170,7 @@ impl Storage {
 
         Ok(ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: last_modified(&meta),
             size: meta.content_length(),
             e_tag: None,
             version: None,
@@ -256,6 +260,13 @@ impl Storage {
     }
 }
 
+/// The object's last-modified time, or the Unix epoch if the backend has none.
+pub(crate) fn last_modified(meta: &Metadata) -> DateTime<Utc> {
+    meta.last_modified()
+        .map(|t| DateTime::<Utc>::from(SystemTime::from(t)))
+        .unwrap_or_default()
+}
+
 pub(crate) fn format_object_store_error(err: opendal::Error, path: &str) -> object_store::Error {
     use opendal::ErrorKind;
     match err.kind() {
@@ -303,7 +314,7 @@ mod tests {
     use std::path::Path;
 
     async fn create_test_object_store() -> Storage {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         let path = Path::new("/data/test.txt");
@@ -316,9 +327,27 @@ mod tests {
         object_store
     }
 
+    /// OpenDAL installs no HTTP transport with the features the engine uses;
+    /// without one, GCS and HTTP requests fail before reaching the network.
+    #[tokio::test]
+    async fn test_http_transport_is_installed() {
+        let resolver = crate::resolve::StorageResolver::new();
+        // Port 9 (discard) is closed on a normal host: the request fails to connect.
+        let storage = resolver
+            .resolve(&Uri::for_test("http://127.0.0.1:9/"))
+            .unwrap();
+
+        let err = storage.head(Path::new("/missing")).await.unwrap_err();
+
+        assert!(
+            !format!("{err:?}").contains("not installed"),
+            "unexpected error: {err:?}"
+        );
+    }
+
     #[tokio::test]
     async fn test_basic() {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         // Retrieve a specific file
@@ -357,11 +386,29 @@ mod tests {
         assert_eq!(locations, expected_files);
     }
 
+    /// OpenDAL's own blocking operator panics when called from async code.
+    #[tokio::test]
+    async fn test_sync_calls_inside_async_context() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("ram://"), op);
+        let path = Path::new("/data/sync.txt");
+
+        storage
+            .put_sync(path, Bytes::from_static(b"hello"))
+            .unwrap();
+
+        assert_eq!(
+            storage.get_sync(path).unwrap(),
+            Bytes::from_static(b"hello")
+        );
+        assert_eq!(storage.head_sync(path).unwrap().size, 5);
+    }
+
     #[test]
     fn test_stream_to_file_sync() {
         use std::io::{Read, Seek, SeekFrom};
 
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let storage = Storage::new(Uri::for_test("ram://"), op);
 
         let data = b"hello, world!";
