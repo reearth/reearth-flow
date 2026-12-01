@@ -285,7 +285,7 @@ graphs:
         if city_gml.ends_with("_luse") {
           city_gml = city_gml.sub_string(0, city_gml.len() - 5);
         }
-        file::join_path(artifact, city_gml + "_luse_mvt.zip")
+        file::join_path(artifact, city_gml + "_luse_mvt_jgd2024.zip")
   - id: 7a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d
     name: AttributeMapperLsld
     type: action
@@ -383,7 +383,7 @@ graphs:
         if city_gml.ends_with("_lsld") {
           city_gml = city_gml.sub_string(0, city_gml.len() - 5);
         }
-        file::join_path(artifact, city_gml + "_lsld_mvt.zip")
+        file::join_path(artifact, city_gml + "_lsld_mvt_jgd2024.zip")
   - id: c0a80001-5d1e-4c7a-9b11-3f2a6d7e8f01
     name: SchemaMapperLuse
     type: action

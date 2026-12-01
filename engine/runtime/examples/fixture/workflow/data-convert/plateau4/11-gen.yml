@@ -481,7 +481,7 @@ graphs:
         if city_gml.ends_with(suffix) {
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
-        file::join_path(artifact, city_gml + "_gen_" + gml_name_code + "_mvt_lod" + lod + ".zip")
+        file::join_path(artifact, city_gml + "_gen_" + gml_name_code + "_mvt_lod" + lod + "_jgd2024.zip")
       skipUnexposedAttributes: true
   - id: 9b751be1-8355-4bcd-8b71-22c6e8d5a817
     name: VerticalReprojector

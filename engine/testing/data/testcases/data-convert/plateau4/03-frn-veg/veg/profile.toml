@@ -77,7 +77,7 @@ legacy_keys = true
 path = "cesium_veg_PlantCover_3dtiles_lod3_jgd2024_truth.json"
 
 [convs.mvt_attributes.veg_PlantCover_dm_geometric_attributes]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_veg_PlantCover_dm_geometric_attributes"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_veg_PlantCover_dm_geometric_attributes_jgd2024"
 truth_path = "mvt_veg_PlantCover_dm_geometric_attributes_truth.json"
 generate_truth = true
 legacy_keys = true
@@ -137,7 +137,7 @@ legacy_keys = true
 path = "cesium_veg_SolitaryVegetationObject_3dtiles_lod3_jgd2024_truth.json"
 
 [convs.mvt_attributes.veg_SolitaryVegetationObject_dm_geometric_attributes]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_veg_SolitaryVegetationObject_dm_geometric_attributes"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_veg_SolitaryVegetationObject_dm_geometric_attributes_jgd2024"
 truth_path = "mvt_veg_SolitaryVegetationObject_dm_geometric_attributes_truth.json"
 generate_truth = true
 legacy_keys = true
