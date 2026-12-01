@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) struct VectorLayer {
     pub(crate) id: String,
-    pub(crate) fields: std::collections::HashMap<String, String>,
+    /// Attribute key -> display name, for the attributes that have one
+    pub(crate) fields: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
