@@ -70,3 +70,4 @@ Each i18n entry supports:
 
 - **Renaming or removing a port:** search the workflow fixtures for the old name (`fromPort:` / `toPort:` under `runtime/examples/fixture/`, which the `testing/` suites also run) and update them, plus any expected outputs under `testing/data/testcases/` that mention it. Keep replacements scoped to the action's own edges, since other actions often share port names.
 - **Changing a parameter's type, default, or whether it's required:** search the same fixtures for the action and update their `with:` blocks. `cargo make test-qc` is the check.
+- **Renaming an action, port, or parameter:** also search `ui/e2e/` and update its specs and workflow fixtures. That suite runs only nightly, so PR CI won't catch the break.
