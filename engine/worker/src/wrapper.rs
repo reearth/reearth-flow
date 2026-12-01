@@ -500,7 +500,7 @@ fn failed(error: impl Into<String>) -> (StatusCode, Value) {
 ///
 /// Kept below the API's own wait (`renderTimeout`, 2 minutes, in
 /// `server/api/internal/usecase/interactor/intermediatedataview.go`) so the API
-/// hears how a render ended: this limit plus [`STOPPED_REPORT_BUDGET`] is the
+/// hears how a render ended: this limit plus [`FAILED_REPORT_BUDGET`] is the
 /// longest a stopped render takes to answer. A render left running after the API stopped
 /// waiting would get no CPU anyway: the debug worker Service is allocated CPU
 /// only while a request is open, and it takes one request per instance, so a
@@ -509,13 +509,13 @@ fn failed(error: impl Into<String>) -> (StatusCode, Value) {
 #[cfg(feature = "new-geometry")]
 pub const RENDER_VIEW_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(100);
 
-/// How long recording a stopped render's report may take before the handler
+/// How long recording a failed render's report may take before the handler
 /// answers without it. Storage calls carry their own timeouts and retries, far
 /// longer than this, so without a budget a slow bucket could hold the answer
 /// past the API's wait. With it, a stopped render is answered within
 /// [`RENDER_VIEW_TIME_LIMIT`] plus this, which stays inside the API's 2 minutes.
 #[cfg(feature = "new-geometry")]
-pub const STOPPED_REPORT_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
+pub const FAILED_REPORT_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Serve one `/render-view` request: run the `render-view` subprocess under
 /// `limit` and answer with how it ended.
@@ -526,7 +526,8 @@ pub const STOPPED_REPORT_BUDGET: std::time::Duration = std::time::Duration::from
 /// the time limit never removes what it staged.
 ///
 /// A render that drew nothing exits zero with its reason in the report, so it
-/// comes back COMPLETED here. Only a fault, or running out of time, is FAILED.
+/// comes back COMPLETED here. Only a fault, or running out of time, is FAILED,
+/// and either leaves a failed report saying why when the render left none.
 #[cfg(feature = "new-geometry")]
 pub async fn serve_render_view(
     worker_bin: &str,
@@ -553,39 +554,73 @@ pub async fn serve_render_view(
         Ok(Bounded::Exited { status, .. }) if status.success() => {
             (StatusCode::OK, json!({"status": "COMPLETED"}))
         }
-        Ok(Bounded::Exited { status, stderr }) => worker_failure(status, &stderr),
+        Ok(Bounded::Exited { status, stderr }) => {
+            // The answer carries the stderr for the log; the report gets a
+            // reason the user can act on.
+            record_failure(resolver, req, &exit_reason(status), report_budget).await;
+            worker_failure(status, &stderr)
+        }
         Ok(Bounded::TimedOut) => {
             let error = format!(
                 "the render did not finish within {} seconds and was stopped",
                 limit.as_secs()
             );
             eprintln!("[wrapper] render-view {}: {error}", req.name);
-            // The answer below carries the same reason, so a report that cannot
-            // be written in time is given up rather than waited for.
-            match tokio::time::timeout(report_budget, record_stopped_render(resolver, req, &error))
-                .await
-            {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => eprintln!("[wrapper] render-view {}: {e}", req.name),
-                Err(_) => eprintln!(
-                    "[wrapper] render-view {}: gave up writing its report after {:?}",
-                    req.name, report_budget
-                ),
-            }
+            record_failure(resolver, req, &error, report_budget).await;
             failed(error)
         }
         Err(e) => failed(e.to_string()),
     }
 }
 
-/// Write the report for a render stopped at its time limit, so the reason
+/// What the user is told about a render that exited unsuccessfully without
+/// writing a report of its own.
+#[cfg(feature = "new-geometry")]
+fn exit_reason(status: std::process::ExitStatus) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        // Nothing in the worker sends SIGKILL to a render that is still within
+        // its limit, so the kernel's out-of-memory killer is the likely sender.
+        if status.signal() == Some(libc::SIGKILL) {
+            return "the render was killed, most likely because it ran out of memory".to_string();
+        }
+        // A panic aborts in release builds and exits 101 in debug ones.
+        if status.signal().is_some() || status.code() == Some(101) {
+            return "the renderer crashed".to_string();
+        }
+    }
+    "the render failed before it could record why".to_string()
+}
+
+/// Record a failed render's report within `budget`, logging instead of failing
+/// when it cannot. The answer to the request carries the reason anyway, so a
+/// report that cannot be written in time is given up rather than waited for.
+#[cfg(feature = "new-geometry")]
+async fn record_failure(
+    resolver: &StorageResolver,
+    req: &RenderViewRequest,
+    error: &str,
+    budget: std::time::Duration,
+) {
+    match tokio::time::timeout(budget, record_failed_render(resolver, req, error)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => eprintln!("[wrapper] render-view {}: {e}", req.name),
+        Err(_) => eprintln!(
+            "[wrapper] render-view {}: gave up writing its report after {budget:?}",
+            req.name
+        ),
+    }
+}
+
+/// Write the report for a render that failed without one, so the reason
 /// reaches the user as the view's outcome rather than as a failed call.
 ///
 /// A report already in place is kept: the API removes the previous report
 /// before it asks for a render, so one found here was written by this render,
-/// which finished its work and was stopped on its way out.
+/// and the render's own account is the better one.
 #[cfg(feature = "new-geometry")]
-async fn record_stopped_render(
+async fn record_failed_render(
     resolver: &StorageResolver,
     req: &RenderViewRequest,
     error: &str,
@@ -604,7 +639,7 @@ async fn record_stopped_render(
         return Ok(());
     }
 
-    let report = Report::stopped(shape, req.row, req.filter.clone(), error.to_string());
+    let report = Report::failed(shape, req.row, req.filter.clone(), error.to_string());
     let body = serde_json::to_vec(&report.to_json())
         .map_err(|e| format!("cannot serialise the report: {e}"))?;
     storage
@@ -1641,5 +1676,73 @@ mod serve_render_view_tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["status"], "COMPLETED");
         assert_eq!(read_report(dir.path())["status"], "empty");
+    }
+
+    /// Run a fake render that ends with `body` well inside its limit, and
+    /// return the answer and the report it left.
+    async fn render_ending_with(body: &str) -> ((StatusCode, Value), Value) {
+        let dir = tempfile::tempdir().unwrap();
+        let worker = fake_worker(dir.path(), body);
+        let answer = serve_render_view(
+            &worker,
+            dir.path(),
+            &StorageResolver::new(),
+            &request(dir.path()),
+            Duration::from_secs(10),
+            Duration::from_secs(5),
+        )
+        .await;
+        (answer, read_report(dir.path()))
+    }
+
+    #[tokio::test]
+    async fn a_render_that_fails_without_a_report_is_given_one() {
+        let ((status, body), report) =
+            render_ending_with("echo 'cannot create tokio runtime' >&2; exit 1").await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        // The answer keeps the stderr for the log; the report says it plainly.
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("cannot create tokio runtime")
+        );
+        assert_eq!(report["status"], "failed");
+        assert_eq!(report["filter"], "attributes.x > 1");
+        assert_eq!(
+            report["error"],
+            "the render failed before it could record why"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_render_keeps_the_report_it_wrote() {
+        let ((status, _), report) = render_ending_with(
+            r#"echo '{"version":1,"status":"failed","error":"bad ring"}' > "$report"; exit 1"#,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(report["error"], "bad ring");
+    }
+
+    #[tokio::test]
+    async fn a_render_killed_from_outside_is_reported_as_out_of_memory() {
+        let ((status, _), report) = render_ending_with("kill -KILL $$").await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(report["status"], "failed");
+        let error = report["error"].as_str().unwrap();
+        assert!(error.contains("ran out of memory"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_render_that_aborts_is_reported_as_a_crash() {
+        // A panic aborts the process in release builds.
+        let ((status, _), report) = render_ending_with("kill -ABRT $$").await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(report["error"], "the renderer crashed");
     }
 }
