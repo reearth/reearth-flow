@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
@@ -11,6 +12,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/project"
 	ws "github.com/reearth/reearth-flow/api/pkg/websocket"
+	"github.com/reearth/reearthx/log"
 	"github.com/reearth/reearthx/rerror"
 )
 
@@ -82,10 +84,12 @@ func (i *Websocket) GetLatest(ctx context.Context, docID string) (*ws.Document, 
 	if err != nil {
 		return nil, err
 	}
-	if proj.Visibility() != project.VisibilityPublic {
-		if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceProject, rbac.ActionRead, proj.Workspace()); err != nil {
-			return nil, err
-		}
+	if isOpen(proj) {
+		log.Infofc(ctx, "websocket: serving latest snapshot of open project %s (workspace %s, anonymous=%t)", proj.ID(), proj.Workspace(), adapter.User(ctx) == nil)
+		return i.client.GetLatest(ctx, docID)
+	}
+	if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceProject, rbac.ActionRead, proj.Workspace()); err != nil {
+		return nil, err
 	}
 	return i.client.GetLatest(ctx, docID)
 }

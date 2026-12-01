@@ -175,7 +175,7 @@ func TestDocumentOperations_PublicProjectLatestSnapshotSkipsPermission(t *testin
 		JSON().Object()
 
 	res.ContainsKey("errors")
-	res.Value("errors").Array().Value(0).Object().Value("message").String().NotContains("operation denied")
+	res.Value("errors").Array().Value(0).Object().Value("message").String().Contains("failed to get latest document")
 
 	assertDenied(t, e, "projectHistory",
 		`query($projectId: ID!) { projectHistory(projectId: $projectId) { version } }`,

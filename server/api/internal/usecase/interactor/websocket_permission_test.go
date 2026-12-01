@@ -6,6 +6,7 @@ import (
 	"time"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
@@ -405,17 +406,40 @@ func TestWebsocket_LockIsNotRevealedWithoutPermission(t *testing.T) {
 	assert.NotErrorIs(t, err, interfaces.ErrProjectLocked)
 }
 
-func TestWebsocket_PublicProjectLatestIsReadableWithoutPermission(t *testing.T) {
-	ctx := context.Background()
+func saveWSProject(t *testing.T, visibility project.Visibility, archived bool) (*Websocket, *countingWSClient, string) {
+	t.Helper()
 	projectRepo := memory.NewProject()
-	prj := project.New().NewID().Workspace(project.NewWorkspaceID()).Visibility(project.VisibilityPublic).MustBuild()
-	require.NoError(t, projectRepo.Save(ctx, prj))
+	prj := project.New().NewID().Workspace(project.NewWorkspaceID()).Visibility(visibility).IsArchived(archived).MustBuild()
+	require.NoError(t, projectRepo.Save(context.Background(), prj))
 	client := &countingWSClient{}
-	i := NewWebsocket(client, projectRepo, &recordingChecker{allow: false})
+	return NewWebsocket(client, projectRepo, &recordingChecker{allow: false}), client, prj.ID().String()
+}
 
-	require.NoError(t, getLatest(ctx, i, prj.ID().String()))
+func TestWebsocket_AnonymousCallerReadsPublicProjectLatest(t *testing.T) {
+	ctx := context.Background()
+	require.Nil(t, adapter.User(ctx))
+	i, client, docID := saveWSProject(t, project.VisibilityPublic, false)
+
+	require.NoError(t, getLatest(ctx, i, docID))
 	assert.Equal(t, 1, client.calls)
 
-	assert.ErrorIs(t, getHistory(ctx, i, prj.ID().String()), interfaces.ErrOperationDenied)
+	assert.ErrorIs(t, getHistory(ctx, i, docID), interfaces.ErrOperationDenied)
 	assert.Equal(t, 1, client.calls)
+}
+
+func TestWebsocket_NonMemberCannotReadClosedProjectLatest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		visibility project.Visibility
+		archived   bool
+	}{
+		"private":          {project.VisibilityPrivate, false},
+		"archived public":  {project.VisibilityPublic, true},
+		"archived private": {project.VisibilityPrivate, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i, client, docID := saveWSProject(t, tc.visibility, tc.archived)
+			assert.ErrorIs(t, getLatest(context.Background(), i, docID), interfaces.ErrOperationDenied)
+			assert.Zero(t, client.calls)
+		})
+	}
 }
