@@ -142,6 +142,7 @@ func initEcho(ctx context.Context, cfg *ServerConfig) *echo.Echo {
 
 	SetupTriggerRoutes(e, newSchedulerAuth(cfg.Config.Scheduler_SAEmail, cfg.Config.Host))
 	SetupJobRoutes(e)
+	SetupJobCompletePushRoute(e, newSchedulerAuth(cfg.Config.JobCompletePush_SAEmail, cfg.Config.Host))
 
 	serveFiles(e, cfg.Gateways.File)
 
