@@ -143,19 +143,20 @@ pub fn column_rank<'a>(order: &IndexSet<String>, name: &'a str) -> (usize, &'a s
     (order.get_index_of(name).unwrap_or(usize::MAX), name)
 }
 
-/// `properties[i] = (raw attribute path, raw attribute path, column type)`;
+/// `properties[i] = (attribute path, display name, column type)`;
 /// `rows[feature][i]` is that feature's value for column `i` (`None` if the
 /// feature doesn't carry that path — encoded as the column's no-data
 /// sentinel).
 pub struct PropertyTable {
-    properties: Vec<(String, String, ColumnKind)>,
+    properties: Vec<(String, Option<String>, ColumnKind)>,
     rows: Vec<Vec<Option<AttributeValue>>>,
 }
 
 /// The property table of `flattened` rows, each from [`flatten_attributes`],
 /// under their declared `schemas` (parallel).
 ///
-/// Columns follow `order`; columns not in it come last, by name.
+/// Columns follow `order`; columns not in it come last, by name. A column's
+/// display name is the `original_name` some schema declares for it.
 pub fn build_table(
     flattened: &[&BTreeMap<String, AttributeValue>],
     schemas: &[Option<&SchemaMap>],
@@ -164,9 +165,15 @@ pub fn build_table(
     let mut kinds = column_kinds(flattened, schemas);
     kinds.sort_by(|a, _, b, _| column_rank(order, a).cmp(&column_rank(order, b)));
     // Property table keys are the attribute name, unsanitized.
-    let properties: Vec<(String, String, ColumnKind)> = kinds
+    let properties: Vec<(String, Option<String>, ColumnKind)> = kinds
         .into_iter()
-        .map(|(name, kind)| (name.clone(), name, kind))
+        .map(|(name, kind)| {
+            let display_name = schemas
+                .iter()
+                .flatten()
+                .find_map(|attrs| attrs.get(&name)?.original_name.clone());
+            (name, display_name, kind)
+        })
         .collect();
 
     let rows = flattened
@@ -216,13 +223,13 @@ pub fn encode(
     let mut class_properties = IndexMap::new();
     let mut table_properties = IndexMap::new();
     let mut enums = IndexMap::new();
-    for (col, (raw_name, id, kind)) in table.properties.iter().enumerate() {
+    for (col, (raw_name, display_name, kind)) in table.properties.iter().enumerate() {
         let values = table.rows.iter().map(|row| row[col].as_ref());
-        let (class_property, table_property, column_stats) = match kind {
+        let (mut class_property, table_property, column_stats) = match kind {
             ColumnKind::String => {
                 let enum_id = format!("Enum{col}");
                 let (class_property, table_property, enum_def) =
-                    encode_string_column(raw_name, &enum_id, values, builder);
+                    encode_string_column(&enum_id, values, builder);
                 if let Some(enum_def) = enum_def {
                     enums.insert(enum_id, enum_def);
                 }
@@ -231,8 +238,9 @@ pub fn encode(
             ColumnKind::Float64 => encode_float_column(raw_name, values, builder),
             ColumnKind::Int => encode_int_column(raw_name, values, builder),
         };
-        class_properties.insert(id.clone(), class_property);
-        table_properties.insert(id.clone(), table_property);
+        class_property.name = display_name.clone();
+        class_properties.insert(raw_name.clone(), class_property);
+        table_properties.insert(raw_name.clone(), table_property);
         stats.insert(raw_name.clone(), column_stats);
     }
 
@@ -290,7 +298,6 @@ const NARROW_OFFSETS_OVERHEAD: usize = 35;
 /// Encodes as `STRING` or, when that certainly shrinks the glb, as an `ENUM`
 /// whose definition is returned for the schema under `enum_id`.
 fn encode_string_column<'a>(
-    raw_name: &str,
     enum_id: &str,
     values: impl Iterator<Item = Option<&'a AttributeValue>>,
     builder: &mut Builder,
@@ -344,7 +351,7 @@ fn encode_string_column<'a>(
         let values_bufferview = builder.push_buffer_view(&value_bytes, index_size);
         return (
             ClassProperty {
-                name: raw_name.to_string(),
+                name: None,
                 type_: "ENUM",
                 component_type: None,
                 enum_type: Some(enum_id.to_string()),
@@ -375,7 +382,7 @@ fn encode_string_column<'a>(
 
     (
         ClassProperty {
-            name: raw_name.to_string(),
+            name: None,
             type_: "STRING",
             component_type: None,
             enum_type: None,
@@ -441,7 +448,7 @@ fn encode_float_column<'a>(
 
     (
         ClassProperty {
-            name: raw_name.to_string(),
+            name: None,
             type_: "SCALAR",
             component_type: Some("FLOAT64"),
             enum_type: None,
@@ -489,7 +496,7 @@ fn encode_int_column<'a>(
 
     (
         ClassProperty {
-            name: raw_name.to_string(),
+            name: None,
             type_: "SCALAR",
             component_type: Some(int_component_type(finalized.byte_size())),
             enum_type: None,
@@ -564,7 +571,9 @@ struct MetadataClass {
 
 #[derive(Serialize)]
 struct ClassProperty {
-    name: String,
+    /// Display name, written only when the schema declares one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     #[serde(rename = "type")]
     type_: &'static str,
     #[serde(rename = "componentType", skip_serializing_if = "Option::is_none")]
@@ -972,5 +981,30 @@ mod tests {
             MetadataOptions::default(),
         );
         assert_eq!(raw_paths(&table), vec!["a", "b", "c", "unknown"]);
+    }
+
+    #[test]
+    fn display_name_is_written_only_where_the_schema_declares_one() {
+        let feature = Feature::from(IndexMap::from([
+            ("gen_1".to_string(), int_number(3)),
+            (
+                "gml_id".to_string(),
+                AttributeValue::String("a".to_string()),
+            ),
+        ]));
+        let mut schema = schema_map(&[("gen_1", TypeRef::Integer), ("gml_id", TypeRef::String)]);
+        schema.get_mut("gen_1").unwrap().original_name = Some("階数".to_string());
+
+        let table = table_of(&[&feature], &[Some(&schema)], MetadataOptions::default());
+        let mut builder = Builder::new();
+        encode(&table, &mut builder, &[]);
+        let glb = builder.build([0.0, 0.0, 0.0]);
+
+        let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + json_len]).unwrap();
+        let properties = &json["extensions"]["EXT_structural_metadata"]["schema"]["classes"]
+            ["Feature"]["properties"];
+        assert_eq!(properties["gen_1"]["name"], "階数");
+        assert!(properties["gml_id"].get("name").is_none());
     }
 }
