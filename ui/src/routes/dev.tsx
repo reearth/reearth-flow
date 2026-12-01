@@ -39,7 +39,7 @@ function DevRoute() {
 
   return accessToken ? (
     <ThemeProvider>
-      <GraphQLProvider gqlAccessToken={accessToken}>
+      <GraphQLProvider getAccessToken={getAccessToken}>
         <I18nProvider>
           <TooltipProvider>
             <NotificationSystem />
