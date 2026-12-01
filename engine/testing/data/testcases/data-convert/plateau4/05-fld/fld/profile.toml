@@ -27,6 +27,7 @@ key = ".name"
 
 [tests.json_attributes.tilesets_l2]
 path = "16202_takaoka-shi_city_2024_citygml_1_op_fld_pref_oyabegawa_gandogawa_3dtiles_l2_no_texture_jgd2024/tileset.json"
+ranged_properties = ".properties"
 extracted = true
 
 [tests.json_attributes.tilesets_l2.casts]
