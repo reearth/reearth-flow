@@ -601,6 +601,69 @@ fn placed(layer: Result<Rendered>) -> Result<Option<Rendered>> {
     }
 }
 
+/// The tiles a writer handed back to be written, and the first write that
+/// failed.
+///
+/// A writer wraps a failed write in its own error, which would make a storage
+/// fault read as a rendering one. The failed write is kept here and returned
+/// in place of the writer's error.
+#[derive(Default)]
+struct TileWrites {
+    written: Mutex<Vec<Uri>>,
+    /// The path and cause of the first failed write.
+    failed: Mutex<Option<(String, WriteSource)>>,
+}
+
+type WriteSource = Box<dyn std::error::Error + Send + Sync>;
+
+impl TileWrites {
+    fn write(
+        &self,
+        destination: &Destination<'_>,
+        relative_path: &str,
+        bytes: Vec<u8>,
+        wrap: fn(String) -> SinkError,
+    ) -> std::result::Result<(), SinkError> {
+        match destination.write_under(relative_path, bytes) {
+            Ok(uri) => {
+                self.written
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(uri);
+                Ok(())
+            }
+            Err(error) => {
+                let message = error.to_string();
+                if let Error::Write { path, source } = error {
+                    let mut failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner);
+                    if failed.is_none() {
+                        *failed = Some((path, source));
+                    }
+                }
+                Err(wrap(message))
+            }
+        }
+    }
+
+    /// The build's outcome and the paths written, with a build that failed
+    /// after a write failed reported as that write.
+    fn finish<T>(self, built: std::result::Result<T, SinkError>) -> Result<(T, Vec<Uri>)> {
+        let failed = self
+            .failed
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        match (built, failed) {
+            (Err(_), Some((path, source))) => Err(Error::Write { path, source }),
+            (built, _) => Ok((
+                built?,
+                self.written
+                    .into_inner()
+                    .unwrap_or_else(PoisonError::into_inner),
+            )),
+        }
+    }
+}
+
 /// Render a selection's 3D geometry into a 3D Tiles tileset.
 fn render_3d_tiles(
     selection: &[Selected],
@@ -614,27 +677,25 @@ fn render_3d_tiles(
 
     // Content glbs are handed over as they are built, so peak memory stays at
     // one tile rather than the whole tileset; collect only their paths.
-    let written = Mutex::new(Vec::new());
+    let tiles = TileWrites::default();
     let built = build(
         &features,
         options.metadata_options(),
         options.target_tile_size,
         options.render_options(),
         |relative_path, bytes| {
-            let uri = destination
-                .write_under(&relative_path, bytes)
-                .map_err(|e| SinkError::Cesium3DTilesWriter(format!("{e}")))?;
-            written
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(uri);
-            Ok(())
+            tiles.write(
+                destination,
+                &relative_path,
+                bytes,
+                SinkError::Cesium3DTilesWriter,
+            )
         },
-    )?;
+    );
+    let (built, mut written) = tiles.finish(built)?;
 
     require_rendered(selection, built.rendered_features.len())?;
 
-    let mut written = written.into_inner().unwrap_or_else(PoisonError::into_inner);
     for (relative_path, bytes) in built.subtrees {
         written.push(destination.write_under(&relative_path, bytes)?);
     }
@@ -679,27 +740,20 @@ fn render_vector_tiles(
 
     // Encoded tiles are handed over as they are produced rather than collected,
     // so only their paths come back.
-    let written = Mutex::new(Vec::new());
+    let tiles = TileWrites::default();
     let built = build_tiles(
         &inputs,
         options.tile_options(destination.prefix),
         |relative_path, bytes| {
-            let uri = destination
-                .write_under(&relative_path, bytes)
-                .map_err(|e| SinkError::MvtWriter(format!("{e}")))?;
-            written
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(uri);
-            Ok(())
+            tiles.write(destination, &relative_path, bytes, SinkError::MvtWriter)
         },
-    )?;
+    );
+    let (built, mut written) = tiles.finish(built)?;
 
     // Judged on what was placed in a tile, not what fit: a selection the size
     // cap emptied still renders, and its count says nothing fit.
     require_rendered(selection, built.sliced_features)?;
 
-    let mut written = written.into_inner().unwrap_or_else(PoisonError::into_inner);
     let entry_point = destination.write_under("tilejson.json", built.tilejson.into_bytes())?;
     written.push(entry_point.clone());
 
