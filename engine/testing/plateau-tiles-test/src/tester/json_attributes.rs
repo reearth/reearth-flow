@@ -13,6 +13,10 @@ pub struct JsonFileConfig {
     pub extracted: bool,
     #[serde(default)]
     pub must_not_exist: bool,
+    /// Path of the `properties` object of a `tileset.json` in the document. Flow lists only the
+    /// columns with a value range there, so the entries of the truth without `minimum` and
+    /// `maximum` are left out of the comparison.
+    pub ranged_properties: Option<String>,
     pub casts: Option<HashMap<String, CastConfigValue>>,
     pub values: Option<HashMap<String, Value>>,
 }
@@ -53,8 +57,12 @@ pub fn test_json_attributes(
         } else {
             &truth_content
         };
-        let truth_data: serde_json::Value = serde_json::from_slice(truth_content)
+        let mut truth_data: serde_json::Value = serde_json::from_slice(truth_content)
             .map_err(|e| format!("Failed to parse truth JSON: {}", e))?;
+        if let Some(path) = &file_cfg.ranged_properties {
+            super::json_attributes_v2::drop_unranged_properties(&mut truth_data, path)
+                .map_err(|e| format!("truth JSON {:?}: {}", truth_file, e))?;
+        }
         let flow_content = fs::read(&flow_file).map_err(|e| e.to_string())?;
         let flow_data: serde_json::Value = serde_json::from_slice(&flow_content)
             .map_err(|e| format!("Failed to parse Flow JSON: {}", e))?;
