@@ -30,10 +30,17 @@
       "Edit(/engine/schema/feature-intermediate.schema.json)",
       "Edit(/engine/schema/workflow.json)",
       "Edit(/engine/docs/mdbook/src/action.md)",
+      "Edit(/engine/runtime/examples/fixture/workflow/data-convert/plateau4/*.yml)",
+      "Edit(/engine/runtime/examples/fixture/workflow/quality-check/plateau4/*.yml)",
+      "Edit(/engine/runtime/examples/fixture/workflow/solar-radiation/solar-radiation.yml)",
+      "Edit(/engine/runtime/geometry/grids/NOTICE.md)",
       "Edit(/server/api/internal/adapter/gql/generated.go)",
       "Edit(/server/api/internal/adapter/gql/gqlmodel/models_gen.go)",
       "Edit(/server/api/internal/adapter/gql/gqldataloader/*_gen.go)",
       "Edit(/server/api/internal/infrastructure/postgres/gen/**)",
+      "Edit(/server/api/internal/app/docs/**)",
+      "Edit(/server/db/migrations/atlas.sum)",
+      "Edit(/server/db/ws-migrations/atlas.sum)",
       "Edit(/ui/src/lib/gql/__gen__/**)",
       "Edit(/ui/src/routeTree.gen.ts)"
     ]

@@ -32,7 +32,7 @@ cargo make schema-translated  # generates actions_{lang}.json + docs from i18n f
 - **macOS**: `brew install libxml2 pkg-config proj`
 - **Windows**: vcpkg with libxml2 and proj
 
-PROJ library is required for coordinate system transformations (Coordinate Frame Reprojector action).
+PROJ library is required to build the engine (linked through `proj-sys`); it does the coordinate reprojection in actions such as Coordinate Frame Reprojector.
 
 ## Key Directories
 

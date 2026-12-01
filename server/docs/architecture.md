@@ -83,16 +83,14 @@
 
 1. **API Server** (`api/`) - Primary GraphQL API, authentication, job coordination
 2. **WebSocket Server** (`websocket-go/`) - Real-time collaboration, depends on API for authentication
-3. **Subscriber** (`subscriber/`) - Processes Pub/Sub events, writes to MongoDB and Redis (or, with `LIVE_BACKEND=postgres`, to UNLOGGED Postgres tables)
+3. **Subscriber** (`subscriber/`) - Processes Pub/Sub events, writes logs and events to Redis (or, with `LIVE_BACKEND=postgres`, to UNLOGGED Postgres tables), and diagnostics to MongoDB when a diagnostic subscription is configured
 
 ### Starting Services
 
 ```bash
-# 1. Start the databases (Postgres for flow data, MongoDB for account data)
-cd server/api/ && make run-db-pg && make run-db
-
-# 2. Start API server (must start before WebSocket!)
-cd server/api/ && make run-app
+# 1-2. Start the databases and the API server (must start before WebSocket!)
+# See "Running locally" in development-guide.md: Postgres needs its schema
+# applied once, and the API needs REEARTH_FLOW_DB_DRIVER=postgres.
 
 # 3. Start WebSocket server
 cd server/websocket-go/ && go run ./cmd/websocket

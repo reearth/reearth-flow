@@ -7,18 +7,20 @@ git clone <repository-url>
 cd reearth-flow
 
 cd engine && cargo build && cd ..
-cd server/api && make run-db && cd ../..
+cd server/api && make run-db-pg && make run-db && cd ../..
 cd ui && yarn install && cd ..
+# Apply the Postgres schema once: see "Running locally" in server/docs/development-guide.md
 ```
 
 ## Running the Full Stack
 
 ```bash
-# Terminal 1: Start MongoDB
-cd server/api && make run-db
+# Terminal 1: Start the databases
+cd server/api && make run-db-pg && make run-db
 
-# Terminal 2: Start API Server (must run before WebSocket!)
-cd server/api && make run-app
+# Terminal 2: Start API Server on Postgres (must run before WebSocket!)
+# Full commands: "Running locally" in server/docs/development-guide.md
+cd server/api && REEARTH_FLOW_DB_DRIVER=postgres REEARTH_FLOW_DB_PG=<url> make run-app
 
 # Terminal 3: Start WebSocket Server
 cd server/websocket-go && go run ./cmd/websocket
@@ -68,11 +70,11 @@ When making API changes that affect both server and UI:
 
 ### Database Schema Changes
 
-When modifying MongoDB collections:
+Flow data lives in Postgres (MongoDB holds account data only, and the flow-owned Mongo code is being removed):
 
-1. **Server** - Add migration in `server/api/internal/infrastructure/mongo/migration/`
+1. **Server** - Change `server/db/schema.hcl` and generate a migration with `make atlas-diff name=<change>` (from `server/api`)
 2. **Server** - Update domain models in `server/api/pkg/*/`
-3. **Server** - Update repository implementations
+3. **Server** - Update the Postgres repository (`server/api/internal/infrastructure/postgres/`) and its sqlc queries
 4. **Subscriber** - Update if log/node processing affected
 5. **Testing** - Verify migration and data integrity
 

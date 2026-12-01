@@ -108,6 +108,26 @@ When adding workflow actions:
 - Generate a migration with `make atlas-diff name=<change>` and check it with `make atlas-validate` (from `server/api`)
 - Deployed databases are migrated by the `db_migrate` workflow, not on server startup
 
+## Running locally
+
+The API needs Postgres for flow data and MongoDB for account data. A fresh local Postgres has no tables, so apply the schema once:
+
+```bash
+cd server/api
+make run-db-pg   # Postgres
+make run-db      # MongoDB
+
+cd ../db
+DATABASE_URL='postgres://reearth:reearth@localhost:5432/reearth-flow?sslmode=disable' atlas migrate apply --env deploy
+
+cd ../api
+REEARTH_FLOW_DB_DRIVER=postgres \
+REEARTH_FLOW_DB_PG='postgres://reearth:reearth@localhost:5432/reearth-flow?sslmode=disable' \
+make run-app
+```
+
+Run `atlas migrate apply` again after pulling new migrations.
+
 ## RBAC Policies
 
 - Policy definitions in YAML format
@@ -120,7 +140,7 @@ When adding workflow actions:
 
 - `REEARTH_FLOW_DB_DRIVER` - `postgres` for the flow-owned repos, as every deployment uses. The code default is still `mongo` until the Mongo code is removed, so set this locally.
 - `REEARTH_FLOW_DB` - MongoDB connection string, used for account data
-- `REDIS_URL` - Redis connection string
+- `REEARTH_FLOW_REDIS_URL` - Redis connection string
 - `REEARTH_FLOW_DB_PG` - Postgres connection string (used by `DB_DRIVER=postgres` and/or `LIVE_BACKEND=postgres`)
 - `REEARTH_FLOW_LIVE_BACKEND` - where job logs, user-facing logs, diagnostics and job-complete events are read from: `redis` (default, via `REEARTH_FLOW_REDIS_URL`) or `postgres` (the UNLOGGED `job_*` tables, via `REEARTH_FLOW_DB_PG`). Independent of `DB_DRIVER`; reuses its pool when both are `postgres`. Intended for dev/test environments without Redis — production stays on Redis. The subscriber must use the same backend (`REEARTH_FLOW_SUBSCRIBER_LIVE_BACKEND`, `REEARTH_FLOW_SUBSCRIBER_DB_PG`). Without Redis, the per-day API trigger limit (usage counter) is disabled, as before.
 

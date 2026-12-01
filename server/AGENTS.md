@@ -14,9 +14,9 @@ make run-db-pg        # Start Postgres via Docker Compose
 make build            # Build the application
 
 # Code Quality
-make lint             # Runs go fmt (rewrites files) and go vet, not golangci-lint
+make lint             # Runs go fmt (rewrites files) and go vet, not golangci-lint; always exits 0, so read its output
 make test             # Run all tests with race detection, e2e included
-make e2e              # Run end-to-end tests (need MongoDB)
+make e2e              # Run end-to-end tests (need MongoDB and REEARTH_FLOW_DB, see below)
 
 # Code Generation
 make gql              # Generate GraphQL resolvers and types
@@ -28,7 +28,8 @@ make atlas-diff name=<change>  # Generate a Postgres migration from db/schema.hc
 
 - CI lints with `golangci-lint run --new-from-rev=origin/main` (version pinned in `.github/workflows/ci_api.yml`); run that locally to match it.
 - Under Go 1.27, `make gql` fails and deletes `generated.go` and `models_gen.go`. Restore them with `git checkout` and run `GOTOOLCHAIN=go1.26.2 make gql`.
-- Without MongoDB running, the `e2e` package fails with `mongotest: no db uri was provided`; that alone doesn't mean your change broke anything.
+- The `e2e` tests (also run by `make test`) need MongoDB (`make run-db`) and `REEARTH_FLOW_DB=mongodb://localhost`, which the Makefile doesn't set. Without that variable they fail with `mongotest: no db uri was provided`, whatever your change.
+- To run the API on Postgres locally, follow "Running locally" in [docs/development-guide.md](docs/development-guide.md): the database needs its schema applied once, and the driver is still `mongo` by default.
 
 ## Key Directories
 

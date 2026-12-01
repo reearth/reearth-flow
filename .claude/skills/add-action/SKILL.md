@@ -31,8 +31,10 @@ Before opening the PR, use the `engine-pr` skill for the version bump and the fu
 `schema-base` reconciles each language file: it adds missing keys, removes stale ones, and **never overwrites an existing value**. That has three consequences:
 
 - **A new key is seeded with the English text.** It looks finished but isn't translated, and `check-schema` only confirms the generated files match their sources, so CI won't notice outside the palette test in step 9.
-- **Changing English text in Rust doesn't update any language file.** Each one keeps its old value, and that value wins over the new English. Update the entry in every language, or delete it so `schema-base` re-seeds it from the new English, then translate it.
+- **Changing English text in Rust doesn't update any language file.** Each one keeps its old value, and that value wins over the new English. Update the entry in every language, or delete it so `schema-base` re-seeds it from the new English, then translate it. The action `description` is the exception: it is never re-seeded, so update it by hand.
 - **Key order is fixed by the generator** (keys alphabetical, actions sorted by name). Edit values in place rather than adding or moving keys by hand; `check-schema` fails on any order the generator wouldn't produce.
+
+**A new action's own `description` is never seeded.** Add `"description"` right after `"name"` in each language file, then run `schema-base` again. `"name"` is the lookup key, so it must stay the English action name; never translate it.
 
 When renaming user-facing wording across actions, search for the translated wording too. A search for the English text finds only the languages still holding an English placeholder and misses real translations.
 
@@ -69,5 +71,7 @@ Each i18n entry supports:
 ## Changing ports or parameters
 
 - **Renaming or removing a port:** search the workflow fixtures for the old name (`fromPort:` / `toPort:` under `runtime/examples/fixture/`, which the `testing/` suites also run) and update them, plus any expected outputs under `testing/data/testcases/` that mention it. Keep replacements scoped to the action's own edges, since other actions often share port names.
-- **Changing a parameter's type, default, or whether it's required:** search the same fixtures for the action and update their `with:` blocks. `cargo make test-qc` is the check.
+- **Changing a parameter's type, default, or whether it's required:** search the same fixtures for the action and update their `with:` blocks.
+- **Some fixtures are generated.** `workflow/{data-convert,quality-check}/plateau4/NN-*.yml` and `workflow/solar-radiation/solar-radiation.yml` are built from `NN-*/workflow.yml` (and `solar-radiation/workflow.yml`) plus the graph files they include. Edit those sources, then run `cargo make generate-examples-cms-workflow` (needs `cargo install yaml-include`).
+- Check with `cargo make test-qc` and `cargo make test-conv`; the tile tests run these fixtures too.
 - **Renaming an action, port, or parameter:** also search `ui/e2e/` and update its specs and workflow fixtures. That suite runs only nightly, so PR CI won't catch the break.
