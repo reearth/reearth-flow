@@ -410,8 +410,8 @@ func TestDrain_RetriesAFailedXAdd(t *testing.T) {
 	if n, err := c.XLen(context.Background(), streamKey(room)).Result(); err != nil || n != 3 {
 		t.Errorf("stream holds %d entries (err %v), want the 3 drained", n, err)
 	}
-	if hook.failures() != 2 || relay.DroppedWrites() != 0 || rs.outboundGap {
-		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", hook.failures(), relay.DroppedWrites(), rs.outboundGap)
+	if hook.failures() != 2 || relay.DroppedWrites() != 0 || rs.lost.Any() {
+		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", hook.failures(), relay.DroppedWrites(), rs.lost.Any())
 	}
 }
 
@@ -436,7 +436,7 @@ func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
 		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
 	}
 	relay.mu.Lock()
-	gap := rs.outboundGap
+	gap := rs.lost.Any()
 	relay.mu.Unlock()
 	if !gap {
 		t.Error("a room whose drain dropped updates is not flagged")
