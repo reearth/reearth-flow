@@ -249,7 +249,6 @@ graphs:
             }
             file::join_path(artifact, city_gml + "_gen_" + gml_name_code + "_mvt_lod" + lod + ".zip")
           skipUnexposedAttributes: true
-          colonToUnderscore: true
 
       # 3D branch
       - id: 9b751be1-8355-4bcd-8b71-22c6e8d5a817

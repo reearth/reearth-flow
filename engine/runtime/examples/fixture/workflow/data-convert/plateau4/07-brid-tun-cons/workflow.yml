@@ -374,7 +374,6 @@ graphs:
             }
             file::join_path(artifact, city_gml + "_" + pkg + "_dm_geometric_attributes.zip")
           skipUnexposedAttributes: true
-          colonToUnderscore: true
 
       # LOD1 processing pipeline
       - id: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
