@@ -1,7 +1,7 @@
 citygml_zip_name = "08220_tsukuba-shi_city_2023_citygml_2_op_urf.zip"
 
 [convs.mvt_attributes.urf_AreaClassification_mvt_lod1]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_AreaClassification_mvt_lod1"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_AreaClassification_mvt_lod1_jgd2024"
 truth_path = "mvt_urf_AreaClassification_mvt_lod1_truth.json"
 generate_truth = true
 legacy_keys = true
@@ -17,7 +17,7 @@ legacy_keys = true
 path = "mvt_urf_AreaClassification_mvt_lod1_truth.json"
 
 [convs.mvt_attributes.urf_HeightControlDistrict_mvt_lod1]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_HeightControlDistrict_mvt_lod1"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_HeightControlDistrict_mvt_lod1_jgd2024"
 truth_path = "mvt_urf_HeightControlDistrict_mvt_lod1_truth.json"
 generate_truth = true
 legacy_keys = true
@@ -33,7 +33,7 @@ legacy_keys = true
 path = "mvt_urf_HeightControlDistrict_mvt_lod1_truth.json"
 
 [convs.mvt_attributes.urf_SpecialUseDistrict_mvt_lod1]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_SpecialUseDistrict_mvt_lod1"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_SpecialUseDistrict_mvt_lod1_jgd2024"
 truth_path = "mvt_urf_SpecialUseDistrict_mvt_lod1_truth.json"
 generate_truth = true
 legacy_keys = true
@@ -49,7 +49,7 @@ legacy_keys = true
 path = "mvt_urf_SpecialUseDistrict_mvt_lod1_truth.json"
 
 [convs.mvt_attributes.urf_UrbanPlanningArea_mvt_lod1]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_UrbanPlanningArea_mvt_lod1"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_UrbanPlanningArea_mvt_lod1_jgd2024"
 truth_path = "mvt_urf_UrbanPlanningArea_mvt_lod1_truth.json"
 generate_truth = true
 legacy_keys = true
@@ -65,7 +65,7 @@ legacy_keys = true
 path = "mvt_urf_UrbanPlanningArea_mvt_lod1_truth.json"
 
 [convs.mvt_attributes.urf_UseDistrict_mvt_lod1]
-path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_UseDistrict_mvt_lod1"
+path = "08220_tsukuba-shi_city_2023_citygml_2_op_urf_UseDistrict_mvt_lod1_jgd2024"
 truth_path = "mvt_urf_UseDistrict_mvt_lod1_truth.json"
 generate_truth = true
 legacy_keys = true

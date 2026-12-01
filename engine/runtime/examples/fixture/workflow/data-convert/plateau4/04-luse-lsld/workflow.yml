@@ -195,7 +195,7 @@ graphs:
             if city_gml.ends_with("_luse") {
               city_gml = city_gml.sub_string(0, city_gml.len() - 5);
             }
-            file::join_path(artifact, city_gml + "_luse_mvt.zip")
+            file::join_path(artifact, city_gml + "_luse_mvt_jgd2024.zip")
 
       # LSLD processing branch
       - id: 7a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d
@@ -298,7 +298,7 @@ graphs:
             if city_gml.ends_with("_lsld") {
               city_gml = city_gml.sub_string(0, city_gml.len() - 5);
             }
-            file::join_path(artifact, city_gml + "_lsld_mvt.zip")
+            file::join_path(artifact, city_gml + "_lsld_mvt_jgd2024.zip")
 
       # The columns of the luse layer in the order the writer lists them, as schema keys:
       # `{column}@{display name}` for a column with a display name

@@ -187,7 +187,7 @@ graphs:
             if city_gml.ends_with(suffix) {
               city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
             }
-            file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod0.zip")
+            file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod0_jgd2024.zip")
           skipUnexposedAttributes: true
 
       - id: 674b22f7-ffb7-4594-b569-4c4f780326ce

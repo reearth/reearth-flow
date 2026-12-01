@@ -618,7 +618,7 @@ graphs:
         if city_gml.ends_with(suffix) {
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
-        file::join_path(artifact, city_gml + "_frn_dm_geometric_attributes.zip")
+        file::join_path(artifact, city_gml + "_frn_dm_geometric_attributes_jgd2024.zip")
   - id: bd4ff879-8448-434d-9c47-ef85722b40cb
     name: LodSplitterWithDMVeg1
     type: subGraph
@@ -866,7 +866,7 @@ graphs:
         if city_gml.ends_with(suffix) {
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
-        file::join_path(artifact, city_gml + "_veg_SolitaryVegetationObject_dm_geometric_attributes.zip")
+        file::join_path(artifact, city_gml + "_veg_SolitaryVegetationObject_dm_geometric_attributes_jgd2024.zip")
   - id: 2233fddd-fdc3-44a1-93e2-86805de13a3a
     name: LodSplitterWithDMVeg2
     type: subGraph
@@ -1080,7 +1080,7 @@ graphs:
         if city_gml.ends_with(suffix) {
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
-        file::join_path(artifact, city_gml + "_veg_PlantCover_dm_geometric_attributes.zip")
+        file::join_path(artifact, city_gml + "_veg_PlantCover_dm_geometric_attributes_jgd2024.zip")
   - id: 0194e9bc-ae5e-5272-b0a7-728ea1e16861
     name: AttributeManagerDmGeometricAttributeDefault
     type: action
