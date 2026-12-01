@@ -619,7 +619,6 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
         file::join_path(artifact, city_gml + "_frn_dm_geometric_attributes.zip")
-      colonToUnderscore: true
   - id: bd4ff879-8448-434d-9c47-ef85722b40cb
     name: LodSplitterWithDMVeg1
     type: subGraph
@@ -868,7 +867,6 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
         file::join_path(artifact, city_gml + "_veg_SolitaryVegetationObject_dm_geometric_attributes.zip")
-      colonToUnderscore: true
   - id: 2233fddd-fdc3-44a1-93e2-86805de13a3a
     name: LodSplitterWithDMVeg2
     type: subGraph
@@ -1083,7 +1081,6 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
         file::join_path(artifact, city_gml + "_veg_PlantCover_dm_geometric_attributes.zip")
-      colonToUnderscore: true
   edges:
   - id: 315405f0-0c40-41c7-989b-85ab55935795
     from: 281eeeee-5247-4032-afd6-539c762408b7
