@@ -30,7 +30,7 @@ Re:Earth Flow is a monorepo containing a comprehensive geospatial workflow platf
 
 - **Engine** publishes logs and status to Google Pub/Sub
 - **Subscriber Service** (Server) consumes Pub/Sub events
-- **Subscriber** writes logs and events to Redis (or Postgres), and diagnostics to MongoDB when configured
+- **Subscriber** writes logs and events to Redis (or Postgres), and durable diagnostics to Postgres when configured
 - **Server** streams updates via GraphQL subscriptions
 - **UI** displays real-time job progress and logs
 
@@ -44,7 +44,7 @@ Re:Earth Flow is a monorepo containing a comprehensive geospatial workflow platf
 ## Service Dependencies
 
 ```
-Postgres + MongoDB (account data), required by Server API
+Postgres + MongoDB (accounts), required by Server API
   ↓
 Server API (provides authentication for WebSocket)
   ↓

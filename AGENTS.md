@@ -10,7 +10,7 @@ Re:Earth Flow is a monorepo containing a geospatial workflow platform with three
 
 - All workflow IDs (workflow, graph, node, edge) must use **valid UUID format**
 - Server API must be running **before** starting WebSocket server
-- Services must start in order: databases (Postgres, plus MongoDB for account data) → Server API → WebSocket → UI
+- Services must start in order: Postgres and MongoDB (accounts) → Server API → WebSocket → UI
 
 ## Git Workflow
 

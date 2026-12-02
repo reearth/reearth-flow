@@ -17,7 +17,6 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/gcpbatch"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/gcpscheduler"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/gcs"
-	mongorepo "github.com/reearth/reearth-flow/api/internal/infrastructure/mongo"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/policy"
 	postgresrepo "github.com/reearth/reearth-flow/api/internal/infrastructure/postgres"
 	redisrepo "github.com/reearth/reearth-flow/api/internal/infrastructure/redis"
@@ -34,16 +33,13 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo"
 )
 
-const (
-	databaseName        = "reearth-flow"
-	accountDatabaseName = "reearth-account"
-)
+const accountDatabaseName = "reearth-account"
 
 func initReposAndGateways(ctx context.Context, conf *config.Config, _ bool) (*repo.Container, *gateway.Container, *accountrepo.Container, *accountgateway.Container) {
 	gateways := &gateway.Container{}
 	acGateways := &accountgateway.Container{}
 
-	// Mongo
+	// Mongo holds only the accounts database; Flow's own data is in Postgres.
 	client, err := mongo.Connect(
 		ctx,
 		options.Client().
@@ -77,21 +73,14 @@ func initReposAndGateways(ctx context.Context, conf *config.Config, _ bool) (*re
 		log.Fatalf("Failed to init mongo: %+v\n", err)
 	}
 
-	var repos *repo.Container
-	// pgPool is shared with the live store when both use Postgres.
-	var pgPool *pgxpool.Pool
-	switch conf.DB_Driver {
-	case "postgres":
-		pgPool = newPGPool(ctx, conf.DB_PG)
-		repos, err = postgresrepo.New(ctx, pgPool, accountRepos)
-		if err != nil {
-			log.Fatalf("Failed to init postgres: %+v\n", err)
-		}
-	default:
-		repos, err = mongorepo.New(ctx, client.Database(databaseName), accountRepos, txAvailable)
-		if err != nil {
-			log.Fatalf("Failed to init mongo: %+v\n", err)
-		}
+	if conf.DB_PG == "" {
+		log.Fatalf("REEARTH_FLOW_DB_PG is required")
+	}
+	// Shared with the live store when it also uses Postgres.
+	pgPool := newPGPool(ctx, conf.DB_PG)
+	repos, err := postgresrepo.New(ctx, pgPool, accountRepos)
+	if err != nil {
+		log.Fatalf("Failed to init postgres: %+v\n", err)
 	}
 	// Live job data (logs, diagnostics, job-complete events) and the usage counter
 	gateways.LiveStore, gateways.UsageCounter = initLiveStore(ctx, conf, pgPool)
@@ -251,7 +240,7 @@ func newPGPool(ctx context.Context, dsn string) *pgxpool.Pool {
 	return pool
 }
 
-// initLiveStore picks the job live-data store per Live_Backend; pgPool is nil unless DB_Driver is postgres.
+// initLiveStore picks the job live-data store per Live_Backend.
 // The usage counter always uses Redis and is disabled without it.
 func initLiveStore(ctx context.Context, conf *config.Config, pgPool *pgxpool.Pool) (gateway.LiveStore, gateway.UsageCounter) {
 	var client *redis.Client
@@ -282,12 +271,6 @@ func initLiveStore(ctx context.Context, conf *config.Config, pgPool *pgxpool.Poo
 		}
 		return store, usageCounter
 	case config.LiveBackendPostgres:
-		if pgPool == nil {
-			if conf.DB_PG == "" {
-				log.Fatalf("REEARTH_FLOW_LIVE_BACKEND=postgres requires REEARTH_FLOW_DB_PG")
-			}
-			pgPool = newPGPool(ctx, conf.DB_PG)
-		}
 		log.Infofc(ctx, "log: postgres storage is used")
 		return postgresrepo.NewLiveStore(pgPool), usageCounter
 	default:

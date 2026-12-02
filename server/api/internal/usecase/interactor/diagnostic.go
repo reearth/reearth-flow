@@ -17,7 +17,7 @@ import (
 	"github.com/reearth/reearthx/rerror"
 )
 
-// Reads hit both Redis and Mongo: stopping at a non-empty Redis result would hide terminal rows.
+// Reads hit both the live store and the durable repo: stopping at a non-empty live result would hide terminal rows.
 // The diagnostics.json the worker uploads with the job's artifacts is the durable
 // fallback when the database has no rows (e.g. a driver without a diagnostics repo).
 type NodeDiagnostics struct {
@@ -112,12 +112,12 @@ func (i *NodeDiagnostics) GetNodeDiagnostics(ctx context.Context, jobID id.JobID
 
 	durable := 0
 	if i.diagnosticsRepo != nil {
-		mongoRows, err := i.diagnosticsRepo.FindByJobNodeID(ctx, jobID, nodeID)
+		durableRows, err := i.diagnosticsRepo.FindByJobNodeID(ctx, jobID, nodeID)
 		if err != nil {
 			return nil, err
 		}
-		durable = len(mongoRows)
-		rows = append(rows, mongoRows...)
+		durable = len(durableRows)
+		rows = append(rows, durableRows...)
 	}
 	if durable == 0 {
 		for _, row := range i.artifactRows(ctx, jobID) {
@@ -148,12 +148,12 @@ func (i *NodeDiagnostics) GetJobDiagnostics(ctx context.Context, jobID id.JobID)
 
 	durable := 0
 	if i.diagnosticsRepo != nil {
-		mongoRows, err := i.diagnosticsRepo.FindByJobID(ctx, jobID)
+		durableRows, err := i.diagnosticsRepo.FindByJobID(ctx, jobID)
 		if err != nil {
 			return nil, err
 		}
-		durable = len(mongoRows)
-		rows = append(rows, mongoRows...)
+		durable = len(durableRows)
+		rows = append(rows, durableRows...)
 	}
 	if durable == 0 {
 		rows = append(rows, i.artifactRows(ctx, jobID)...)

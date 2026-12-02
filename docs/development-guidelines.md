@@ -18,9 +18,9 @@ cd ui && yarn install && cd ..
 # Terminal 1: Start the databases
 cd server/api && make run-db-pg && make run-db
 
-# Terminal 2: Start API Server on Postgres (must run before WebSocket!)
+# Terminal 2: Start API Server (must run before WebSocket!)
 # Full commands: "Running locally" in server/docs/development-guide.md
-cd server/api && REEARTH_FLOW_DB_DRIVER=postgres REEARTH_FLOW_DB_PG=<url> make run-app
+cd server/api && REEARTH_FLOW_DB_PG=<url> make run-app
 
 # Terminal 3: Start WebSocket Server
 cd server/websocket-go && go run ./cmd/websocket
@@ -70,7 +70,7 @@ When making API changes that affect both server and UI:
 
 ### Database Schema Changes
 
-Flow data lives in Postgres (MongoDB holds account data only, and the flow-owned Mongo code is being removed):
+Flow data lives in Postgres (MongoDB holds only the accounts database):
 
 1. **Server** - Change `server/db/schema.hcl` and generate a migration with `make atlas-diff name=<change>` (from `server/api`)
 2. **Server** - Update domain models in `server/api/pkg/*/`
