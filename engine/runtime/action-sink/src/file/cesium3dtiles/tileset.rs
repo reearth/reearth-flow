@@ -19,15 +19,17 @@ const SUBTREES_URI_TEMPLATE: &str = "subtrees/{level}.{x}.{y}.subtree";
 /// more than 1 switches every cell to a `contents` array so the array's
 /// positions line up with each `.subtree` file's `contentAvailability` entries.
 ///
-/// The top-level `properties` lists only numeric columns with a known range.
-/// Such an entry also carries the column's display name under `name`, where
-/// `property_names` has one.
+/// The top-level `properties` has one entry per column: the value range of a
+/// numeric column with a known range and, where `property_names` has one, the
+/// column's display name under `name`. With `numeric_properties_only`, columns
+/// without a range are left out.
 pub(super) fn build(
     root: &GeoBox,
     available_levels: u32,
     max_contents: usize,
     property_stats: &IndexMap<String, ColumnStats>,
     property_names: &HashMap<String, String>,
+    numeric_properties_only: bool,
 ) -> Value {
     let region = [
         root.west.to_radians(),
@@ -74,7 +76,8 @@ pub(super) fn build(
             let mut entry = match *stats {
                 ColumnStats::Int(Some((min, max))) => json!({"minimum": min, "maximum": max}),
                 ColumnStats::Float64(Some((min, max))) => json!({"minimum": min, "maximum": max}),
-                _ => return None,
+                _ if numeric_properties_only => return None,
+                _ => json!({}),
             };
             if let Some(name) = property_names.get(key) {
                 entry["name"] = json!(name);
@@ -122,7 +125,7 @@ mod tests {
             ("gen_2".to_string(), "用途".to_string()),
         ]);
 
-        let tileset = build(&root, 1, 1, &stats, &names);
+        let tileset = build(&root, 1, 1, &stats, &names, true);
 
         assert_eq!(
             tileset["properties"],

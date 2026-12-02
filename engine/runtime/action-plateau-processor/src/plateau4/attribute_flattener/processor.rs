@@ -2785,7 +2785,7 @@ mod tests {
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
         let mut flattener = AttributeFlattener {
             filter_existing_flatten_attributes: true,
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(true)
         };
         let flattened = flattener.flatten_feature(feature).unwrap();
 
