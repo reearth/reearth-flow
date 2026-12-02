@@ -4328,11 +4328,10 @@ dependencies = [
 [[package]]
 name = "opendal-core"
 version = "0.59.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33d5a635dfea36a7a0c3bbb2ca34c97af17f98dd69b0cdf31a1d436a346e0a12"
+source = "git+https://github.com/apache/opendal?rev=0610f20a794c63d4b5c41105ff90671100cdc62e#0610f20a794c63d4b5c41105ff90671100cdc62e"
 dependencies = [
  "anyhow",
- "asyncband 0.7.4",
+ "asyncband 0.8.1",
  "base64 0.23.1",
  "bytes",
  "futures",

@@ -4,13 +4,49 @@ use std::time::Duration;
 
 use opendal::Builder;
 use opendal::Operator;
+use opendal::layers::LoggingInterceptor;
 use opendal::layers::LoggingLayer;
 use opendal::layers::MetricsLayer;
+use opendal::layers::RetryEvent;
 use opendal::layers::RetryLayer;
 use opendal::layers::TimeoutLayer;
 use opendal::services;
 use reearth_flow_common::uri::{Protocol, Uri};
 use tracing::debug;
+
+#[derive(Clone, Debug)]
+struct StorageLoggingInterceptor;
+
+impl LoggingInterceptor for StorageLoggingInterceptor {
+    fn log(
+        &self,
+        _info: &opendal::raw::ServiceInfo,
+        operation: opendal::raw::Operation,
+        _context: &[(&str, &str)],
+        message: &str,
+        error: Option<&opendal::Error>,
+    ) {
+        match error {
+            Some(error) if error.kind() == opendal::ErrorKind::Unexpected => {
+                tracing::error!(
+                    %operation,
+                    error_kind = %error.kind(),
+                    temporary = error.is_temporary(),
+                    "Storage operation failed"
+                );
+            }
+            Some(error) => {
+                tracing::warn!(
+                    %operation,
+                    error_kind = %error.kind(),
+                    temporary = error.is_temporary(),
+                    "Storage operation failed"
+                );
+            }
+            None => tracing::debug!(%operation, event = message, "Storage operation"),
+        }
+    }
+}
 
 /// init_operator will init an opendal operator based on storage config.
 pub(crate) fn resolve_operator(uri: &Uri) -> Result<Operator> {
@@ -42,8 +78,21 @@ pub(crate) fn build_operator<B: Builder>(builder: B) -> Result<Operator> {
                 .with_io_timeout(Duration::from_secs(30)),
         )
         // Add retry
-        .layer(RetryLayer::new().with_jitter())
-        .layer(LoggingLayer::default())
+        .layer(
+            RetryLayer::new()
+                .with_jitter()
+                .with_notify(|event: RetryEvent<'_>| {
+                    tracing::warn!(
+                        operation = %event.op,
+                        error_kind = %event.err.kind(),
+                        temporary = event.err.is_temporary(),
+                        attempt = event.attempt,
+                        retry_after_seconds = event.retry_after.as_secs_f64(),
+                        "Retrying storage operation"
+                    );
+                }),
+        )
+        .layer(LoggingLayer::new(StorageLoggingInterceptor))
         .layer(MetricsLayer::default());
     Ok(op)
 }
