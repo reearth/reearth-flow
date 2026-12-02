@@ -1392,6 +1392,14 @@ Export Features as Cesium 3D Tiles for Web Visualization
         }
       ]
     },
+    "numericPropertiesOnly": {
+      "title": "Numeric Properties Only",
+      "description": "List only numeric columns with a value range in the `properties` of tileset.json, as the 3D Tiles specification requires. When false (default), every column is listed.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "output": {
       "title": "Output Path",
       "description": "Directory path where the 3D tiles will be written",

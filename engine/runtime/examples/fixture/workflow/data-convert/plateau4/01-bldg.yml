@@ -1113,6 +1113,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.01
@@ -1165,6 +1166,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.01
@@ -1196,6 +1198,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.01
@@ -1227,6 +1230,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.01
@@ -1258,6 +1262,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.01
@@ -1289,6 +1294,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.003
@@ -1320,6 +1326,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.003
@@ -1351,6 +1358,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.003
@@ -1382,6 +1390,7 @@ graphs:
     type: action
     action: Cesium3DTilesWriter
     with:
+      numericPropertiesOnly: true
       dracoCompression:
         enabled:
           quantizationError: 0.003
