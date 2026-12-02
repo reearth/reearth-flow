@@ -4,8 +4,7 @@ import type * as Y from "yjs";
 
 import { Button, LoadingSplashscreen, LoadingSkeleton } from "@flow/components";
 import { useT } from "@flow/lib/i18n";
-import { useCurrentUserRole } from "@flow/stores";
-import { Role } from "@flow/types";
+import { usePermissions } from "@flow/lib/permissions";
 import type { Project } from "@flow/types";
 
 import {
@@ -47,12 +46,12 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
   // project, because the lock toggle lives in an editor that will not load.
   // The reader role does still apply: a reader must never write, and unlike the
   // lock it is read from the store, which the route wrapper has already filled.
-  const [currentUserRole] = useCurrentUserRole();
-  const isReaderRestricted = currentUserRole === Role.Reader;
+  const isReaderRestricted = !usePermissions().revertVersion;
   const dialogRef = useRef<HTMLDivElement>(null);
   const [animate, setAnimate] = useState<boolean>(false);
   const {
     history,
+    isHistoryError,
     latestProjectSnapshotVersion,
     previewDocRef,
     previewDocYWorkflows,
@@ -61,6 +60,8 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
     isLoadingPreview,
     isReverting,
     isCorruptedVersion,
+    isRefusedVersion,
+    isEmptyPreview,
     openVersionConfirmationDialog,
     setOpenVersionConfirmationDialog,
     onProjectRollback,
@@ -143,6 +144,20 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
           <div className="flex-1 overflow-auto">
             {isLoadingPreview ? (
               <LoadingSkeleton className="h-full w-full" />
+            ) : isRefusedVersion ? (
+              <PreviewNotice
+                title={t("This version can no longer be restored")}
+                description={t(
+                  "The project's history no longer holds everything needed to rebuild this version exactly, so it cannot be previewed or restored.",
+                )}
+              />
+            ) : isEmptyPreview ? (
+              <PreviewNotice
+                title={t("This version has no workflows")}
+                description={t(
+                  "Restoring it would remove every workflow in the project.",
+                )}
+              />
             ) : (
               <VersionEditorComponent
                 yDoc={yDoc}
@@ -162,6 +177,7 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
                 <RecoveryVersionHistoryList
                   latestProjectSnapshotVersion={latestProjectSnapshotVersion}
                   history={history}
+                  isError={isHistoryError}
                   selectedProjectSnapshotVersion={
                     selectedProjectSnapshotVersion
                   }
@@ -175,6 +191,8 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
                   !selectedProjectSnapshotVersion ||
                   isLoadingPreview ||
                   isCorruptedVersion ||
+                  isRefusedVersion ||
+                  isEmptyPreview ||
                   isReaderRestricted
                 }
                 variant={"ghost"}
@@ -199,5 +217,20 @@ const ProjectRecoveryDialog: React.FC<Props> = ({
     </div>
   );
 };
+
+// Shown in place of the preview canvas when an entry must not be restored.
+const PreviewNotice: React.FC<{ title: string; description: string }> = ({
+  title,
+  description,
+}) => (
+  <div
+    role="status"
+    className="flex h-full w-full flex-col items-center justify-center gap-2 p-8 text-center">
+    <p className="text-sm font-light">{title}</p>
+    <p className="max-w-md text-xs font-thin text-muted-foreground">
+      {description}
+    </p>
+  </div>
+);
 
 export default memo(ProjectRecoveryDialog);

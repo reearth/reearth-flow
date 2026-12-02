@@ -66,7 +66,7 @@ func (i *Trigger) Fetch(ctx context.Context, ids []id.TriggerID) ([]*trigger.Tri
 	}
 	triggers := alignToRequestedIDs(ids, got, nil, (*trigger.Trigger).ID)
 
-	if err := authorizeFetchByWorkspace(ctx, i.checkPermission, rbac.ActionAny, triggers, nil, (*trigger.Trigger).Workspace); err != nil {
+	if err := authorizeFetchByWorkspace(ctx, i.checkPermission, rbac.ActionRead, triggers, nil, (*trigger.Trigger).Workspace); err != nil {
 		return nil, err
 	}
 
@@ -74,7 +74,7 @@ func (i *Trigger) Fetch(ctx context.Context, ids []id.TriggerID) ([]*trigger.Tri
 }
 
 func (i *Trigger) FindByWorkspace(ctx context.Context, id accountsid.WorkspaceID, p *interfaces.PaginationParam, filter interfaces.TriggerFilter) ([]*trigger.Trigger, *interfaces.PageBasedInfo, error) {
-	if err := i.checkPermission(ctx, rbac.ActionAny, id); err != nil {
+	if err := i.checkPermission(ctx, rbac.ActionRead, id); err != nil {
 		return nil, nil, err
 	}
 
@@ -89,7 +89,7 @@ func (i *Trigger) FindByID(ctx context.Context, id id.TriggerID) (*trigger.Trigg
 	if t == nil {
 		return nil, rerror.ErrNotFound
 	}
-	if err := i.checkPermission(ctx, rbac.ActionAny, t.Workspace()); err != nil {
+	if err := i.checkPermission(ctx, rbac.ActionRead, t.Workspace()); err != nil {
 		return nil, err
 	}
 
@@ -268,6 +268,8 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 		j.SetMetadataURL(metadataURL.String())
 	}
 	j.SetParameters(runParameters(deployment.Parameters(), finalVarMap, deployment.Project()))
+	// Stored on the job so any instance can send the webhook.
+	j.SetNotificationURL(p.NotificationURL)
 
 	// Update last triggered time
 	trigger.SetLastTriggered(time.Now())
@@ -306,7 +308,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 	}
 	logJobEvent(ctx, jobEventSubmitted, j, "trigger", jobTrigger, "trigger_id", trigger.ID().String())
 
-	if err := i.job.StartMonitoring(ctx, j, p.NotificationURL); err != nil {
+	if err := i.job.StartMonitoring(ctx, j); err != nil {
 		log.Errorf("Failed to start monitoring for job %s: %v", j.ID(), err)
 		return nil, err
 	}
@@ -464,7 +466,7 @@ func (i *Trigger) ExecuteTimeDrivenTrigger(ctx context.Context, p interfaces.Exe
 	}
 	logJobEvent(ctx, jobEventSubmitted, j, "trigger", jobTriggerSchedule, "trigger_id", trigger.ID().String())
 
-	if err := i.job.StartMonitoring(ctx, j, nil); err != nil {
+	if err := i.job.StartMonitoring(ctx, j); err != nil {
 		log.Errorf("Failed to start monitoring for time-driven job %s: %v", j.ID(), err)
 		return nil, err
 	}
@@ -585,7 +587,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	}
 	logJobEvent(ctx, jobEventSubmitted, j, "trigger", jobTriggerCMS, "trigger_id", t.ID().String())
 
-	if err := i.job.StartMonitoring(ctx, j, nil); err != nil {
+	if err := i.job.StartMonitoring(ctx, j); err != nil {
 		log.Errorf("Failed to start monitoring for CMS job %s: %v", j.ID(), err)
 		return nil, err
 	}

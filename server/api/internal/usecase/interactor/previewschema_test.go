@@ -172,7 +172,7 @@ func (j *previewFakeJob) PreviewSchemaCloudRunWorker(_ *job.Job, p gateway.Probe
 func (j *previewFakeJob) RunCloudRunWorker(_ *job.Job, p gateway.RunJobParam, _ func()) {
 	j.runCalls = append(j.runCalls, p)
 }
-func (j *previewFakeJob) StartMonitoring(context.Context, *job.Job, *string) error {
+func (j *previewFakeJob) StartMonitoring(context.Context, *job.Job) error {
 	j.monitored++
 	return nil
 }
@@ -188,6 +188,9 @@ func (j *previewFakeJob) GetStatus(context.Context, id.JobID) (job.Status, error
 	panic("unused")
 }
 func (j *previewFakeJob) Refresh(context.Context, *job.Job) (*job.Job, error) {
+	panic("unused")
+}
+func (j *previewFakeJob) Reconcile(context.Context, id.JobID) (*job.Job, error) {
 	panic("unused")
 }
 func (j *previewFakeJob) Subscribe(context.Context, id.JobID) (chan job.Status, error) {
@@ -383,6 +386,7 @@ func TestProject_PreviewSchema_RequiresWorkflow(t *testing.T) {
 // project's own workspace, not the caller's: a workspace-less check would let a
 // caller in one workspace run a schema preview against a project in another.
 func TestProject_PreviewSchema_ChecksTargetProjectWorkspace(t *testing.T) {
+	t.Parallel()
 	ctx := previewTestContext()
 	projectRepo := memory.NewProject()
 	jobRepo := memory.NewJob()
@@ -412,7 +416,7 @@ func TestProject_PreviewSchema_ChecksTargetProjectWorkspace(t *testing.T) {
 	assert.NotNil(t, got)
 
 	assert.Equal(t, rbac.ResourceProject, rc.gotResource)
-	assert.Equal(t, rbac.ActionEdit, rc.gotAction)
+	assert.Equal(t, rbac.ActionRead, rc.gotAction)
 	require.Len(t, rc.gotWorkspace, 1)
 	assert.Equal(t, prj.Workspace(), rc.gotWorkspace[0])
 }

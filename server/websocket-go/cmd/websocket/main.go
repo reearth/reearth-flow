@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"cloud.google.com/go/storage"
-	"github.com/reearth/ygo/crdt"
 	"google.golang.org/api/option"
 
 	"github.com/reearth/reearth-flow/websocket-go/internal/auth"
@@ -100,10 +99,11 @@ func run() error {
 		Logger:    log,
 	})
 	apiRouter := flowhttp.NewRouter(flowhttp.Deps{
-		Store:     store,
-		Signaler:  srv,
-		Versioner: srv,
-		Logger:    log,
+		Store:       store,
+		Signaler:    srv,
+		Versioner:   srv,
+		KeepUpdates: cfg.KeepUpdates,
+		Logger:      log,
 	})
 
 	// Wire the real /health probes. A client-construction failure is non-fatal:
@@ -125,6 +125,11 @@ func run() error {
 		return fmt.Errorf("build cluster relay: %w", err)
 	}
 	defer func() { _ = relay.Close() }()
+	// Fence room loads before the relay attaches, so loads during startup are
+	// fenced too: no instance may trim or delete what a loading room still needs.
+	if f := coord.LoadFence(relay); f != nil {
+		srv.SetLoadFence(f)
+	}
 	if err := srv.AttachRedisRelay(ctx, relay); err != nil {
 		return fmt.Errorf("attach cluster relay: %w", err)
 	}
@@ -185,7 +190,7 @@ func run() error {
 	// Drain WebSocket peers first, then stop accepting HTTP. Rooms the drain
 	// releases are saved as versions on the way out, so let those saves, and
 	// any other save in progress, finish, and then their API notices.
-	if err := srv.WSProvider().Shutdown(savesCtx); err != nil {
+	if err := srv.Shutdown(savesCtx); err != nil {
 		log.Warn("ws provider shutdown", "err", err)
 	}
 	err = httpSrv.Shutdown(savesCtx)
@@ -340,13 +345,7 @@ func buildPersistence(ctx context.Context, cfg *config.Config) (*persistence, er
 	flusher := gcs.NewFlusher(gcs.FlusherOptions{
 		Adapter: adapter,
 		Locker:  locks.Locker,
-		StateOf: func(room string) []byte {
-			doc := srv.WSProvider().GetDoc(room)
-			if doc == nil {
-				return nil
-			}
-			return crdt.EncodeStateAsUpdateV1(doc, nil)
-		},
+		StateOf: srv.CheckpointState,
 	})
 
 	return &persistence{

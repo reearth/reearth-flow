@@ -85,14 +85,26 @@ impl Format {
     }
 }
 
+/// What the user is told when the intermediate data cannot be read.
+pub(crate) const READ_FAILED: &str = "the intermediate data could not be read";
+
+/// What the user is told when the rendered view cannot be stored.
+pub(crate) const SAVE_FAILED: &str = "the rendered view could not be saved";
+
+/// What the user is told when the renderer fails on the selection. Which stage
+/// failed is only of use for debugging, so it goes to the log.
+pub(crate) const BUILD_FAILED: &str = "the view could not be built from this data";
+
 /// A classified error: what to report, and whether to exit non-zero.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Outcome {
     pub(crate) status: Status,
+    /// What the report tells the user. For a fault this is a fixed sentence,
+    /// and the error itself goes to the log.
     pub(crate) error: Option<String>,
-    /// Whether this is a system fault rather than a user-visible outcome. Only
-    /// a fault exits non-zero; everything else writes a report and exits 0, so
-    /// the reason reaches the user instead of being lost to an exit code.
+    /// Whether this is a system fault rather than a user-visible outcome. A
+    /// fault still writes a report, then exits non-zero so the full error
+    /// reaches the log.
     pub(crate) fatal: bool,
 }
 
@@ -121,10 +133,22 @@ pub(crate) fn classify(error: &Error) -> Outcome {
             error: Some(message),
             fatal: false,
         },
-        // Storage or the renderer broke. A real fault.
-        Error::Read { .. } | Error::Write { .. } | Error::Render(_) => Outcome {
+        // Storage broke. A real fault, and its detail is the system's.
+        Error::Read { .. } => Outcome {
             status: Status::Failed,
-            error: Some(message),
+            error: Some(READ_FAILED.to_string()),
+            fatal: true,
+        },
+        Error::Write { .. } => Outcome {
+            status: Status::Failed,
+            error: Some(SAVE_FAILED.to_string()),
+            fatal: true,
+        },
+        // The renderer broke. Its message names writer internals the user
+        // cannot act on.
+        Error::Render(_) => Outcome {
+            status: Status::Failed,
+            error: Some(BUILD_FAILED.to_string()),
             fatal: true,
         },
     }
@@ -209,12 +233,12 @@ pub(crate) struct Report {
 }
 
 impl Report {
-    /// The report for a render that was stopped before it finished, written by
-    /// the wrapper that stopped it: the render itself never gets to write one.
+    /// The report for a render that failed before it could say how far it got:
+    /// a fault in the render, or a render the wrapper stopped or saw crash.
     ///
-    /// The counts are 0 because a stopped render does not say how far it got,
-    /// the same as for a filter that failed to evaluate.
-    pub(crate) fn stopped(
+    /// The counts are 0 because none are known, the same as for a filter that
+    /// failed to evaluate.
+    pub(crate) fn failed(
         shape: Shape,
         row: Option<usize>,
         filter: Option<String>,
@@ -346,6 +370,8 @@ mod tests {
         let outcome = classify(&error);
         assert_eq!(outcome.status, Status::Failed);
         assert!(outcome.fatal, "a real fault must exit non-zero");
+        // The user is told what failed; the bucket path stays in the log.
+        assert_eq!(outcome.error.as_deref(), Some(READ_FAILED));
     }
 
     // I3: the classification the spec argues hardest for — a bad filter is the
@@ -393,6 +419,7 @@ mod tests {
         let outcome = classify(&error);
         assert_eq!(outcome.status, Status::Failed);
         assert!(outcome.fatal, "a write fault must exit non-zero");
+        assert_eq!(outcome.error.as_deref(), Some(SAVE_FAILED));
     }
 
     #[test]
@@ -403,6 +430,8 @@ mod tests {
         let outcome = classify(&error);
         assert_eq!(outcome.status, Status::Failed);
         assert!(outcome.fatal, "a renderer fault must exit non-zero");
+        // The writer's message is for the log, not the user.
+        assert_eq!(outcome.error.as_deref(), Some(BUILD_FAILED));
     }
 
     #[test]
@@ -564,7 +593,7 @@ mod tests {
     fn every_report_names_the_engine_that_wrote_it() {
         // A cached view is only as current as the engine that rendered it, so
         // the report has to say which one that was, failures included.
-        let report = Report::stopped(Shape::Tiles, None, None, "stopped".to_string());
+        let report = Report::failed(Shape::Tiles, None, None, "stopped".to_string());
         assert_eq!(report.to_json()["engineVersion"], env!("CARGO_PKG_VERSION"));
     }
 

@@ -46,12 +46,16 @@ func loadJobCompleteEventFixture(t *testing.T) gateway.JobCompleteEvent {
 
 type mockCheckStatusRedis struct {
 	event       *gateway.JobCompleteEvent
+	logs        []*pkglog.Log
+	logsErr     error
 	deleteErr   error
 	deleteCalls int
+	logsCalls   int
 }
 
 func (m *mockCheckStatusRedis) GetLogs(ctx context.Context, since, until time.Time, jobID id.JobID) ([]*pkglog.Log, error) {
-	return nil, nil
+	m.logsCalls++
+	return m.logs, m.logsErr
 }
 
 func (m *mockCheckStatusRedis) GetUserFacingLogs(ctx context.Context, since, until time.Time, jobID id.JobID) ([]*userfacinglog.UserFacingLog, error) {
@@ -77,7 +81,9 @@ func (m *mockCheckStatusRedis) GetJobDiagnostics(ctx context.Context, jobID id.J
 
 // The shared mockJobRepo panics on Save; these tests need it to work.
 type mockCheckStatusJobRepo struct {
-	job       *job.Job
+	job *job.Job
+	// stored is the status at the last save, as a database column holds it.
+	stored    job.Status
 	saveCalls int
 }
 
@@ -100,7 +106,24 @@ func (m *mockCheckStatusJobRepo) FindByProject(ctx context.Context, projectID id
 func (m *mockCheckStatusJobRepo) Save(ctx context.Context, j *job.Job) error {
 	m.saveCalls++
 	m.job = j
+	m.stored = j.Status()
 	return nil
+}
+
+func (m *mockCheckStatusJobRepo) ClaimNotification(context.Context, id.JobID, time.Time, time.Time) (bool, error) {
+	return true, nil
+}
+
+func (m *mockCheckStatusJobRepo) MarkNotified(_ context.Context, _ id.JobID, at time.Time) error {
+	m.job.SetNotifiedAt(&at)
+	return nil
+}
+
+func (m *mockCheckStatusJobRepo) SaveIfNotTerminal(ctx context.Context, j *job.Job) (bool, error) {
+	if m.stored.IsTerminal() {
+		return false, nil
+	}
+	return true, m.Save(ctx, j)
 }
 
 func (m *mockCheckStatusJobRepo) Filtered(filter repo.WorkspaceFilter) repo.Job {
@@ -234,25 +257,6 @@ func (m *mockCloudRunWorker) CancelJob(ctx context.Context, jobID id.JobID) erro
 }
 func (m *mockCloudRunWorker) EngineVersion(context.Context) (string, error) { return "", nil }
 
-func TestJob_RunCloudRunWorker_MarksRunningBeforeWorkerCall(t *testing.T) {
-	pending, err := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusPending).StartedAt(time.Now()).Build()
-	require.NoError(t, err)
-
-	jobRepo := &mockCheckStatusJobRepo{job: pending}
-	i := newCheckStatusJob(jobRepo, &mockDiagnosticsRepo{}, &mockCheckStatusRedis{})
-
-	seen := make(chan job.Status, 1)
-	i.cloudRunWorker = &mockCloudRunWorker{runJob: func(ctx context.Context, p gateway.RunJobParam) (gateway.JobStatus, error) {
-		seen <- jobRepo.job.Status()
-		return gateway.JobStatusCompleted, nil
-	}}
-
-	i.RunCloudRunWorker(pending, gateway.RunJobParam{JobID: pending.ID()}, nil)
-
-	assert.Equal(t, job.StatusRunning, <-seen)
-	assert.Equal(t, 1, jobRepo.saveCalls)
-}
-
 func TestJob_RunCloudRunWorker_CancelsARunPastItsLimit(t *testing.T) {
 	t.Parallel()
 
@@ -280,21 +284,7 @@ func TestJob_RunCloudRunWorker_CancelsARunPastItsLimit(t *testing.T) {
 	}
 }
 
-func TestJob_markCloudRunJobRunning_TerminalUntouched(t *testing.T) {
-	done, err := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusPending).StartedAt(time.Now()).Build()
-	require.NoError(t, err)
-	done.SetWorkerStatus(job.StatusCompleted)
-
-	jobRepo := &mockCheckStatusJobRepo{job: done}
-	i := newCheckStatusJob(jobRepo, &mockDiagnosticsRepo{}, &mockCheckStatusRedis{})
-
-	i.markCloudRunJobRunning(context.Background(), done.ID())
-
-	assert.Equal(t, job.StatusCompleted, jobRepo.job.Status())
-	assert.Equal(t, 0, jobRepo.saveCalls)
-}
-
-func TestJob_checkJobStatus_TerminalDiagnosticsMerge(t *testing.T) {
+func TestJob_Reconcile_TerminalDiagnosticsMerge(t *testing.T) {
 	event := loadJobCompleteEventFixture(t)
 	jobID := id.MustJobID(event.JobID)
 	testJob := job.NewJob(jobID, nil, accountsid.NewWorkspaceID(), "")
@@ -305,7 +295,8 @@ func TestJob_checkJobStatus_TerminalDiagnosticsMerge(t *testing.T) {
 
 	i := newCheckStatusJob(jobRepo, diagRepo, redisMock)
 
-	require.NoError(t, i.checkJobStatus(context.Background(), testJob))
+	_, err := i.Reconcile(context.Background(), jobID)
+	require.NoError(t, err)
 
 	assert.Equal(t, 1, diagRepo.saveCalls)
 	assert.Equal(t, jobID, diagRepo.lastJobID)
@@ -324,7 +315,7 @@ func TestJob_checkJobStatus_TerminalDiagnosticsMerge(t *testing.T) {
 	assert.GreaterOrEqual(t, jobRepo.saveCalls, 1)
 }
 
-func TestJob_checkJobStatus_PersistFailure_RetainsEvent(t *testing.T) {
+func TestJob_Reconcile_PersistFailure_RetainsEvent(t *testing.T) {
 	event := loadJobCompleteEventFixture(t)
 	jobID := id.MustJobID(event.JobID)
 	testJob := job.NewJob(jobID, nil, accountsid.NewWorkspaceID(), "")
@@ -335,7 +326,8 @@ func TestJob_checkJobStatus_PersistFailure_RetainsEvent(t *testing.T) {
 
 	i := newCheckStatusJob(jobRepo, diagRepo, redisMock)
 
-	require.NoError(t, i.checkJobStatus(context.Background(), testJob))
+	_, err := i.Reconcile(context.Background(), jobID)
+	require.NoError(t, err)
 
 	assert.Equal(t, 1, diagRepo.saveCalls)
 	// Delete is skipped on failure so a later poll can retry against the same event.
@@ -345,7 +337,7 @@ func TestJob_checkJobStatus_PersistFailure_RetainsEvent(t *testing.T) {
 	assert.GreaterOrEqual(t, jobRepo.saveCalls, 1)
 }
 
-func TestJob_checkJobStatus_OldWireEvent_Unchanged(t *testing.T) {
+func TestJob_Reconcile_OldWireEvent_Unchanged(t *testing.T) {
 	// An engine build predating diagnostics: all three fields absent.
 	jobID := id.NewJobID()
 	testJob := job.NewJob(jobID, nil, accountsid.NewWorkspaceID(), "")
@@ -363,7 +355,8 @@ func TestJob_checkJobStatus_OldWireEvent_Unchanged(t *testing.T) {
 
 	i := newCheckStatusJob(jobRepo, diagRepo, redisMock)
 
-	require.NoError(t, i.checkJobStatus(context.Background(), testJob))
+	_, err := i.Reconcile(context.Background(), jobID)
+	require.NoError(t, err)
 
 	assert.Equal(t, 0, diagRepo.saveCalls)
 	assert.Equal(t, 1, redisMock.deleteCalls)

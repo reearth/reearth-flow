@@ -37,7 +37,8 @@ func (a *Adapter) Backfill(ctx context.Context, room string) error {
 	}
 
 	oid := FolderOID
-	if err := a.writeV2Snapshot(ctx, room, oid, legacyV1); err != nil {
+	// Coverage 0: the legacy content precedes every clock written after it.
+	if err := a.writeV2Snapshot(ctx, room, oid, legacyV1, coverage{}); err != nil {
 		return err
 	}
 
@@ -50,6 +51,43 @@ func (a *Adapter) Backfill(ctx context.Context, room string) error {
 		return fmt.Errorf("gcs: backfill state-vector mismatch for room (refusing to switch)")
 	}
 	return nil
+}
+
+// hasImportedBase reports whether this room's base can hold content that no
+// update object carries. Backfill copies the legacy root into doc_v2 without
+// writing update objects, so a replay that excludes the base rebuilds short.
+func (a *Adapter) hasImportedBase(ctx context.Context, room string) (bool, error) {
+	if a.fallback == nil {
+		return false, nil
+	}
+	// Only existence matters, so read the attributes rather than download the
+	// snapshots. A generation of 0 means the object is absent.
+	if gen, err := a.store.generation(ctx, a.fallback.DocV2Name(room)); err != nil {
+		return false, err
+	} else if gen != 0 {
+		return true, nil
+	}
+	oid, err := a.legacyOID(ctx, room)
+	if err != nil {
+		return false, err
+	}
+	if gen, err := a.store.generation(ctx, a.fallback.DocStateName(room, oid)); err != nil {
+		return false, err
+	} else if gen != 0 {
+		return true, nil
+	}
+	// A legacy room often has no base at all: its content is the update objects
+	// alone, which materializeLegacy folds. Backfill imports those the same way.
+	names, err := a.store.list(ctx, a.fallback.UpdatePrefix(room, oid))
+	if err != nil {
+		return false, err
+	}
+	for _, n := range names {
+		if _, ok := updateClock(n); ok {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // materializeLegacy rebuilds the full legacy-root V1 state for room (doc_v2-first,
@@ -150,11 +188,11 @@ func (a *Adapter) loadPrimaryV2(ctx context.Context, room string) ([]byte, bool,
 	if err != nil {
 		return nil, false, err
 	}
-	doc, err := docFromV2(v2)
+	v1, err := stateFromV2(v2)
 	if err != nil {
 		return nil, false, err
 	}
-	return crdt.EncodeStateAsUpdateV1(doc, nil), true, nil
+	return v1, true, nil
 }
 
 // legacyHeadClock returns the highest legacy-root update clock for room, used as
