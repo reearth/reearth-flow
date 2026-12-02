@@ -9,7 +9,8 @@ cd server/api/
 
 # Development
 make run-app          # Start API server
-make run-db           # Start MongoDB via Docker Compose
+make run-db-pg        # Start Postgres via Docker Compose
+make run-db           # Start the accounts MongoDB via Docker Compose
 make build            # Build the application
 
 # Code Quality
@@ -28,7 +29,7 @@ make proto            # Generate gRPC code from protobuf
 - `api/cmd/reearth-flow/` - Application entry point
 - `api/internal/adapter/gql/` - GraphQL resolvers and loaders
 - `api/internal/usecase/interactor/` - Use case implementations
-- `api/internal/infrastructure/mongo/` - MongoDB repositories
+- `api/internal/infrastructure/postgres/` - PostgreSQL repositories (sqlc)
 - `api/pkg/` - Domain models (project, job, workflow, deployment, schema)
 - `api/gql/` - GraphQL schema definitions (`.graphql` files)
 - `subscriber/` - Pub/Sub log processing service
@@ -40,7 +41,7 @@ Follows **Clean Architecture** with **DDD** patterns:
 
 1. **Domain** (`pkg/`) - Pure business entities, no external dependencies
 2. **Use Case** (`internal/usecase/`) - Business rules, repository/gateway interfaces
-3. **Infrastructure** (`internal/infrastructure/`) - MongoDB, Redis, GCP implementations
+3. **Infrastructure** (`internal/infrastructure/`) - PostgreSQL, Redis, GCP implementations (MongoDB only for accounts)
 4. **Adapter** (`internal/adapter/`) - GraphQL API, DataLoader for N+1 optimization
 
 ## Key Constraints

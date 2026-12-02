@@ -26,7 +26,7 @@ import (
 // Container.Websocket actually points at the interactor and not the raw client.
 // Re-pointing it would leave every unit test green.
 //
-// Memory-backed on purpose (useMongo = false) so this runs anywhere rather than
+// Memory-backed on purpose (useDB = false) so this runs anywhere rather than
 // only where a database is available.
 //
 // Note the pre-existing TestDocumentOperations is not comparable coverage: its

@@ -303,7 +303,7 @@ func (r *Job) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job
 		if debug := j.Debug(); debug == nil || !*debug {
 			continue
 		}
-		// Exclude preview-schema jobs from run history (mirrors mongo.FindByProject).
+		// Exclude preview-schema jobs from run history (mirrors postgres.Job.FindByProject).
 		if j.Mode() == job.ModePreviewSchema {
 			continue
 		}
