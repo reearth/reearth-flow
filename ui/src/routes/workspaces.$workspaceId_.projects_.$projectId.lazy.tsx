@@ -1,6 +1,6 @@
 import { createLazyFileRoute, useParams } from "@tanstack/react-router";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { Button, FlowLogo, LoadingSplashscreen } from "@flow/components";
@@ -24,7 +24,7 @@ import {
 import { useFullscreen, useJobSubscriptionsSetup } from "@flow/hooks";
 import { useAuth } from "@flow/lib/auth";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import useYjsSetup from "@flow/lib/yjs/useYjsSetup";
 import { useCurrentProject } from "@flow/stores";
 
@@ -90,14 +90,8 @@ const EditorComponent = () => {
   });
 
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
-
-  const currentDebugJobId = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id)
-        ?.jobId,
-    [debugRunState, currentProject],
-  );
+  const { debugJob } = useDebugRunJob(currentProject?.id);
+  const currentDebugJobId = debugJob?.jobId;
 
   useJobSubscriptionsSetup(accessToken, currentDebugJobId, currentProject?.id);
 
