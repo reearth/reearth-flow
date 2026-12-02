@@ -3,8 +3,6 @@ package gcs
 import (
 	"context"
 
-	"github.com/reearth/ygo/persistence"
-
 	"github.com/reearth/reearth-flow/websocket-go/internal/versions"
 )
 
@@ -31,7 +29,7 @@ func (s *VersionStore) Save(ctx context.Context, room string, v versions.Version
 		return 0, err
 	}
 	class := classVersion
-	if v.Label == versions.AutoLabel {
+	if versions.IsAutomatic(v.Label) {
 		class = classAuto
 	}
 	if err := s.a.trimSnapshots(ctx, room, class, s.keep); err != nil {
@@ -50,8 +48,9 @@ func (s *VersionStore) Attribute(ctx context.Context, room string, id int64, a v
 	return s.a.AttributeSnapshot(ctx, room, id, a)
 }
 
-// Replace is not supported yet: it reports the version gone, so the Saver
-// saves a new row as before.
-func (s *VersionStore) Replace(context.Context, string, int64, versions.Version) error {
-	return persistence.ErrSnapshotNotFound
+// Replace overwrites room's version id with v, keeping its id; see
+// Adapter.ReplaceAttributedSnapshot. It does not trim: the row count is
+// unchanged.
+func (s *VersionStore) Replace(ctx context.Context, room string, id int64, v versions.Version) error {
+	return s.a.ReplaceAttributedSnapshot(ctx, room, id, v.Label, v.State, v.Attribution, v.FirstSavedAt)
 }
