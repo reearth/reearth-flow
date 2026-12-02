@@ -24,6 +24,7 @@ func NewHealthChecker(
 	redisClient *redis.Client,
 	pubsubClient *pubsub.Client,
 	postgresPing func(context.Context) error,
+	diagnosticsPing func(context.Context) error,
 ) *HealthChecker {
 	checks := []health.Config{}
 
@@ -43,6 +44,17 @@ func NewHealthChecker(
 			Timeout:   time.Second * 5,
 			SkipOnErr: false,
 			Check:     postgresPing,
+		})
+	}
+
+	// The durable diagnostic store when the diagnostic subscription is set; nil otherwise.
+	// Reported but not fatal: diagnostic writes are best-effort, so a probe must not restart the subscriber over them.
+	if diagnosticsPing != nil {
+		checks = append(checks, health.Config{
+			Name:      "node-diagnostics",
+			Timeout:   time.Second * 5,
+			SkipOnErr: true,
+			Check:     diagnosticsPing,
 		})
 	}
 

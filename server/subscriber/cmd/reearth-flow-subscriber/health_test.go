@@ -19,7 +19,7 @@ func TestHealthChecker_Handler_NoAuth(t *testing.T) {
 	}
 
 	// Create health checker with nil clients (will skip their checks)
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request
@@ -44,7 +44,7 @@ func TestHealthChecker_Handler_WithAuth_Unauthorized(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request without auth
@@ -69,7 +69,7 @@ func TestHealthChecker_Handler_WithAuth_Authorized(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request with correct auth
@@ -95,7 +95,7 @@ func TestHealthChecker_Handler_WithAuth_WrongPassword(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request with wrong password
@@ -129,7 +129,7 @@ func TestHealthChecker_Handler_PostgresDown(t *testing.T) {
 	conf := &Config{LiveBackend: LiveBackendPostgres}
 	hc := NewHealthChecker(conf, "test-version", nil, nil, func(context.Context) error {
 		return errors.New("connection refused")
-	})
+	}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
@@ -137,4 +137,35 @@ func TestHealthChecker_Handler_PostgresDown(t *testing.T) {
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Contains(t, rec.Body.String(), "postgres")
+}
+
+func TestHealthChecker_Handler_NodeDiagnosticsDownIsReportedNotFatal(t *testing.T) {
+	t.Parallel()
+
+	conf := &Config{LiveBackend: LiveBackendRedis, DiagnosticSubscriptionID: "diag-sub"}
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, func(context.Context) error {
+		return errors.New("node_diagnostics not ready")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	hc.Handler()(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code, "a diagnostics outage must not fail the probe")
+	assert.Contains(t, rec.Body.String(), "Partially Available")
+	assert.Contains(t, rec.Body.String(), "node-diagnostics")
+}
+
+func TestHealthChecker_Handler_LiveStoreAndNodeDiagnosticsUp(t *testing.T) {
+	t.Parallel()
+
+	conf := &Config{LiveBackend: LiveBackendPostgres, DiagnosticSubscriptionID: "diag-sub"}
+	ok := func(context.Context) error { return nil }
+	hc := NewHealthChecker(conf, "test-version", nil, nil, ok, ok)
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	hc.Handler()(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
 }

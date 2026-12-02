@@ -164,15 +164,12 @@ func main() {
 		log.Println("[subscriber] Live backend: redis")
 	}
 
-	// Initialize health checker with the clients we have so far
-	healthChecker = NewHealthChecker(conf, "dev", redisClient, pubsubClient, postgresPing)
-	http.HandleFunc("/health", healthChecker.Handler())
-
 	// Initialize storage components
 	logStorage := infrastructure.NewLogStorageImpl(liveStore)
 	userFacingLogStorage := infrastructure.NewUserFacingLogStorageImpl(liveStore)
 
 	var diagnosticStorage gateway.DiagnosticStorage
+	var diagnosticsPing func(context.Context) error
 	if conf.DiagnosticSubscriptionID != "" {
 		nodeDiagnostics := flow_postgres.NewNodeDiagnostics(postgresPool())
 		// Don't consume diagnostics until node_diagnostics exists and is writable.
@@ -182,8 +179,13 @@ func main() {
 		if err != nil {
 			log.Fatalf("Postgres diagnostic store not ready: %v", err)
 		}
+		diagnosticsPing = nodeDiagnostics.Ping
 		diagnosticStorage = infrastructure.NewDiagnosticStorageImpl(liveStore, nodeDiagnostics)
 	}
+
+	// Built after the stores so it can check each one in use.
+	healthChecker = NewHealthChecker(conf, "dev", redisClient, pubsubClient, postgresPing, diagnosticsPing)
+	http.HandleFunc("/health", healthChecker.Handler())
 
 	// Set up subscribers with respective subscriptions
 	var wg sync.WaitGroup
