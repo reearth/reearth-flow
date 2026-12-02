@@ -17,7 +17,7 @@ import (
 
 // AutoLabel labels the versions saved without a request: once a room's first
 // unsaved edit is old enough, and when the last person leaves it. The editor
-// shows it as "Autosaved".
+// shows it as "Autosaved". It is automatic: see IsAutomatic.
 const AutoLabel = "auto"
 
 // RunLabel labels the version the API saves when a debug run starts. It must
@@ -257,6 +257,12 @@ func (s *Saver) finished() {
 // but the state does not hold go back into the record for the next version.
 // Edits the state holds that turn out to be in the newest version already
 // (they arrived during the previous save) are credited to that version.
+//
+// An automatic version folds into the newest row instead of adding one while
+// that row is automatic, was first saved less than MergeWindow ago, and no
+// other snapshot came after it. Any other label always adds a row, and closes
+// an open automatic row holding the state it found, so a later automatic
+// version cannot overwrite the point the user chose.
 func (s *Saver) Save(ctx context.Context, room, label string, state func(context.Context) ([]byte, error)) (Result, error) {
 	s.started()
 	defer s.finished()
@@ -305,6 +311,9 @@ func (s *Saver) save(ctx context.Context, room, label string, state func(context
 		return Result{}, fmt.Errorf("versions: take change record: %w", err)
 	}
 	if !ok {
+		// Nothing new, but a save or a deployment still marks the state the user
+		// chose: the open automatic row holding it must not be folded over.
+		s.closeOpenRow(ctx, room, label)
 		return Result{}, nil
 	}
 	putBack := func(r Record, cause error) {
@@ -355,6 +364,13 @@ func (s *Saver) save(ctx context.Context, room, label string, state func(context
 		return Result{}, fmt.Errorf("versions: read newest version: %w", err)
 	}
 	if hasLatest && sameContent(doc, st, latest.State) {
+		if !IsAutomatic(label) && s.open(latest) {
+			if err := s.close(ctx, room, label, latest, latest.merge(attributionOf(held))); err != nil {
+				putBack(held, err)
+				return Result{}, err
+			}
+			return Result{}, nil
+		}
 		if err := s.credit(ctx, room, latest, attributionOf(held)); err != nil {
 			putBack(held, err)
 			return Result{}, err
@@ -398,11 +414,54 @@ func (s *Saver) checkpoint(ctx context.Context, room string) error {
 }
 
 // foldable reports whether an automatic version labelled label folds into
-// latest, room's newest version: latest is automatic, nothing that is no
-// version came after it, and it was first saved less than MergeWindow ago.
+// latest, room's newest version.
 func (s *Saver) foldable(label string, latest StoredVersion) bool {
-	return s.MergeWindow > 0 && IsAutomatic(label) && IsAutomatic(latest.Label) &&
+	return IsAutomatic(label) && s.open(latest)
+}
+
+// open reports whether latest, room's newest version, still absorbs automatic
+// versions: it is automatic, nothing that is no version came after it, and it
+// was first saved less than MergeWindow ago.
+func (s *Saver) open(latest StoredVersion) bool {
+	return s.MergeWindow > 0 && IsAutomatic(latest.Label) &&
 		!latest.Superseded && s.now().Sub(firstSaved(latest)) < s.MergeWindow
+}
+
+// closeOpenRow closes room's newest version as label when it is an open
+// automatic row, for a save or deployment that found nothing new: that row
+// already holds the state the user chose. Failures are logged; the save itself
+// had nothing to do.
+func (s *Saver) closeOpenRow(ctx context.Context, room, label string) {
+	if IsAutomatic(label) || s.MergeWindow <= 0 {
+		return
+	}
+	latest, ok, err := s.Snapshots.Latest(ctx, room)
+	if err != nil {
+		s.log().Warn("reading the newest version to close it failed", "room", room, "label", label, "err", err)
+		return
+	}
+	if !ok || !s.open(latest) {
+		return
+	}
+	if err := s.close(ctx, room, label, latest, latest.Attribution); err != nil {
+		s.log().Warn("closing the open automatic version failed", "room", room, "label", label, "err", err)
+	}
+}
+
+// close relabels latest, an open automatic row, as the manual label, crediting
+// a, so later automatic versions start a new row instead of overwriting it.
+// A row deleted meanwhile needs no closing.
+func (s *Saver) close(ctx context.Context, room, label string, latest StoredVersion, a Attribution) error {
+	err := s.Snapshots.Replace(ctx, room, latest.ID, Version{Label: label, State: latest.State, FirstSavedAt: firstSaved(latest), Attribution: a})
+	if errors.Is(err, persistence.ErrSnapshotNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("versions: close version %d as %q: %w", latest.ID, label, err)
+	}
+	s.log().Info("closed the open automatic version", "room", room, "snapshot", latest.ID, "label", label)
+	s.notify(room, latest.ID, label, s.now(), a)
+	return nil
 }
 
 // firstSaved is when v's row was first saved.

@@ -762,3 +762,55 @@ func TestSave_FailedFoldPutsTheEditsBack(t *testing.T) {
 		t.Fatalf("record = %+v, %v, %v; want bob's edit put back", rec, ok, err)
 	}
 }
+
+func TestSave_ManualSaveWithNothingNewClosesTheOpenRow(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Save(ctx, "p1", "save", doc.state)
+	if err != nil || res.Saved {
+		t.Fatalf("Save(save) = %+v, %v; want nothing new saved", res, err)
+	}
+	if v := snaps.all()[0]; v.Label != "save" {
+		t.Fatalf("label = %q; a save must close the open automatic row it found up to date", v.Label)
+	}
+	if _, err := saveEdit(t, s, store, doc, "alice", "b", RunLabel, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2: the run after the save must not overwrite it", n)
+	}
+}
+
+func TestSave_ManualSaveOfHeldEditsClosesTheOpenRow(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	update := doc.write("a")
+	mark(t, store, "p1", "alice", update, 1)
+	if _, err := s.Save(ctx, "p1", RunLabel, doc.state); err != nil {
+		t.Fatal(err)
+	}
+	// bob's record names alice's edit, which the run's version already holds.
+	mark(t, store, "p1", "bob", update, 2)
+	if res, err := s.Save(ctx, "p1", "deploy", doc.state); err != nil || res.Saved {
+		t.Fatalf("Save(deploy) = %+v, %v; want nothing new saved", res, err)
+	}
+	v := snaps.all()[0]
+	if v.Label != "deploy" || !slices.Equal(v.Contributors, []string{"alice", "bob"}) {
+		t.Fatalf("version = %+v; want it credited and closed as the deploy", v)
+	}
+	if _, err := saveEdit(t, s, store, doc, "alice", "b", AutoLabel, 3); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2", n)
+	}
+}

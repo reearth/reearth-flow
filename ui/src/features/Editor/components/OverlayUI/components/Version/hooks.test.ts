@@ -131,6 +131,28 @@ describe("Version panel hooks", () => {
     expect(order).toContain("revert");
   });
 
+  test("restore applies the state that was previewed, not a newer one", async () => {
+    // Automatic versions fold into the newest row, so the row can change
+    // between the preview and the restore.
+    calls.getSnapshotState
+      .mockResolvedValueOnce(snapshotUpdate("previewed"))
+      .mockResolvedValue(snapshotUpdate("folded in later"));
+    const yDoc = new Y.Doc();
+    const { result } = renderHook(() =>
+      useHooks({ projectId: "p1", yDoc, onDialogClose: () => {} }),
+    );
+
+    await act(async () => {
+      await result.current.onSnapshotSelect(2);
+    });
+    await act(async () => {
+      await result.current.onSnapshotRestore();
+    });
+
+    const entry = yDoc.getMap("workflows").get("entry") as Y.Map<unknown>;
+    expect(entry.get("name")?.toString()).toBe("previewed");
+  });
+
   test("an evicted snapshot does not select or restore", async () => {
     // Retention evicts snapshots, so a listed row can be gone when clicked.
     calls.getSnapshotState.mockResolvedValue(undefined);

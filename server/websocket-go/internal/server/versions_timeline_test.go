@@ -178,8 +178,13 @@ func TestVersions_SessionTimeline(t *testing.T) {
 		})
 		action("run")
 	})
-	step("Ctrl+S right after a run", none, func() { action("save") })
-	step("change a param, leave (room unloads)", none, func() {
+	step("Ctrl+S right after a run", none, func() {
+		action("save")
+		if l := snaps.all()[0].Label; l != "save" {
+			t.Errorf("label = %q; Ctrl+S must close the run's row as the save", l)
+		}
+	})
+	step("change a param, leave (room unloads)", map[string]int{"auto": 1}, func() {
 		ed.set("a", 6)
 		applied("a", 6)
 		leaveAndUnload()

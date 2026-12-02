@@ -313,6 +313,10 @@ func (r *router) getHistoryByVersion(w http.ResponseWriter, req *http.Request) {
 	})
 }
 
+// RollbackSnapshotLabel labels the snapshot a rollback takes of the state it
+// replaces. It matches the editor's label for the snapshot before a restore.
+const RollbackSnapshotLabel = "Before restore"
+
 // rollback rebuilds state at the target version and prunes updates > target,
 // bracketing the prune with rollbackInProgress (set → prune → clear). The PATH
 // id and BODY version are authoritative.
@@ -324,6 +328,19 @@ func (r *router) rollback(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	ctx := req.Context()
+	// The rollback prunes the update log above its target, and the version
+	// history may hold the state it replaces only in an automatic row that later
+	// versions fold into. Snapshot that state first, as the editor's own restore
+	// does: it stays restorable, and the open automatic row is closed. A store
+	// without snapshots keeps no versions to protect.
+	if _, err := r.store.SaveSnapshot(ctx, id, RollbackSnapshotLabel); err != nil && !errors.Is(err, persistence.ErrSnapshotsUnsupported) {
+		if retryLater(err) {
+			writeErr(w, http.StatusServiceUnavailable, msgRollbackInProgress)
+			return
+		}
+		r.fail(w, "snapshot before rollback failed", err, "doc", id, "version", body.Version)
+		return
+	}
 	// The live room is flagged only once the rebuild succeeded, right before the
 	// store publishes it.
 	signaled := false

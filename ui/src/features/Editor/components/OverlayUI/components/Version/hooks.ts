@@ -35,6 +35,11 @@ export default ({
   const t = useT();
 
   const previewDocRef = useRef<Y.Doc | null>(null);
+  // The state previewed, restored as is: automatic versions fold into the
+  // newest row, so fetching it again could restore a newer state than shown.
+  const previewUpdatesRef = useRef<Awaited<
+    ReturnType<typeof useGetProjectNamedSnapshot>
+  > | null>(null);
   const [previewDocYWorkflows, setPreviewDocYWorkflows] =
     useState<Y.Map<YWorkflow> | null>(null);
   const [selectedSnapshotNumber, setSelectedSnapshotNumber] = useState<
@@ -48,6 +53,7 @@ export default ({
   const destroyPreview = useCallback(() => {
     previewDocRef.current?.destroy();
     previewDocRef.current = null;
+    previewUpdatesRef.current = null;
     setPreviewDocYWorkflows(null);
   }, []);
 
@@ -75,6 +81,7 @@ export default ({
 
         const previewDoc = docFromUpdate(updates, "snapshot-preview");
         previewDocRef.current = previewDoc;
+        previewUpdatesRef.current = updates;
         setPreviewDocYWorkflows(previewDoc.getMap<YWorkflow>("workflows"));
       } catch (error) {
         console.error("Snapshot preview failed:", error);
@@ -95,10 +102,7 @@ export default ({
     setIsRestoring(true);
 
     try {
-      const updates = await useGetProjectNamedSnapshot(
-        projectId,
-        selectedSnapshotNumber,
-      );
+      const updates = previewUpdatesRef.current;
       if (!updates?.length) {
         throw new Error(`snapshot ${selectedSnapshotNumber} has no state`);
       }
@@ -131,7 +135,6 @@ export default ({
     projectId,
     selectedSnapshotNumber,
     yDoc,
-    useGetProjectNamedSnapshot,
     useSaveNamedSnapshot,
     onDialogClose,
     toast,

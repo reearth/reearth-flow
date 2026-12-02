@@ -76,10 +76,10 @@ type Config struct {
 	VersionMergeWindow time.Duration
 
 	// KeepSnapshots bounds a room's retained snapshots in each of three
-	// classes: automatic versions ("auto"), versions saved on request, and
-	// every other snapshot (such as the one taken before a restore), so no
-	// class evicts another's. Always at least 1: a value below 1 selects the
-	// default.
+	// classes: automatic versions ("auto" and debug runs), versions saved on
+	// request, and every other snapshot (such as the one taken before a
+	// restore), so no class evicts another's. Always at least 1: a value below
+	// 1 selects the default.
 	KeepSnapshots int
 
 	// KeepUpdates bounds a room's retained update log. It is the one retention

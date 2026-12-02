@@ -44,10 +44,11 @@ const (
 type snapshotClass int
 
 const (
-	// classAuto is the automatic versions (versions.AutoLabel).
+	// classAuto is the automatic versions (versions.IsAutomatic): "auto", and
+	// the versions saved when a debug run starts.
 	classAuto snapshotClass = iota
-	// classVersion is the versions saved on request (Ctrl+S, runs,
-	// deployments), whatever their label.
+	// classVersion is the versions saved on request (Ctrl+S, deployments),
+	// whatever their label.
 	classVersion
 	// classOther is every other snapshot: the one the editor takes before a
 	// restore, and named snapshots saved before versions were attributed.

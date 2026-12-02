@@ -60,7 +60,7 @@ and records who did. See `internal/versions`.
 |---|---|
 | `REEARTH_FLOW_AUTO_VERSION_EVERY` | How long a room's first unsaved edit waits before the room is saved as an `auto` version, measured across instances (default `15m`; `0` turns this trigger off). Before Flow saved versions itself, it meant "at most once per interval per instance". |
 | `REEARTH_FLOW_VERSION_MERGE_WINDOW` | How long an automatic version (`auto`, or a debug run) keeps absorbing later automatic versions instead of adding a row, counted from when the row was first saved (default `10m`; `0` saves a row per trigger). A save (Ctrl+S), a deployment or a restore always starts a new row. |
-| `REEARTH_FLOW_KEEP_SNAPSHOTS` | Snapshots kept per room in each of three classes (default `50`; a value below `1` uses the default): `auto` versions; versions saved on request through `/versions`, whatever their label; and every other snapshot, such as the one the editor takes before a restore (`POST …/snapshots`). Before, it bounded `auto` versions only, and nothing bounded the others. At the default a room now keeps at most 150 snapshots. |
+| `REEARTH_FLOW_KEEP_SNAPSHOTS` | Snapshots kept per room in each of three classes (default `50`; a value below `1` uses the default): automatic versions (`auto`, and the `run` versions a debug run saves); other versions saved through `/versions`, whatever their label; and every other snapshot, such as the one the editor takes before a restore (`POST …/snapshots`). Before, it bounded `auto` versions only, and nothing bounded the others. At the default a room now keeps at most 150 snapshots. |
 
 Versions are also saved when the last instance lets a room go, and on request:
 
