@@ -31,7 +31,7 @@ func (r *jobResolver) Logs(ctx context.Context, obj *gqlmodel.Job, since time.Ti
 	return dataloaders(ctx).LogsByJob.Load(LogsBatchKey(obj.ID, since))
 }
 
-// Mongo-only — never written to Redis (see loader_diagnostic.go).
+// Durable store only: never written to the live store (see loader_diagnostic.go).
 func (r *jobResolver) FailedNodes(ctx context.Context, obj *gqlmodel.Job) ([]*gqlmodel.Diagnostic, error) {
 	return loaders(ctx).Diagnostic.GetFailedNodes(ctx, obj.ID)
 }

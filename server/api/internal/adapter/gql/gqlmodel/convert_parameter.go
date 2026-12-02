@@ -5,7 +5,6 @@ import (
 
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 func ToParameter(p *parameter.Parameter) *Parameter {
@@ -160,22 +159,8 @@ func convertToJSON(val interface{}) JSON {
 		return nil
 	}
 
-	// Handle MongoDB's primitive.D type (ordered document)
-	if d, ok := val.(primitive.D); ok {
-		result := make(map[string]interface{})
-		for _, elem := range d {
-			result[elem.Key] = elem.Value
-		}
-		return JSON(result)
-	}
-
 	// If it's already a map[string]any, use it directly
 	if m, ok := val.(map[string]any); ok {
-		return JSON(m)
-	}
-
-	// Check for map[string]interface{} (common MongoDB type)
-	if m, ok := val.(map[string]interface{}); ok {
 		return JSON(m)
 	}
 

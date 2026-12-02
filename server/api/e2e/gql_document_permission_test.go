@@ -26,7 +26,7 @@ import (
 // Container.Websocket actually points at the interactor and not the raw client.
 // Re-pointing it would leave every unit test green.
 //
-// Memory-backed on purpose (useMongo = false) so this runs anywhere rather than
+// Memory-backed on purpose (useDB = false) so this runs anywhere rather than
 // only where a database is available.
 //
 // Note the pre-existing TestDocumentOperations is not comparable coverage: its
@@ -154,4 +154,30 @@ func TestDocumentOperations_UnknownProjectIsDenied(t *testing.T) {
 			msg.NotContains("server returned")
 		})
 	}
+}
+
+func TestDocumentOperations_PublicProjectLatestSnapshotSkipsPermission(t *testing.T) {
+	e, projectRepo := startDocumentPermissionServer(t, false)
+
+	prj := project.New().NewID().Workspace(project.NewWorkspaceID()).Visibility(project.VisibilityPublic).MustBuild()
+	require.NoError(t, projectRepo.Save(context.Background(), prj))
+	p := prj.ID().String()
+
+	res := e.POST("/api/graphql").
+		WithHeader("Origin", "https://example.com").
+		WithHeader("Content-Type", "application/json").
+		WithJSON(map[string]any{
+			"query":     `query($projectId: ID!) { latestProjectSnapshot(projectId: $projectId) { version } }`,
+			"variables": map[string]any{"projectId": p},
+		}).
+		Expect().
+		Status(http.StatusOK).
+		JSON().Object()
+
+	res.ContainsKey("errors")
+	res.Value("errors").Array().Value(0).Object().Value("message").String().Contains("failed to get latest document")
+
+	assertDenied(t, e, "projectHistory",
+		`query($projectId: ID!) { projectHistory(projectId: $projectId) { version } }`,
+		map[string]any{"projectId": p})
 }
