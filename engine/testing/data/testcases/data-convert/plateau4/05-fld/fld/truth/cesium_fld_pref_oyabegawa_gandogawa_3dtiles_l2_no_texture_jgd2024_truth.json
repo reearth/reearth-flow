@@ -4,7 +4,6 @@
     "city_name": "富山県高岡市",
     "feature_type": "wtr:WaterBody",
     "attributes": {
-      "feature_type": "wtr:WaterBody",
       "gml:name": "小矢部川水系岸渡川洪水浸水想定区域（想定最大規模）",
       "core:creationDate": "2025-03-14",
       "wtr:class": "flooded land（浸水域）",
@@ -25,38 +24,39 @@
       ],
       "uro:DataQualityAttribute": [
         {
-          "uro:geometrySrcDescLod1": "その他のGISデータ",
-          "uro:geometrySrcDescLod1_code": "400",
           "uro:thematicSrcDesc": "その他のGISデータ",
-          "uro:thematicSrcDesc_code": "400"
+          "uro:thematicSrcDesc_code": "400",
+          "uro:geometrySrcDescLod1": "その他のGISデータ",
+          "uro:geometrySrcDescLod1_code": "400"
         }
-      ]
+      ],
+      "feature_type": "wtr:WaterBody"
     },
-    "gml:name": "小矢部川水系岸渡川洪水浸水想定区域（想定最大規模）",
-    "core:creationDate": "2025-03-14",
-    "wtr:class": "flooded land（浸水域）",
-    "wtr:function": "洪水浸水想定区域",
-    "uro:description": "小矢部川水系岸渡川",
-    "uro:rank": "0.5m未満",
-    "uro:rank_code": 1,
-    "uro:adminType": "都道府県",
-    "uro:scale": "L2（想定最大規模）",
-    "uro:geometrySrcDescLod1": "その他のGISデータ",
+    "gml__name": "小矢部川水系岸渡川洪水浸水想定区域（想定最大規模）",
+    "core__creationDate": "2025-03-14",
+    "wtr__class": "flooded land（浸水域）",
+    "wtr__function": "洪水浸水想定区域",
+    "uro__description": "小矢部川水系岸渡川",
+    "uro__rank": "0.5m未満",
+    "uro__rank_code": 1,
+    "uro__adminType": "都道府県",
+    "uro__scale": "L2（想定最大規模）",
+    "uro__geometrySrcDescLod1": "その他のGISデータ",
     "__key_order": [
       "city_code",
       "city_name",
       "feature_type",
       "attributes",
-      "gml:name",
-      "core:creationDate",
-      "wtr:class",
-      "wtr:function",
-      "uro:description",
-      "uro:rank",
-      "uro:rank_code",
-      "uro:adminType",
-      "uro:scale",
-      "uro:geometrySrcDescLod1"
+      "gml__name",
+      "core__creationDate",
+      "wtr__class",
+      "wtr__function",
+      "uro__description",
+      "uro__rank",
+      "uro__rank_code",
+      "uro__adminType",
+      "uro__scale",
+      "uro__geometrySrcDescLod1"
     ]
   }
 }

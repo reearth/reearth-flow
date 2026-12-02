@@ -1,12 +1,1 @@
-﻿{
-	"veg" : [
-		{
-			"name" : "PlantCover",
-			"description" : "植被"
-		},
-		{
-			"name" : "SolitaryVegetationObject",
-			"description" : "単独木"
-		}
-	]
-}
+{"veg":[{"description":"植被","name":"PlantCover"},{"description":"単独木","name":"SolitaryVegetationObject"}]}
