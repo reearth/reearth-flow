@@ -9,7 +9,7 @@ import {
 } from "@flow/lib/gql/intermediateDataView";
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { fileIdFromIntermediateDataUrl } from "@flow/lib/intermediateData";
 import { useCurrentProject } from "@flow/stores";
 import { toArtifactFiles } from "@flow/utils";
@@ -23,19 +23,10 @@ export default () => {
 
   const [currentProject] = useCurrentProject();
 
-  const { value: debugRunState, updateValue } = useIndexedDB("debugRun");
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
+  const { debugJob: debugJobState, updateDebugJob } = useDebugRunJob(
+    currentProject?.id,
   );
-  const debugJobId = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id)
-        ?.jobId,
-    [debugRunState, currentProject],
-  );
+  const debugJobId = debugJobState?.jobId;
 
   const { useGetJob } = useJob();
 
@@ -94,18 +85,7 @@ export default () => {
 
   const handleSelectedDataChange = (url: string) => {
     if (debugJobState?.focusedIntermediateData !== url) {
-      updateValue({
-        ...debugRunState,
-        jobs:
-          debugRunState?.jobs?.map((job) => {
-            if (job.projectId !== currentProject?.id) return job;
-
-            return {
-              ...job,
-              focusedIntermediateData: url,
-            };
-          }) ?? [],
-      });
+      updateDebugJob((job) => job && { ...job, focusedIntermediateData: url });
       setMinimized(false);
       prevSelectedDataURLRef.current = debugJobState?.focusedIntermediateData;
     }
@@ -317,74 +297,36 @@ export default () => {
 
   const handleRemoveDataURL = useCallback(
     async (urlToRemove: string) => {
-      if (!debugRunState || !currentProject?.id) return;
+      await updateDebugJob((job) => {
+        if (!job) return job;
 
-      const newDebugRunState = {
-        ...debugRunState,
-        jobs:
-          debugRunState.jobs?.map((job) => {
-            if (job.projectId !== currentProject.id) return job;
+        const currentData = job.selectedIntermediateData ?? [];
+        const removedIndex = currentData.findIndex(
+          (sid) => sid.url === urlToRemove,
+        );
+        const filtered = currentData.filter((sid) => sid.url !== urlToRemove);
 
-            const currentData = job.selectedIntermediateData ?? [];
-            const filtered = currentData.filter(
-              (sid) => sid.url !== urlToRemove,
-            );
+        // Focus the next URL, or the previous one if the last was removed.
+        let focusedIntermediateData = job.focusedIntermediateData;
+        if (focusedIntermediateData === urlToRemove) {
+          focusedIntermediateData =
+            removedIndex >= 0
+              ? (filtered[removedIndex] ?? filtered[removedIndex - 1])?.url
+              : undefined;
+        }
 
-            return {
-              ...job,
-              selectedIntermediateData: filtered,
-            };
-          }) ?? [],
-      };
+        return {
+          ...job,
+          selectedIntermediateData: filtered,
+          focusedIntermediateData,
+        };
+      });
 
-      await updateValue(newDebugRunState);
-
-      // check if the currently focused data URL was removed
       if (debugJobState?.focusedIntermediateData === urlToRemove) {
-        await updateValue({
-          ...newDebugRunState,
-          jobs:
-            newDebugRunState.jobs?.map((job, index) => {
-              if (job.projectId !== currentProject.id) return job;
-
-              const removedIndex = debugRunState.jobs?.[
-                index
-              ].selectedIntermediateData?.findIndex(
-                (sid) => sid.url === urlToRemove,
-              );
-
-              // Try to focus on the next URL, or previous if last was removed
-              let newFocusedURL: string | undefined = undefined;
-              if (
-                removedIndex !== undefined &&
-                removedIndex >= 0 &&
-                job.selectedIntermediateData &&
-                job.selectedIntermediateData.length > 0
-              ) {
-                if (removedIndex < job.selectedIntermediateData.length) {
-                  newFocusedURL =
-                    job.selectedIntermediateData[removedIndex].url;
-                } else if (removedIndex - 1 >= 0) {
-                  newFocusedURL =
-                    job.selectedIntermediateData[removedIndex - 1].url;
-                }
-              }
-
-              return {
-                ...job,
-                focusedIntermediateData: newFocusedURL,
-              };
-            }) ?? [],
-        });
         prevSelectedDataURLRef.current = undefined;
       }
     },
-    [
-      debugRunState,
-      currentProject?.id,
-      debugJobState?.focusedIntermediateData,
-      updateValue,
-    ],
+    [debugJobState?.focusedIntermediateData, updateDebugJob],
   );
 
   return {

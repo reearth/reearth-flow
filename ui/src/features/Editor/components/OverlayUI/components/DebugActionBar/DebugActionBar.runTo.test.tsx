@@ -29,9 +29,10 @@ vi.mock("@flow/stores", async (importOriginal) => ({
 }));
 
 vi.mock("@flow/lib/indexedDB", () => ({
-  useIndexedDB: () => ({
-    value: { jobs: state.jobs },
-    updateValue: vi.fn(),
+  useDebugRunJob: (projectId?: string) => ({
+    debugJob: state.jobs.find((job) => job.projectId === projectId),
+    loaded: true,
+    updateDebugJob: vi.fn(),
   }),
 }));
 

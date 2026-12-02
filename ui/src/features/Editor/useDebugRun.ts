@@ -5,9 +5,8 @@ import type { Awareness } from "y-protocols/awareness";
 import { useProject, useWorkflowVariables } from "@flow/lib/gql";
 import { useJob } from "@flow/lib/gql/job";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { useDebugAwareness } from "@flow/lib/yjs";
-import type { JobState } from "@flow/stores";
 import { useCurrentProject } from "@flow/stores";
 import type { AnyWorkflowVariable, Node, Workflow } from "@flow/types";
 import {
@@ -58,17 +57,17 @@ export default ({
   const { runProject } = useProject();
   const { useJobCancel } = useJob();
 
-  const { value: debugRunState, updateValue } = useIndexedDB("debugRun");
-
-  const debugJob = debugRunState?.jobs?.find(
-    (job) => job.projectId === currentProject?.id,
-  );
+  const {
+    debugJob,
+    loaded: debugJobLoaded,
+    updateDebugJob,
+  } = useDebugRunJob(currentProject?.id);
 
   const restoredProjectIdRef = useRef<string | undefined>(undefined);
   const isStartingRef = useRef(false);
 
   useEffect(() => {
-    if (!workflowVariables || debugRunState === null) return;
+    if (!workflowVariables || !debugJobLoaded) return;
 
     const isFreshProject = restoredProjectIdRef.current !== currentProject?.id;
     restoredProjectIdRef.current = currentProject?.id;
@@ -96,7 +95,7 @@ export default ({
     });
   }, [
     workflowVariables,
-    debugRunState,
+    debugJobLoaded,
     debugJob?.variables,
     debugJob?.variableDefaults,
     currentProject?.id,
@@ -206,39 +205,21 @@ export default ({
             });
           }
 
-          let jobs: JobState[] = debugRunState?.jobs || [];
-
-          const jobState = (jobId: string, status: JobState["status"]) => ({
-            projectId: currentProject.id,
-            jobId,
-            status,
-            variables: variablesForRun,
-            variableDefaults,
-            startNodeId: reuse?.startNodeId,
-            endNodeId,
-            ranNodeIds,
-          });
-
-          if (!data.job.id) {
-            jobs =
-              debugRunState?.jobs?.filter(
-                (job) => job.projectId !== currentProject.id,
-              ) || [];
-          } else if (
-            debugRunState?.jobs?.some(
-              (job) => job.projectId === currentProject.id,
-            )
-          ) {
-            jobs = debugRunState.jobs.map((job) => {
-              if (job.projectId === currentProject.id && data.job) {
-                return jobState(data.job.id, data.job.status);
-              }
-              return job;
-            });
-          } else {
-            jobs.push(jobState(data.job.id, data.job.status));
-          }
-          await updateValue({ jobs });
+          const { id: jobId, status } = data.job;
+          await updateDebugJob(() =>
+            jobId
+              ? {
+                  projectId: currentProject.id,
+                  jobId,
+                  status,
+                  variables: variablesForRun,
+                  variableDefaults,
+                  startNodeId: reuse?.startNodeId,
+                  endNodeId,
+                  ranNodeIds,
+                }
+              : undefined,
+          );
           fitView({ duration: 400, padding: 0.5 });
         }
       } finally {
@@ -252,9 +233,8 @@ export default ({
       workflowVariables,
       rawWorkflows,
       debugJob,
-      debugRunState?.jobs,
       fitView,
-      updateValue,
+      updateDebugJob,
       runProject,
     ],
   );
@@ -305,59 +285,39 @@ export default ({
   }, [workflowVariables]);
 
   const handleDebugRunStop = useCallback(async () => {
-    const debugJob = debugRunState?.jobs?.find(
-      (job) => job.projectId === currentProject?.id,
-    );
-    if (!debugJob) return;
+    const jobId = debugJob?.jobId;
+    if (!jobId) return;
 
-    const data = await useJobCancel(debugJob.jobId);
-    if (data.isSuccess && currentProject?.id) {
-      const jobs: JobState[] =
-        debugRunState?.jobs?.filter((j) => j.projectId !== currentProject.id) ||
-        [];
-      await updateValue({ jobs });
+    const data = await useJobCancel(jobId);
+    if (data.isSuccess) {
+      await updateDebugJob((job) => (job?.jobId === jobId ? undefined : job));
       handleResetDebugRunWorkflowVariables();
     }
   }, [
-    currentProject?.id,
-    debugRunState?.jobs,
-    updateValue,
+    debugJob?.jobId,
+    updateDebugJob,
     useJobCancel,
     handleResetDebugRunWorkflowVariables,
   ]);
 
   const loadExternalDebugJob = useCallback(
     async (jobId: string, userName: string) => {
-      if (!currentProject || !debugRunState) return;
-
-      // Check if job already exists before updating
-      const existingJobs = debugRunState?.jobs || [];
-      if (existingJobs.some((j) => j.jobId === jobId)) {
-        return; // Already viewing this job, so no need to update
-      }
-
-      // Clear any existing debug run that the user has run
-      const filteredJobs = existingJobs.filter(
-        (job) => job.projectId !== currentProject.id,
-      );
+      if (!currentProject || !debugJobLoaded) return;
+      // Already viewing this run.
+      if (debugJob?.jobId === jobId) return;
 
       const states = Array.from(yAwareness.getStates());
       const debugJobStatus = states.find(([, state]) =>
         state.debugRun ? state.debugRun.jobId === jobId : false,
       )?.[1]?.debugRun?.status;
 
-      // Add the new external debug job
-      const newJobs = [
-        ...filteredJobs,
-        {
-          projectId: currentProject.id,
-          jobId,
-          status: debugJobStatus,
-          joinedUserName: userName,
-        },
-      ];
-
-      await updateValue({ jobs: newJobs });
+      // Replaces this user's own run for the project.
+      await updateDebugJob(() => ({
+        projectId: currentProject.id,
+        jobId,
+        status: debugJobStatus,
+        joinedUserName: userName,
+      }));
 
       // Show toast after successful update
       toast({
@@ -369,7 +329,14 @@ export default ({
         }),
       });
     },
-    [t, currentProject, debugRunState, updateValue, yAwareness],
+    [
+      t,
+      currentProject,
+      debugJobLoaded,
+      debugJob?.jobId,
+      updateDebugJob,
+      yAwareness,
+    ],
   );
 
   useEffect(() => {

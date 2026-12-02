@@ -9,7 +9,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { getConnectedEdges, useReactFlow } from "@xyflow/react";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 
 import {
   DropdownMenu,
@@ -27,7 +27,7 @@ import { useEditorContext } from "@flow/features/Editor/editorContext";
 import { useToast } from "@flow/features/NotificationSystem/useToast";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { usePermissions } from "@flow/lib/permissions";
 import type { JobState } from "@flow/stores";
 import { useCurrentProject } from "@flow/stores";
@@ -232,13 +232,7 @@ const StartButton: React.FC<{
   const t = useT();
   const [currentProject] = useCurrentProject();
 
-  const { value: debugRunState } = useIndexedDB("debugRun");
-
-  const debugJob = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
-  );
+  const { debugJob } = useDebugRunJob(currentProject?.id);
 
   const { data: jobStatus } = useSubscription(
     "GetSubscribedJobStatus",
