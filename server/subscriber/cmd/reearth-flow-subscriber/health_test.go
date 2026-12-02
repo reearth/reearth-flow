@@ -144,7 +144,7 @@ func TestHealthChecker_Handler_NodeDiagnosticsDownIsReportedNotFatal(t *testing.
 
 	conf := &Config{LiveBackend: LiveBackendRedis, DiagnosticSubscriptionID: "diag-sub"}
 	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, func(context.Context) error {
-		return errors.New("node_diagnostics not ready")
+		return errors.New("node_diagnostics not ready: node_diagnostics: no SELECT privilege")
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
@@ -154,6 +154,8 @@ func TestHealthChecker_Handler_NodeDiagnosticsDownIsReportedNotFatal(t *testing.
 	assert.Equal(t, http.StatusOK, rec.Code, "a diagnostics outage must not fail the probe")
 	assert.Contains(t, rec.Body.String(), "Partially Available")
 	assert.Contains(t, rec.Body.String(), "node-diagnostics")
+	assert.Contains(t, rec.Body.String(), errNodeDiagnosticsUnavailable.Error())
+	assert.NotContains(t, rec.Body.String(), "privilege", "the detailed error stays in the logs")
 }
 
 func TestHealthChecker_Handler_LiveStoreAndNodeDiagnosticsUp(t *testing.T) {

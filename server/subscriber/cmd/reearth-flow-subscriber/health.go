@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -54,7 +56,7 @@ func NewHealthChecker(
 			Name:      "node-diagnostics",
 			Timeout:   time.Second * 5,
 			SkipOnErr: true,
-			Check:     diagnosticsPing,
+			Check:     nodeDiagnosticsCheck(diagnosticsPing),
 		})
 	}
 
@@ -116,6 +118,19 @@ type HealthCheckError struct {
 
 func (e *HealthCheckError) Error() string {
 	return "health check failed"
+}
+
+// errNodeDiagnosticsUnavailable is all /health shows, so table and privilege details stay in the logs.
+var errNodeDiagnosticsUnavailable = errors.New("node diagnostics store unavailable")
+
+func nodeDiagnosticsCheck(ping func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := ping(ctx); err != nil {
+			log.Printf("[subscriber] node-diagnostics health check failed: %v", err)
+			return errNodeDiagnosticsUnavailable
+		}
+		return nil
+	}
 }
 
 func createPubSubCheck(client *pubsub.Client, conf *Config) func(ctx context.Context) error {
