@@ -8,7 +8,7 @@ import { memo, useMemo, useState } from "react";
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
 import { useLang, useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { cn } from "@flow/lib/utils";
 import { useCurrentProject } from "@flow/stores";
 import type { AnyWorkflowVariable, JobStatus } from "@flow/types";
@@ -37,14 +37,8 @@ const DebugRunSummary: React.FC<Props> = ({
   const lang = useLang();
   const [expanded, setExpanded] = useState(true);
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
+  const { debugJob: debugJobState } = useDebugRunJob(currentProject?.id);
   const { useGetJob } = useJob();
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
-  );
 
   const { job } = useGetJob(debugJobState?.jobId);
   // Reads the status the action bar's subscription keeps up to date.

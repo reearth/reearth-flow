@@ -8,15 +8,15 @@ import useGraphStaleness from "./useGraphStaleness";
 
 type JobEntry = Record<string, any>;
 
-const state = vi.hoisted(() => ({ value: { jobs: [] as JobEntry[] } }));
-const updateValue = vi.hoisted(() =>
-  vi.fn((fn: (prev: { jobs: JobEntry[] }) => { jobs: JobEntry[] }) => {
-    state.value = fn(state.value);
+const state = vi.hoisted(() => ({ job: undefined as JobEntry | undefined }));
+const updateDebugJob = vi.hoisted(() =>
+  vi.fn(async (fn: (prev: JobEntry | undefined) => JobEntry | undefined) => {
+    state.job = fn(state.job);
   }),
 );
 
 vi.mock("@flow/lib/indexedDB", () => ({
-  useIndexedDB: () => ({ value: state.value, updateValue }),
+  useDebugRunJob: () => ({ debugJob: state.job, loaded: true, updateDebugJob }),
 }));
 
 vi.mock("@flow/stores", () => ({
@@ -46,24 +46,22 @@ const buildGraph = () => {
 
 describe("useGraphStaleness", () => {
   beforeEach(() => {
-    updateValue.mockClear();
+    updateDebugJob.mockClear();
   });
 
   test("marks a node edited during a run as stale", () => {
     const { yWorkflows, yData } = buildGraph();
-    state.value = {
-      jobs: [{ projectId: "project-1", jobId: "job-1", status: "running" }],
-    };
+    state.job = { projectId: "project-1", jobId: "job-1", status: "running" };
 
     const { rerender } = renderHook(() =>
       useGraphStaleness({ yWorkflows, undoManager: null }),
     );
-    expect(state.value.jobs[0].graphSnapshot).toBeDefined();
+    expect(state.job?.graphSnapshot).toBeDefined();
     rerender();
 
     yData.set("params", { value: 2 });
 
-    expect(state.value.jobs[0].isRunStale).toBe(true);
-    expect(state.value.jobs[0].staleNodeIds).toEqual(["node-1"]);
+    expect(state.job?.isRunStale).toBe(true);
+    expect(state.job?.staleNodeIds).toEqual(["node-1"]);
   });
 });

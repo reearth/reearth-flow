@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { config } from "@flow/config";
 import { useEditorContext } from "@flow/features/Editor/editorContext";
 import useDoubleClick from "@flow/hooks/useDoubleClick";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { intermediateDataFileId } from "@flow/lib/intermediateData";
 import type {
   AvailableIntermediateData,
@@ -24,12 +24,8 @@ export default ({
   const { canViewIntermediateData } = useEditorContext();
   const [currentProject] = useCurrentProject();
   const { api } = config();
-  const { value: debugRunState, updateValue } = useIndexedDB("debugRun");
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
+  const { debugJob: debugJobState, updateDebugJob } = useDebugRunJob(
+    currentProject?.id,
   );
   const jobStatus = useMemo(
     () => debugJobState?.status,
@@ -106,121 +102,100 @@ export default ({
     if (writtenForJobRef.current === writeKey) return;
     writtenForJobRef.current = writeKey;
 
-    updateValue((prev) => ({
-      ...prev,
-      jobs: (prev.jobs ?? []).map((job) => {
-        if (job.projectId !== currentProject.id) return job;
-        const existing: AvailableIntermediateData[] =
-          job.availableIntermediateData ?? [];
-        if (
-          existing.some((e) => e.nodeId === nodeId && e.portName === portName)
-        )
-          return job;
-        return {
-          ...job,
-          availableIntermediateData: [...existing, { nodeId, portName }],
-        };
-      }),
-    }));
+    updateDebugJob((job) => {
+      if (job?.jobId !== jobId) return job;
+      const existing: AvailableIntermediateData[] =
+        job.availableIntermediateData ?? [];
+      if (existing.some((e) => e.nodeId === nodeId && e.portName === portName))
+        return job;
+      return {
+        ...job,
+        availableIntermediateData: [...existing, { nodeId, portName }],
+      };
+    });
   }, [
     hasIntermediateData,
     debugJobState?.jobId,
     currentProject?.id,
     nodeId,
     portName,
-    updateValue,
+    updateDebugJob,
   ]);
 
   const selectIntermediateData = useCallback(async () => {
     if (!dataUrl) return;
 
-    await updateValue((prev) => ({
-      ...prev,
-      jobs: (prev.jobs ?? []).map((job) => {
-        if (job.projectId !== currentProject?.id) return job;
+    await updateDebugJob((job) => {
+      if (!job) return job;
 
-        const currentData = job.selectedIntermediateData ?? [];
-        const isCurrentlySelected = currentData.some(
-          (sid) => sid.nodeId === nodeId && sid.portName === portName,
-        );
-        const nodeName =
-          nodeData.customizations?.customName ||
-          nodeData.officialName ||
-          nodeId;
-        const displayName = `${nodeName} (${portName})`;
+      const currentData = job.selectedIntermediateData ?? [];
+      const isCurrentlySelected = currentData.some(
+        (sid) => sid.nodeId === nodeId && sid.portName === portName,
+      );
+      const nodeName =
+        nodeData.customizations?.customName || nodeData.officialName || nodeId;
+      const displayName = `${nodeName} (${portName})`;
 
-        const newSelectedIntermediateData: SelectedIntermediateData[] =
-          isCurrentlySelected
-            ? currentData.map((sid) =>
-                sid.nodeId === nodeId && sid.portName === portName
-                  ? { ...sid, url: dataUrl, displayName, fileId }
-                  : sid,
-              )
-            : [
-                ...currentData,
-                { nodeId, url: dataUrl, portName, displayName, fileId },
-              ];
+      const newSelectedIntermediateData: SelectedIntermediateData[] =
+        isCurrentlySelected
+          ? currentData.map((sid) =>
+              sid.nodeId === nodeId && sid.portName === portName
+                ? { ...sid, url: dataUrl, displayName, fileId }
+                : sid,
+            )
+          : [
+              ...currentData,
+              { nodeId, url: dataUrl, portName, displayName, fileId },
+            ];
 
-        return {
-          ...job,
-          focusedIntermediateData: dataUrl,
-          selectedIntermediateData: newSelectedIntermediateData,
-        };
-      }),
-    }));
-  }, [
-    dataUrl,
-    fileId,
-    currentProject,
-    nodeId,
-    portName,
-    nodeData,
-    updateValue,
-  ]);
+      return {
+        ...job,
+        focusedIntermediateData: dataUrl,
+        selectedIntermediateData: newSelectedIntermediateData,
+      };
+    });
+  }, [dataUrl, fileId, nodeId, portName, nodeData, updateDebugJob]);
 
   const removeIntermediateData = useCallback(async () => {
     if (!dataUrl) return;
-    await updateValue((prev) => ({
-      ...prev,
-      jobs: (prev.jobs ?? []).map((job) => {
-        if (job.projectId !== currentProject?.id) return job;
+    await updateDebugJob((job) => {
+      if (!job) return job;
 
-        const currentData = job.selectedIntermediateData ?? [];
-        const isCurrentlySelected = currentData.some(
-          (sid) => sid.nodeId === nodeId && sid.portName === portName,
-        );
+      const currentData = job.selectedIntermediateData ?? [];
+      const isCurrentlySelected = currentData.some(
+        (sid) => sid.nodeId === nodeId && sid.portName === portName,
+      );
 
-        if (!isCurrentlySelected) return job;
+      if (!isCurrentlySelected) return job;
 
-        const removed = currentData.find(
-          (sid) => sid.nodeId === nodeId && sid.portName === portName,
-        );
-        const filtered = currentData.filter(
-          (sid) => !(sid.nodeId === nodeId && sid.portName === portName),
-        );
+      const removed = currentData.find(
+        (sid) => sid.nodeId === nodeId && sid.portName === portName,
+      );
+      const filtered = currentData.filter(
+        (sid) => !(sid.nodeId === nodeId && sid.portName === portName),
+      );
 
-        let newFocusedURL = job.focusedIntermediateData;
-        if (job.focusedIntermediateData === removed?.url) {
-          newFocusedURL = undefined;
-          if (filtered.length > 0) {
-            const removedIndex = currentData.findIndex(
-              (sid) => sid.nodeId === nodeId && sid.portName === portName,
-            );
-            newFocusedURL =
-              removedIndex < filtered.length
-                ? filtered[removedIndex].url
-                : filtered[removedIndex - 1]?.url;
-          }
+      let newFocusedURL = job.focusedIntermediateData;
+      if (job.focusedIntermediateData === removed?.url) {
+        newFocusedURL = undefined;
+        if (filtered.length > 0) {
+          const removedIndex = currentData.findIndex(
+            (sid) => sid.nodeId === nodeId && sid.portName === portName,
+          );
+          newFocusedURL =
+            removedIndex < filtered.length
+              ? filtered[removedIndex].url
+              : filtered[removedIndex - 1]?.url;
         }
+      }
 
-        return {
-          ...job,
-          focusedIntermediateData: newFocusedURL,
-          selectedIntermediateData: filtered,
-        };
-      }),
-    }));
-  }, [dataUrl, currentProject, nodeId, portName, updateValue]);
+      return {
+        ...job,
+        focusedIntermediateData: newFocusedURL,
+        selectedIntermediateData: filtered,
+      };
+    });
+  }, [dataUrl, nodeId, portName, updateDebugJob]);
 
   const [handleSingleClick, handleDoubleClick] = useDoubleClick(
     selectIntermediateData,

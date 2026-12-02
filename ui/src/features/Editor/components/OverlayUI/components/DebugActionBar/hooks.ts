@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { useCurrentProject } from "@flow/stores";
 import type { AnyWorkflowVariable } from "@flow/types";
 
@@ -55,13 +55,8 @@ export default ({
 
   const { useGetJob } = useJob();
 
-  const { value: debugRunState, updateValue: updateDebugRunState } =
-    useIndexedDB("debugRun");
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
+  const { debugJob: debugJobState, updateDebugJob } = useDebugRunJob(
+    currentProject?.id,
   );
 
   const { job, refetch } = useGetJob(debugJobState?.jobId);
@@ -126,11 +121,7 @@ export default ({
   };
 
   const handleDebugRunReset = async () => {
-    const jobState = debugRunState?.jobs?.filter(
-      (job) => job.projectId !== currentProject?.id,
-    );
-    if (!jobState) return;
-    await updateDebugRunState({ jobs: jobState });
+    await updateDebugJob(() => undefined);
     onResetDebugRunWorkflowVariables();
   };
 
