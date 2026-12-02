@@ -2427,6 +2427,53 @@ mod tests {
         })
     }
 
+    /// Test that the columns of a flood risk group keep their order when a feature has only some of
+    /// them
+    #[test]
+    fn test_fld_columns_keep_their_order_with_a_partial_entry() {
+        let entry = |columns: &str| {
+            citygml_attrs_from_json(&format!(
+                r#"{{
+                "uro:RiverFloodingRiskAttribute": [{{
+                    "uro:description": "鮫川水系鮫川",
+                    "uro:description_code": "5",
+                    "uro:adminType": "都道府県",
+                    "uro:adminType_code": "2",
+                    "uro:scale": "L2（想定最大規模）",
+                    "uro:scale_code": "2",
+                    {columns}
+                }}]
+            }}"#
+            ))
+        };
+        let partial = entry(r#""uro:duration": 12.0"#);
+        let full = entry(
+            r#""uro:rank": "0.5m未満", "uro:rank_code": "1", "uro:depth": 0.4, "uro:duration": 6.0"#,
+        );
+        let expected = [
+            "fld_5_2_2_rank",
+            "fld_5_2_2_rank_code",
+            "fld_5_2_2_depth",
+            "fld_5_2_2_duration",
+        ];
+
+        for attrs in [[partial.clone(), full.clone()], [full, partial]] {
+            let mut flattener = AttributeFlattener::default();
+            for (i, attrs) in attrs.into_iter().enumerate() {
+                let feature =
+                    create_test_feature(&format!("b{i}"), "bldg:Building", "bldg", attrs, "m.gml");
+                flattener.flatten_feature(feature).unwrap();
+            }
+            let schema = flattener.generate_schema_feature("bldg/bldg:Building");
+
+            let fld: Vec<String> = schema_keys(&schema)
+                .into_iter()
+                .filter(|k| k.starts_with("fld_"))
+                .collect();
+            assert_eq!(fld, expected);
+        }
+    }
+
     /// Test that each risk entry becomes a column group keyed by its codes, with the display names
     /// on the schema feature
     #[test]

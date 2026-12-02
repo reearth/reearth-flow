@@ -14,7 +14,8 @@ pub(super) struct FldSortEntry {
     pub admin_code: String,
     /// `uro:scale_code`: the flood scale code, e.g. "1" for "L1（計画規模）", "2" for "L2（想定最大規模）"
     pub scale_code: String,
-    /// Position of the column within its group: rank, rank_code, depth, duration
+    /// Position of the column among the columns its group can have: rank, rank_code, depth,
+    /// duration. A column keeps its position when others of the group are absent.
     pub order: u8,
     /// Full column name, e.g. `fld_1_1_2_rank`
     pub attr_name: String,
@@ -93,6 +94,8 @@ fn risk_column_label(suffix: &str) -> &'static str {
 struct RiskColumn {
     /// Column key, e.g. "fld_1_1_2_rank"
     key: String,
+    /// Position among the columns its group can have, whether or not the others are present
+    position: u8,
     /// Display name, e.g. "利根川水系利根川（国管理区間）_L2（想定最大規模）_浸水ランク"
     name: String,
     /// Placeholder value carrying the schema type
@@ -116,9 +119,11 @@ impl RiskGroup<'_> {
         let (key, name) = (self.key, self.name);
         self.columns
             .into_iter()
-            .filter_map(|(suffix, typ, value)| {
+            .enumerate()
+            .filter_map(|(position, (suffix, typ, value))| {
                 value.map(|value| RiskColumn {
                     key: format!("{key}_{suffix}"),
+                    position: position as u8,
                     name: format!("{name}_{}", risk_column_label(suffix)),
                     typ,
                     value,
@@ -220,13 +225,13 @@ impl Flattener {
                 .map(|(suffix, typ, value)| (suffix, typ, value.map(AttributeValue::String)))
                 .collect(),
             };
-            for (order, column) in group.into_columns().into_iter().enumerate() {
+            for column in group.into_columns() {
                 self.define_risk_column("fld", &column);
                 self.fld_sort_entries.push(FldSortEntry {
                     desc_code: desc_code.clone(),
                     admin_code: admin_code.clone(),
                     scale_code: scale_code.clone(),
-                    order: order as u8,
+                    order: column.position,
                     attr_name: column.key.clone(),
                 });
                 result.insert(Attribute::new(column.key), column.value);
