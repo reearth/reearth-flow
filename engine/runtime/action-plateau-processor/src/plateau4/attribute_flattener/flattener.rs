@@ -114,19 +114,26 @@ struct RiskGroup<'a> {
 }
 
 impl RiskGroup<'_> {
-    /// Returns the present columns in order.
-    fn into_columns(self) -> Vec<RiskColumn> {
+    /// Returns the present columns in order. A column is keyed by its display name unless
+    /// `spec_valid_keys` is set.
+    fn into_columns(self, spec_valid_keys: bool) -> Vec<RiskColumn> {
         let (key, name) = (self.key, self.name);
         self.columns
             .into_iter()
             .enumerate()
             .filter_map(|(position, (suffix, typ, value))| {
-                value.map(|value| RiskColumn {
-                    key: format!("{key}_{suffix}"),
-                    position: position as u8,
-                    name: format!("{name}_{}", risk_column_label(suffix)),
-                    typ,
-                    value,
+                value.map(|value| {
+                    let name = format!("{name}_{}", risk_column_label(suffix));
+                    RiskColumn {
+                        key: match spec_valid_keys {
+                            true => format!("{key}_{suffix}"),
+                            false => name.clone(),
+                        },
+                        position: position as u8,
+                        name,
+                        typ,
+                        value,
+                    }
                 })
             })
             .collect()
@@ -135,6 +142,9 @@ impl RiskGroup<'_> {
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Flattener {
+    /// Whether the risk columns are keyed by codes, with their names as display names. They are
+    /// keyed by their names otherwise.
+    pub(super) spec_valid_keys: bool,
     pub(super) risk_to_attribute_definitions: HashMap<String, IndexMap<String, AttributeValue>>,
     /// Unsorted entries for fld risk attributes; sorted once at schema generation time.
     pub(super) fld_sort_entries: Vec<FldSortEntry>,
@@ -143,6 +153,19 @@ pub(super) struct Flattener {
 }
 
 impl Flattener {
+    /// Returns the codes that key a risk entry. With `spec_valid_keys`, an entry with a code that
+    /// cannot be used in a column key has none.
+    fn group_codes<const N: usize>(
+        &self,
+        tag: &str,
+        codes: [Option<String>; N],
+    ) -> Option<[String; N]> {
+        match self.spec_valid_keys {
+            true => key_codes(tag, codes),
+            false => Some(codes.map(Option::unwrap_or_default)),
+        }
+    }
+
     /// Records the schema type and display name of `column` under `package`, keeping the first
     /// display name when the key is seen with another one.
     fn define_risk_column(&mut self, package: &str, column: &RiskColumn) {
@@ -164,8 +187,8 @@ impl Flattener {
         }
     }
 
-    /// Flattens `uro:RiverFloodingRiskAttribute` into one `fld_{description}_{adminType}_{scale}`
-    /// column group per entry, keyed by codes.
+    /// Flattens `uro:RiverFloodingRiskAttribute` into one column group per entry: keyed by codes as
+    /// `fld_{description}_{adminType}_{scale}` with `spec_valid_keys`, by name otherwise.
     pub(super) fn extract_fld_risk_attribute(
         &mut self,
         attributes: &Attributes,
@@ -192,7 +215,7 @@ impl Flattener {
             let (Some(desc), Some(admin), Some(scale)) = (desc, admin, scale) else {
                 continue;
             };
-            let Some([desc_code, admin_code, scale_code]) = key_codes(
+            let Some([desc_code, admin_code, scale_code]) = self.group_codes(
                 "uro:RiverFloodingRiskAttribute",
                 [
                     code_of(&risk_obj, "uro:description"),
@@ -225,7 +248,7 @@ impl Flattener {
                 .map(|(suffix, typ, value)| (suffix, typ, value.map(AttributeValue::String)))
                 .collect(),
             };
-            for column in group.into_columns() {
+            for column in group.into_columns(self.spec_valid_keys) {
                 self.define_risk_column("fld", &column);
                 self.fld_sort_entries.push(FldSortEntry {
                     desc_code: desc_code.clone(),
@@ -241,7 +264,8 @@ impl Flattener {
     }
 
     /// Flattens the tsunami, high tide, inland flooding and reservoir flooding risk attributes into
-    /// one `{package}_{description}` column group per entry, keyed by the description code.
+    /// one column group per entry: keyed by the description code as `{package}_{description}` with
+    /// `spec_valid_keys`, by name otherwise.
     pub(super) fn extract_tnm_htd_ifld_risk_attribute(
         &mut self,
         attributes: &Attributes,
@@ -279,7 +303,8 @@ impl Flattener {
                 let Some(desc) = risk_obj.get("uro:description").map(|v| v.to_string()) else {
                     continue;
                 };
-                let Some([desc_code]) = key_codes(tag, [code_of(&risk_obj, "uro:description")])
+                let Some([desc_code]) =
+                    self.group_codes(tag, [code_of(&risk_obj, "uro:description")])
                 else {
                     continue;
                 };
@@ -304,7 +329,7 @@ impl Flattener {
                     .map(|(suffix, typ, value)| (suffix, typ, value.map(AttributeValue::String)))
                     .collect(),
                 };
-                for column in group.into_columns() {
+                for column in group.into_columns(self.spec_valid_keys) {
                     self.define_risk_column(package, &column);
                     result.insert(Attribute::new(column.key), column.value);
                 }
@@ -313,8 +338,8 @@ impl Flattener {
         result
     }
 
-    /// Flattens `uro:LandSlideRiskAttribute` into one `lsld_{description}` column group per entry,
-    /// keyed by the description code.
+    /// Flattens `uro:LandSlideRiskAttribute` into one column group per entry: keyed by the
+    /// description code as `lsld_{description}` with `spec_valid_keys`, by name otherwise.
     pub(super) fn extract_lsld_risk_attribute(
         &mut self,
         attributes: &Attributes,
@@ -351,7 +376,7 @@ impl Flattener {
             if type_code_int > 2 {
                 continue;
             }
-            let Some([desc_code]) = key_codes(
+            let Some([desc_code]) = self.group_codes(
                 "uro:LandSlideRiskAttribute",
                 [code_of(&risk_obj, "uro:description")],
             ) else {
@@ -376,7 +401,7 @@ impl Flattener {
                     ),
                 ],
             };
-            for column in group.into_columns() {
+            for column in group.into_columns(self.spec_valid_keys) {
                 self.define_risk_column("lsld", &column);
                 result.insert(Attribute::new(column.key), column.value);
             }
@@ -464,15 +489,42 @@ struct GenericColumn {
 pub(super) struct CommonAttributeProcessor {
     max_lod: i64,
     gml_path_to_max_lod: HashMap<String, i64>,
-    /// Generic attribute name, prefixed by its attribute set names -> its column group
+    /// Whether the generic attribute columns are keyed `gen_{i}`, with the attribute names as
+    /// display names. They are keyed by the attribute names otherwise.
+    pub(super) spec_valid_keys: bool,
+    /// Generic attribute name, prefixed by its attribute set names -> its column group. Used with
+    /// `spec_valid_keys`.
     generic_columns: IndexMap<String, GenericColumn>,
+    /// Column of a generic attribute, keyed by name -> the generic attribute type last seen for it.
+    /// Used without `spec_valid_keys`.
+    attribute_to_attribute_type: IndexMap<String, String>,
 }
 
 impl CommonAttributeProcessor {
+    /// A processor that keys the generic attribute columns as `spec_valid_keys` says.
+    pub(super) fn with_spec_valid_keys(spec_valid_keys: bool) -> Self {
+        Self {
+            spec_valid_keys,
+            ..Default::default()
+        }
+    }
+
     /// Schema of the generic attribute columns seen so far: `gen_{i}` and, for measures,
-    /// `gen_{i}_uom`.
+    /// `gen_{i}_uom` with `spec_valid_keys`, the attribute name and `{name}_uom` otherwise.
     pub(super) fn get_generic_schema(&self) -> IndexMap<Attribute, AttributeValue> {
         let mut result = IndexMap::new();
+        if !self.spec_valid_keys {
+            for (key, value) in self.attribute_to_attribute_type.iter() {
+                let value_type = match value.as_str() {
+                    "string" | "date" | "buffer" => AttributeValue::default_string(),
+                    "int" => AttributeValue::default_number(),
+                    "double" | "measure" => AttributeValue::default_float(),
+                    _ => continue,
+                };
+                result.insert(Attribute::new(key.clone()), value_type);
+            }
+            return result;
+        }
         for column in self.generic_columns.values() {
             let i = column.index;
             let value_type = match column.value_type.as_str() {
@@ -543,8 +595,13 @@ impl CommonAttributeProcessor {
                     for attribute in attribute_set {
                         if let AttributeValue::Map(attribute) = attribute {
                             let prefix = format!("{name}_");
-                            result
-                                .extend(self.flatten_generic_attribute(attribute, prefix.as_str()));
+                            let members =
+                                self.flatten_generic_attribute(attribute, prefix.as_str());
+                            // The members of an attribute set are declared in the schema but have
+                            // no values without `spec_valid_keys`
+                            if self.spec_valid_keys {
+                                result.extend(members);
+                            }
                         }
                     }
                     return result;
@@ -553,6 +610,18 @@ impl CommonAttributeProcessor {
                 return result;
             }
             let uom = attribute.get("uom").filter(|_| typ == "measure");
+            if !self.spec_valid_keys {
+                result.insert(Attribute::new(name.clone()), value.clone());
+                self.attribute_to_attribute_type
+                    .insert(name.clone(), typ.clone());
+                if let Some(uom) = uom {
+                    let name = format!("{name}_uom");
+                    result.insert(Attribute::new(name.clone()), uom.clone());
+                    self.attribute_to_attribute_type
+                        .insert(name, "string".to_string());
+                }
+                return result;
+            }
             let i = self.generic_column(&name, typ, uom.is_some());
             result.insert(Attribute::new(format!("gen_{i}")), value.clone());
             if let Some(uom) = uom {
@@ -562,8 +631,8 @@ impl CommonAttributeProcessor {
         result
     }
 
-    /// Flattens `gen:genericAttribute` into `gen_{i}` and `gen_{i}_uom` columns, one group per
-    /// distinct name.
+    /// Flattens `gen:genericAttribute` into one column group per distinct name: `gen_{i}` and
+    /// `gen_{i}_uom` with `spec_valid_keys`, the name and `{name}_uom` otherwise.
     pub(super) fn flatten_generic_attributes(
         &mut self,
         attributes: &Attributes,

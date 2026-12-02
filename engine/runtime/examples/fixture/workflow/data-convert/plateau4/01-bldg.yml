@@ -744,6 +744,7 @@ graphs:
     type: action
     action: PLATEAU4.AttributeFlattener
     with:
+      specValidKeys: true
       existingFlattenAttributes: true
       chunkByAttribute: path
   - id: 3e637368-48dc-48c2-aade-253d5b0cfeeb

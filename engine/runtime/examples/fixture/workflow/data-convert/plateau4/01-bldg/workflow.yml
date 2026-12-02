@@ -250,6 +250,7 @@ graphs:
         type: action
         action: PLATEAU4.AttributeFlattener
         with:
+          specValidKeys: true
           existingFlattenAttributes: true
           chunkByAttribute: path
 

@@ -73,6 +73,8 @@ graphs:
         name: AttributeFlattener
         type: action
         action: PLATEAU4.AttributeFlattener
+        with:
+          specValidKeys: true
 
       # cons schema: FME writes the cons columns from a typed list whose base keys
       # are ordered meshcode, city_code, city_name, feature_type (unlike brid/tun),
@@ -195,6 +197,8 @@ graphs:
         name: AttributeFlattenerForDm
         type: action
         action: PLATEAU4.AttributeFlattener
+        with:
+          specValidKeys: true
 
       - id: a1b2c3d4-e5f6-7890-abcd-ef0000000010
         name: AttributeManagerRenameCityAttrsForDm

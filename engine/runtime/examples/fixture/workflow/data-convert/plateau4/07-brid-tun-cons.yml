@@ -322,6 +322,8 @@ graphs:
     name: AttributeFlattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 4a7c1e52-9d38-4b6f-a1c4-5e2b8f3d7a10
     name: ConsSchemaFilter
     type: action
@@ -433,6 +435,8 @@ graphs:
     name: AttributeFlattenerForDm
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: a1b2c3d4-e5f6-7890-abcd-ef0000000010
     name: AttributeManagerRenameCityAttrsForDm
     type: action
