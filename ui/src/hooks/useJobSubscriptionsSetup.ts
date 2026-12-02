@@ -8,18 +8,13 @@ import type {
 import { toJobStatus, toUserFacingLog } from "@flow/lib/gql/convert";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
 import { useSubscriptionSetup } from "@flow/lib/gql/subscriptions/useSubscriptionSetup";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import type { JobStatus, UserFacingLog } from "@flow/types";
 
 export default (accessToken?: string, jobId?: string, projectId?: string) => {
   const processedLogIds = useRef(new Set<string>());
 
-  const { value: debugRunState, updateValue } = useIndexedDB("debugRun");
-
-  const debugRun = useMemo(
-    () => debugRunState?.jobs?.find((job) => job.projectId === projectId),
-    [debugRunState, projectId],
-  );
+  const { debugJob: debugRun, updateDebugJob } = useDebugRunJob(projectId);
 
   useEffect(() => {
     if (!jobId && processedLogIds.current.size > 0) {
@@ -98,22 +93,14 @@ export default (accessToken?: string, jobId?: string, projectId?: string) => {
   );
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || !jobId) return;
 
     if (debugRun?.status !== realTimeJobStatus) {
-      updateValue((prevState) => {
-        const jobs = prevState.jobs.map((job) => {
-          if (job.projectId === projectId) {
-            return {
-              ...job,
-              status: realTimeJobStatus as any as JobStatus, // This type assertion can be removed if useIndexedDB's updateValue's types get improved
-            };
-          }
-          return job;
-        });
-
-        return { jobs };
-      });
+      updateDebugJob((prev) =>
+        prev?.jobId === jobId
+          ? { ...prev, status: realTimeJobStatus as JobStatus | undefined }
+          : prev,
+      );
     }
-  }, [realTimeJobStatus, debugRun, projectId, updateValue]);
+  }, [realTimeJobStatus, debugRun, projectId, jobId, updateDebugJob]);
 };

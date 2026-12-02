@@ -21,7 +21,7 @@ import {
   useIsReadOnly,
 } from "@flow/features/Editor/editorContext";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob, useIndexedDB } from "@flow/lib/indexedDB";
 import { usePermissions } from "@flow/lib/permissions";
 import { useCurrentProject } from "@flow/stores";
 import type { Node, NodeChange } from "@flow/types";
@@ -82,13 +82,7 @@ const CanvasContextMenu: React.FC<Props> = ({
   const { canDebugRunFromNode } = useEditorContext();
   const { runDebug } = usePermissions();
 
-  const { value: debugRunState } = useIndexedDB("debugRun");
-
-  const debugRunJob = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
-  );
+  const { debugJob: debugRunJob } = useDebugRunJob(currentProject?.id);
 
   const freshData = useMemo(() => {
     if (!data) return undefined;
