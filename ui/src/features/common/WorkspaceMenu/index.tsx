@@ -26,10 +26,7 @@ const WorkspaceMenu: React.FC = () => {
             {t("Current workspace:")}
           </p>
           <div className="flex w-full min-w-0 items-center gap-1">
-            <WorkspaceAvatar
-              name={currentWorkspace?.name}
-              personal={currentWorkspace?.personal}
-            />
+            <WorkspaceAvatar workspace={currentWorkspace} />
             <p className="truncate text-sm">{currentWorkspace?.name}</p>
           </div>
         </DropdownMenuTrigger>
