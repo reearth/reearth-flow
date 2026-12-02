@@ -15,22 +15,15 @@ import (
 	"cloud.google.com/go/pubsub/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
-	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo"
 
 	flow_pubsub "github.com/reearth/reearth-flow/subscriber/internal/adapter/pubsub"
 	"github.com/reearth/reearth-flow/subscriber/internal/infrastructure"
-	flow_mongo "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/mongo"
 	flow_postgres "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/postgres"
 	flow_redis "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/redis"
 	"github.com/reearth/reearth-flow/subscriber/internal/telemetry"
 	"github.com/reearth/reearth-flow/subscriber/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/subscriber/internal/usecase/interactor"
-	"github.com/reearth/reearthx/mongox"
 )
-
-const databaseName = "reearth-flow"
 
 func main() {
 
@@ -172,22 +165,17 @@ func main() {
 	}
 
 	// Initialize health checker with the clients we have so far
-	// MongoDB client will be nil if not needed
-	healthChecker = NewHealthChecker(conf, "dev", redisClient, nil, pubsubClient, postgresPing)
+	healthChecker = NewHealthChecker(conf, "dev", redisClient, pubsubClient, postgresPing)
 	http.HandleFunc("/health", healthChecker.Handler())
 
 	// Initialize storage components
 	logStorage := infrastructure.NewLogStorageImpl(liveStore)
 	userFacingLogStorage := infrastructure.NewUserFacingLogStorageImpl(liveStore)
 
-	// Initialize the MongoDB client and diagnostic storage if needed
-	var mongoClient *mongo.Client
 	var diagnosticStorage gateway.DiagnosticStorage
-
-	switch {
-	case conf.DiagnosticSubscriptionID == "":
-	case conf.DiagnosticBackend == DiagnosticBackendPostgres:
+	if conf.DiagnosticSubscriptionID != "" {
 		nodeDiagnostics := flow_postgres.NewNodeDiagnostics(postgresPool())
+		// Don't consume diagnostics until node_diagnostics exists and is writable.
 		readyCtx, readyCancel := context.WithTimeout(ctx, 10*time.Second)
 		err = nodeDiagnostics.Ping(readyCtx)
 		readyCancel()
@@ -195,28 +183,6 @@ func main() {
 			log.Fatalf("Postgres diagnostic store not ready: %v", err)
 		}
 		diagnosticStorage = infrastructure.NewDiagnosticStorageImpl(liveStore, nodeDiagnostics)
-		log.Println("[subscriber] Diagnostic backend: postgres")
-	default:
-		mongoClient, err = mongo.Connect(ctx, options.Client().ApplyURI(conf.DB).SetMonitor(otelmongo.NewMonitor()))
-		if err != nil {
-			log.Fatalf("Failed to connect to MongoDB: %v", err)
-		}
-		if err := mongoClient.Ping(ctx, nil); err != nil {
-			log.Fatalf("Failed to ping MongoDB: %v", err)
-		}
-
-		defer func() {
-			if merr := mongoClient.Disconnect(context.Background()); merr != nil {
-				log.Printf("failed to disconnet mongo client: %v", merr)
-			}
-		}()
-
-		mongoStorage := flow_mongo.NewMongoStorage(mongox.NewClient(databaseName, mongoClient))
-		if err := mongoStorage.Init(ctx); err != nil {
-			log.Printf("[subscriber] failed to ensure nodeDiagnostics indexes: %v", err)
-		}
-		diagnosticStorage = infrastructure.NewDiagnosticStorageImpl(liveStore, mongoStorage)
-		log.Println("[subscriber] Diagnostic backend: mongo")
 	}
 
 	// Set up subscribers with respective subscriptions

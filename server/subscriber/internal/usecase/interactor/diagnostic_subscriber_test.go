@@ -46,7 +46,7 @@ func validDiagnosticEvent() *diagnostic.DiagnosticEvent {
 func TestDiagnosticSubscriberUseCase_ProcessDiagnosticEvent(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("Success: Redis and Mongo both succeed", func(t *testing.T) {
+	t.Run("Success: live and durable stores both succeed", func(t *testing.T) {
 		mockStorage := new(mockDiagnosticStorage)
 		u := NewDiagnosticSubscriberUseCase(mockStorage)
 		event := validDiagnosticEvent()
@@ -60,7 +60,7 @@ func TestDiagnosticSubscriberUseCase_ProcessDiagnosticEvent(t *testing.T) {
 		mockStorage.AssertExpectations(t)
 	})
 
-	t.Run("Success: Mongo failure is logged, not returned (not Nacked)", func(t *testing.T) {
+	t.Run("Success: durable-store failure is logged, not returned (not Nacked)", func(t *testing.T) {
 		mockStorage := new(mockDiagnosticStorage)
 		u := NewDiagnosticSubscriberUseCase(mockStorage)
 		event := validDiagnosticEvent()

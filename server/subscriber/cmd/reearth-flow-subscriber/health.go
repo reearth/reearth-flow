@@ -9,10 +9,8 @@ import (
 
 	"cloud.google.com/go/pubsub/v2"
 	"github.com/hellofresh/health-go/v5"
-	healthMongo "github.com/hellofresh/health-go/v5/checks/mongo"
 	healthRedis "github.com/hellofresh/health-go/v5/checks/redis"
 	"github.com/redis/go-redis/v9"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type HealthChecker struct {
@@ -24,7 +22,6 @@ func NewHealthChecker(
 	conf *Config,
 	ver string,
 	redisClient *redis.Client,
-	mongoClient *mongo.Client,
 	pubsubClient *pubsub.Client,
 	postgresPing func(context.Context) error,
 ) *HealthChecker {
@@ -46,15 +43,6 @@ func NewHealthChecker(
 			Timeout:   time.Second * 5,
 			SkipOnErr: false,
 			Check:     postgresPing,
-		})
-	}
-
-	if mongoClient != nil && conf.DB != "" {
-		checks = append(checks, health.Config{
-			Name:      "db",
-			Timeout:   time.Second * 5,
-			SkipOnErr: false,
-			Check:     healthMongo.New(healthMongo.Config{DSN: conf.DB}),
 		})
 	}
 

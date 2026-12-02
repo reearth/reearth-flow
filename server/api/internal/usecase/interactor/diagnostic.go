@@ -112,12 +112,12 @@ func (i *NodeDiagnostics) GetNodeDiagnostics(ctx context.Context, jobID id.JobID
 
 	durable := 0
 	if i.diagnosticsRepo != nil {
-		mongoRows, err := i.diagnosticsRepo.FindByJobNodeID(ctx, jobID, nodeID)
+		durableRows, err := i.diagnosticsRepo.FindByJobNodeID(ctx, jobID, nodeID)
 		if err != nil {
 			return nil, err
 		}
-		durable = len(mongoRows)
-		rows = append(rows, mongoRows...)
+		durable = len(durableRows)
+		rows = append(rows, durableRows...)
 	}
 	if durable == 0 {
 		for _, row := range i.artifactRows(ctx, jobID) {
@@ -148,12 +148,12 @@ func (i *NodeDiagnostics) GetJobDiagnostics(ctx context.Context, jobID id.JobID)
 
 	durable := 0
 	if i.diagnosticsRepo != nil {
-		mongoRows, err := i.diagnosticsRepo.FindByJobID(ctx, jobID)
+		durableRows, err := i.diagnosticsRepo.FindByJobID(ctx, jobID)
 		if err != nil {
 			return nil, err
 		}
-		durable = len(mongoRows)
-		rows = append(rows, mongoRows...)
+		durable = len(durableRows)
+		rows = append(rows, durableRows...)
 	}
 	if durable == 0 {
 		rows = append(rows, i.artifactRows(ctx, jobID)...)

@@ -12,7 +12,7 @@ import (
 	"github.com/reearth/reearth-flow/subscriber/pkg/diagnostic"
 )
 
-// Same segment the Mongo writer and the API use for job-level row IDs.
+// Same segment the API uses for job-level row IDs.
 const jobDiagnosticNodeSegment = "_job"
 
 // Pub/Sub redelivers the same bytes, so the payload-hashed ID makes a redelivery a no-op.
@@ -23,7 +23,7 @@ const insertNodeDiagnosticSQL = `INSERT INTO node_diagnostics (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 ON CONFLICT (id) DO NOTHING`
 
-// NodeDiagnostics writes the durable node_diagnostics rows the API reads, replacing the Mongo nodeDiagnostics collection.
+// NodeDiagnostics writes the durable node_diagnostics rows the API reads.
 type NodeDiagnostics struct {
 	q Querier
 }

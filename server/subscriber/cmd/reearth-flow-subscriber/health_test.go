@@ -19,7 +19,7 @@ func TestHealthChecker_Handler_NoAuth(t *testing.T) {
 	}
 
 	// Create health checker with nil clients (will skip their checks)
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request
@@ -44,7 +44,7 @@ func TestHealthChecker_Handler_WithAuth_Unauthorized(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request without auth
@@ -69,7 +69,7 @@ func TestHealthChecker_Handler_WithAuth_Authorized(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request with correct auth
@@ -95,7 +95,7 @@ func TestHealthChecker_Handler_WithAuth_WrongPassword(t *testing.T) {
 		HealthCheckPassword: "secret",
 	}
 
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, nil)
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil)
 	assert.NotNil(t, hc)
 
 	// Create request with wrong password
@@ -127,7 +127,7 @@ func TestHealthChecker_Handler_PostgresDown(t *testing.T) {
 	t.Parallel()
 
 	conf := &Config{LiveBackend: LiveBackendPostgres}
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, func(context.Context) error {
+	hc := NewHealthChecker(conf, "test-version", nil, nil, func(context.Context) error {
 		return errors.New("connection refused")
 	})
 

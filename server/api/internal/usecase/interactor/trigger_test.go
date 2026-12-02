@@ -8,21 +8,49 @@ import (
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	accountsuser "github.com/reearth/reearth-accounts/server/pkg/user"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
-	"github.com/reearth/reearth-flow/api/internal/infrastructure/mongo"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/postgres"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/postgres/pgtest"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
+	"github.com/reearth/reearth-flow/api/pkg/deployment"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearth-flow/api/pkg/variable"
 	"github.com/reearth/reearthx/appx"
-	"github.com/reearth/reearthx/mongox"
-	"github.com/reearth/reearthx/mongox/mongotest"
+	"github.com/reearth/reearthx/pgxx"
+	"github.com/reearth/reearthx/rerror"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
-	"go.mongodb.org/mongo-driver/bson"
+	"github.com/stretchr/testify/require"
 )
+
+// newTriggerTestRepos gives each test its own migrated Postgres database.
+func newTriggerTestRepos(t *testing.T) *repo.Container {
+	t.Helper()
+	client := pgxx.NewClient(pgtest.Connect(t)(t))
+	return &repo.Container{
+		Trigger:     postgres.NewTrigger(client),
+		Deployment:  postgres.NewDeployment(client),
+		Transaction: client,
+	}
+}
+
+func saveTestDeployment(t *testing.T, r *repo.Container, did id.DeploymentID, wid accountsid.WorkspaceID, workflowURL string) {
+	t.Helper()
+	require.NoError(t, r.Deployment.Save(context.Background(), deployment.New().ID(did).Workspace(wid).WorkflowURL(workflowURL).Version("v1").MustBuild()))
+}
+
+func saveTestTrigger(t *testing.T, r *repo.Container, b *trigger.Builder) {
+	t.Helper()
+	require.NoError(t, r.Trigger.Save(context.Background(), b.MustBuild()))
+}
+
+// Postgres keeps microseconds, so fixtures are truncated to compare equal after a round trip.
+func testNow() time.Time {
+	return time.Now().UTC().Truncate(time.Microsecond)
+}
 
 func TestTrigger_Create(t *testing.T) {
 	mockAuthInfo := &appx.AuthInfo{
@@ -34,7 +62,7 @@ func TestTrigger_Create(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
@@ -44,24 +72,13 @@ func TestTrigger_Create(t *testing.T) {
 		{Key: "VAR_2", Type: parameter.TypeText, Value: "test_val_2"},
 	}
 
-	_, _ = c.Collection("deployment").InsertOne(ctx, bson.M{
-		"id":          did.String(),
-		"workspaceid": wid.String(),
-		"workflowurl": "test.yaml",
-		"version":     "v1",
-		"createdat":   time.Now(),
-	})
-
-	repo := repo.Container{
-		Trigger:    mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-		Deployment: mongo.NewDeployment(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestDeployment(t, repo, did, wid, "test.yaml")
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	param := interfaces.CreateTriggerParam{
 		WorkspaceID:  wid,
@@ -122,64 +139,33 @@ func TestTrigger_Update(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	tid := id.NewTriggerID()
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
 	newDid := id.NewDeploymentID()
 
-	initialVarsDoc := []bson.M{
-		{
-			"key":   "INIT_KEY",
-			"type":  string(parameter.TypeText),
-			"value": "initial_value",
-		},
-	}
-
-	createdTime := time.Now()
+	createdTime := testNow()
 	lastTriggered := createdTime.Add(-1 * time.Hour)
-	_, _ = c.Collection("trigger").InsertOne(ctx, bson.M{
-		"id":            tid.String(),
-		"workspaceid":   wid.String(),
-		"deploymentid":  did.String(),
-		"description":   "Original trigger",
-		"eventsource":   "TIME_DRIVEN",
-		"timeinterval":  "EVERY_DAY",
-		"enabled":       true,
-		"variables":     initialVarsDoc,
-		"createdat":     createdTime,
-		"updatedat":     createdTime,
-		"lasttriggered": lastTriggered,
-	})
+	saveTestTrigger(t, repo, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+		Description("Original trigger").
+		EventSource(trigger.EventSourceTypeTimeDriven).
+		TimeInterval(trigger.TimeIntervalEveryDay).
+		Enabled(true).
+		Variables([]variable.Variable{{Key: "INIT_KEY", Type: parameter.TypeText, Value: "initial_value"}}).
+		CreatedAt(createdTime).
+		UpdatedAt(createdTime).
+		LastTriggered(lastTriggered))
 
-	_, _ = c.Collection("deployment").InsertMany(ctx, []any{
-		bson.M{
-			"id":          did.String(),
-			"workspaceid": wid.String(),
-			"workflowurl": "test.yaml",
-			"version":     "v1",
-			"createdat":   time.Now(),
-		},
-		bson.M{
-			"id":          newDid.String(),
-			"workspaceid": wid.String(),
-			"workflowurl": "test2.yaml",
-			"version":     "v1",
-			"createdat":   time.Now(),
-		},
-	})
-
-	repo := repo.Container{
-		Trigger:    mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-		Deployment: mongo.NewDeployment(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestDeployment(t, repo, did, wid, "test.yaml")
+	saveTestDeployment(t, repo, newDid, wid, "test2.yaml")
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	// Test updating description and event source
 	newDesc := "Updated trigger"
@@ -198,13 +184,13 @@ func TestTrigger_Update(t *testing.T) {
 	assert.Equal(t, "Updated trigger", got.Description())
 	assert.Equal(t, trigger.EventSourceTypeAPIDriven, got.EventSource())
 	assert.True(t, got.VerifyAuthToken(token), "a trigger switched to API-driven is given a token")
-	assert.Nil(t, got.TimeInterval())
+	assert.Empty(t, lo.FromPtr(got.TimeInterval()), "switching to API-driven clears the interval")
 	assert.True(t, got.Enabled())
 	assert.Equal(t, variablesToSimpleMap(updateVars), variablesToSimpleMap(got.Variables()))
-	assert.Equal(t, createdTime, got.CreatedAt())
+	assert.True(t, createdTime.Equal(got.CreatedAt()))
 	assert.True(t, got.UpdatedAt().After(createdTime))
 	if assert.NotNil(t, got.LastTriggered()) {
-		assert.Equal(t, lastTriggered, *got.LastTriggered())
+		assert.True(t, lastTriggered.Equal(*got.LastTriggered()))
 	}
 
 	// Test updating deployment
@@ -223,10 +209,10 @@ func TestTrigger_Update(t *testing.T) {
 	assert.Equal(t, trigger.TimeIntervalEveryHour, *got.TimeInterval())
 	assert.False(t, got.Enabled())
 	assert.Equal(t, variablesToSimpleMap(updateVars), variablesToSimpleMap(got.Variables()))
-	assert.Equal(t, createdTime, got.CreatedAt())
+	assert.True(t, createdTime.Equal(got.CreatedAt()))
 	assert.True(t, got.UpdatedAt().After(createdTime))
 	if assert.NotNil(t, got.LastTriggered()) {
-		assert.Equal(t, lastTriggered, *got.LastTriggered())
+		assert.True(t, lastTriggered.Equal(*got.LastTriggered()))
 	}
 
 	// Test updating with invalid trigger ID
@@ -255,59 +241,39 @@ func TestTrigger_Fetch(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	tid1 := id.NewTriggerID()
 	tid2 := id.NewTriggerID()
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
-	testVarsDoc := []bson.M{
-		{
-			"key":   "FETCH_VAR",
-			"type":  string(parameter.TypeText),
-			"value": "fetched_value",
-		},
-	}
-	createdTime := time.Now()
+	testVars := []variable.Variable{{Key: "FETCH_VAR", Type: parameter.TypeText, Value: "fetched_value"}}
+	createdTime := testNow()
 	lastTriggered := createdTime.Add(-30 * time.Minute)
 
-	_, _ = c.Collection("trigger").InsertMany(ctx, []any{
-		bson.M{
-			"id":            tid1.String(),
-			"workspaceid":   wid.String(),
-			"deploymentid":  did.String(),
-			"description":   "Daily trigger",
-			"eventsource":   "TIME_DRIVEN",
-			"timeinterval":  "EVERY_DAY",
-			"createdat":     createdTime,
-			"updatedat":     createdTime,
-			"enabled":       true,
-			"variables":     testVarsDoc,
-			"lasttriggered": lastTriggered,
-		},
-		bson.M{
-			"id":           tid2.String(),
-			"workspaceid":  wid.String(),
-			"deploymentid": did.String(),
-			"description":  "API trigger",
-			"eventsource":  "API_DRIVEN",
-			"authtoken":    "token123",
-			"createdat":    createdTime,
-			"updatedat":    createdTime,
-			"enabled":      false,
-			"variables":    testVarsDoc,
-		},
-	})
-
-	repo := repo.Container{
-		Trigger: mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestTrigger(t, repo, trigger.New().ID(tid1).Workspace(wid).Deployment(did).
+		Description("Daily trigger").
+		EventSource(trigger.EventSourceTypeTimeDriven).
+		TimeInterval(trigger.TimeIntervalEveryDay).
+		Enabled(true).
+		Variables(testVars).
+		CreatedAt(createdTime).
+		UpdatedAt(createdTime).
+		LastTriggered(lastTriggered))
+	saveTestTrigger(t, repo, trigger.New().ID(tid2).Workspace(wid).Deployment(did).
+		Description("API trigger").
+		EventSource(trigger.EventSourceTypeAPIDriven).
+		AuthTokenHash(trigger.HashAuthToken("token123")).
+		Enabled(false).
+		Variables(testVars).
+		CreatedAt(createdTime).
+		UpdatedAt(createdTime))
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	got, err := i.Fetch(ctx, []id.TriggerID{tid1, tid2})
 	assert.NoError(t, err)
@@ -319,10 +285,10 @@ func TestTrigger_Fetch(t *testing.T) {
 	assert.True(t, got[0].Enabled())
 	vars0 := variablesToSimpleMap(got[0].Variables())
 	assert.Equal(t, map[string]interface{}{"FETCH_VAR": "fetched_value"}, vars0)
-	assert.Equal(t, createdTime, got[0].CreatedAt())
-	assert.Equal(t, createdTime, got[0].UpdatedAt())
+	assert.True(t, createdTime.Equal(got[0].CreatedAt()))
+	assert.True(t, createdTime.Equal(got[0].UpdatedAt()))
 	if assert.NotNil(t, got[0].LastTriggered()) {
-		assert.Equal(t, lastTriggered, *got[0].LastTriggered())
+		assert.True(t, lastTriggered.Equal(*got[0].LastTriggered()))
 	}
 
 	// tid2
@@ -331,8 +297,8 @@ func TestTrigger_Fetch(t *testing.T) {
 	assert.False(t, got[1].Enabled())
 	vars1 := variablesToSimpleMap(got[1].Variables())
 	assert.Equal(t, map[string]interface{}{"FETCH_VAR": "fetched_value"}, vars1)
-	assert.Equal(t, createdTime, got[1].CreatedAt())
-	assert.Equal(t, createdTime, got[1].UpdatedAt())
+	assert.True(t, createdTime.Equal(got[1].CreatedAt()))
+	assert.True(t, createdTime.Equal(got[1].UpdatedAt()))
 	assert.Nil(t, got[1].LastTriggered())
 }
 
@@ -346,50 +312,32 @@ func TestTrigger_Delete(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	tid := id.NewTriggerID()
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
 
-	initialVarsDoc := []bson.M{
-		{
-			"key":   "INIT_KEY",
-			"type":  string(parameter.TypeText),
-			"value": "initial_value",
-		},
-	}
-
-	_, _ = c.Collection("trigger").InsertOne(ctx, bson.M{
-		"id":           tid.String(),
-		"workspaceid":  wid.String(),
-		"deploymentid": did.String(),
-		"eventsource":  "TIME_DRIVEN",
-		"timeinterval": "EVERY_DAY",
-		"createdat":    time.Now(),
-		"variables":    initialVarsDoc,
-	})
-
-	repo := repo.Container{
-		Trigger: mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestTrigger(t, repo, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+		Description("Trigger to delete").
+		EventSource(trigger.EventSourceTypeTimeDriven).
+		TimeInterval(trigger.TimeIntervalEveryDay).
+		Variables([]variable.Variable{{Key: "INIT_KEY", Type: parameter.TypeText, Value: "initial_value"}}))
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	err := i.Delete(ctx, tid)
 	assert.NoError(t, err)
 
-	var count int64
-	count, err = c.Collection("trigger").CountDocuments(ctx, bson.M{"id": tid.String()})
-	assert.NoError(t, err)
-	assert.Equal(t, int64(0), count)
+	_, err = repo.Trigger.FindByID(ctx, tid)
+	assert.Error(t, err, "the deleted trigger is gone")
 
 	err = i.Delete(ctx, id.NewTriggerID())
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, rerror.ErrNotFound)
 }
 
 func TestTrigger_ExecuteAPITrigger_Disabled(t *testing.T) {
@@ -402,32 +350,23 @@ func TestTrigger_ExecuteAPITrigger_Disabled(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	tid := id.NewTriggerID()
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
 
-	_, _ = c.Collection("trigger").InsertOne(ctx, bson.M{
-		"id":           tid.String(),
-		"workspaceid":  wid.String(),
-		"deploymentid": did.String(),
-		"description":  "Disabled API trigger",
-		"eventsource":  "API_DRIVEN",
-		"authtoken":    "token123",
-		"enabled":      false,
-		"createdat":    time.Now(),
-	})
-
-	repo := repo.Container{
-		Trigger: mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestTrigger(t, repo, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+		Description("Disabled API trigger").
+		EventSource(trigger.EventSourceTypeAPIDriven).
+		AuthTokenHash(trigger.HashAuthToken("token123")).
+		Enabled(false))
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	res, err := i.ExecuteAPITrigger(ctx, interfaces.ExecuteAPITriggerParam{
 		AuthenticationToken: "token123",
@@ -453,32 +392,23 @@ func TestTrigger_ExecuteTimeDrivenTrigger_Disabled(t *testing.T) {
 	ctx = adapter.AttachAuthInfo(ctx, mockAuthInfo)
 	ctx = adapter.AttachUser(ctx, mockUser)
 
-	c := mongotest.Connect(t)(t)
+	repo := newTriggerTestRepos(t)
 
 	tid := id.NewTriggerID()
 	wid := accountsid.NewWorkspaceID()
 	did := id.NewDeploymentID()
 
-	_, _ = c.Collection("trigger").InsertOne(ctx, bson.M{
-		"id":           tid.String(),
-		"workspaceid":  wid.String(),
-		"deploymentid": did.String(),
-		"description":  "Disabled time trigger",
-		"eventsource":  "TIME_DRIVEN",
-		"timeinterval": "EVERY_DAY",
-		"enabled":      false,
-		"createdat":    time.Now(),
-	})
-
-	repo := repo.Container{
-		Trigger: mongo.NewTrigger(mongox.NewClientWithDatabase(c)),
-	}
+	saveTestTrigger(t, repo, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+		Description("Disabled time trigger").
+		EventSource(trigger.EventSourceTypeTimeDriven).
+		TimeInterval(trigger.TimeIntervalEveryDay).
+		Enabled(false))
 	gateway := &gateway.Container{}
 	mockPermissionCheckerTrue := NewMockPermissionChecker(func(ctx context.Context, resource, action string) (bool, error) {
 		return true, nil
 	})
-	job := NewJob(&repo, gateway, mockPermissionCheckerTrue)
-	i := NewTrigger(&repo, gateway, job, mockPermissionCheckerTrue)
+	job := NewJob(repo, gateway, mockPermissionCheckerTrue)
+	i := NewTrigger(repo, gateway, job, mockPermissionCheckerTrue)
 
 	res, err := i.ExecuteTimeDrivenTrigger(ctx, interfaces.ExecuteTimeDrivenTriggerParam{
 		TriggerID: tid,

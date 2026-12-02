@@ -73,8 +73,7 @@ func (s *userFacingLogStorageImpl) Save(ctx context.Context, event *userfacinglo
 	return s.live.SaveUserFacingLog(ctx, event)
 }
 
-// DurableDiagnosticStore keeps the diagnostics the API reads after the live data expires:
-// Mongo by default, or Postgres when REEARTH_FLOW_SUBSCRIBER_DIAGNOSTIC_BACKEND=postgres.
+// DurableDiagnosticStore keeps the diagnostics the API reads after the live data expires.
 type DurableDiagnosticStore interface {
 	SaveDurableDiagnostic(ctx context.Context, event *diagnostic.DiagnosticEvent) error
 }

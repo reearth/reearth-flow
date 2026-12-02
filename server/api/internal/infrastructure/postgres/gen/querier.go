@@ -34,8 +34,6 @@ type Querier interface {
 	GetAssetUpload(ctx context.Context, uuid string) (AssetUpload, error)
 	GetConfig(ctx context.Context) (GetConfigRow, error)
 	GetDeployment(ctx context.Context, id string) (Deployment, error)
-	GetEdgeExecution(ctx context.Context, id string) (EdgeExecution, error)
-	GetEdgeExecutionByJobEdgeID(ctx context.Context, arg GetEdgeExecutionByJobEdgeIDParams) (EdgeExecution, error)
 	GetJob(ctx context.Context, id string) (Job, error)
 	// The job a time-driven trigger started for one scheduled time.
 	GetJobByScheduledRun(ctx context.Context, arg GetJobByScheduledRunParams) (Job, error)
@@ -51,7 +49,6 @@ type Querier interface {
 	GetWorkflow(ctx context.Context, id string) (Workflow, error)
 	ListAssetsByIDs(ctx context.Context, dollar_1 []string) ([]Asset, error)
 	ListDeploymentsByIDs(ctx context.Context, dollar_1 []string) ([]Deployment, error)
-	ListEdgeExecutionsByJobID(ctx context.Context, jobID string) ([]EdgeExecution, error)
 	ListJobDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
 	ListJobLevelDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
 	ListJobLevelNodeDiagnostics(ctx context.Context, jobID string) ([]NodeDiagnostic, error)
@@ -86,7 +83,6 @@ type Querier interface {
 	UpsertConfig(ctx context.Context, arg UpsertConfigParams) error
 	UpsertConfigAuth(ctx context.Context, arg UpsertConfigAuthParams) error
 	UpsertDeployment(ctx context.Context, arg UpsertDeploymentParams) error
-	UpsertEdgeExecution(ctx context.Context, arg UpsertEdgeExecutionParams) error
 	UpsertJob(ctx context.Context, arg UpsertJobParams) error
 	UpsertJobDiagnosticSummary(ctx context.Context, arg UpsertJobDiagnosticSummaryParams) error
 	UpsertNodeDiagnostic(ctx context.Context, arg UpsertNodeDiagnosticParams) error
