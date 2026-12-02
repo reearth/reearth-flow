@@ -1,18 +1,8 @@
 {
-  "meshcode": {},
-  "feature_type": {},
-  "city_code": {},
-  "city_name": {},
-  "gml_id": {},
-  "attributes": {},
-  "core__creationDate": {
-    "name": "core:creationDate"
-  },
-  "bldg__class": {
-    "name": "bldg:class"
-  },
-  "bldg__usage": {
-    "name": "bldg:usage"
+  "_bldg__usage_code": {
+    "minimum": 461,
+    "maximum": 461,
+    "name": "_bldg:usage_code"
   },
   "bldg__measuredHeight": {
     "minimum": 1.8,
@@ -24,42 +14,15 @@
     "maximum": 1,
     "name": "bldg:storeysAboveGround"
   },
-  "uro__BuildingIDAttribute_uro__buildingID": {
-    "name": "uro:BuildingIDAttribute_uro:buildingID"
-  },
-  "uro__BuildingIDAttribute_uro__prefecture": {
-    "name": "uro:BuildingIDAttribute_uro:prefecture"
-  },
-  "uro__BuildingIDAttribute_uro__city": {
-    "name": "uro:BuildingIDAttribute_uro:city"
-  },
   "uro__BuildingDetailAttribute_uro__buildingRoofEdgeArea": {
     "minimum": 3.8,
     "maximum": 416.2,
     "name": "uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"
   },
-  "uro__BuildingDetailAttribute_uro__urbanPlanType": {
-    "name": "uro:BuildingDetailAttribute_uro:urbanPlanType"
-  },
-  "uro__BuildingDetailAttribute_uro__districtsAndZonesType": {
-    "name": "uro:BuildingDetailAttribute_uro:districtsAndZonesType"
-  },
-  "uro__BuildingDetailAttribute_uro__landUseType": {
-    "name": "uro:BuildingDetailAttribute_uro:landUseType"
-  },
   "uro__BuildingDetailAttribute_uro__surveyYear": {
     "minimum": 1,
     "maximum": 1,
     "name": "uro:BuildingDetailAttribute_uro:surveyYear"
-  },
-  "uro__geometrySrcDescLod1": {
-    "name": "uro:geometrySrcDescLod1"
-  },
-  "uro__lod1HeightType": {
-    "name": "uro:lod1HeightType"
-  },
-  "lsld_1_area_type": {
-    "name": "土砂災害リスク_急傾斜地の崩落_区域区分"
   },
   "lsld_1_area_type_code": {
     "minimum": 1,
@@ -103,28 +66,11 @@
     "maximum": 18.34435
   },
   "__key_order": [
-    "meshcode",
-    "feature_type",
-    "city_code",
-    "city_name",
-    "gml_id",
-    "attributes",
-    "core__creationDate",
-    "bldg__class",
-    "bldg__usage",
+    "_bldg__usage_code",
     "bldg__measuredHeight",
     "bldg__storeysAboveGround",
-    "uro__BuildingIDAttribute_uro__buildingID",
-    "uro__BuildingIDAttribute_uro__prefecture",
-    "uro__BuildingIDAttribute_uro__city",
     "uro__BuildingDetailAttribute_uro__buildingRoofEdgeArea",
-    "uro__BuildingDetailAttribute_uro__urbanPlanType",
-    "uro__BuildingDetailAttribute_uro__districtsAndZonesType",
-    "uro__BuildingDetailAttribute_uro__landUseType",
     "uro__BuildingDetailAttribute_uro__surveyYear",
-    "uro__geometrySrcDescLod1",
-    "uro__lod1HeightType",
-    "lsld_1_area_type",
     "lsld_1_area_type_code",
     "_lod",
     "_x",
