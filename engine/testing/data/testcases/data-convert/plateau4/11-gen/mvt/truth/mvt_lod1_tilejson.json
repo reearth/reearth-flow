@@ -1,6 +1,15 @@
 [
   {
     "id": "gen_20",
-    "fields": {}
+    "fields": {
+      "core__creationDate": "core:creationDate",
+      "gen_1": "告示番号",
+      "gen_2": "告示年月日",
+      "gen_3": "名称",
+      "gen_4": "区域の所在",
+      "gen_5": "区域の面積",
+      "gen_6": "備考",
+      "gml__name": "gml:name"
+    }
   }
 ]

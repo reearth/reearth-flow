@@ -1,12 +1,1 @@
-﻿{
-	"unf" : [
-		{
-			"name" : "WaterPipe",
-			"description" : "管路（水道）"
-		},
-		{
-			"name" : "Manhole",
-			"description" : "マンホール"
-		}
-	]
-}
+{"unf":[{"description":"管路（水道）","name":"WaterPipe"},{"description":"マンホール","name":"Manhole"}]}

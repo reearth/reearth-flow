@@ -9,13 +9,12 @@ generate_truth = true
 path = "12347_tako-machi_city_2025_citygml_1_op_bldg_3dtiles_lod1_jgd2024_full"
 truth_path = "cesium_bldg_3dtiles_lod1_jgd2024_full_truth.json"
 generate_truth = true
-legacy_keys = true
 
 [convs.cesium_attributes.bldg_3dtiles_lod1_jgd2024_full.casts]
 "" = "ordered_dict"
 ".attributes" = "json"
 ".attributes.meshcode" = "string"
-".uro:BuildingDetailAttribute_uro:surveyYear" = "int"
+".uro__BuildingDetailAttribute_uro__surveyYear" = "int"
 ".attributes.uro:BuildingDetailAttribute[0].uro:surveyYear" = "int"
 ".attributes.uro:BuildingDetailAttribute[0].uro:specifiedFloorAreaRate" = "float"
 ".attributes.uro:BuildingDetailAttribute[0].uro:specifiedBuildingCoverageRate" = "float"
@@ -28,7 +27,6 @@ path = "cesium_bldg_3dtiles_lod1_jgd2024_full_truth.json"
 flow_path = "12347_tako-machi_city_2025_citygml_1_op_bldg_3dtiles_lod1_jgd2024_full/tileset.json"
 output_path = "3dtiles_lod1_tileset.json"
 generate_truth = true
-legacy_keys = true
 json_path = ".properties"
 
 [convs.json.tilesets_lod1.casts]
