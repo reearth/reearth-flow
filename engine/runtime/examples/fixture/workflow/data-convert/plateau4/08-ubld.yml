@@ -334,6 +334,8 @@ graphs:
     name: AttributeFlattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 5f7819aa-d596-48f4-a56c-8490e3a1ddc8
     name: LodSplitterWithDM
     type: subGraph

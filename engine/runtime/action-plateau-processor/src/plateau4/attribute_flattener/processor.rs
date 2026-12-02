@@ -117,6 +117,13 @@ pub(crate) struct AttributeFlattenerParam {
     /// their `_code` and `_uom` companions. Flattened columns are not affected.
     #[serde(default)]
     exclude_nested_attributes: Vec<String>,
+    /// When true, the flattened columns have keys that are valid identifiers of 3D Tiles metadata
+    /// properties: `:` is written `__` (`bldg__usage`), a risk column is keyed by its codes
+    /// (`fld_1_1_2_rank`) and a generic attribute column by a number (`gen_1`). The schema outputs
+    /// state the display name of each such column. When false (default), the columns are keyed by
+    /// their attribute names.
+    #[serde(default)]
+    spec_valid_keys: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -180,7 +187,7 @@ impl ProcessorFactory for AttributeFlattenerFactory {
                 .iter()
                 .flat_map(|key| [key.clone(), format!("{key}_code"), format!("{key}_uom")])
                 .collect(),
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(params.spec_valid_keys)
         };
         Ok(Box::new(process))
     }
@@ -188,6 +195,8 @@ impl ProcessorFactory for AttributeFlattenerFactory {
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct AttributeFlattener {
+    /// See `AttributeFlattenerParam::spec_valid_keys`
+    spec_valid_keys: bool,
     filter_existing_flatten_attributes: bool,
     existing_flatten_attributes: HashMap<String, HashSet<String>>, // feature_type_key -> attribute names
     encountered_feature_types: HashSet<String>,
@@ -329,6 +338,20 @@ fn schema_value(data_type: &str) -> Option<AttributeValue> {
 }
 
 impl AttributeFlattener {
+    /// A flattener that keys its columns as `AttributeFlattenerParam::spec_valid_keys` says.
+    fn with_spec_valid_keys(spec_valid_keys: bool) -> Self {
+        Self {
+            spec_valid_keys,
+            flattener: super::flattener::Flattener {
+                spec_valid_keys,
+                ..Default::default()
+            },
+            common_attribute_processor:
+                super::flattener::CommonAttributeProcessor::with_spec_valid_keys(spec_valid_keys),
+            ..Default::default()
+        }
+    }
+
     fn process_and_add_risk_attributes(
         &mut self,
         feature: &mut Feature,
@@ -828,11 +851,18 @@ impl AttributeFlattener {
         self.gmlid_to_risk_attr_keys.clear();
     }
 
-    /// Schema feature of `feature_type_key` with output column keys and display names.
+    /// Schema feature of `feature_type_key` with output column keys.
     fn generate_schema_feature(&self, feature_type_key: &str) -> Feature {
-        self.with_display_names(Self::with_named_output_columns(
-            self.schema_feature(feature_type_key),
-        ))
+        self.with_output_columns(self.schema_feature(feature_type_key))
+    }
+
+    /// Returns the schema feature `feature` with output column keys: with `spec_valid_keys`, the
+    /// converted keys and the display names of the columns, and `feature` as it is otherwise.
+    fn with_output_columns(&self, feature: Feature) -> Feature {
+        match self.spec_valid_keys {
+            true => self.with_display_names(Self::with_named_output_columns(feature)),
+            false => feature,
+        }
     }
 
     /// Returns the schema feature `feature` with each of its risk and generic attribute columns
@@ -1037,7 +1067,7 @@ impl AttributeFlattener {
                 flat.attributes.contains(&key) || kept_risk_keys.contains(key)
             });
         }
-        self.with_display_names(Self::with_named_output_columns(feature))
+        self.with_output_columns(feature)
     }
 
     fn flatten_feature(&mut self, mut feature: Feature) -> Result<Feature, BoxedError> {
@@ -1125,7 +1155,10 @@ impl AttributeFlattener {
             .or_default()
             .extend(attribute_keys);
 
-        Ok(Self::with_output_column_keys(feature))
+        Ok(match self.spec_valid_keys {
+            true => Self::with_output_column_keys(feature),
+            false => feature,
+        })
     }
 
     /// Determines whether generic attributes should be flattened for the given package and feature type.
@@ -1300,7 +1333,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let _ = flattener.flatten_feature(feature).unwrap();
 
         // Generate schema feature
@@ -1344,7 +1377,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let _ = flattener.flatten_feature(feature).unwrap();
 
         let schema_feature = flattener.generate_schema_feature("bldg/bldg:Building");
@@ -1358,7 +1391,7 @@ mod tests {
     /// leaving the display name keys aside
     #[test]
     fn test_tran_types_share_package_schema() {
-        let flattener = AttributeFlattener::default();
+        let flattener = AttributeFlattener::with_spec_valid_keys(true);
         let keys_of = |key: &str| -> Vec<String> {
             flattener
                 .generate_schema_feature(key)
@@ -1427,7 +1460,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check that bldg:measuredHeight is a float
@@ -1463,7 +1496,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check flattened attribute
@@ -1525,7 +1558,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let string = |s: &str| Some(AttributeValue::String(s.to_string()));
@@ -1567,7 +1600,7 @@ mod tests {
         }"#,
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let _ = flattener
             .flatten_feature(create_test_feature(
                 "bldg_a",
@@ -1641,7 +1674,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check top-level flattened attribute
@@ -1700,7 +1733,7 @@ mod tests {
             "56403376_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let address = result.get("bldg__address");
@@ -1742,7 +1775,7 @@ mod tests {
             "56405303_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
@@ -1783,7 +1816,7 @@ mod tests {
             "56405303_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
@@ -1832,7 +1865,7 @@ mod tests {
             "56405303_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
@@ -1856,7 +1889,7 @@ mod tests {
             "/path/to/51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check in attributes JSON
@@ -1931,7 +1964,7 @@ mod tests {
             "51393186_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Verify date types - core:creationDate is parsed as String
@@ -2091,7 +2124,7 @@ mod tests {
         child.insert("gml_id", AttributeValue::String("bldg_child".to_string()));
         child.metadata.feature_id = Some("bldg_child".to_string());
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         flattener.flatten_feature(building).unwrap();
         flattener.flatten_feature(child).unwrap()
     }
@@ -2125,7 +2158,7 @@ mod tests {
         room.insert("gml_id", AttributeValue::String("room_1".to_string()));
         room.metadata.feature_id = Some("room_1".to_string());
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let building = flattener.flatten_feature(building).unwrap();
         let room = flattener.flatten_feature(room).unwrap();
         (building, room)
@@ -2289,7 +2322,7 @@ mod tests {
             "53404336_bldg_6697.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Verify that -9999 sentinel values are NOT present in the output
@@ -2343,7 +2376,7 @@ mod tests {
             "54391380_bldg_6697_op.gml",
         );
 
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let Some(AttributeValue::String(json_str)) = result.get("attributes") else {
@@ -2366,7 +2399,7 @@ mod tests {
 
         let mut flattener = AttributeFlattener {
             filter_existing_flatten_attributes: true,
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(true)
         };
         let _ = flattener.flatten_feature(building).unwrap();
         let _ = flattener.flatten_feature(road).unwrap();
@@ -2388,7 +2421,7 @@ mod tests {
 
         let mut flattener = AttributeFlattener {
             filter_existing_flatten_attributes: true,
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(true)
         };
         let _ = flattener.flatten_feature(feature).unwrap();
         let schema = flattener.generate_schema_feature("bldg/bldg:Building");
@@ -2458,7 +2491,7 @@ mod tests {
         ];
 
         for attrs in [[partial.clone(), full.clone()], [full, partial]] {
-            let mut flattener = AttributeFlattener::default();
+            let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
             for (i, attrs) in attrs.into_iter().enumerate() {
                 let feature =
                     create_test_feature(&format!("b{i}"), "bldg:Building", "bldg", attrs, "m.gml");
@@ -2507,7 +2540,7 @@ mod tests {
         }"#,
         );
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let string = |s: &str| Some(AttributeValue::String(s.to_string()));
@@ -2562,7 +2595,7 @@ mod tests {
         }"#,
         );
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let tnm: Vec<String> = result
@@ -2595,7 +2628,7 @@ mod tests {
         }"#,
         );
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
         let is_valid = |key: &str| {
@@ -2692,7 +2725,7 @@ mod tests {
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
         let mut flattener = AttributeFlattener {
             filter_existing_flatten_attributes: true,
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(true)
         };
         let _ = flattener.flatten_feature(feature).unwrap();
 
@@ -2743,7 +2776,7 @@ mod tests {
         }"#,
         );
         let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let _ = flattener.flatten_feature(feature).unwrap();
         flattener.lod4_to_ancestor_type.insert(
             "bldg/bldg:Room".to_string(),
@@ -2762,7 +2795,7 @@ mod tests {
     fn test_flat_schema_drops_only_nested_attributes_for_other_types() {
         let attrs = citygml_attrs_from_json(r#"{"tran:function": "道路"}"#);
         let feature = create_test_feature("t1", "tran:Road", "tran", attrs, "m.gml");
-        let mut flattener = AttributeFlattener::default();
+        let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let _ = flattener.flatten_feature(feature).unwrap();
 
         let mut full = schema_keys(&flattener.generate_schema_feature("tran/tran:Road"));
@@ -2810,7 +2843,7 @@ mod tests {
             .iter()
             .flat_map(|key| [key.to_string(), format!("{key}_code"), format!("{key}_uom")])
             .collect(),
-            ..Default::default()
+            ..AttributeFlattener::with_spec_valid_keys(true)
         };
         let result = flattener.flatten_feature(feature).unwrap();
 

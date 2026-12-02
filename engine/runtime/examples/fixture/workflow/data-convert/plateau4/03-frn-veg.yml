@@ -392,6 +392,8 @@ graphs:
     name: Flattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: f3c5c581-314d-450a-879c-a9c632b39349
     name: FeatureFilter
     type: action

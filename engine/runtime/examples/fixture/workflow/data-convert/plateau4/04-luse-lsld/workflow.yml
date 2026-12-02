@@ -61,12 +61,15 @@ graphs:
         name: AttributeFlattenerLsld
         type: action
         action: PLATEAU4.AttributeFlattener
+        with:
+          specValidKeys: true
 
       - id: 58ddef60-b0d0-4cbd-b6a4-c9326373ae08
         name: AttributeFlattenerLuse
         type: action
         action: PLATEAU4.AttributeFlattener
         with:
+          specValidKeys: true
           excludeNestedAttributes:
             - gml:id
             - uro:areaInSquareMeter

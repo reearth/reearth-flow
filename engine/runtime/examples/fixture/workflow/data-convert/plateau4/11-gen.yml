@@ -334,6 +334,8 @@ graphs:
     name: AttributeFlattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 8f254c7d-fa35-416c-8093-dbaafd72d95a
     name: AttributeManagerDict
     type: action

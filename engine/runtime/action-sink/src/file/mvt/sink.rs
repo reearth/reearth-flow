@@ -12,7 +12,7 @@ use reearth_flow_runtime::executor_operation::{ExecutorContext, NodeContext};
 use reearth_flow_runtime::node::{Port, Sink, SinkFactory, DEFAULT_PORT};
 use reearth_flow_types::geometry as geometry_types;
 use reearth_flow_types::Expr;
-use reearth_flow_types::Feature;
+use reearth_flow_types::{Attribute, Feature};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
@@ -109,6 +109,7 @@ impl SinkFactory for MVTSinkFactory {
                 max_zoom: params.max_zoom,
                 compress_output,
                 skip_unexposed_attributes: params.skip_unexposed_attributes.unwrap_or(false),
+                colon_to_underscore: params.colon_to_underscore.unwrap_or(false),
                 extent,
                 extent_at_max_zoom,
                 max_tile_bytes: params.max_tile_bytes,
@@ -157,6 +158,9 @@ pub struct MVTWriterParam {
     /// # Skip Unexposed Attributes
     /// Skip attributes with double underscore prefix
     pub(super) skip_unexposed_attributes: Option<bool>,
+    /// # Colon to Underscore
+    /// Replace colons in attribute keys (e.g., from XML Namespaces) with underscores
+    pub(super) colon_to_underscore: Option<bool>,
     /// # Extent
     /// MVT tile resolution. Default is 4096.
     #[schemars(range(min = 1))]
@@ -192,6 +196,7 @@ pub struct MVTWriterCompiledParam {
     pub(super) max_zoom: u8,
     pub(super) compress_output: Option<rhai::AST>,
     pub(super) skip_unexposed_attributes: bool,
+    pub(super) colon_to_underscore: bool,
     pub(super) extent: i32,
     pub(super) extent_at_max_zoom: i32,
     pub(super) max_tile_bytes: u64,
@@ -296,6 +301,12 @@ impl MVTWriter {
                         crate::schema::filter_and_cast_attributes(feature, &self.schema);
                     if self.params.skip_unexposed_attributes {
                         new_attrs.retain(|k, _| !k.as_ref().starts_with("__"));
+                    }
+                    if self.params.colon_to_underscore {
+                        new_attrs = new_attrs
+                            .into_iter()
+                            .map(|(k, v)| (Attribute::new(k.inner().replace(":", "_")), v))
+                            .collect();
                     }
                     (feature.with_attributes(new_attrs), layer_name.clone())
                 })

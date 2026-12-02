@@ -85,6 +85,8 @@ graphs:
         name: AttributeFlattener
         type: action
         action: PLATEAU4.AttributeFlattener
+        with:
+          specValidKeys: true
 
       - id: 1ba025b9-3219-4d18-92b2-2eb546fe54c1
         name: LodSplitterWithDM
