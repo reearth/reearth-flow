@@ -57,11 +57,16 @@ const recursiveExtractFiles = (
   return [];
 };
 
-// headersWAuth is used to pass the auth token due to an issue with
-// graphql-request's implementation of requestMiddleware - https://github.com/graffle-js/graffle/issues/1349 @KaWaite
+// The server treats an expired token as anonymous, so a token fixed at client
+// creation turns private projects into "not found" once it expires.
 export const requestMiddleware =
-  (headersWAuth: Record<string, string>): RequestMiddleware =>
+  (getAuthHeaders: () => Promise<Record<string, string>>): RequestMiddleware =>
   async (request) => {
+    const headers = new Headers(request.headers);
+    for (const [key, value] of Object.entries(await getAuthHeaders())) {
+      headers.set(key, value);
+    }
+
     const files = Object.entries(
       (request.variables as { input: unknown })?.["input"] || {},
     ).flatMap(([variableKey, variableValue]) => {
@@ -73,10 +78,7 @@ export const requestMiddleware =
     });
 
     if (!files.length) {
-      return {
-        ...request,
-        ...headersWAuth,
-      };
+      return { ...request, headers };
     }
 
     const form = new FormData();
@@ -101,17 +103,7 @@ export const requestMiddleware =
       form.append(index.toString(), file.file);
     }
 
-    const newHeaders = { ...request.headers, ...headersWAuth } as Record<
-      string,
-      string
-    >;
-    delete newHeaders["Content-Type"];
+    headers.delete("Content-Type");
 
-    return {
-      ...request,
-      body: form,
-      headers: {
-        ...newHeaders,
-      },
-    };
+    return { ...request, body: form, headers };
   };

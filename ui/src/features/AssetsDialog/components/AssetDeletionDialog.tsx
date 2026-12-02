@@ -17,7 +17,7 @@ const AssetDeletionDialog: React.FC<Props> = ({
     <ConfirmationDialog
       title={t("Are you absolutely sure?")}
       description={t(
-        "This action cannot be undone. Deleting this asset will permanently remove it from your account and may cause issues with any projects or deployments that reference it. Please ensure this asset is no longer in use before proceeding.",
+        "This action cannot be undone. Deleting this asset will permanently remove it from the workspace and may cause issues with any projects or deployments that reference it. Please ensure this asset is no longer in use before proceeding.",
       )}
       isOpen={!!assetToBeDeleted}
       confirmDisabled={!assetToBeDeleted}

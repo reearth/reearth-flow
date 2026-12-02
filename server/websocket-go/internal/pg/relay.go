@@ -196,11 +196,11 @@ type roomState struct {
 	// cursor is the per-reader position, advanced past self-filtered rows too.
 	cursor int64
 
-	// outboundGap is set once an update for this room failed to reach the stream,
-	// so other instances may lack it until they reload the room. gapWarned keeps
+	// lost holds the sync updates for this room that failed to reach the table,
+	// which other instances lack until the room is republished. gapWarned keeps
 	// the warning to one per room.
-	outboundGap bool
-	gapWarned   bool
+	lost      relaypolicy.Lost
+	gapWarned bool
 
 	// wake nudges the reader out of its wait when a notification arrives. Capacity
 	// 1 and sent non-blockingly, so wakeups coalesce rather than queue.
@@ -339,8 +339,8 @@ func (r *Relay) Publish(_ context.Context, out cluster.Outbound) error {
 		r.mu.Unlock()
 	default:
 		// Blocking here would stall ygo's lane worker, so the update is dropped and
-		// the room flagged for repair from storage, where ygo has already persisted it.
-		r.markGapLocked(out.Room, rs, "write queue full", nil)
+		// kept for the room's republish.
+		r.markGapLocked(out.Room, rs, []writeItem{item}, "write queue full", nil)
 		r.mu.Unlock()
 		r.droppedWrites.Add(1)
 	}
@@ -381,16 +381,24 @@ func (r *Relay) publishLate(out cluster.Outbound) {
 // stopped being active here.
 func (r *Relay) LateWrites() uint64 { return r.lateWrites.Load() }
 
-// markGap records that an update for the room did not reach the stream. It warns
-// once per room; droppedWrites counts every loss.
-func (r *Relay) markGap(room string, rs *roomState, reason string, err error) {
+// markGap records updates for the room that did not reach the table, keeping
+// them for its republish. It warns once per room; droppedWrites counts every loss.
+func (r *Relay) markGap(room string, rs *roomState, lost []writeItem, reason string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.markGapLocked(room, rs, reason, err)
+	r.markGapLocked(room, rs, lost, reason, err)
 }
 
-func (r *Relay) markGapLocked(room string, rs *roomState, reason string, err error) {
-	rs.outboundGap = true
+func (r *Relay) markGapLocked(room string, rs *roomState, lost []writeItem, reason string, err error) {
+	// An evicting state's writer drains after a reload replaced it; the loss goes
+	// to the replacement, which is the state a republish reads.
+	keep := rs
+	if next, ok := r.rooms[room]; ok && next != rs {
+		keep = next
+	}
+	for _, it := range lost {
+		keep.lost.Add(it.kind, it.data)
+	}
 	if rs.gapWarned {
 		return
 	}
@@ -399,7 +407,7 @@ func (r *Relay) markGapLocked(room string, rs *roomState, reason string, err err
 	if err != nil {
 		args = append(args, "err", err)
 	}
-	r.log.Warn("relay lost an update; instances holding the room miss it until they reload the room", args...)
+	r.log.Warn("relay lost an update; instances holding the room miss it until the room is republished", args...)
 }
 
 // OutboundGap reports whether an update for a room this instance holds failed to
@@ -408,7 +416,21 @@ func (r *Relay) OutboundGap(room string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rs, ok := r.rooms[room]
-	return ok && rs.outboundGap
+	return ok && rs.lost.Any()
+}
+
+// TakeOutboundGap returns the sync updates for the room that failed to reach the
+// other instances since the last call, and clears them. A republish that is
+// lost in turn is kept again.
+func (r *Relay) TakeOutboundGap(room string) (relaypolicy.Lost, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rs, ok := r.rooms[room]
+	if !ok || rs.evicting || !rs.lost.Any() {
+		return relaypolicy.Lost{}, false
+	}
+	rs.gapWarned = false
+	return rs.lost.Take(), true
 }
 
 // DroppedWrites returns the cumulative count of updates dropped on a full queue
@@ -527,6 +549,11 @@ func (r *Relay) RoomActivated(room string) {
 		wake:        make(chan struct{}, 1),
 		caughtUp:    make(chan struct{}),
 		done:        make(chan struct{}),
+	}
+	if ok {
+		// It replaces a room whose state is still evicting, and that room's losses
+		// are still owed a republish.
+		rs.lost.Absorb(&old.lost)
 	}
 	r.rooms[room] = rs
 	sink := r.sink
@@ -1037,7 +1064,7 @@ func (r *Relay) writeWithRetry(drain *relaypolicy.Drain, room string, rs *roomSt
 		}
 	}
 	r.droppedWrites.Add(uint64(len(batch)))
-	r.markGap(room, rs, "batched insert failed after retries", err)
+	r.markGap(room, rs, batch, "batched insert failed after retries", err)
 }
 
 // errDrainTimeUp is the reason for a batch the shutdown drain had no time left
@@ -1072,7 +1099,7 @@ func (r *Relay) requeue(room string, rs *roomState, it writeItem) {
 	case rs.writeCh <- it:
 	default:
 		r.droppedWrites.Add(1)
-		r.markGap(room, rs, "write queue full", nil)
+		r.markGap(room, rs, []writeItem{it}, "write queue full", nil)
 	}
 }
 
