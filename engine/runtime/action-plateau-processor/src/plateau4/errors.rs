@@ -73,6 +73,10 @@ pub(super) enum PlateauProcessorError {
     FloodingAreaMergerFactory(String),
     #[error("FloodingAreaMerger error: {0}")]
     FloodingAreaMerger(String),
+    #[error("FloodingAreaSurfaceGenerator Factory error: {0}")]
+    FloodingAreaSurfaceGeneratorFactory(String),
+    #[error("FloodingAreaSurfaceGenerator error: {0}")]
+    FloodingAreaSurfaceGenerator(String),
     #[error("GmlNameCodeSpaceValidator Factory error: {0}")]
     GmlNameCodeSpaceValidatorFactory(String),
     #[error("GmlNameCodeSpaceValidator error: {0}")]
