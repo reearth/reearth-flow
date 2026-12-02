@@ -59,7 +59,7 @@
 - UI connects to WebSocket server for Yjs synchronization
 - WebSocket server authenticates via API server
 - Real-time workflow changes propagate through Yjs
-- State persisted to PostgreSQL via GraphQL mutations
+- The WebSocket server persists document updates and snapshots to Cloud Storage
 
 ## Job Execution Coordination
 
@@ -88,7 +88,8 @@
 ### Starting Services
 
 ```bash
-# 1. Start Postgres and the accounts MongoDB
+# 1. Start Postgres and the accounts MongoDB. A fresh Postgres needs its schema
+#    applied once: see "Running locally" in development-guide.md.
 cd server/api/ && make run-db-pg && make run-db
 
 # 2. Start API server (must start before WebSocket!)
