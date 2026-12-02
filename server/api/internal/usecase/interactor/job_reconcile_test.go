@@ -14,7 +14,6 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
-	"github.com/reearth/reearth-flow/api/pkg/job/monitor"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
 	"github.com/reearth/reearthx/usecasex"
@@ -98,11 +97,10 @@ func newReconcileJob(jobs repo.Job, live gateway.LiveStore, batch gateway.Batch,
 		file:                &mockCheckStatusFile{},
 		batch:               batch,
 		redis:               live,
-		monitor:             monitor.NewMonitor(),
 		subscriptions:       subscription.NewJobManager(),
 		notifier:            n,
 		permissionChecker:   alwaysAllowPermissionChecker(),
-		activeWatchers:      make(map[string]bool),
+		watchers:            make(map[string]struct{}),
 		jobLocks:            make(map[string]*sync.Mutex),
 	}
 }
