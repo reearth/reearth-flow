@@ -39,7 +39,7 @@ func TestVersions_AcrossInstancesThroughRedis(t *testing.T) {
 	instance := func() *Server {
 		s := NewWithPersistence(ctx, testConfig(), mem)
 		n++
-		enableTestVersions(s, redisrelay.NewChangeStore(client, fmt.Sprintf("instance-%d", n)), snaps, 0)
+		enableTestVersions(s, redisrelay.NewChangeStore(client, fmt.Sprintf("instance-%d", n)), snaps, 0, 0)
 		relay, err := redisrelay.New(redisrelay.Options{Addr: mr.Addr(), Flusher: s.VersionedFlusher(&countingFlusher{})})
 		if err != nil {
 			t.Fatal(err)

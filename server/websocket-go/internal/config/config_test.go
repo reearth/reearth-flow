@@ -360,11 +360,50 @@ func TestValidateRejectsBadAutoVersionEvery(t *testing.T) {
 	}
 }
 
+// TestVersionMergeWindowDefaultsAndOverrides pins the 10m default and the env
+// name, and keeps "0", which turns folding off.
+func TestVersionMergeWindowDefaultsAndOverrides(t *testing.T) {
+	clearEnv(t)
+	if got := Load().VersionMergeWindow; got != 10*time.Minute {
+		t.Errorf("VersionMergeWindow = %v, want 10m", got)
+	}
+	clearEnv(t)
+	t.Setenv("REEARTH_FLOW_VERSION_MERGE_WINDOW", "90s")
+	if got := Load().VersionMergeWindow; got != 90*time.Second {
+		t.Errorf("VersionMergeWindow = %v, want 90s", got)
+	}
+	clearEnv(t)
+	t.Setenv("REEARTH_FLOW_VERSION_MERGE_WINDOW", "0")
+	if got := Load().VersionMergeWindow; got != 0 {
+		t.Errorf("VersionMergeWindow with \"0\" = %v, want 0 (folding off)", got)
+	}
+}
+
+// TestValidateRejectsBadVersionMergeWindow: a value that cannot be read must
+// fail startup rather than silently fall back to the default.
+func TestValidateRejectsBadVersionMergeWindow(t *testing.T) {
+	for _, v := range []string{"maybe", "10", "-1m"} {
+		clearEnv(t)
+		t.Setenv("REEARTH_FLOW_VERSION_MERGE_WINDOW", v)
+		if err := Load().Validate(); err == nil {
+			t.Errorf("Validate() with VERSION_MERGE_WINDOW=%q = nil, want an error", v)
+		}
+	}
+	for _, v := range []string{"0", "30s", "10m"} {
+		clearEnv(t)
+		t.Setenv("REEARTH_FLOW_VERSION_MERGE_WINDOW", v)
+		if err := Load().Validate(); err != nil {
+			t.Errorf("Validate() with VERSION_MERGE_WINDOW=%q = %v, want nil", v, err)
+		}
+	}
+}
+
 // clearEnv unsets every env var Load reads so a test starts from a clean slate.
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
 		"REEARTH_FLOW_LOG_LEVEL",
+		"REEARTH_FLOW_VERSION_MERGE_WINDOW",
 		"REEARTH_FLOW_LOG_FORMAT",
 		"REEARTH_FLOW_REDIS_URL",
 		"REEARTH_FLOW_GCS_BUCKET_NAME",

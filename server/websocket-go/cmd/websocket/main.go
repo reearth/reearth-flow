@@ -243,8 +243,9 @@ func enableVersions(srv *server.Server, cfg *config.Config, p *persistence, log 
 			res, err := p.adapter.Load(ctx, room)
 			return res.Update, err
 		},
-		Notify: notifier.Notify,
-		Every:  cfg.AutoVersionEvery,
+		Notify:      notifier.Notify,
+		Every:       cfg.AutoVersionEvery,
+		MergeWindow: cfg.VersionMergeWindow,
 	})
 	return notifier, nil
 }
