@@ -11,7 +11,6 @@ require (
 	cloud.google.com/go/scheduler v1.11.8
 	cloud.google.com/go/storage v1.57.2
 	github.com/99designs/gqlgen v0.17.84
-	github.com/avast/retry-go/v4 v4.7.0
 	github.com/exaring/otelpgx v0.7.0
 	github.com/gavv/httpexpect/v2 v2.17.0
 	github.com/go-faker/faker/v4 v4.7.0
@@ -34,7 +33,6 @@ require (
 	github.com/reearth/reearthx v0.0.0-20261126113950-961ea2e2b719
 	github.com/samber/lo v1.52.0
 	github.com/spf13/afero v1.15.0
-	github.com/square/mongo-lock v0.0.0-20230808145049-cfcf499f6bf0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/echo-swagger v1.5.2
 	github.com/swaggo/swag v1.16.6
@@ -50,7 +48,6 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.38.0
 	go.opentelemetry.io/otel/sdk v1.38.0
 	go.uber.org/mock v0.6.0
-	golang.org/x/exp v0.0.0-20251125195548-87e1e737ad39
 	golang.org/x/net v0.49.0
 	golang.org/x/oauth2 v0.33.0
 	golang.org/x/text v0.34.0
@@ -119,6 +116,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.38.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.7.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
+	golang.org/x/exp v0.0.0-20251125195548-87e1e737ad39 // indirect
 	gopkg.in/square/go-jose.v2 v2.6.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	sigs.k8s.io/yaml v1.3.0 // indirect

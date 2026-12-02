@@ -3,7 +3,8 @@
 ## Core Technologies
 
 - **Go 1.24** with GraphQL (gqlgen) for API development
-- **MongoDB** for primary data storage (workflows, projects, jobs)
+- **PostgreSQL** for primary data storage (workflows, projects, jobs), with sqlc queries and Atlas migrations
+- **MongoDB** for the accounts database only (users, workspaces, roles)
 - **Redis** for caching and real-time data
 - **Google Cloud Platform** for batch job execution and storage
 - **Auth0/Cognito** for authentication and authorization
@@ -22,7 +23,7 @@ server/
 │   │   ├── app/                  # Application setup and config
 │   │   ├── infrastructure/       # External dependencies
 │   │   │   ├── auth/             # Auth0/Cognito integration
-│   │   │   ├── mongo/            # MongoDB repositories
+│   │   │   ├── postgres/         # PostgreSQL repositories (sqlc)
 │   │   │   ├── redis/            # Redis caching
 │   │   │   └── fs/               # File storage
 │   │   └── usecase/              # Business logic layer
@@ -48,7 +49,7 @@ server/
 1. **Define GraphQL schema** in `gql/{entity}.graphql`
 2. **Create domain model** in `pkg/{entity}/`
 3. **Define repository interface** in `internal/usecase/repo/`
-4. **Implement repository** in `internal/infrastructure/mongo/`
+4. **Implement repository** in `internal/infrastructure/postgres/` (see its README)
 5. **Create use case** in `internal/usecase/interactor/`
 6. **Implement resolvers** in `internal/adapter/gql/`
 7. **Run `make gql`** to generate code
@@ -65,8 +66,8 @@ type ProjectRepo interface {
 }
 
 // Implement in infrastructure layer
-type projectRepo struct {
-    client *mongo.Collection
+type Project struct {
+    c *pgxx.Client
 }
 ```
 
@@ -102,9 +103,9 @@ When adding workflow actions:
 
 ## Database Migrations
 
-- Migration files in `internal/infrastructure/mongo/migration/`
-- Run automatically on server startup
-- Add new migrations to `migrations.go`
+- Schema changes: edit `server/db/schema.hcl`, then `make atlas-diff name=<change>` from `server/api`
+- Applied on deploy by the migrations image (`server/db/Dockerfile`)
+- Data migrations run on server startup from `internal/infrastructure/postgres/migration/`
 
 ## RBAC Policies
 
@@ -116,12 +117,10 @@ When adding workflow actions:
 
 ### Database
 
-- `REEARTH_DB` - MongoDB connection string
-- `REEARTH_DB_NAME` - Database name
+- `REEARTH_FLOW_DB_PG` - Postgres connection string (required). All of Flow's own data is here
+- `REEARTH_FLOW_DB` - MongoDB connection string for the accounts database (users, workspaces, roles) only
 - `REDIS_URL` - Redis connection string
-- `REEARTH_FLOW_DB_DRIVER` - `mongo` (default) or `postgres` for the flow-owned repos
-- `REEARTH_FLOW_DB_PG` - Postgres connection string (used by `DB_DRIVER=postgres` and/or `LIVE_BACKEND=postgres`)
-- `REEARTH_FLOW_LIVE_BACKEND` - where job logs, user-facing logs, diagnostics and job-complete events are read from: `redis` (default, via `REEARTH_FLOW_REDIS_URL`) or `postgres` (the UNLOGGED `job_*` tables, via `REEARTH_FLOW_DB_PG`). Independent of `DB_DRIVER`; reuses its pool when both are `postgres`. Intended for dev/test environments without Redis — production stays on Redis. The subscriber must use the same backend (`REEARTH_FLOW_SUBSCRIBER_LIVE_BACKEND`, `REEARTH_FLOW_SUBSCRIBER_DB_PG`). Without Redis, the per-day API trigger limit (usage counter) is disabled, as before.
+- `REEARTH_FLOW_LIVE_BACKEND` - where job logs, user-facing logs, diagnostics and job-complete events are read from: `redis` (default, via `REEARTH_FLOW_REDIS_URL`) or `postgres` (the UNLOGGED `job_*` tables, via `REEARTH_FLOW_DB_PG`, sharing its pool). Intended for dev/test environments without Redis — production stays on Redis. The subscriber must use the same backend (`REEARTH_FLOW_SUBSCRIBER_LIVE_BACKEND`, `REEARTH_FLOW_SUBSCRIBER_DB_PG`). Without Redis, the per-day API trigger limit (usage counter) is disabled, as before.
 
 ### Authentication
 

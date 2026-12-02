@@ -19,8 +19,7 @@ func init() {
 
 type Config struct {
 	AssetBaseURL string `envconfig:"ASSET_BASE_URL" default:"http://localhost:8080/assets"`
-	DB           string `default:"mongodb://localhost"`
-	// DBPG is the API's Postgres database, required when LiveBackend is postgres.
+	// DBPG is the API's Postgres database, required for diagnostics and for the postgres LiveBackend.
 	DBPG string `envconfig:"DB_PG" pp:",omitempty"`
 	Dev  bool   `pp:",omitempty"`
 	// No default: a defaulted value would crash-loop the whole subscriber.
@@ -80,6 +79,10 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("%s_LIVE_BACKEND=%q is not one of %s/%s", configPrefix, c.LiveBackend, LiveBackendRedis, LiveBackendPostgres)
 	}
+	// Durable diagnostics are written to Postgres.
+	if c.DiagnosticSubscriptionID != "" && strings.TrimSpace(c.DBPG) == "" {
+		return fmt.Errorf("%s_DIAGNOSTIC_SUBSCRIPTION_ID requires %s_DB_PG", configPrefix, configPrefix)
+	}
 	return nil
 }
 
@@ -97,5 +100,5 @@ func (c *Config) Print() string {
 // secrets lists the values Print must not emit. pp dumps every field, so a
 // credential-bearing field added without being listed here is logged verbatim.
 func (c *Config) secrets() []string {
-	return []string{c.DB, c.DBPG, c.RedisURL, c.HealthCheckPassword}
+	return []string{c.DBPG, c.RedisURL, c.HealthCheckPassword}
 }
