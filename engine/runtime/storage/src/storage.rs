@@ -23,6 +23,8 @@ use opendal::Operator;
 
 use reearth_flow_common::uri::Uri;
 
+const WRITE_CHUNK_SIZE: usize = 8 * 1024 * 1024;
+
 #[derive(Debug)]
 pub struct Storage {
     pub(crate) base_uri: Uri,
@@ -54,6 +56,43 @@ impl Storage {
             .write(p, bytes)
             .await
             .map_err(|err| format_object_store_error(err, p))?;
+        Ok(())
+    }
+
+    /// Creates an object without replacing an existing one.
+    /// GCS uses resumable uploads for this conditional write.
+    pub async fn put_if_not_exists(&self, location: &Path, bytes: Bytes) -> Result<()> {
+        let p = location.to_str().ok_or(object_store::Error::InvalidPath {
+            source: object_store::path::Error::InvalidPath {
+                path: format!("{location:?}").into(),
+            },
+        })?;
+        let map_upload_error = |err: opendal::Error| {
+            let error = opendal::Error::new(err.kind(), "Artifact upload failed")
+                .with_temporary(err.is_temporary());
+            format_object_store_error(error, p)
+        };
+        let mut writer = self
+            .inner
+            .writer_with(p)
+            .if_not_exists(true)
+            .chunk(WRITE_CHUNK_SIZE)
+            .await
+            .map_err(map_upload_error)?;
+        let result = async {
+            for start in (0..bytes.len()).step_by(WRITE_CHUNK_SIZE) {
+                let end = (start + WRITE_CHUNK_SIZE).min(bytes.len());
+                writer.write(bytes.slice(start..end)).await?;
+            }
+            writer.close().await
+        }
+        .await;
+        if let Err(err) = result {
+            if writer.abort().await.is_err() {
+                tracing::warn!("Failed to abort incomplete artifact upload");
+            }
+            return Err(map_upload_error(err));
+        }
         Ok(())
     }
 
@@ -384,6 +423,79 @@ mod tests {
         let p2 = Uri::for_test("ram:///data/test.txt");
         let expected_files = vec![&p1, &p2];
         assert_eq!(locations, expected_files);
+    }
+
+    #[tokio::test]
+    async fn test_fs_list_nested_directories() {
+        let directory = tempfile::tempdir().unwrap();
+        let nested = directory.path().join("schemas/nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("leaf.txt"), b"fixture").unwrap();
+        let resolver = crate::resolve::StorageResolver::new();
+        let uri = Uri::for_test(directory.path().to_str().unwrap());
+        let storage = resolver.resolve(&uri).unwrap();
+
+        let entries = storage
+            .list_with_result(Some(directory.path()), true)
+            .await
+            .unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.to_string().ends_with("schemas/nested/leaf.txt"))
+        );
+        let entries = storage.list_sync(Some(directory.path()), true).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.to_string().ends_with("schemas/nested/leaf.txt"))
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_fs_list_symlinked_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        std::fs::write(target.path().join("schema.xsd"), b"fixture").unwrap();
+        std::os::unix::fs::symlink(target.path(), directory.path().join("schemas")).unwrap();
+        let resolver = crate::resolve::StorageResolver::new();
+        let uri = Uri::for_test(directory.path().to_str().unwrap());
+        let storage = resolver.resolve(&uri).unwrap();
+
+        let entries = storage
+            .list_with_result(Some(directory.path()), true)
+            .await
+            .unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.path() == directory.path().join("schemas"))
+        );
+        let entries = storage.list_sync(Some(directory.path()), true).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.path() == directory.path().join("schemas"))
+        );
+        let entries = storage
+            .inner
+            .list(&format!("{}/", directory.path().display()))
+            .await
+            .unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.path().ends_with("schemas/") && entry.metadata().is_dir())
+        );
+        let schema = storage
+            .get(&directory.path().join("schemas/schema.xsd"))
+            .await
+            .unwrap()
+            .bytes()
+            .await
+            .unwrap();
+        assert_eq!(schema.as_ref(), b"fixture");
     }
 
     /// OpenDAL's own blocking operator panics when called from async code.
