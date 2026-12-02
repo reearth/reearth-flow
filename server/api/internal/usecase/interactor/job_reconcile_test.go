@@ -282,6 +282,53 @@ func TestJob_runMonitoringLoop_NotifiesAJobFinishedElsewhere(t *testing.T) {
 	}
 }
 
+func TestJob_Subscribe_KeepsMonitoringAJobAfterAResubscribe(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := runningCloudRunJob(t, jobs)
+	live := &reconcileLiveStore{}
+	i := newReconcileJob(jobs, live, nil, &recordingNotifier{})
+	i.monitorInterval = 10 * time.Millisecond
+
+	require.NoError(t, i.StartMonitoring(ctx, j))
+
+	first, err := i.Subscribe(ctx, j.ID())
+	require.NoError(t, err)
+	require.Equal(t, job.StatusRunning, <-first)
+	time.Sleep(20 * i.monitorInterval)
+	i.Unsubscribe(j.ID(), first)
+
+	second, err := i.Subscribe(ctx, j.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { i.Unsubscribe(j.ID(), second) })
+	require.Equal(t, job.StatusRunning, <-second)
+
+	time.Sleep(20 * i.monitorInterval)
+	live.mu.Lock()
+	live.event = &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "success"}
+	live.mu.Unlock()
+
+	timeout := time.After(2 * time.Second)
+	var last job.Status
+wait:
+	for {
+		select {
+		case s := <-second:
+			last = s
+			if s == job.StatusCompleted {
+				break wait
+			}
+		case <-timeout:
+			break wait
+		}
+	}
+	assert.Equal(t, job.StatusCompleted, last, "the subscriber is told the job finished")
+	stored, err := jobs.FindByID(ctx, j.ID())
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusCompleted, stored.Status(), "the finished job is saved")
+}
+
 // Cancelling must set the Batch status too, since Status() follows it.
 func TestJob_Cancel_ABatchJobReadsCancelled(t *testing.T) {
 	t.Parallel()
