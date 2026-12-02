@@ -3,6 +3,8 @@ package gcs
 import (
 	"context"
 
+	"github.com/reearth/ygo/persistence"
+
 	"github.com/reearth/reearth-flow/websocket-go/internal/versions"
 )
 
@@ -46,4 +48,10 @@ func (s *VersionStore) Latest(ctx context.Context, room string) (versions.Stored
 // Attribute replaces the attribution of room's snapshot id.
 func (s *VersionStore) Attribute(ctx context.Context, room string, id int64, a versions.Attribution) error {
 	return s.a.AttributeSnapshot(ctx, room, id, a)
+}
+
+// Replace is not supported yet: it reports the version gone, so the Saver
+// saves a new row as before.
+func (s *VersionStore) Replace(context.Context, string, int64, versions.Version) error {
+	return persistence.ErrSnapshotNotFound
 }

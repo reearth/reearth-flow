@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/reearth/ygo/persistence"
 )
 
 // memSnapshots is an in-memory Snapshots.
@@ -17,6 +19,10 @@ type memSnapshots struct {
 	fail        error
 	failLatest  error
 	failAttribs error
+	failReplace error
+	// superseded is reported on the version Latest returns, as a store does
+	// when a snapshot that is no version is newer than it.
+	superseded bool
 }
 
 func (m *memSnapshots) Save(_ context.Context, _ string, v Version) (int64, error) {
@@ -39,7 +45,23 @@ func (m *memSnapshots) Latest(context.Context, string) (StoredVersion, bool, err
 	if len(m.saved) == 0 {
 		return StoredVersion{}, false, nil
 	}
-	return m.saved[len(m.saved)-1], true, nil
+	v := m.saved[len(m.saved)-1]
+	v.Superseded = m.superseded
+	return v, true, nil
+}
+
+func (m *memSnapshots) Replace(_ context.Context, _ string, id int64, v Version) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failReplace != nil {
+		return m.failReplace
+	}
+	if id < 1 || int(id) > len(m.saved) {
+		return persistence.ErrSnapshotNotFound
+	}
+	sv := &m.saved[id-1]
+	sv.Label, sv.State, sv.Attribution, sv.FirstSavedAt = v.Label, v.State, v.Attribution, v.FirstSavedAt
+	return nil
 }
 
 func (m *memSnapshots) Attribute(_ context.Context, _ string, id int64, a Attribution) error {
@@ -553,5 +575,190 @@ func TestProjectOf(t *testing.T) {
 	}
 	if got := ProjectOf("p1:wf"); got != "p1" {
 		t.Errorf("ProjectOf(p1:wf) = %q", got)
+	}
+}
+
+// foldSaver is newSaver with a 10-minute merge window and a clock the test
+// moves. The first row the fake stores is created at at(1000); the clock
+// starts a minute later.
+func foldSaver() (*Saver, *MemoryStore, *memSnapshots, *savedLog, *time.Time) {
+	s, store, snaps, notes := newSaver()
+	s.MergeWindow = 10 * time.Minute
+	now := at(1000).Add(time.Minute)
+	s.Now = func() time.Time { return now }
+	return s, store, snaps, notes, &now
+}
+
+// saveEdit records user's edit to doc and saves room with label.
+func saveEdit(t *testing.T, s *Saver, store Store, doc *testDoc, user, text, label string, ms int) (Result, error) {
+	t.Helper()
+	mark(t, store, "p1", user, doc.write(text), ms)
+	return s.Save(context.Background(), "p1", label, doc.state)
+}
+
+func TestSave_FoldsAnAutomaticVersionIntoTheOpenRow(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, notes, _ := foldSaver()
+	checkpoints := 0
+	s.Checkpoint = func(context.Context, string) error { checkpoints++; return nil }
+	doc := newTestDoc(1)
+	if res, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil || !res.Saved || res.SnapshotID != 1 {
+		t.Fatalf("first Save = %+v, %v", res, err)
+	}
+	res, err := saveEdit(t, s, store, doc, "bob", "b", AutoLabel, 2)
+	if err != nil || !res.Saved || res.SnapshotID != 1 {
+		t.Fatalf("second Save = %+v, %v; want the edit folded into version 1", res, err)
+	}
+	all := snaps.all()
+	if len(all) != 1 {
+		t.Fatalf("versions = %d, want 1", len(all))
+	}
+	v := all[0]
+	want, _ := doc.state(context.Background())
+	if v.Label != AutoLabel || !slices.Equal(v.State, want) || !slices.Equal(v.Contributors, []string{"alice", "bob"}) || v.LastEditor != "bob" {
+		t.Fatalf("version = %+v", v)
+	}
+	if !v.FirstSavedAt.Equal(at(1000)) {
+		t.Fatalf("FirstSavedAt = %v, want the row's creation %v", v.FirstSavedAt, at(1000))
+	}
+	if checkpoints != 2 {
+		t.Fatalf("checkpoints = %d, want 2", checkpoints)
+	}
+	n := notes.list()
+	if len(n) != 2 || n[1].VersionID != 1 || n[1].Label != AutoLabel || !slices.Equal(n[1].ContributorIDs, []string{"alice", "bob"}) {
+		t.Fatalf("notices = %+v", n)
+	}
+}
+
+func TestSave_ManualSaveIsNeverFolded(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	for i, step := range []struct{ text, label string }{{"a", RunLabel}, {"b", "save"}, {"c", RunLabel}} {
+		if _, err := saveEdit(t, s, store, doc, "alice", step.text, step.label, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(snaps.all()); n != 3 {
+		t.Fatalf("versions = %d, want 3: a save is its own row, and a run after it opens a new one", n)
+	}
+}
+
+func TestSave_DoesNotFoldPastTheWindow(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, now := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	*now = at(1000).Add(11 * time.Minute)
+	if _, err := saveEdit(t, s, store, doc, "alice", "b", AutoLabel, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2", n)
+	}
+}
+
+func TestSave_WindowCountsFromFirstSave(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, now := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	*now = at(1000).Add(5 * time.Minute)
+	if _, err := saveEdit(t, s, store, doc, "alice", "b", AutoLabel, 2); err != nil {
+		t.Fatal(err)
+	}
+	if all := snaps.all(); len(all) != 1 || !all[0].FirstSavedAt.Equal(at(1000)) {
+		t.Fatalf("versions = %+v; want one row first saved at %v", all, at(1000))
+	}
+	*now = at(1000).Add(11 * time.Minute)
+	if _, err := saveEdit(t, s, store, doc, "alice", "c", AutoLabel, 3); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2: the window counts from the row's first save", n)
+	}
+}
+
+func TestSave_ZeroWindowNeverFolds(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, _ := foldSaver()
+	s.MergeWindow = 0
+	doc := newTestDoc(1)
+	for i, text := range []string{"a", "b"} {
+		if _, err := saveEdit(t, s, store, doc, "alice", text, AutoLabel, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2", n)
+	}
+}
+
+func TestSave_DoesNotFoldPastARestoreSnapshot(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	snaps.mu.Lock()
+	snaps.superseded = true
+	snaps.mu.Unlock()
+	if _, err := saveEdit(t, s, store, doc, "alice", "b", AutoLabel, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(snaps.all()); n != 2 {
+		t.Fatalf("versions = %d, want 2", n)
+	}
+}
+
+func TestSave_GoneRowFallsBackToANewRow(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	snaps.mu.Lock()
+	snaps.failReplace = persistence.ErrSnapshotNotFound
+	snaps.mu.Unlock()
+	res, err := saveEdit(t, s, store, doc, "alice", "b", AutoLabel, 2)
+	if err != nil || !res.Saved || res.SnapshotID != 2 || len(snaps.all()) != 2 {
+		t.Fatalf("Save = %+v, %v, versions %d; want a new row", res, err, len(snaps.all()))
+	}
+}
+
+func TestSave_FailedFoldPutsTheEditsBack(t *testing.T) {
+	t.Parallel()
+
+	s, store, snaps, _, _ := foldSaver()
+	doc := newTestDoc(1)
+	if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("boom")
+	snaps.mu.Lock()
+	snaps.failReplace = boom
+	snaps.mu.Unlock()
+	if _, err := saveEdit(t, s, store, doc, "bob", "b", AutoLabel, 2); !errors.Is(err, boom) {
+		t.Fatalf("Save error = %v, want %v", err, boom)
+	}
+	if n := len(snaps.all()); n != 1 {
+		t.Fatalf("versions = %d, want 1", n)
+	}
+	rec, ok, err := store.Take(context.Background(), "p1")
+	if err != nil || !ok || !slices.Equal(rec.Contributors(), []string{"bob"}) {
+		t.Fatalf("record = %+v, %v, %v; want bob's edit put back", rec, ok, err)
 	}
 }

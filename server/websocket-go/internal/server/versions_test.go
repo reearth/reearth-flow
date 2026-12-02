@@ -54,6 +54,17 @@ func (m *memVersions) Attribute(_ context.Context, _ string, id int64, a version
 	return nil
 }
 
+func (m *memVersions) Replace(_ context.Context, _ string, id int64, v versions.Version) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id < 1 || int(id) > len(m.saved) {
+		return persistence.ErrSnapshotNotFound
+	}
+	sv := &m.saved[id-1]
+	sv.Label, sv.State, sv.Attribution, sv.FirstSavedAt = v.Label, v.State, v.Attribution, v.FirstSavedAt
+	return nil
+}
+
 func (m *memVersions) checkpoint(context.Context, string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -20,6 +20,18 @@ import (
 // shows it as "Autosaved".
 const AutoLabel = "auto"
 
+// RunLabel labels the version the API saves when a debug run starts. It must
+// match the API's VersionLabelRun.
+const RunLabel = "run"
+
+// IsAutomatic reports whether label is an automatic version's: one saved by
+// a trigger rather than asked for. Automatic versions saved close together
+// fold into one row (see Saver.MergeWindow); every other version keeps its
+// own.
+func IsAutomatic(label string) bool {
+	return label == AutoLabel || label == RunLabel
+}
+
 // putBackTimeout bounds putting edits back into a record.
 const putBackTimeout = 5 * time.Second
 
@@ -86,6 +98,9 @@ type Version struct {
 	Label string
 	// State is the document's full state as a V1 update.
 	State []byte
+	// FirstSavedAt, on a version replacing a stored one, is when that row was
+	// first saved; zero on a new version.
+	FirstSavedAt time.Time
 	Attribution
 }
 
@@ -95,7 +110,13 @@ type StoredVersion struct {
 	ID        int64
 	Label     string
 	CreatedAt time.Time
-	State     []byte
+	// FirstSavedAt is when the row was first saved, when later versions were
+	// folded into it; zero when it was not, and then CreatedAt is.
+	FirstSavedAt time.Time
+	// Superseded reports that a snapshot that is no version, such as the one
+	// taken before a restore, is newer than this version.
+	Superseded bool
+	State      []byte
 	Attribution
 }
 
@@ -113,6 +134,9 @@ type Snapshots interface {
 	Latest(ctx context.Context, room string) (v StoredVersion, ok bool, err error)
 	// Attribute replaces the attribution of room's version id.
 	Attribute(ctx context.Context, room string, id int64, a Attribution) error
+	// Replace overwrites room's version id with v, keeping its id.
+	// persistence.ErrSnapshotNotFound when id is no longer stored.
+	Replace(ctx context.Context, room string, id int64, v Version) error
 }
 
 // Saved describes a version just saved, or a saved version whose attribution
@@ -171,8 +195,11 @@ type Saver struct {
 	// Notify, when set, is told of every version saved, and of a version
 	// whose attribution grew. It must not block.
 	Notify func(Saved)
-	Log    *slog.Logger
-	Now    func() time.Time
+	// MergeWindow is how long an automatic version keeps absorbing later
+	// automatic versions, counted from its first save. <= 0 never folds.
+	MergeWindow time.Duration
+	Log         *slog.Logger
+	Now         func() time.Time
 
 	stripes [64]sync.Mutex
 
@@ -336,6 +363,17 @@ func (s *Saver) save(ctx context.Context, room, label string, state func(context
 	}
 
 	a := attributionOf(held)
+	if hasLatest && s.foldable(label, latest) {
+		res, folded, err := s.fold(ctx, room, label, st, latest, a)
+		if err != nil {
+			putBack(held, err)
+			return Result{}, err
+		}
+		if folded {
+			return res, s.checkpoint(ctx, room)
+		}
+		// The row is gone, deleted or trimmed since it was read: save a new one.
+	}
 	id, err := s.Snapshots.Save(ctx, room, Version{Label: label, State: st, Attribution: a})
 	if err != nil {
 		putBack(held, err)
@@ -344,13 +382,51 @@ func (s *Saver) save(ctx context.Context, room, label string, state func(context
 	log.Info("saved document version", "room", room, "snapshot", id, "label", label, "contributors", len(a.Contributors))
 	s.notify(room, id, label, s.now(), a)
 
-	res := Result{Saved: true, SnapshotID: id}
-	if s.Checkpoint != nil {
-		if err := s.Checkpoint(ctx, room); err != nil {
-			return res, fmt.Errorf("%w: %w", ErrCheckpoint, err)
-		}
+	return Result{Saved: true, SnapshotID: id}, s.checkpoint(ctx, room)
+}
+
+// checkpoint refreshes room's checkpoint after a version, wrapping a failure
+// in ErrCheckpoint.
+func (s *Saver) checkpoint(ctx context.Context, room string) error {
+	if s.Checkpoint == nil {
+		return nil
 	}
-	return res, nil
+	if err := s.Checkpoint(ctx, room); err != nil {
+		return fmt.Errorf("%w: %w", ErrCheckpoint, err)
+	}
+	return nil
+}
+
+// foldable reports whether an automatic version labelled label folds into
+// latest, room's newest version: latest is automatic, nothing that is no
+// version came after it, and it was first saved less than MergeWindow ago.
+func (s *Saver) foldable(label string, latest StoredVersion) bool {
+	return s.MergeWindow > 0 && IsAutomatic(label) && IsAutomatic(latest.Label) &&
+		!latest.Superseded && s.now().Sub(firstSaved(latest)) < s.MergeWindow
+}
+
+// firstSaved is when v's row was first saved.
+func firstSaved(v StoredVersion) time.Time {
+	if !v.FirstSavedAt.IsZero() {
+		return v.FirstSavedAt
+	}
+	return v.CreatedAt
+}
+
+// fold replaces latest with state st, labelled label and crediting a too.
+// folded is false when latest is no longer stored.
+func (s *Saver) fold(ctx context.Context, room, label string, st []byte, latest StoredVersion, a Attribution) (res Result, folded bool, err error) {
+	merged := latest.merge(a)
+	err = s.Snapshots.Replace(ctx, room, latest.ID, Version{Label: label, State: st, FirstSavedAt: firstSaved(latest), Attribution: merged})
+	if errors.Is(err, persistence.ErrSnapshotNotFound) {
+		return Result{}, false, nil
+	}
+	if err != nil {
+		return Result{}, false, fmt.Errorf("versions: fold into version %d: %w", latest.ID, err)
+	}
+	s.log().Info("folded edits into the open automatic version", "room", room, "snapshot", latest.ID, "label", label, "contributors", len(merged.Contributors))
+	s.notify(room, latest.ID, label, s.now(), merged)
+	return Result{Saved: true, SnapshotID: latest.ID}, true, nil
 }
 
 // credit adds a to the attribution of latest, which already holds the edits a
