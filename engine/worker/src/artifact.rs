@@ -1,6 +1,9 @@
 use std::{path::MAIN_SEPARATOR, str::FromStr, sync::Arc};
 
-use reearth_flow_common::{dir, uri::Uri};
+use reearth_flow_common::{
+    dir,
+    uri::{Protocol, Uri},
+};
 use reearth_flow_storage::resolve::StorageResolver;
 use tokio::sync::Semaphore;
 use tracing::info;
@@ -87,10 +90,14 @@ pub(crate) async fn upload_artifact(
                     .map_err(Error::failed_to_upload_artifact)?;
 
                 info!("Uploading artifact from {:?} to {:?}", uri, location);
-                root_storage
-                    .put(location.path().as_path(), bytes)
-                    .await
-                    .map_err(Error::failed_to_upload_artifact)?;
+                let path = location.path();
+                let result = match location.protocol() {
+                    Protocol::Google => root_storage.put_resumable(path.as_path(), bytes).await,
+                    Protocol::File | Protocol::Ram | Protocol::Http | Protocol::Https => {
+                        root_storage.put(path.as_path(), bytes).await
+                    }
+                };
+                result.map_err(Error::failed_to_upload_artifact)?;
                 Ok(())
             }
         })

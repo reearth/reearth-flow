@@ -26,6 +26,9 @@ version = "0.0.408"
 [profile.dev]
 opt-level = 0
 
+[patch.crates-io]
+opendal-core = { git = "https://github.com/apache/opendal", rev = "0610f20a794c63d4b5c41105ff90671100cdc62e" }
+
 # Like release, but with full debug symbols and with stack unwinds. Useful for e.g. `perf`.
 [profile.debug-fast]
 debug = true
@@ -143,11 +146,24 @@ num_cpus = "1.17.0"
 nutype = { version = "0.8.0", features = ["schemars08", "serde"] }
 object_store = "0.14.2"
 once_cell = "1.21.4"
-opendal = { version = "0.52.0", features = [
+# Defaults minus the reqwest transport's aws-lc-rs provider (see rustls below).
+# Without `http-transport-reqwest`, OpenDAL installs no HTTP transport;
+# reearth-flow-storage installs it (see operator.rs).
+opendal = { version = "0.59.5", default-features = false, features = [
+  "auto-register-services",
+  "executors-tokio",
+  "http-transport-reqwest-rustls-no-provider",
+  "layers-concurrent-limit",
+  "layers-logging",
   "layers-metrics",
+  "layers-retry",
+  "layers-timeout",
   "services-fs",
   "services-gcs",
   "services-http",
+] }
+opendal-http-transport-reqwest = { version = "0.59.5", default-features = false, features = [
+  "rustls-no-provider",
 ] }
 opentelemetry = { version = "0.33.1", default-features = false, features = [
   "metrics",

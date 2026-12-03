@@ -1,9 +1,14 @@
 use std::fs;
+use std::future::Future;
+use std::io::Write;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use bytes::Bytes;
+use futures::StreamExt;
+use futures::TryStreamExt;
 use object_store::ObjectMeta;
 use object_store::Result;
 use reearth_flow_common::uri::Protocol;
@@ -12,7 +17,43 @@ use reearth_flow_common::uri::Uri;
 use tracing::debug;
 
 use crate::storage::format_object_store_error;
+use crate::storage::last_modified;
 use crate::storage::Storage;
+
+/// Runtime that runs the async OpenDAL calls behind the sync methods.
+///
+/// OpenDAL has no native blocking calls. Its `blocking::Operator` needs a Tokio
+/// handle on the calling thread and panics when called from async code. The
+/// sync methods are called from engine node threads (plain threads and rayon
+/// pools) that have no handle, and possibly from async code, so they spawn the
+/// call here and wait without entering any runtime.
+static SYNC_RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("storage-sync")
+        .build()
+        .expect("failed to build the storage sync runtime")
+});
+
+/// Chunks [`Storage::stream_to_file_sync`] buffers between download and disk.
+const STREAM_BUFFER_CHUNKS: usize = 4;
+
+/// Runs `fut` on [`SYNC_RUNTIME`] and blocks the calling thread until it ends.
+fn block_on<T, F>(fut: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T>> + Send + 'static,
+{
+    join(SYNC_RUNTIME.spawn(fut))
+}
+
+/// Blocks the calling thread until a task on [`SYNC_RUNTIME`] ends.
+fn join<T>(task: tokio::task::JoinHandle<Result<T>>) -> Result<T> {
+    futures::executor::block_on(task).map_err(|err| object_store::Error::Generic {
+        store: "StorageSync",
+        source: Box::new(err),
+    })?
+}
 
 impl Storage {
     pub fn put_sync(&self, location: &Path, bytes: Bytes) -> Result<()> {
@@ -21,12 +62,14 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let _ = self
-            .inner
-            .blocking()
-            .write(p, bytes)
-            .map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.inner.clone();
+        let p = p.to_string();
+        block_on(async move {
+            op.write(&p, bytes)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(())
+        })
     }
 
     pub fn create_dir_sync(&self, location: &Path) -> Result<()> {
@@ -40,10 +83,12 @@ impl Storage {
         } else {
             p.to_string()
         };
-        self.inner
-            .blocking()
-            .create_dir(p.as_str())
-            .map_err(|err| format_object_store_error(err, p.as_str()))
+        let op = self.inner.clone();
+        block_on(async move {
+            op.create_dir(&p)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))
+        })
     }
 
     pub fn append_sync(&self, location: &Path, bytes: Bytes) -> Result<()> {
@@ -52,17 +97,22 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let mut w = self
-            .inner
-            .blocking()
-            .writer_with(p)
-            .append(true)
-            .call()
-            .map_err(|err| format_object_store_error(err, p))?;
-        w.write(bytes)
-            .map_err(|err| format_object_store_error(err, p))?;
-        w.close().map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.inner.clone();
+        let p = p.to_string();
+        block_on(async move {
+            let mut w = op
+                .writer_with(&p)
+                .append(true)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            w.write(bytes)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            w.close()
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(())
+        })
     }
 
     pub fn get_sync(&self, location: &Path) -> Result<Bytes> {
@@ -130,12 +180,15 @@ impl Storage {
                         path: format!("{location:?}").into(),
                     },
                 })?;
-                let r = self
-                    .inner
-                    .blocking()
-                    .read(p)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                Ok(r.to_bytes())
+                let op = self.inner.clone();
+                let p = p.to_string();
+                block_on(async move {
+                    let r = op
+                        .read(&p)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    Ok(r.to_bytes())
+                })
             }
         }
     }
@@ -158,15 +211,16 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let bs = self
-            .inner
-            .blocking()
-            .read_with(p)
-            .range(range.start as u64..range.end as u64)
-            .call()
-            .map_err(|err| format_object_store_error(err, p))?;
-
-        Ok(Bytes::from(bs.to_vec()))
+        let op = self.inner.clone();
+        let p = p.to_string();
+        block_on(async move {
+            let bs = op
+                .read_with(&p)
+                .range(range.start as u64..range.end as u64)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(bs.to_bytes())
+        })
     }
 
     pub fn head_sync(&self, location: &Path) -> Result<ObjectMeta> {
@@ -175,18 +229,20 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let meta = self
-            .inner
-            .blocking()
-            .stat(p)
-            .map_err(|err| format_object_store_error(err, p))?;
-
-        Ok(ObjectMeta {
-            location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
-            size: meta.content_length(),
-            e_tag: None,
-            version: None,
+        let op = self.inner.clone();
+        let p = p.to_string();
+        block_on(async move {
+            let meta = op
+                .stat(&p)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(ObjectMeta {
+                location: object_store::path::Path::parse(&p)?,
+                last_modified: last_modified(&meta),
+                size: meta.content_length(),
+                e_tag: None,
+                version: None,
+            })
         })
     }
 
@@ -196,11 +252,13 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        self.inner
-            .blocking()
-            .delete(p)
-            .map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.inner.clone();
+        let p = p.to_string();
+        block_on(async move {
+            op.delete(&p)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))
+        })
     }
 
     pub fn list_sync(&self, prefix: Option<&Path>, recursive: bool) -> Result<Vec<Uri>> {
@@ -217,24 +275,25 @@ impl Storage {
                     path: format!("{prefix:?}").into(),
                 },
             })?;
-        let ds = self
-            .inner
-            .blocking()
-            .lister_with(&path)
-            .recursive(recursive)
-            .call()
-            .map_err(|err| format_object_store_error(err, ""))?;
-        let result = ds
-            .filter_map(|entry| match entry {
-                Ok(v) => Some(Uri::for_test(&format!(
-                    "{}/{}",
-                    self.base_uri.protocol().as_str_with_separator(),
-                    v.path()
-                ))),
-                Err(_) => None,
-            })
-            .collect::<Vec<_>>();
-        Ok(result)
+        let op = self.inner.clone();
+        let base = self.base_uri.protocol().as_str_with_separator().to_string();
+        block_on(async move {
+            let ds = op
+                .lister_with(&path)
+                .recursive(recursive)
+                .await
+                .map_err(|err| format_object_store_error(err, ""))?;
+            let result = ds
+                .filter_map(|entry| async {
+                    match entry {
+                        Ok(v) => Some(Uri::for_test(&format!("{base}/{}", v.path()))),
+                        Err(_) => None,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .await;
+            Ok(result)
+        })
     }
 
     /// Stream the contents of `location` directly into `dest` without loading
@@ -242,8 +301,8 @@ impl Storage {
     ///
     /// - **HTTP/HTTPS**: streams via `reqwest` (spawns a thread to avoid
     ///   nested-Tokio-runtime issues, same pattern as `get_sync`).
-    /// - **All other backends (GCS, local, …)**: uses OpenDAL's blocking
-    ///   reader so data flows in chunks directly to `dest`.
+    /// - **All other backends (GCS, local, …)**: streams OpenDAL's reader so
+    ///   data flows in chunks directly to `dest`.
     ///
     /// On success `dest`'s file position is at the end of the written data;
     /// callers that need to read back from the beginning must seek to 0.
@@ -310,19 +369,45 @@ impl Storage {
                 Ok(())
             }
             _ => {
-                let reader = self
-                    .inner
-                    .blocking()
-                    .reader(p)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                let mut std_reader = reader
-                    .into_std_read(..)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                std::io::copy(&mut std_reader, dest).map_err(|e| object_store::Error::Generic {
-                    store: "IoError",
-                    source: Box::new(e),
-                })?;
-                Ok(())
+                // The runtime task only reads; the calling thread writes, so a
+                // slow disk never holds a runtime worker.
+                let (tx, mut rx) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
+                let op = self.inner.clone();
+                let p = p.to_string();
+                let task = SYNC_RUNTIME.spawn(async move {
+                    let reader = op
+                        .reader(&p)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    let mut stream = reader
+                        .into_bytes_stream(..)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    while let Some(bs) =
+                        stream
+                            .try_next()
+                            .await
+                            .map_err(|e| object_store::Error::Generic {
+                                store: "IoError",
+                                source: Box::new(e),
+                            })?
+                    {
+                        if tx.send(bs).await.is_err() {
+                            break;
+                        }
+                    }
+                    Ok(())
+                });
+                while let Some(bs) = futures::executor::block_on(rx.recv()) {
+                    if let Err(e) = dest.write_all(&bs) {
+                        task.abort();
+                        return Err(object_store::Error::Generic {
+                            store: "IoError",
+                            source: Box::new(e),
+                        });
+                    }
+                }
+                join(task)
             }
         }
     }
@@ -338,10 +423,14 @@ impl Storage {
                 path: format!("{to:?}").into(),
             },
         })?;
-        self.inner
-            .blocking()
-            .copy(from.as_ref(), to.as_ref())
-            .map_err(|err| format_object_store_error(err, from))?;
-        Ok(())
+        let op = self.inner.clone();
+        let from = from.to_string();
+        let to = to.to_string();
+        block_on(async move {
+            op.copy(&from, &to)
+                .await
+                .map_err(|err| format_object_store_error(err, &from))?;
+            Ok(())
+        })
     }
 }
