@@ -113,7 +113,7 @@ mod tests {
             ("height".to_string(), ColumnStats::Float64(Some((1.5, 9.0)))),
             ("name".to_string(), ColumnStats::String),
             (
-                "_bldg__usage_code".to_string(),
+                "_bldg_usage_code".to_string(),
                 ColumnStats::Int(Some((401, 461))),
             ),
             ("empty".to_string(), ColumnStats::Int(None)),
@@ -131,7 +131,7 @@ mod tests {
             tileset["properties"],
             json!({
                 "height": {"minimum": 1.5, "maximum": 9.0},
-                "_bldg__usage_code": {"minimum": 401, "maximum": 461},
+                "_bldg_usage_code": {"minimum": 401, "maximum": 461},
                 "gen_1": {"minimum": 1, "maximum": 4, "name": "階数"},
             })
         );

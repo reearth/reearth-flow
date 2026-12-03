@@ -2790,13 +2790,13 @@ mod tests {
         let flattened = flattener.flatten_feature(feature).unwrap();
 
         let expected = [
-            ("_bldg__usage_code", 411),
+            ("_bldg_usage_code", 411),
             (
-                "_uro__BuildingDetailAttribute_uro__buildingStructureType_code",
+                "_uro_BuildingDetailAttribute_uro_buildingStructureType_code",
                 604,
             ),
             (
-                "_uro__BuildingDetailAttribute_uro__fireproofStructureType_code",
+                "_uro_BuildingDetailAttribute_uro_fireproofStructureType_code",
                 1001,
             ),
         ];
