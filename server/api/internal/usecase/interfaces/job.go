@@ -68,8 +68,8 @@ type Job interface {
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
 	FindByID(context.Context, id.JobID) (*job.Job, error)
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *PaginationParam, *string) ([]*job.Job, *PageBasedInfo, error)
-	// FindRecentDebugRuns returns the project's debug runs from the last
-	// RecentDebugRunWindow, newest first and at most RecentDebugRunLimit.
+	// FindRecentDebugRuns returns each user's latest debug run on the project
+	// from the last RecentDebugRunWindow, newest first and at most RecentDebugRunLimit.
 	FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error)
 	GetStatus(context.Context, id.JobID) (job.Status, error)
 	// Refresh brings a job's stored status up to date with the worker, as the

@@ -294,7 +294,7 @@
   "Choose a run to show its results on the canvas. Your own run is kept while you look at others.": "Choisissez une exécution pour afficher ses résultats sur le canevas. Votre propre exécution est conservée pendant que vous consultez les autres.",
   "No debug runs in the last 24 hours.": "Aucune exécution de débogage au cours des dernières 24 heures.",
   "Your run": "Votre exécution",
-  "Your earlier run": "Votre exécution précédente",
+  "Your latest run": "Votre dernière exécution",
   "Unknown user": "Utilisateur inconnu",
   "Showing": "Affichée",
   "just now": "à l'instant",

@@ -175,7 +175,7 @@ const DebugRunRowItem: React.FC<{
   const name = row.isOwn
     ? t("Your run")
     : row.byMe
-      ? t("Your earlier run")
+      ? t("Your latest run")
       : (row.runner?.name ?? t("Unknown user"));
   const avatar = row.byMe
     ? { userName: me?.name || "?", photoURL: me?.photoURL, color: "" }

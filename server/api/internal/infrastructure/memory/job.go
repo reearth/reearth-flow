@@ -326,6 +326,21 @@ func (r *Job) FindRecentDebugByProject(ctx context.Context, projectID id.Project
 	sort.SliceStable(result, func(a, b int) bool {
 		return result[a].StartedAt().After(result[b].StartedAt())
 	})
+	// Newest first, so the first run seen for each user is their latest.
+	seen := make(map[string]struct{}, len(result))
+	latest := result[:0]
+	for _, j := range result {
+		by := ""
+		if uid := j.RunBy(); uid != nil {
+			by = uid.String()
+		}
+		if _, ok := seen[by]; ok {
+			continue
+		}
+		seen[by] = struct{}{}
+		latest = append(latest, j)
+	}
+	result = latest
 	if len(result) > limit {
 		result = result[:limit]
 	}
