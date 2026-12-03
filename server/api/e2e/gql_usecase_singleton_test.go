@@ -24,14 +24,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// countingRedisGateway counts GetLogs calls so the test can tell a single
+// countingRedisGateway counts ReadLogsAfter calls so the test can tell a single
 // shared poller ticking on a job apart from two independent ones.
 type countingRedisGateway struct {
-	getLogsCalls atomic.Int64
+	readLogsCalls atomic.Int64
 }
 
 func (g *countingRedisGateway) GetLogs(_ context.Context, _, _ time.Time, _ id.JobID) ([]*log.Log, error) {
-	g.getLogsCalls.Add(1)
 	return nil, nil
 }
 
@@ -119,34 +118,43 @@ func TestUsecaseContainer_SharedAcrossRequests_LogPollerIsNotDuplicated(t *testi
 	sub2 := cli.Websocket(logsSubscriptionQuery, gqlgenclient.Var("jobId", runningJob.ID().String()))
 	defer func() { _ = sub2.Close() }()
 
-	// Both subscriptions trigger their own "initial missed logs" fetch on top
-	// of the periodic poller; that is not the behaviour under test, so let it
+	// The poller's first read and the second subscriber's catch-up read happen
+	// at subscribe time; that is not the behaviour under test, so let it
 	// settle first.
 	time.Sleep(500 * time.Millisecond)
-	afterSubscribe := redisGateway.getLogsCalls.Load()
+	afterSubscribe := redisGateway.readLogsCalls.Load()
 
-	// Wait for the first monitoring tick (internal/usecase/interactor/log.go,
+	// Wait for the first monitoring tick (internal/usecase/interactor/logtail.go,
 	// 15s ticker) rather than sleeping a fixed window: this is both faster in
 	// the common case and avoids CI scheduling jitter around tick alignment.
 	var afterFirstTick int64
 	require.Eventually(t, func() bool {
-		afterFirstTick = redisGateway.getLogsCalls.Load()
+		afterFirstTick = redisGateway.readLogsCalls.Load()
 		return afterFirstTick-afterSubscribe >= 1
-	}, 20*time.Second, 100*time.Millisecond, "expected at least one GetLogs call from the poller")
+	}, 20*time.Second, 100*time.Millisecond, "expected at least one ReadLogsAfter call from the poller")
 
-	// A single shared poller issues exactly one GetLogs call for the first
+	// A single shared poller issues exactly one ReadLogsAfter call for the first
 	// tick; two independent pollers -- the bug -- issue two.
 	require.Equal(t, int64(1), afterFirstTick-afterSubscribe,
-		"expected exactly one poller ticking for the shared job, observed %d GetLogs call(s) by the first tick",
+		"expected exactly one poller ticking for the shared job, observed %d ReadLogsAfter call(s) by the first tick",
 		afterFirstTick-afterSubscribe)
 
 	// Give a duplicated poller with a slightly offset ticker a chance to fire
 	// its own first tick too; a genuine second poller starts within
 	// milliseconds of the first, so this window need not be long.
 	time.Sleep(1 * time.Second)
-	afterGrace := redisGateway.getLogsCalls.Load()
+	afterGrace := redisGateway.readLogsCalls.Load()
 
 	require.Equal(t, afterFirstTick, afterGrace,
-		"expected no additional GetLogs call within the grace period, observed %d additional call(s)",
+		"expected no additional ReadLogsAfter call within the grace period, observed %d additional call(s)",
 		afterGrace-afterFirstTick)
+}
+
+func (m *countingRedisGateway) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*log.Log, string, error) {
+	m.readLogsCalls.Add(1)
+	return nil, cursor, nil
+}
+
+func (m *countingRedisGateway) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
 }

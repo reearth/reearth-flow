@@ -466,3 +466,11 @@ func TestJob_RunCloudRunWorker_ReportsARunNotStarted(t *testing.T) {
 		assert.False(t, run(t, errors.New("connection reset")))
 	})
 }
+
+func (m *mockCheckStatusRedis) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*pkglog.Log, string, error) {
+	return nil, cursor, nil
+}
+
+func (m *mockCheckStatusRedis) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
+}
