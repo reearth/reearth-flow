@@ -535,4 +535,20 @@ mod tests {
         tmp.read_to_end(&mut buf).unwrap();
         assert_eq!(buf, data);
     }
+
+    #[test]
+    fn test_stream_to_file_sync_missing_object() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("ram://"), op);
+        let mut tmp = tempfile::tempfile().unwrap();
+
+        let err = storage
+            .stream_to_file_sync(Path::new("/data/missing.bin"), &mut tmp)
+            .unwrap_err();
+
+        assert!(
+            err.to_string().contains("NotFound"),
+            "unexpected error: {err:?}"
+        );
+    }
 }
