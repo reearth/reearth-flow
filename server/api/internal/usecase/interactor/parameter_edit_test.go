@@ -11,6 +11,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
 	"github.com/reearth/reearth-flow/api/pkg/project"
+	"github.com/reearth/reearthx/rerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -149,6 +150,32 @@ func TestParameter_RefusedOrEmptyMutationsDoNotRecordProjectEdit(t *testing.T) {
 			Creates:   []interfaces.DeclareParameterParam{{Name: "b", Type: parameter.TypeText}},
 		})
 		assert.ErrorIs(t, err, interfaces.ErrDuplicateParameterName)
+		tt.assertNotEdited(t)
+	})
+
+	t.Run("batch deleting another project's variable", func(t *testing.T) {
+		t.Parallel()
+		tt := setupParameterEditTest(t)
+		prj, err := tt.r.Project.FindByID(tt.ctx, tt.pid)
+		require.NoError(t, err)
+		other := project.New().NewID().Workspace(prj.Workspace()).Name("other").UpdatedAt(tt.before).MustBuild()
+		require.NoError(t, tt.r.Project.Save(tt.ctx, other))
+		foreign, err := tt.i.DeclareParameter(tt.ctx, interfaces.DeclareParameterParam{ProjectID: other.ID(), Name: "area", Type: parameter.TypeText})
+		require.NoError(t, err)
+
+		_, err = tt.i.UpdateParameters(tt.ctx, interfaces.UpdateParametersParam{
+			ProjectID: tt.pid,
+			Creates:   []interfaces.DeclareParameterParam{{Name: "c", Type: parameter.TypeText}},
+			Deletes:   id.ParameterIDList{foreign.ID()},
+		})
+
+		assert.ErrorIs(t, err, rerror.ErrNotFound)
+		got, err := tt.i.Fetch(tt.ctx, id.ParameterIDList{foreign.ID()})
+		require.NoError(t, err)
+		assert.NotNil(t, (*got)[0], "the other project's variable should remain")
+		params, err := tt.i.FetchByProject(tt.ctx, tt.pid)
+		require.NoError(t, err)
+		assert.Len(t, *params, 2, "the batch's create should not run")
 		tt.assertNotEdited(t)
 	})
 

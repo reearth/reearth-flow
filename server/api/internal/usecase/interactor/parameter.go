@@ -141,57 +141,62 @@ func (i *Parameter) UpdateParameters(ctx context.Context, param interfaces.Updat
 		return nil, err
 	}
 
-	proj, err = i.projectRepo.FindByID(ctx, param.ProjectID)
-	if err != nil {
+	// One transaction, so a failing step rolls back the earlier ones and every
+	// saved batch is recorded as an edit.
+	if err := i.transaction.WithinTransaction(ctx, func(ctx context.Context) error {
+		existing, err := i.paramRepo.FindByProject(ctx, param.ProjectID)
+		if err != nil {
+			return err
+		}
+		inProject := func(pid id.ParameterID) bool {
+			return existing != nil && existing.FindByID(pid) != nil
+		}
+		for _, u := range param.Updates {
+			if !inProject(u.ParamID) {
+				return rerror.ErrNotFound
+			}
+		}
+		for _, pid := range param.Deletes {
+			if !inProject(pid) {
+				return rerror.ErrNotFound
+			}
+		}
+		if err := ensureUniqueNames(namesAfterUpdate(existing, param)); err != nil {
+			return err
+		}
+
+		if len(param.Deletes) > 0 {
+			if _, err := i.removeParameters(ctx, param.Deletes, true); err != nil {
+				return err
+			}
+		}
+
+		for _, createParam := range param.Creates {
+			createParam.ProjectID = param.ProjectID
+			if _, err := i.declareParameter(ctx, createParam, true); err != nil {
+				return err
+			}
+		}
+
+		for _, updateParam := range param.Updates {
+			if _, err := i.updateParameter(ctx, updateParam, true); err != nil {
+				return err
+			}
+		}
+
+		for _, reorderParam := range param.Reorders {
+			reorderParam.ProjectID = param.ProjectID
+			if _, err := i.updateParameterOrder(ctx, reorderParam, true); err != nil {
+				return err
+			}
+		}
+
+		if len(param.Deletes)+len(param.Creates)+len(param.Updates)+len(param.Reorders) == 0 {
+			return nil
+		}
+		return i.recordEdit(ctx, param.ProjectID)
+	}); err != nil {
 		return nil, err
-	}
-	if proj == nil {
-		return nil, rerror.ErrNotFound
-	}
-
-	existing, err := i.paramRepo.FindByProject(ctx, param.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	for _, u := range param.Updates {
-		if existing == nil || existing.FindByID(u.ParamID) == nil {
-			return nil, rerror.ErrNotFound
-		}
-	}
-	if err := ensureUniqueNames(namesAfterUpdate(existing, param)); err != nil {
-		return nil, err
-	}
-
-	if len(param.Deletes) > 0 {
-		if _, err := i.removeParameters(ctx, param.Deletes, true); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, createParam := range param.Creates {
-		createParam.ProjectID = param.ProjectID
-		if _, err := i.declareParameter(ctx, createParam, true); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, updateParam := range param.Updates {
-		if _, err := i.updateParameter(ctx, updateParam, true); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, reorderParam := range param.Reorders {
-		reorderParam.ProjectID = param.ProjectID
-		if _, err := i.updateParameterOrder(ctx, reorderParam, true); err != nil {
-			return nil, err
-		}
-	}
-
-	if len(param.Deletes)+len(param.Creates)+len(param.Updates)+len(param.Reorders) > 0 {
-		if err := i.recordEdit(ctx, param.ProjectID); err != nil {
-			return nil, err
-		}
 	}
 
 	return i.paramRepo.FindByProject(ctx, param.ProjectID)
