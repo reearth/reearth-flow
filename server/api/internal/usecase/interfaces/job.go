@@ -60,7 +60,7 @@ func (e *UsageLimitError) Unwrap() error { return e.Err }
 
 const (
 	RecentDebugRunWindow = 24 * time.Hour
-	RecentDebugRunLimit  = 20
+	RecentDebugRunLimit  = 10
 )
 
 type Job interface {
