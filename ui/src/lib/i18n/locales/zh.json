@@ -292,7 +292,7 @@
   "Choose a run to show its results on the canvas. Your own run is kept while you look at others.": "选择一次运行以在画布上显示其结果。查看其他运行时，你自己的运行会被保留。",
   "No debug runs in the last 24 hours.": "过去 24 小时内没有调试运行。",
   "Your run": "你的运行",
-  "Your earlier run": "你之前的运行",
+  "Your latest run": "你最近的运行",
   "Unknown user": "未知用户",
   "Showing": "显示中",
   "just now": "刚刚",

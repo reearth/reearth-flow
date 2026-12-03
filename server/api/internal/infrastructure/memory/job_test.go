@@ -12,6 +12,7 @@ func TestJob_CountRunningByWorkspace(t *testing.T) {
 }
 
 func TestJob_FindRecentDebugByProject(t *testing.T) {
+	t.Parallel()
 	repotest.JobFindRecentDebugByProject(t, NewJob())
 }
 

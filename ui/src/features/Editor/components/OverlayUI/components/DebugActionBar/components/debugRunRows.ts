@@ -18,6 +18,9 @@ export type DebugRunRow = {
   isShown: boolean;
   status?: JobStatus;
   startedAt?: number;
+  // Who started it, so each person's latest run can stand for them. Unset for
+  // a run known only from this browser.
+  who?: string;
 };
 
 type Sources = {
@@ -31,8 +34,9 @@ type Sources = {
   runBy: (job: Pick<Job, "runById">) => DebugRunRunner | undefined;
 };
 
-// Every debug run worth offering for the project: the user's own first, then
-// the rest newest first, each with the freshest status any source has for it.
+// Each person's latest debug run on the project, plus the run the canvas shows:
+// the user's own first, then the rest newest first, each with the freshest
+// status any source has for it.
 export function toDebugRunRows({
   ownRun,
   otherRuns,
@@ -71,8 +75,10 @@ export function toDebugRunRows({
     if (meId && job.runById === meId) {
       r.byMe = true;
       r.runner = undefined;
+      r.who = "me";
     } else {
       r.runner = runBy(job) ?? r.runner;
+      r.who = job.runById ? `id:${job.runById}` : "unknown";
     }
   }
 
@@ -89,6 +95,13 @@ export function toDebugRunRows({
         color: user.color,
       };
     }
+    // Awareness carries no user ID, so a run the server has not listed yet is
+    // matched to its runner's listed runs by name.
+    r.who ??=
+      [...rows.values()].find(
+        (other) =>
+          other.who?.startsWith("id:") && other.runner?.name === user.userName,
+      )?.who ?? `name:${user.userName}`;
   }
 
   if (ownRun) {
@@ -97,10 +110,21 @@ export function toDebugRunRows({
     r.byMe = true;
     r.runner = undefined;
     r.status = ownRun.status ?? r.status;
+    r.who = "me";
   }
 
-  return [...rows.values()].sort((a, b) => {
-    if (a.isOwn !== b.isOwn) return a.isOwn ? -1 : 1;
-    return (b.startedAt ?? 0) - (a.startedAt ?? 0);
+  const newestFirst = [...rows.values()].sort(
+    (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0),
+  );
+  // The user's own run stands for them even when they ran later elsewhere.
+  const seen = new Set<string>(ownRun ? ["me"] : []);
+  const kept = newestFirst.filter((r) => {
+    if (r.isOwn) return true;
+    if (r.who && !seen.has(r.who)) {
+      seen.add(r.who);
+      return true;
+    }
+    return r.isShown;
   });
+  return kept.sort((a, b) => (a.isOwn === b.isOwn ? 0 : a.isOwn ? -1 : 1));
 }

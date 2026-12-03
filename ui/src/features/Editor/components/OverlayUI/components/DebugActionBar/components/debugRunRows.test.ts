@@ -17,11 +17,12 @@ const live = (
   jobId: string,
   userName: string,
   status: JobStatus,
+  startedAt = 0,
 ): AwarenessUser => ({
   clientId: 1,
   color: "#f00",
   userName,
-  debugRun: { projectId: "p", jobId, startedAt: 0, status },
+  debugRun: { projectId: "p", jobId, startedAt, status },
 });
 
 const runBy = (j: Pick<Job, "runById">) =>
@@ -107,5 +108,71 @@ describe("toDebugRunRows", () => {
         runner: { name: "Ben" },
       },
     ]);
+  });
+  test("lists only each person's latest run", () => {
+    const rows = toDebugRunRows({
+      ownRun: { projectId: "p", jobId: "own", status: "completed" },
+      otherRuns: [],
+      liveRuns: [],
+      recentRuns: [
+        job("u2-new", "2026-12-03T10:00:00Z", "u2"),
+        job("mine-elsewhere", "2026-12-03T09:30:00Z", "me"),
+        job("u2-old", "2026-12-03T09:00:00Z", "u2"),
+      ],
+      meId: "me",
+      runBy,
+    });
+
+    // The user's own run stands for them, so their run from elsewhere goes too.
+    expect(rows.map((r) => r.jobId)).toEqual(["own", "u2-new"]);
+  });
+
+  test("keeps the shown run even when its runner has run since", () => {
+    const rows = toDebugRunRows({
+      otherRuns: [{ projectId: "p", jobId: "u2-old", joinedUserName: "Ben" }],
+      shownJobId: "u2-old",
+      liveRuns: [],
+      recentRuns: [
+        job("u2-new", "2026-12-03T10:00:00Z", "u2"),
+        job("u2-old", "2026-12-03T09:00:00Z", "u2"),
+      ],
+      meId: "me",
+      runBy,
+    });
+
+    expect(rows.map((r) => [r.jobId, r.isShown])).toEqual([
+      ["u2-new", false],
+      ["u2-old", true],
+    ]);
+  });
+
+  test("lets a collaborator's new live run replace their listed one", () => {
+    const rows = toDebugRunRows({
+      otherRuns: [],
+      liveRuns: [
+        live(
+          "u2-live",
+          "member u2",
+          "running",
+          Date.parse("2026-12-03T11:00:00Z"),
+        ),
+      ],
+      recentRuns: [job("u2-old", "2026-12-03T09:00:00Z", "u2")],
+      meId: "me",
+      runBy,
+    });
+
+    expect(rows.map((r) => r.jobId)).toEqual(["u2-live"]);
+  });
+
+  test("drops runs opened here that are neither shown nor anyone's latest", () => {
+    const rows = toDebugRunRows({
+      otherRuns: [{ projectId: "p", jobId: "gone", joinedUserName: "Ben" }],
+      liveRuns: [],
+      recentRuns: [],
+      runBy,
+    });
+
+    expect(rows).toEqual([]);
   });
 });

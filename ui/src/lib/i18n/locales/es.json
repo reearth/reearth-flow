@@ -294,7 +294,7 @@
   "Choose a run to show its results on the canvas. Your own run is kept while you look at others.": "Elige una ejecución para mostrar sus resultados en el lienzo. Tu propia ejecución se conserva mientras miras otras.",
   "No debug runs in the last 24 hours.": "No hay ejecuciones de depuración en las últimas 24 horas.",
   "Your run": "Tu ejecución",
-  "Your earlier run": "Tu ejecución anterior",
+  "Your latest run": "Tu última ejecución",
   "Unknown user": "Usuario desconocido",
   "Showing": "Mostrando",
   "just now": "justo ahora",
