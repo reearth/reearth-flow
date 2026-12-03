@@ -718,6 +718,13 @@ export type GetJobQueryVariables = Exact<{
 
 export type GetJobQuery = { job: { id: string, workspaceId: string, status: JobStatus, startedAt: any, completedAt: any, outputURLs: Array<string> | null, userFacingLogsURL: string | null, debug: boolean | null, runById: string | null, triggerId: string | null, variables: Array<{ key: string, type: ParameterType, value: any }>, deployment: { id: string, description: string } | null, trigger: { id: string, description: string } | null } | null };
 
+export type GetRecentDebugRunsQueryVariables = Exact<{
+  projectId: string;
+}>;
+
+
+export type GetRecentDebugRunsQuery = { recentDebugRuns: Array<{ id: string, workspaceId: string, status: JobStatus, startedAt: any, completedAt: any, outputURLs: Array<string> | null, userFacingLogsURL: string | null, debug: boolean | null, runById: string | null, triggerId: string | null, deployment: { id: string, description: string } | null, trigger: { id: string, description: string } | null }> };
+
 export type CancelJobMutationVariables = Exact<{
   input: CancelJobInput;
 }>;
@@ -1685,6 +1692,13 @@ export const GetJobDocument = gql`
   }
 }
     ${JobFragmentDoc}`;
+export const GetRecentDebugRunsDocument = gql`
+    query GetRecentDebugRuns($projectId: ID!) {
+  recentDebugRuns(projectId: $projectId) {
+    ...Job
+  }
+}
+    ${JobFragmentDoc}`;
 export const CancelJobDocument = gql`
     mutation CancelJob($input: CancelJobInput!) {
   cancelJob(input: $input) {
@@ -2214,6 +2228,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     GetJob(variables: GetJobQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetJobQuery>({ document: GetJobDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJob', 'query', variables);
+    },
+    GetRecentDebugRuns(variables: GetRecentDebugRunsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetRecentDebugRunsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetRecentDebugRunsQuery>({ document: GetRecentDebugRunsDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetRecentDebugRuns', 'query', variables);
     },
     CancelJob(variables: CancelJobMutationVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<CancelJobMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<CancelJobMutation>({ document: CancelJobDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'CancelJob', 'mutation', variables);

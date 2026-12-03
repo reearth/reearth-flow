@@ -74,6 +74,10 @@ func (m *mockJobRepo) FindByProject(ctx context.Context, projectID id.ProjectID)
 	return []*job.Job{m.job}, m.err
 }
 
+func (m *mockJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	return nil, nil
+}
+
 func (m *mockJobRepo) Save(ctx context.Context, job *job.Job) error {
 	panic("unimplemented")
 }

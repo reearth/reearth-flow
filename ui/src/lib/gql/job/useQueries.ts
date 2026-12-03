@@ -17,6 +17,7 @@ import {
 export enum JobQueryKeys {
   GetJobs = "getJobs",
   GetJob = "getJob",
+  GetRecentDebugRuns = "getRecentDebugRuns",
   GetJobDiagnostics = "getJobDiagnostics",
 }
 
@@ -64,6 +65,19 @@ export const useQueries = () => {
         return { jobs, totalCount, currentPage, totalPages };
       },
       enabled: !!workspaceId,
+    });
+
+  // The project's debug runs from the last day, newest first.
+  const useGetRecentDebugRunsQuery = (projectId?: string, enabled = true) =>
+    useQuery({
+      queryKey: [JobQueryKeys.GetRecentDebugRuns, projectId],
+      queryFn: async () => {
+        const data = await graphQLContext?.GetRecentDebugRuns({
+          projectId: projectId ?? "",
+        });
+        return (data?.recentDebugRuns ?? []).map((job) => toJob(job));
+      },
+      enabled: !!projectId && enabled,
     });
 
   const useGetJobQuery = (jobId?: string) =>
@@ -144,6 +158,7 @@ export const useQueries = () => {
   return {
     useGetJobsQuery,
     useGetJobQuery,
+    useGetRecentDebugRunsQuery,
     useGetJobDiagnosticsQuery,
     cancelJobMutation,
   };

@@ -26,6 +26,7 @@ var _ interfaces.Job = &Job{}
 
 type Job struct {
 	jobRepo             repo.Job
+	projectRepo         repo.Project
 	nodeDiagnosticsRepo repo.NodeDiagnostics
 	transaction         usecasex.Transactor
 	file                gateway.File
@@ -61,6 +62,7 @@ func NewJob(
 ) interfaces.Job {
 	return &Job{
 		jobRepo:             r.Job,
+		projectRepo:         r.Project,
 		nodeDiagnosticsRepo: r.NodeDiagnostics,
 		transaction:         r.Transaction,
 		file:                gr.File,
@@ -334,6 +336,22 @@ func (i *Job) FindByWorkspace(
 	}
 
 	return i.jobRepo.FindByWorkspace(ctx, wsID, p, keyword)
+}
+
+func (i *Job) FindRecentDebugRuns(ctx context.Context, pid id.ProjectID) ([]*job.Job, error) {
+	proj, err := i.projectRepo.FindByID(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+	if proj == nil {
+		return nil, rerror.ErrNotFound
+	}
+	if err := i.checkPermission(ctx, rbac.ActionRead, proj.Workspace()); err != nil {
+		return nil, err
+	}
+
+	since := i.clock().Add(-interfaces.RecentDebugRunWindow)
+	return i.jobRepo.FindRecentDebugByProject(ctx, pid, since, interfaces.RecentDebugRunLimit)
 }
 
 func (i *Job) GetStatus(ctx context.Context, jobID id.JobID) (job.Status, error) {
