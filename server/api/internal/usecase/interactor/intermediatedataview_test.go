@@ -183,6 +183,8 @@ func newViewHarness(t *testing.T, status job.Status, withWorker bool) *viewHarne
 		jobRepo:           jobRepo,
 		file:              h.file,
 		permissionChecker: NewMockPermissionChecker(nil),
+		claims:            memory.NewViewRenderClaim(),
+		pollInterval:      time.Millisecond,
 	}
 	if withWorker {
 		h.uc.cloudRunWorker = h.worker
