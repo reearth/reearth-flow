@@ -322,6 +322,8 @@ graphs:
     name: AttributeFlattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 4a7c1e52-9d38-4b6f-a1c4-5e2b8f3d7a10
     name: ConsSchemaFilter
     type: action
@@ -349,12 +351,12 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core_creationDate@core:creationDate
+        valueAttribute: core_creationDate@core:creationDate
+      - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro_lodType@uro:lodType
+        valueAttribute: uro_lodType@uro:lodType
   - id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
     name: AttributeManagerDmGeometricAttributeDefault
     type: action
@@ -433,6 +435,8 @@ graphs:
     name: AttributeFlattenerForDm
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: a1b2c3d4-e5f6-7890-abcd-ef0000000010
     name: AttributeManagerRenameCityAttrsForDm
     type: action
@@ -600,7 +604,7 @@ graphs:
         if city_gml.ends_with("_" + pkg) {
           city_gml = city_gml.sub_string(0, city_gml.len() - pkg.len() - 1);
         }
-        file::join_path(artifact, city_gml + "_" + pkg + "_dm_geometric_attributes.zip")
+        file::join_path(artifact, city_gml + "_" + pkg + "_dm_geometric_attributes_jgd2024.zip")
       skipUnexposedAttributes: true
       colonToUnderscore: true
   - id: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec

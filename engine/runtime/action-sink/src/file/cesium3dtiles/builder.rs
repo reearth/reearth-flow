@@ -82,11 +82,17 @@ pub(super) fn build(
 ) -> crate::errors::Result<BuiltTileset> {
     let order = column_order(schema);
     let mut property_stats: IndexMap<String, ColumnStats> = IndexMap::new();
+    let mut property_names: HashMap<String, String> = HashMap::new();
     for typedef in schema.types.values() {
         if let TypeDef::Feature(fdef) = typedef {
             for (name, attr) in fdef.attributes.iter() {
                 let column = ColumnStats::empty(ColumnKind::from(&attr.type_ref));
                 merge_stats(&mut property_stats, [(name.clone(), column)]);
+                if let Some(display_name) = &attr.original_name {
+                    property_names
+                        .entry(name.clone())
+                        .or_insert_with(|| display_name.clone());
+                }
             }
         }
     }
@@ -95,7 +101,7 @@ pub(super) fn build(
         tracing::warn!(
             "Cesium3DTilesWriter: no renderable geometry found; writing an empty tileset"
         );
-        return empty_tileset(&property_stats);
+        return empty_tileset(&property_stats, &property_names);
     }
     let property_stats = Mutex::new(property_stats);
 
@@ -194,8 +200,13 @@ pub(super) fn build(
         );
     }
 
-    let tileset_bytes =
-        render_tileset_json(&root, available_levels, max_contents, &property_stats)?;
+    let tileset_bytes = render_tileset_json(
+        &root,
+        available_levels,
+        max_contents,
+        &property_stats,
+        &property_names,
+    )?;
     let subtrees = subtree::build_all(&occupied, &content_counts, max_contents, &tile_bounds)
         .into_iter()
         .map(|(cell, bytes)| (subtree_path(cell), bytes))
@@ -440,6 +451,7 @@ fn merge_small_cells(units: &mut HashMap<Cell, Vec<Unit>>, target_tile_size: u64
 
 fn empty_tileset(
     property_stats: &IndexMap<String, ColumnStats>,
+    property_names: &HashMap<String, String>,
 ) -> crate::errors::Result<BuiltTileset> {
     let root = GeoBox {
         west: 0.0,
@@ -449,7 +461,7 @@ fn empty_tileset(
         min_height: 0.0,
         max_height: 0.0,
     };
-    let tileset_bytes = render_tileset_json(&root, 1, 1, property_stats)?;
+    let tileset_bytes = render_tileset_json(&root, 1, 1, property_stats, property_names)?;
     let subtrees = subtree::build_all(&BTreeSet::new(), &HashMap::new(), 1, &HashMap::new())
         .into_iter()
         .map(|(cell, bytes)| (subtree_path(cell), bytes))
@@ -466,8 +478,15 @@ fn render_tileset_json(
     available_levels: u32,
     max_contents: usize,
     property_stats: &IndexMap<String, ColumnStats>,
+    property_names: &HashMap<String, String>,
 ) -> crate::errors::Result<String> {
-    let tileset_json = tileset::build(root, available_levels, max_contents, property_stats);
+    let tileset_json = tileset::build(
+        root,
+        available_levels,
+        max_contents,
+        property_stats,
+        property_names,
+    );
     serde_json::to_string_pretty(&tileset_json)
         .map_err(|e| SinkError::Cesium3DTilesWriter(format!("{e:?}")))
 }

@@ -6,9 +6,6 @@
     "feature_type": "wtr:WaterBody",
     "gml_id": "wtr_fc66e711-bcdd-11ee-96d9-088e90e0d0d4",
     "attributes": {
-      "meshcode": "533936",
-      "feature_type": "wtr:WaterBody",
-      "gml:id": "wtr_fc66e711-bcdd-11ee-96d9-088e90e0d0d4",
       "core:creationDate": "2024-03-22",
       "wtr:class": "river / stream（河川/小川）",
       "wtr:class_code": "1030",
@@ -24,6 +21,12 @@
       ],
       "uro:DataQualityAttribute": [
         {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
           "uro:geometrySrcDescLod0": [
             "都市計画図書",
             "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
@@ -55,18 +58,15 @@
           "uro:geometrySrcDescLod3_code": [
             "202",
             "500"
-          ],
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5"
+          ]
         }
-      ]
+      ],
+      "gml:id": "wtr_fc66e711-bcdd-11ee-96d9-088e90e0d0d4",
+      "meshcode": "533936",
+      "feature_type": "wtr:WaterBody"
     },
-    "core:creationDate": "2024-03-22",
-    "uro:geometrySrcDescLod1": "都市計画図書",
+    "core_creationDate": "2024-03-22",
+    "uro_geometrySrcDescLod1": "都市計画図書",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -74,8 +74,8 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core:creationDate",
-      "uro:geometrySrcDescLod1"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

@@ -5,101 +5,167 @@
   "city_name": {},
   "gml_id": {},
   "attributes": {},
-  "gml:name": {},
-  "core:creationDate": {},
-  "bldg:class": {},
-  "bldg:usage": {},
-  "bldg:measuredHeight": {
+  "gml_name": {
+    "name": "gml:name"
+  },
+  "core_creationDate": {
+    "name": "core:creationDate"
+  },
+  "bldg_class": {
+    "name": "bldg:class"
+  },
+  "bldg_usage": {
+    "name": "bldg:usage"
+  },
+  "bldg_measuredHeight": {
     "minimum": 2.922,
-    "maximum": 7.25
+    "maximum": 7.25,
+    "name": "bldg:measuredHeight"
   },
-  "bldg:storeysAboveGround": {
+  "bldg_storeysAboveGround": {
     "minimum": 1,
-    "maximum": 1
+    "maximum": 1,
+    "name": "bldg:storeysAboveGround"
   },
-  "bldg:storeysBelowGround": {
+  "bldg_storeysBelowGround": {
     "minimum": 0,
-    "maximum": 0
+    "maximum": 0,
+    "name": "bldg:storeysBelowGround"
   },
-  "bldg:address": {},
-  "uro:BuildingIDAttribute_uro:buildingID": {},
-  "uro:BuildingIDAttribute_uro:prefecture": {},
-  "uro:BuildingIDAttribute_uro:city": {},
-  "uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea": {
+  "bldg_address": {
+    "name": "bldg:address"
+  },
+  "uro_BuildingIDAttribute_uro_buildingID": {
+    "name": "uro:BuildingIDAttribute_uro:buildingID"
+  },
+  "uro_BuildingIDAttribute_uro_prefecture": {
+    "name": "uro:BuildingIDAttribute_uro:prefecture"
+  },
+  "uro_BuildingIDAttribute_uro_city": {
+    "name": "uro:BuildingIDAttribute_uro:city"
+  },
+  "uro_BuildingDetailAttribute_uro_buildingRoofEdgeArea": {
     "minimum": 61.909,
-    "maximum": 374.743
+    "maximum": 374.743,
+    "name": "uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"
   },
-  "uro:BuildingDetailAttribute_uro:fireproofStructureType": {},
-  "uro:BuildingDetailAttribute_uro:urbanPlanType": {},
-  "uro:BuildingDetailAttribute_uro:landUseType": {},
-  "uro:BuildingDetailAttribute_uro:surveyYear": {
+  "uro_BuildingDetailAttribute_uro_fireproofStructureType": {
+    "name": "uro:BuildingDetailAttribute_uro:fireproofStructureType"
+  },
+  "uro_BuildingDetailAttribute_uro_urbanPlanType": {
+    "name": "uro:BuildingDetailAttribute_uro:urbanPlanType"
+  },
+  "uro_BuildingDetailAttribute_uro_landUseType": {
+    "name": "uro:BuildingDetailAttribute_uro:landUseType"
+  },
+  "uro_BuildingDetailAttribute_uro_surveyYear": {
     "minimum": 2022,
-    "maximum": 2022
+    "maximum": 2022,
+    "name": "uro:BuildingDetailAttribute_uro:surveyYear"
   },
-  "uro:geometrySrcDescLod1": {},
-  "uro:lod1HeightType": {},
-  "延べ面積換算係数": {},
-  "大字・町コード": {},
-  "町・丁目コード": {},
-  "13+区市町村コード+大字・町コード+町・丁目コード": {},
-  "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランク": {},
-  "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランクコード": {
+  "uro_geometrySrcDescLod1": {
+    "name": "uro:geometrySrcDescLod1"
+  },
+  "uro_lod1HeightType": {
+    "name": "uro:lod1HeightType"
+  },
+  "gen_1": {
+    "name": "延べ面積換算係数"
+  },
+  "gen_2": {
+    "name": "大字・町コード"
+  },
+  "gen_3": {
+    "name": "町・丁目コード"
+  },
+  "gen_4": {
+    "name": "13+区市町村コード+大字・町コード+町・丁目コード"
+  },
+  "tnm_2_rank": {
+    "name": "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランク"
+  },
+  "tnm_2_rank_code": {
     "minimum": 2,
-    "maximum": 4
+    "maximum": 4,
+    "name": "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_南海トラフケース１（島しょ部）_浸水深": {
+  "tnm_2_depth": {
     "minimum": 0.369,
-    "maximum": 2.976
+    "maximum": 2.976,
+    "name": "津波浸水想定_南海トラフケース１（島しょ部）_浸水深"
   },
-  "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランク": {},
-  "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランクコード": {
+  "tnm_3_rank": {
+    "name": "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランク"
+  },
+  "tnm_3_rank_code": {
     "minimum": 2,
-    "maximum": 4
+    "maximum": 4,
+    "name": "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_南海トラフケース２（島しょ部）_浸水深": {
+  "tnm_3_depth": {
     "minimum": 0.736,
-    "maximum": 3.269
+    "maximum": 3.269,
+    "name": "津波浸水想定_南海トラフケース２（島しょ部）_浸水深"
   },
-  "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランク": {},
-  "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランクコード": {
+  "tnm_4_rank": {
+    "name": "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランク"
+  },
+  "tnm_4_rank_code": {
     "minimum": 2,
-    "maximum": 5
+    "maximum": 5,
+    "name": "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_南海トラフケース５（島しょ部）_浸水深": {
+  "tnm_4_depth": {
     "minimum": 0.874,
-    "maximum": 5.727
+    "maximum": 5.727,
+    "name": "津波浸水想定_南海トラフケース５（島しょ部）_浸水深"
   },
-  "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランク": {},
-  "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランクコード": {
+  "tnm_5_rank": {
+    "name": "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランク"
+  },
+  "tnm_5_rank_code": {
     "minimum": 2,
-    "maximum": 4
+    "maximum": 4,
+    "name": "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_南海トラフケース６（島しょ部）_浸水深": {
+  "tnm_5_depth": {
     "minimum": 0.806,
-    "maximum": 3.433
+    "maximum": 3.433,
+    "name": "津波浸水想定_南海トラフケース６（島しょ部）_浸水深"
   },
-  "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランク": {},
-  "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランクコード": {
+  "tnm_6_rank": {
+    "name": "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランク"
+  },
+  "tnm_6_rank_code": {
     "minimum": 3,
-    "maximum": 4
+    "maximum": 4,
+    "name": "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_南海トラフケース８（島しょ部）_浸水深": {
+  "tnm_6_depth": {
     "minimum": 1.63,
-    "maximum": 3.601
+    "maximum": 3.601,
+    "name": "津波浸水想定_南海トラフケース８（島しょ部）_浸水深"
   },
-  "津波浸水想定_大正関東地震（島しょ部）_浸水ランク": {},
-  "津波浸水想定_大正関東地震（島しょ部）_浸水ランクコード": {
+  "tnm_1_rank": {
+    "name": "津波浸水想定_大正関東地震（島しょ部）_浸水ランク"
+  },
+  "tnm_1_rank_code": {
     "minimum": 2,
-    "maximum": 2
+    "maximum": 2,
+    "name": "津波浸水想定_大正関東地震（島しょ部）_浸水ランクコード"
   },
-  "津波浸水想定_大正関東地震（島しょ部）_浸水深": {
+  "tnm_1_depth": {
     "minimum": 0.827,
-    "maximum": 0.827
+    "maximum": 0.827,
+    "name": "津波浸水想定_大正関東地震（島しょ部）_浸水深"
   },
-  "土砂災害リスク_急傾斜地の崩落_区域区分": {},
-  "土砂災害リスク_急傾斜地の崩落_区域区分コード": {
+  "lsld_1_area_type": {
+    "name": "土砂災害リスク_急傾斜地の崩落_区域区分"
+  },
+  "lsld_1_area_type_code": {
     "minimum": 1,
-    "maximum": 2
+    "maximum": 2,
+    "name": "土砂災害リスク_急傾斜地の崩落_区域区分コード"
   },
   "_lod": {
     "minimum": 1,
@@ -144,48 +210,48 @@
     "city_name",
     "gml_id",
     "attributes",
-    "gml:name",
-    "core:creationDate",
-    "bldg:class",
-    "bldg:usage",
-    "bldg:measuredHeight",
-    "bldg:storeysAboveGround",
-    "bldg:storeysBelowGround",
-    "bldg:address",
-    "uro:BuildingIDAttribute_uro:buildingID",
-    "uro:BuildingIDAttribute_uro:prefecture",
-    "uro:BuildingIDAttribute_uro:city",
-    "uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea",
-    "uro:BuildingDetailAttribute_uro:fireproofStructureType",
-    "uro:BuildingDetailAttribute_uro:urbanPlanType",
-    "uro:BuildingDetailAttribute_uro:landUseType",
-    "uro:BuildingDetailAttribute_uro:surveyYear",
-    "uro:geometrySrcDescLod1",
-    "uro:lod1HeightType",
-    "延べ面積換算係数",
-    "大字・町コード",
-    "町・丁目コード",
-    "13+区市町村コード+大字・町コード+町・丁目コード",
-    "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランク",
-    "津波浸水想定_南海トラフケース１（島しょ部）_浸水ランクコード",
-    "津波浸水想定_南海トラフケース１（島しょ部）_浸水深",
-    "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランク",
-    "津波浸水想定_南海トラフケース２（島しょ部）_浸水ランクコード",
-    "津波浸水想定_南海トラフケース２（島しょ部）_浸水深",
-    "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランク",
-    "津波浸水想定_南海トラフケース５（島しょ部）_浸水ランクコード",
-    "津波浸水想定_南海トラフケース５（島しょ部）_浸水深",
-    "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランク",
-    "津波浸水想定_南海トラフケース６（島しょ部）_浸水ランクコード",
-    "津波浸水想定_南海トラフケース６（島しょ部）_浸水深",
-    "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランク",
-    "津波浸水想定_南海トラフケース８（島しょ部）_浸水ランクコード",
-    "津波浸水想定_南海トラフケース８（島しょ部）_浸水深",
-    "津波浸水想定_大正関東地震（島しょ部）_浸水ランク",
-    "津波浸水想定_大正関東地震（島しょ部）_浸水ランクコード",
-    "津波浸水想定_大正関東地震（島しょ部）_浸水深",
-    "土砂災害リスク_急傾斜地の崩落_区域区分",
-    "土砂災害リスク_急傾斜地の崩落_区域区分コード",
+    "gml_name",
+    "core_creationDate",
+    "bldg_class",
+    "bldg_usage",
+    "bldg_measuredHeight",
+    "bldg_storeysAboveGround",
+    "bldg_storeysBelowGround",
+    "bldg_address",
+    "uro_BuildingIDAttribute_uro_buildingID",
+    "uro_BuildingIDAttribute_uro_prefecture",
+    "uro_BuildingIDAttribute_uro_city",
+    "uro_BuildingDetailAttribute_uro_buildingRoofEdgeArea",
+    "uro_BuildingDetailAttribute_uro_fireproofStructureType",
+    "uro_BuildingDetailAttribute_uro_urbanPlanType",
+    "uro_BuildingDetailAttribute_uro_landUseType",
+    "uro_BuildingDetailAttribute_uro_surveyYear",
+    "uro_geometrySrcDescLod1",
+    "uro_lod1HeightType",
+    "gen_1",
+    "gen_2",
+    "gen_3",
+    "gen_4",
+    "tnm_2_rank",
+    "tnm_2_rank_code",
+    "tnm_2_depth",
+    "tnm_3_rank",
+    "tnm_3_rank_code",
+    "tnm_3_depth",
+    "tnm_4_rank",
+    "tnm_4_rank_code",
+    "tnm_4_depth",
+    "tnm_5_rank",
+    "tnm_5_rank_code",
+    "tnm_5_depth",
+    "tnm_6_rank",
+    "tnm_6_rank_code",
+    "tnm_6_depth",
+    "tnm_1_rank",
+    "tnm_1_rank_code",
+    "tnm_1_depth",
+    "lsld_1_area_type",
+    "lsld_1_area_type_code",
     "_lod",
     "_x",
     "_y",

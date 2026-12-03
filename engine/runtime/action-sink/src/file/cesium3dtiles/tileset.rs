@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
@@ -16,11 +18,15 @@ const SUBTREES_URI_TEMPLATE: &str = "subtrees/{level}.{x}.{y}.subtree";
 /// `mod.rs`'s same-tile splitting): 1 keeps the plain single-`content` form,
 /// more than 1 switches every cell to a `contents` array so the array's
 /// positions line up with each `.subtree` file's `contentAvailability` entries.
+///
+/// Each `properties` entry carries the column's value range and, where
+/// `property_names` has one, its display name under `name`.
 pub(super) fn build(
     root: &GeoBox,
     available_levels: u32,
     max_contents: usize,
     property_stats: &IndexMap<String, ColumnStats>,
+    property_names: &HashMap<String, String>,
 ) -> Value {
     let region = [
         root.west.to_radians(),
@@ -64,11 +70,14 @@ pub(super) fn build(
     let properties: serde_json::Map<String, Value> = property_stats
         .iter()
         .map(|(key, stats)| {
-            let entry = match *stats {
+            let mut entry = match *stats {
                 ColumnStats::Int(Some((min, max))) => json!({"minimum": min, "maximum": max}),
                 ColumnStats::Float64(Some((min, max))) => json!({"minimum": min, "maximum": max}),
                 _ => json!({}),
             };
+            if let Some(name) = property_names.get(key) {
+                entry["name"] = json!(name);
+            }
             (key.clone(), entry)
         })
         .collect();
@@ -80,4 +89,41 @@ pub(super) fn build(
         "root": Value::Object(root_tile),
         "properties": properties,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_property_entry_states_its_display_name() {
+        let root = GeoBox {
+            west: 139.0,
+            south: 35.0,
+            east: 139.1,
+            north: 35.1,
+            min_height: 0.0,
+            max_height: 10.0,
+        };
+        let stats = IndexMap::from([
+            ("gen_1".to_string(), ColumnStats::Int(Some((1, 4)))),
+            ("gen_2".to_string(), ColumnStats::String),
+            ("gml_id".to_string(), ColumnStats::String),
+        ]);
+        let names = HashMap::from([
+            ("gen_1".to_string(), "階数".to_string()),
+            ("gen_2".to_string(), "用途".to_string()),
+        ]);
+
+        let tileset = build(&root, 1, 1, &stats, &names);
+
+        assert_eq!(
+            tileset["properties"],
+            json!({
+                "gen_1": {"minimum": 1, "maximum": 4, "name": "階数"},
+                "gen_2": {"name": "用途"},
+                "gml_id": {},
+            })
+        );
+    }
 }

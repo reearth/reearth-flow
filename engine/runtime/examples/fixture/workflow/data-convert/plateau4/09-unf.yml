@@ -391,6 +391,8 @@ graphs:
     name: Flattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 7d6d7fbb-c5c8-46e0-aed3-92e7ed03d660
     name: LodSplitterWithDM
     type: subGraph
@@ -413,12 +415,12 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core_creationDate@core:creationDate
+        valueAttribute: core_creationDate@core:creationDate
+      - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro_lodType@uro:lodType
+        valueAttribute: uro_lodType@uro:lodType
   - id: 3713b42c-a3af-489f-91a5-d101c26fcaee
     name: AttributeManagerByLod
     type: action
@@ -498,11 +500,11 @@ graphs:
       - attribute: attributes
         valueAttribute: attributes
       - attribute: core_creationDate
-        valueAttribute: core:creationDate
+        valueAttribute: core_creationDate
       - attribute: uro_geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1
       - attribute: uro_lodType
-        valueAttribute: uro:lodType
+        valueAttribute: uro_lodType
       - attribute: dm_feature_type
         valueAttribute: dm_feature_type
       - attribute: dm_attributes
@@ -559,10 +561,105 @@ graphs:
         if city_gml.ends_with("_" + pkg) {
           city_gml = city_gml.sub_string(0, city_gml.len() - pkg.len() - 1);
         }
-        file::join_path(artifact, city_gml + "_" + pkg + "_" + key + "_dm_geometric_attributes.zip")
+        file::join_path(artifact, city_gml + "_" + pkg + "_" + key + "_dm_geometric_attributes_jgd2024.zip")
       skipUnexposedAttributes: true
       colonToUnderscore: true
+  - id: 8d102602-d4fc-5748-8a83-70f823c12d20
+    name: AttributeManagerDmGeometricAttributeDefault
+    type: action
+    action: AttributeManager
+    with:
+      operations:
+      - attribute: dm_feature_type
+        method: create
+        value: '""'
+      - attribute: dm_attributes
+        method: create
+        value: '""'
+      - attribute: dm_dmCode
+        method: create
+        value: '""'
+      - attribute: dm_dmCode_code
+        method: create
+        value: '""'
+      - attribute: dm_geometryType
+        method: create
+        value: '""'
+      - attribute: dm_geometryType_code
+        method: create
+        value: '""'
+      - attribute: dm_mapLevel
+        method: create
+        value: '""'
+      - attribute: dm_mapLevel_code
+        method: create
+        value: '""'
+      - attribute: dm_shapeType
+        method: create
+        value: '""'
+      - attribute: dm_shapeType_code
+        method: create
+        value: '""'
+  - id: 08de53d5-8772-5bed-9ad4-16240d192d2e
+    name: SchemaAttributeMapperDmGeometricAttribute
+    type: action
+    action: AttributeMapper
+    with:
+      mappers:
+      - attribute: meshcode
+        valueAttribute: meshcode
+      - attribute: city_code
+        valueAttribute: city_code
+      - attribute: city_name
+        valueAttribute: city_name
+      - attribute: feature_type
+        valueAttribute: feature_type
+      - attribute: gml_id
+        valueAttribute: gml_id
+      - attribute: attributes
+        valueAttribute: attributes
+      - attribute: core_creationDate@core:creationDate
+        valueAttribute: core_creationDate@core:creationDate
+      - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro_lodType@uro:lodType
+        valueAttribute: uro_lodType@uro:lodType
+      - attribute: dm_feature_type
+        valueAttribute: dm_feature_type
+      - attribute: dm_attributes
+        valueAttribute: dm_attributes
+      - attribute: dm_dmCode
+        valueAttribute: dm_dmCode
+      - attribute: dm_dmCode_code
+        valueAttribute: dm_dmCode_code
+      - attribute: dm_geometryType
+        valueAttribute: dm_geometryType
+      - attribute: dm_geometryType_code
+        valueAttribute: dm_geometryType_code
+      - attribute: dm_mapLevel
+        valueAttribute: dm_mapLevel
+      - attribute: dm_mapLevel_code
+        valueAttribute: dm_mapLevel_code
+      - attribute: dm_shapeType
+        valueAttribute: dm_shapeType
+      - attribute: dm_shapeType_code
+        valueAttribute: dm_shapeType_code
   edges:
+  - id: d8a1ca4d-9345-502a-95ca-d8f5290b7d0f
+    from: 70c07659-ed1b-4d2a-9e44-9e6c85ac4095
+    to: 8d102602-d4fc-5748-8a83-70f823c12d20
+    fromPort: schema
+    toPort: default
+  - id: 041c65d5-a3e9-5307-95e4-a40484cdd326
+    from: 8d102602-d4fc-5748-8a83-70f823c12d20
+    to: 08de53d5-8772-5bed-9ad4-16240d192d2e
+    fromPort: default
+    toPort: default
+  - id: 2d6e3a2f-41cd-5cef-83da-5ad013aa1b6b
+    from: 08de53d5-8772-5bed-9ad4-16240d192d2e
+    to: 9966a139-fdf3-4b67-8da3-e5cc83141b1e
+    fromPort: default
+    toPort: schema
   - id: d4f8a5b9-0e1c-2d3f-6a7b-c89012345b6f
     from: c9e3f0a4-5d6b-7c8e-1f2a-b3456789012c
     to: d0f4a1b5-6e7c-8d9f-2a3b-c4567890123d

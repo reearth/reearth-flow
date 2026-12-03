@@ -94,8 +94,8 @@ graphs:
                   ""
                 }
             # Group keys for FloodingAreaMerger, which runs before the flattener:
-            # the values AttributeFlattener later writes to uro:rank_code and
-            # uro:rankOrg_code.
+            # the values AttributeFlattener later writes to uro_rank_code and
+            # uro_rankOrg_code.
             - attribute: __rank_code
               method: create
               value: |
@@ -149,6 +149,7 @@ graphs:
         type: action
         action: PLATEAU4.AttributeFlattener
         with:
+          specValidKeys: true
           chunkByAttribute: path
 
       - id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
@@ -166,7 +167,7 @@ graphs:
 
       # Schema branch - defines tileset.json properties. Hardcoded: this set of
       # keys is static, and every fld/tnm/htd/ifld/rfld feature is wtr:WaterBody.
-      # uro:adminType/uro:scale are fld-only (see FLATTEN_ATTRIBUTES), so they're
+      # uro_adminType/uro_scale are fld-only (see FLATTEN_ATTRIBUTES), so they're
       # only included when fld is actually targeted.
       - id: 8dc084cb-14f1-488c-8abe-015a54397d56
         name: HardcodedFldSchema
@@ -180,16 +181,16 @@ graphs:
               city_name: "",
               feature_type: "wtr:WaterBody",
               attributes: "",
-              "gml:name": "",
-              "core:creationDate": "",
-              "wtr:class": "",
-              "wtr:function": "",
-              "uro:description": "",
-              "uro:rank": "",
-              "uro:rank_code": 0,
-              "uro:rankOrg": "",
-              "uro:rankOrg_code": 0,
-              "uro:geometrySrcDescLod1": "",
+              "gml_name@gml:name": "",
+              "core_creationDate@core:creationDate": "",
+              "wtr_class@wtr:class": "",
+              "wtr_function@wtr:function": "",
+              "uro_description@uro:description": "",
+              "uro_rank@uro:rank": "",
+              "uro_rank_code@uro:rank_code": 0,
+              "uro_rankOrg@uro:rankOrg": "",
+              "uro_rankOrg_code@uro:rankOrg_code": 0,
+              "uro_geometrySrcDescLod1@uro:geometrySrcDescLod1": "",
             };
             let target_packages = env.get("targetPackages") ?? [];
             let has_fld = if target_packages.type_of() == "array" {
@@ -198,8 +199,8 @@ graphs:
               target_packages == "fld"
             };
             if has_fld {
-              schema["uro:adminType"] = "";
-              schema["uro:scale"] = "";
+              schema["uro_adminType@uro:adminType"] = "";
+              schema["uro_scale@uro:scale"] = "";
             }
             schema
 
@@ -217,30 +218,30 @@ graphs:
               valueAttribute: feature_type
             - attribute: attributes
               valueAttribute: attributes
-            - attribute: gml:name
-              valueAttribute: gml:name
-            - attribute: core:creationDate
-              valueAttribute: core:creationDate
-            - attribute: wtr:class
-              valueAttribute: wtr:class
-            - attribute: wtr:function
-              valueAttribute: wtr:function
-            - attribute: uro:description
-              valueAttribute: uro:description
-            - attribute: uro:rank
-              valueAttribute: uro:rank
-            - attribute: uro:rank_code
-              valueAttribute: uro:rank_code
-            - attribute: uro:rankOrg
-              valueAttribute: uro:rankOrg
-            - attribute: uro:rankOrg_code
-              valueAttribute: uro:rankOrg_code
-            - attribute: uro:adminType
-              valueAttribute: uro:adminType
-            - attribute: uro:scale
-              valueAttribute: uro:scale
-            - attribute: uro:geometrySrcDescLod1
-              valueAttribute: uro:geometrySrcDescLod1
+            - attribute: gml_name@gml:name
+              valueAttribute: gml_name@gml:name
+            - attribute: core_creationDate@core:creationDate
+              valueAttribute: core_creationDate@core:creationDate
+            - attribute: wtr_class@wtr:class
+              valueAttribute: wtr_class@wtr:class
+            - attribute: wtr_function@wtr:function
+              valueAttribute: wtr_function@wtr:function
+            - attribute: uro_description@uro:description
+              valueAttribute: uro_description@uro:description
+            - attribute: uro_rank@uro:rank
+              valueAttribute: uro_rank@uro:rank
+            - attribute: uro_rank_code@uro:rank_code
+              valueAttribute: uro_rank_code@uro:rank_code
+            - attribute: uro_rankOrg@uro:rankOrg
+              valueAttribute: uro_rankOrg@uro:rankOrg
+            - attribute: uro_rankOrg_code@uro:rankOrg_code
+              valueAttribute: uro_rankOrg_code@uro:rankOrg_code
+            - attribute: uro_adminType@uro:adminType
+              valueAttribute: uro_adminType@uro:adminType
+            - attribute: uro_scale@uro:scale
+              valueAttribute: uro_scale@uro:scale
+            - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+              valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
 
       - id: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
         name: VerticalReprojector
@@ -363,12 +364,12 @@ graphs:
               }
               let item = #{
                 name: feature.dict_name,
-                description: feature["uro:description"],
+                description: feature["uro_description"],
               };
-              if "uro:adminType" in feature {
-                item.admin = feature["uro:adminType"];
+              if "uro_adminType" in feature {
+                item.admin = feature["uro_adminType"];
               }
-              let scale = feature["uro:scale"] ?? "";
+              let scale = feature["uro_scale"] ?? "";
               if scale.len() < 2 {
               } else if scale[1] == "1" {
                 item.scale = "計画規模";

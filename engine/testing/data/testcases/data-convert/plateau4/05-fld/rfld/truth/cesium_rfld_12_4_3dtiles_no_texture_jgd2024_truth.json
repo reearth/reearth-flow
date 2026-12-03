@@ -4,7 +4,6 @@
     "city_name": "千葉県木更津市",
     "feature_type": "wtr:WaterBody",
     "attributes": {
-      "feature_type": "wtr:WaterBody",
       "gml:name": "防災重点ため池浸水想定区域図（田川貯水池下）",
       "core:creationDate": "2025-03-21",
       "wtr:class": "flooded land（浸水域）",
@@ -21,34 +20,35 @@
       ],
       "uro:DataQualityAttribute": [
         {
-          "uro:geometrySrcDescLod1": "その他のGISデータ",
-          "uro:geometrySrcDescLod1_code": "400",
           "uro:thematicSrcDesc": "その他のGISデータ",
-          "uro:thematicSrcDesc_code": "400"
+          "uro:thematicSrcDesc_code": "400",
+          "uro:geometrySrcDescLod1": "その他のGISデータ",
+          "uro:geometrySrcDescLod1_code": "400"
         }
-      ]
+      ],
+      "feature_type": "wtr:WaterBody"
     },
-    "gml:name": "防災重点ため池浸水想定区域図（田川貯水池下）",
-    "core:creationDate": "2025-03-21",
-    "wtr:class": "flooded land（浸水域）",
-    "wtr:function": "ため池ハザードマップ",
-    "uro:description": "防災重点ため池浸水想定区域図（田川貯水池下）",
-    "uro:rank": "0.5m未満",
-    "uro:rank_code": 1,
-    "uro:geometrySrcDescLod1": "その他のGISデータ",
+    "gml_name": "防災重点ため池浸水想定区域図（田川貯水池下）",
+    "core_creationDate": "2025-03-21",
+    "wtr_class": "flooded land（浸水域）",
+    "wtr_function": "ため池ハザードマップ",
+    "uro_description": "防災重点ため池浸水想定区域図（田川貯水池下）",
+    "uro_rank": "0.5m未満",
+    "uro_rank_code": 1,
+    "uro_geometrySrcDescLod1": "その他のGISデータ",
     "__key_order": [
       "city_code",
       "city_name",
       "feature_type",
       "attributes",
-      "gml:name",
-      "core:creationDate",
-      "wtr:class",
-      "wtr:function",
-      "uro:description",
-      "uro:rank",
-      "uro:rank_code",
-      "uro:geometrySrcDescLod1"
+      "gml_name",
+      "core_creationDate",
+      "wtr_class",
+      "wtr_function",
+      "uro_description",
+      "uro_rank",
+      "uro_rank_code",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

@@ -14,7 +14,7 @@ generate_truth = true
 "" = "ordered_dict"
 ".attributes" = "json"
 ".attributes.meshcode" = "string"
-".uro:BuildingDetailAttribute_uro:surveyYear" = "int"
+".uro__BuildingDetailAttribute_uro__surveyYear" = "int"
 ".attributes.uro:BuildingDetailAttribute[0].uro:buildingRoofEdgeArea" = "float"
 
 [tests.json_attributes_v2.cesium_bldg_3dtiles_lod1_jgd2024_full]

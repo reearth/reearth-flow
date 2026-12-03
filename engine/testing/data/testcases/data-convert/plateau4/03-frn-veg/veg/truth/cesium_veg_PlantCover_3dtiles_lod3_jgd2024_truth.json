@@ -1,37 +1,14 @@
 {
-  "veg_23183a4d-8e87-42cd-a759-aaa4a470b676": {
+  "veg_9019893c-1850-42a0-a17e-e3541b3d6254": {
     "meshcode": "54401008",
     "city_code": "08220",
     "city_name": "茨城県つくば市",
     "feature_type": "veg:PlantCover",
-    "gml_id": "veg_23183a4d-8e87-42cd-a759-aaa4a470b676",
+    "gml_id": "veg_9019893c-1850-42a0-a17e-e3541b3d6254",
     "attributes": {
-      "meshcode": "54401008",
-      "feature_type": "veg:PlantCover",
-      "gml:id": "veg_23183a4d-8e87-42cd-a759-aaa4a470b676",
       "core:creationDate": "2024-03-19",
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "並木",
-          "uro:dmCode_code": "2238",
-          "uro:geometryType": "点",
-          "uro:geometryType_code": "E5",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
       "uro:DataQualityAttribute": [
         {
-          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod0_code": "000",
-          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod1_code": "000",
-          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod2_code": "000",
-          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod3_code": "000",
           "uro:thematicSrcDesc": [
             "公共測量成果又は基本測量成果ではない測量成果",
             "数値地形図データ"
@@ -44,6 +21,14 @@
           "uro:appearanceSrcDescLod2_code": "88",
           "uro:appearanceSrcDescLod3": "疑似テクスチャ",
           "uro:appearanceSrcDescLod3_code": "5",
+          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod0_code": "000",
+          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod1_code": "000",
+          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod2_code": "000",
+          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod3_code": "000",
           "uro:PublicSurveyDataQualityAttribute": [
             {
               "uro:srcScaleLod0": "地図情報レベル2500",
@@ -66,15 +51,30 @@
           ]
         }
       ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "並木",
+          "uro:dmCode_code": "2238",
+          "uro:geometryType": "点",
+          "uro:geometryType_code": "E5",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
       "veg:class": "草花",
       "veg:class_code": "5",
-      "veg:averageHeight": 0.3,
-      "veg:averageHeight_uom": "m"
+      "veg:averageHeight": 0.8,
+      "veg:averageHeight_uom": "m",
+      "gml:id": "veg_9019893c-1850-42a0-a17e-e3541b3d6254",
+      "meshcode": "54401008",
+      "feature_type": "veg:PlantCover"
     },
-    "core:creationDate": "2024-03-19",
-    "veg:class": "草花",
-    "veg:averageHeight": 0.3,
-    "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.8,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -82,10 +82,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core:creationDate",
-      "veg:class",
-      "veg:averageHeight",
-      "uro:geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "veg_7a43e497-ed0e-4e04-a861-c5e85a620c04": {
@@ -95,32 +95,9 @@
     "feature_type": "veg:PlantCover",
     "gml_id": "veg_7a43e497-ed0e-4e04-a861-c5e85a620c04",
     "attributes": {
-      "meshcode": "54401008",
-      "feature_type": "veg:PlantCover",
-      "gml:id": "veg_7a43e497-ed0e-4e04-a861-c5e85a620c04",
       "core:creationDate": "2024-03-19",
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "並木",
-          "uro:dmCode_code": "2238",
-          "uro:geometryType": "点",
-          "uro:geometryType_code": "E5",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
       "uro:DataQualityAttribute": [
         {
-          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod0_code": "000",
-          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod1_code": "000",
-          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod2_code": "000",
-          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod3_code": "000",
           "uro:thematicSrcDesc": [
             "公共測量成果又は基本測量成果ではない測量成果",
             "数値地形図データ"
@@ -133,6 +110,14 @@
           "uro:appearanceSrcDescLod2_code": "88",
           "uro:appearanceSrcDescLod3": "疑似テクスチャ",
           "uro:appearanceSrcDescLod3_code": "5",
+          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod0_code": "000",
+          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod1_code": "000",
+          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod2_code": "000",
+          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod3_code": "000",
           "uro:PublicSurveyDataQualityAttribute": [
             {
               "uro:srcScaleLod0": "地図情報レベル2500",
@@ -153,17 +138,32 @@
               "uro:publicSurveySrcDescLod3_code": "023"
             }
           ]
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "並木",
+          "uro:dmCode_code": "2238",
+          "uro:geometryType": "点",
+          "uro:geometryType_code": "E5",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
         }
       ],
       "veg:class": "草花",
       "veg:class_code": "5",
       "veg:averageHeight": 0.5,
-      "veg:averageHeight_uom": "m"
+      "veg:averageHeight_uom": "m",
+      "gml:id": "veg_7a43e497-ed0e-4e04-a861-c5e85a620c04",
+      "meshcode": "54401008",
+      "feature_type": "veg:PlantCover"
     },
-    "core:creationDate": "2024-03-19",
-    "veg:class": "草花",
-    "veg:averageHeight": 0.5,
-    "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.5,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -171,45 +171,22 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core:creationDate",
-      "veg:class",
-      "veg:averageHeight",
-      "uro:geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   },
-  "veg_9019893c-1850-42a0-a17e-e3541b3d6254": {
+  "veg_23183a4d-8e87-42cd-a759-aaa4a470b676": {
     "meshcode": "54401008",
     "city_code": "08220",
     "city_name": "茨城県つくば市",
     "feature_type": "veg:PlantCover",
-    "gml_id": "veg_9019893c-1850-42a0-a17e-e3541b3d6254",
+    "gml_id": "veg_23183a4d-8e87-42cd-a759-aaa4a470b676",
     "attributes": {
-      "meshcode": "54401008",
-      "feature_type": "veg:PlantCover",
-      "gml:id": "veg_9019893c-1850-42a0-a17e-e3541b3d6254",
       "core:creationDate": "2024-03-19",
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "並木",
-          "uro:dmCode_code": "2238",
-          "uro:geometryType": "点",
-          "uro:geometryType_code": "E5",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
       "uro:DataQualityAttribute": [
         {
-          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod0_code": "000",
-          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod1_code": "000",
-          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod2_code": "000",
-          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
-          "uro:geometrySrcDescLod3_code": "000",
           "uro:thematicSrcDesc": [
             "公共測量成果又は基本測量成果ではない測量成果",
             "数値地形図データ"
@@ -222,6 +199,14 @@
           "uro:appearanceSrcDescLod2_code": "88",
           "uro:appearanceSrcDescLod3": "疑似テクスチャ",
           "uro:appearanceSrcDescLod3_code": "5",
+          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod0_code": "000",
+          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod1_code": "000",
+          "uro:geometrySrcDescLod2": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod2_code": "000",
+          "uro:geometrySrcDescLod3": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod3_code": "000",
           "uro:PublicSurveyDataQualityAttribute": [
             {
               "uro:srcScaleLod0": "地図情報レベル2500",
@@ -244,15 +229,30 @@
           ]
         }
       ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "並木",
+          "uro:dmCode_code": "2238",
+          "uro:geometryType": "点",
+          "uro:geometryType_code": "E5",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
       "veg:class": "草花",
       "veg:class_code": "5",
-      "veg:averageHeight": 0.8,
-      "veg:averageHeight_uom": "m"
+      "veg:averageHeight": 0.3,
+      "veg:averageHeight_uom": "m",
+      "gml:id": "veg_23183a4d-8e87-42cd-a759-aaa4a470b676",
+      "meshcode": "54401008",
+      "feature_type": "veg:PlantCover"
     },
-    "core:creationDate": "2024-03-19",
-    "veg:class": "草花",
-    "veg:averageHeight": 0.8,
-    "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.3,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -260,10 +260,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core:creationDate",
-      "veg:class",
-      "veg:averageHeight",
-      "uro:geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

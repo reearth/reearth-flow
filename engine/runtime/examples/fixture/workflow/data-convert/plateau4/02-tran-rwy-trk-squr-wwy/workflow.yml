@@ -90,6 +90,8 @@ graphs:
         name: AttributeFlattener
         type: action
         action: PLATEAU4.AttributeFlattener
+        with:
+          specValidKeys: true
 
       - id: c32a279d-97be-4584-b282-4d65627b1132
         name: LodSplitterWithDM
@@ -292,7 +294,7 @@ graphs:
             if city_gml.ends_with(suffix) {
               city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
             }
-            file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod" + lod + ".zip")
+            file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod" + lod + "_jgd2024.zip")
           skipUnexposedAttributes: true
           colonToUnderscore: true
 
@@ -385,7 +387,7 @@ graphs:
             if city_gml.ends_with(suffix) {
               city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
             }
-            file::join_path(artifact, city_gml + "_" + pkg + "_dm_geometric_attributes.zip")
+            file::join_path(artifact, city_gml + "_" + pkg + "_dm_geometric_attributes_jgd2024.zip")
           skipUnexposedAttributes: true
           colonToUnderscore: true
 

@@ -12,7 +12,7 @@ generate_truth = true
 "" = "ordered_dict"
 ".attributes" = "json"
 ".attributes.meshcode" = "string"
-".uro:BuildingDetailAttribute_uro:surveyYear" = "int"
+".uro__BuildingDetailAttribute_uro__surveyYear" = "int"
 ".attributes.bldg:yearOfConstruction" = "int"
 
 [tests.json_attributes_v2.cesium_lod1]

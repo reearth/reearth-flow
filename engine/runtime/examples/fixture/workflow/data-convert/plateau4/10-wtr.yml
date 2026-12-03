@@ -333,6 +333,8 @@ graphs:
     name: AttributeFlattener
     type: action
     action: PLATEAU4.AttributeFlattener
+    with:
+      specValidKeys: true
   - id: 1ba025b9-3219-4d18-92b2-2eb546fe54c1
     name: LodSplitterWithDM
     type: subGraph
@@ -398,12 +400,12 @@ graphs:
         valueAttribute: gml_id
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: core:creationDate
-        valueAttribute: core:creationDate
-      - attribute: uro:geometrySrcDescLod1
-        valueAttribute: uro:geometrySrcDescLod1
-      - attribute: uro:lodType
-        valueAttribute: uro:lodType
+      - attribute: core_creationDate@core:creationDate
+        valueAttribute: core_creationDate@core:creationDate
+      - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: uro_lodType@uro:lodType
+        valueAttribute: uro_lodType@uro:lodType
   - id: d3e4f5a6-b7c8-9d0e-1f2a-3b4c5d6e7f8a
     name: MVTWriterLod0
     type: action
@@ -426,7 +428,7 @@ graphs:
         if city_gml.ends_with(suffix) {
           city_gml = city_gml.sub_string(0, city_gml.len() - suffix.len());
         }
-        file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod0.zip")
+        file::join_path(artifact, city_gml + "_" + pkg + "_mvt_lod0_jgd2024.zip")
       skipUnexposedAttributes: true
       colonToUnderscore: true
   - id: 674b22f7-ffb7-4594-b569-4c4f780326ce

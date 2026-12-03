@@ -5,14 +5,30 @@
   "city_name": {},
   "gml_id": {},
   "attributes": {},
-  "gml:name": {},
-  "core:creationDate": {},
-  "tran:class": {},
-  "tran:Track_tran:function": {},
-  "tran:function": {},
-  "tran:usage": {},
-  "uro:geometrySrcDescLod1": {},
-  "uro:lodType": {},
+  "gml_name": {
+    "name": "gml:name"
+  },
+  "core_creationDate": {
+    "name": "core:creationDate"
+  },
+  "tran_class": {
+    "name": "tran:class"
+  },
+  "tran_Track_tran_function": {
+    "name": "tran:Track_tran:function"
+  },
+  "tran_function": {
+    "name": "tran:function"
+  },
+  "tran_usage": {
+    "name": "tran:usage"
+  },
+  "uro_geometrySrcDescLod1": {
+    "name": "uro:geometrySrcDescLod1"
+  },
+  "uro_lodType": {
+    "name": "uro:lodType"
+  },
   "__key_order": [
     "meshcode",
     "feature_type",
@@ -20,13 +36,13 @@
     "city_name",
     "gml_id",
     "attributes",
-    "gml:name",
-    "core:creationDate",
-    "tran:class",
-    "tran:Track_tran:function",
-    "tran:function",
-    "tran:usage",
-    "uro:geometrySrcDescLod1",
-    "uro:lodType"
+    "gml_name",
+    "core_creationDate",
+    "tran_class",
+    "tran_Track_tran_function",
+    "tran_function",
+    "tran_usage",
+    "uro_geometrySrcDescLod1",
+    "uro_lodType"
   ]
 }

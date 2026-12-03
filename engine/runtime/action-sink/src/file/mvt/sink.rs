@@ -12,7 +12,7 @@ use reearth_flow_runtime::executor_operation::{ExecutorContext, NodeContext};
 use reearth_flow_runtime::node::{Port, Sink, SinkFactory, DEFAULT_PORT};
 use reearth_flow_types::geometry as geometry_types;
 use reearth_flow_types::Expr;
-use reearth_flow_types::{Attribute, Feature};
+use reearth_flow_types::{Attribute, Attributes, Feature};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
@@ -274,8 +274,39 @@ impl Sink for MVTWriter {
     }
 }
 
+/// Returns `attributes` with each column that `column_names` names under that name.
+fn with_column_names(attributes: Attributes, column_names: &HashMap<String, String>) -> Attributes {
+    if column_names.is_empty() {
+        return attributes;
+    }
+    attributes
+        .into_iter()
+        .map(|(key, value)| match column_names.get(key.as_ref()) {
+            Some(name) => (Attribute::new(name.clone()), value),
+            None => (key, value),
+        })
+        .collect()
+}
+
 impl MVTWriter {
+    /// Column key -> the name the schema port declares for it with a `{column}@{name}` key.
+    fn column_names(&self) -> HashMap<String, String> {
+        let mut names = HashMap::new();
+        for typedef in self.schema.types.values() {
+            let TypeDef::Feature(typedef) = typedef else {
+                continue;
+            };
+            for (key, attribute) in typedef.attributes.iter() {
+                if let Some(name) = &attribute.original_name {
+                    names.entry(key.clone()).or_insert_with(|| name.clone());
+                }
+            }
+        }
+        names
+    }
+
     pub(crate) fn flush_buffer(&self, ctx: Context) -> crate::errors::Result<()> {
+        let column_names = self.column_names();
         for ((output, compress_output), buffer) in &self.buffer {
             let filtered_buffer: BufferValue = buffer
                 .iter()
@@ -285,6 +316,7 @@ impl MVTWriter {
                     if self.params.skip_unexposed_attributes {
                         new_attrs.retain(|k, _| !k.as_ref().starts_with("__"));
                     }
+                    let mut new_attrs = with_column_names(new_attrs, &column_names);
                     if self.params.colon_to_underscore {
                         new_attrs = new_attrs
                             .into_iter()
@@ -311,5 +343,34 @@ impl MVTWriter {
             )?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reearth_flow_types::AttributeValue;
+
+    #[test]
+    fn a_named_column_is_written_under_its_name() {
+        let string = |s: &str| AttributeValue::String(s.to_string());
+        let attributes = Attributes::from_iter([
+            (Attribute::new("gml_id"), string("a")),
+            (Attribute::new("bldg_usage"), string("b")),
+            (Attribute::new("gen_1"), string("c")),
+        ]);
+        let column_names = HashMap::from([
+            ("bldg_usage".to_string(), "bldg:usage".to_string()),
+            ("gen_1".to_string(), "階数".to_string()),
+            ("gen_2".to_string(), "幅".to_string()),
+        ]);
+
+        let renamed = with_column_names(attributes, &column_names);
+
+        assert_eq!(
+            renamed.keys().map(|key| key.as_ref()).collect::<Vec<_>>(),
+            ["gml_id", "bldg:usage", "階数"]
+        );
+        assert_eq!(renamed.get(&Attribute::new("階数")), Some(&string("c")));
     }
 }

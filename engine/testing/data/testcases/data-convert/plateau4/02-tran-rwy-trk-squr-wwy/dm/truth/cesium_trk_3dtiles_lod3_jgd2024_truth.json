@@ -78,12 +78,12 @@
         }
       ]
     },
-    "core:creationDate": "2024-03-19",
-    "tran:class": "道路",
-    "tran:Track_tran:function": "徒歩道",
-    "tran:function": "歩道部",
-    "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-    "uro:lodType": "道路の横断方向に存在する2㎝以上の高さの差を取得する。車道、車道交差部、分離帯及び歩道の区分に加え、車道を車線に区分し、歩道上の植栽を区分する。",
+    "core_creationDate": "2024-03-19",
+    "tran_class": "道路",
+    "tran_Track_tran_function": "徒歩道",
+    "tran_function": "歩道部",
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "uro_lodType": "道路の横断方向に存在する2㎝以上の高さの差を取得する。車道、車道交差部、分離帯及び歩道の区分に加え、車道を車線に区分し、歩道上の植栽を区分する。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -91,12 +91,12 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core:creationDate",
-      "tran:class",
-      "tran:Track_tran:function",
-      "tran:function",
-      "uro:geometrySrcDescLod1",
-      "uro:lodType"
+      "core_creationDate",
+      "tran_class",
+      "tran_Track_tran_function",
+      "tran_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

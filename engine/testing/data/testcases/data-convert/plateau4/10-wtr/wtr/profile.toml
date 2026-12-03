@@ -20,7 +20,7 @@ generate_truth = true
 path = "cesium_wtr_3dtiles_lod1_jgd2024_truth.json"
 
 [convs.mvt_attributes.wtr_mvt_lod0]
-path = "13105_bunkyo-ku_pref_2025_citygml_1_op_wtr_mvt_lod0"
+path = "13105_bunkyo-ku_pref_2025_citygml_1_op_wtr_mvt_lod0_jgd2024"
 truth_path = "mvt_wtr_mvt_lod0_truth.json"
 generate_truth = true
 
