@@ -213,6 +213,21 @@ impl Storage {
         })
     }
 
+    /// Writes an object through a resumable upload, replacing an existing object.
+    /// The existing object is deleted before the second attempt, so the replacement is not atomic.
+    pub async fn put_resumable(&self, location: &Path, bytes: Bytes) -> Result<()> {
+        match self.put_if_not_exists(location, bytes.clone()).await {
+            Err(object_store::Error::Generic {
+                store: "ConditionNotMatch",
+                ..
+            }) => {
+                self.delete(location).await?;
+                self.put_if_not_exists(location, bytes).await
+            }
+            result => result,
+        }
+    }
+
     pub async fn delete(&self, location: &Path) -> Result<()> {
         let p = location.to_str().ok_or(object_store::Error::InvalidPath {
             source: object_store::path::Error::InvalidPath {

@@ -56,6 +56,8 @@ enum Failure {
     LostFinalResponse,
     ExistingObject,
     ExistingObjectAtCompletion,
+    ExistingObjectUntilDeleted,
+    UndeletableExistingObject,
     Upload,
     UploadAndAbort,
     InvalidSession,
@@ -76,6 +78,7 @@ struct State {
     initiations: usize,
     status_queries: usize,
     aborts: usize,
+    object_deletes: usize,
     completed: bool,
     failed_once: bool,
 }
@@ -190,6 +193,18 @@ fn respond(
     failure: Failure,
     state: &mut State,
 ) -> Option<String> {
+    if request.method == "DELETE" && request.target == "/storage/v1/b/test-bucket/o/artifact.bin" {
+        return Some(if matches!(failure, Failure::UndeletableExistingObject) {
+            response(
+                403,
+                "",
+                r#"{"error":{"code":403,"message":"delete denied"}}"#,
+            )
+        } else {
+            state.object_deletes += 1;
+            response(204, "", "")
+        });
+    }
     if request.method == "POST" && request.target.contains("uploadType=resumable") {
         assert!(
             request
@@ -206,7 +221,12 @@ fn respond(
             )
         } else if matches!(failure, Failure::InvalidSession) {
             response(200, &format!("Location: http://[{SESSION_MARKER}\r\n"), "")
-        } else if matches!(failure, Failure::ExistingObject) {
+        } else if matches!(failure, Failure::ExistingObject)
+            || matches!(
+                failure,
+                Failure::ExistingObjectUntilDeleted | Failure::UndeletableExistingObject
+            ) && state.object_deletes == 0
+        {
             response(
                 412,
                 "",
@@ -392,6 +412,42 @@ async fn gcs_artifact_upload_rejects_an_existing_object() {
     assert!(!state.completed);
     assert_eq!(state.initiations, 1);
     assert_eq!(state.aborts, 0);
+}
+
+#[tokio::test]
+async fn gcs_artifact_upload_replaces_an_existing_object() {
+    let mock = GcsMock::start(Failure::ExistingObjectUntilDeleted).await;
+    let bytes = Bytes::from_static(b"artifact");
+    mock.storage()
+        .put_resumable(Path::new("artifact.bin"), bytes.clone())
+        .await
+        .unwrap();
+    let state = mock.state.lock().unwrap();
+    assert_eq!(state.uploaded, bytes);
+    assert!(state.completed);
+    assert_eq!(state.initiations, 2);
+    assert_eq!(state.object_deletes, 1);
+}
+
+#[tokio::test]
+async fn gcs_artifact_upload_surfaces_a_failed_replacement_delete() {
+    let mock = GcsMock::start(Failure::UndeletableExistingObject).await;
+    let error = mock
+        .storage()
+        .put_resumable(Path::new("artifact.bin"), Bytes::from_static(b"artifact"))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        object_store::Error::Generic {
+            store: "PermissionDenied",
+            ..
+        }
+    ));
+    let state = mock.state.lock().unwrap();
+    assert!(!state.completed);
+    assert_eq!(state.initiations, 1);
+    assert_eq!(state.object_deletes, 0);
 }
 
 #[tokio::test]
