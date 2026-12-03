@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type * as Y from "yjs";
 
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import type { YEdgesMap, YNodesMap, YWorkflow } from "@flow/lib/yjs/types";
 import type { GraphSnapshot, JobState } from "@flow/stores";
 import { useCurrentProject } from "@flow/stores";
@@ -292,6 +292,19 @@ function isRelevantYjsEvent(event: Y.YEvent<any>): boolean {
   return false;
 }
 
+type UpdateDebugJob = ReturnType<typeof useDebugRunJob>["updateDebugJob"];
+
+// Only touches the run the edits were measured against, never one started since.
+function patchRun(
+  updateDebugJob: UpdateDebugJob,
+  jobId: string,
+  patch: (job: JobState) => Partial<JobState>,
+) {
+  return updateDebugJob((prev) =>
+    prev?.jobId === jobId ? { ...prev, ...patch(prev) } : prev,
+  );
+}
+
 export default function useGraphStaleness({
   yWorkflows,
   undoManager,
@@ -300,11 +313,10 @@ export default function useGraphStaleness({
   undoManager: Y.UndoManager | null;
 }) {
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState, updateValue } = useIndexedDB("debugRun");
+  const { debugJob, updateDebugJob } = useDebugRunJob(currentProject?.id);
 
   const debugJobRef = useRef<JobState | undefined>(undefined);
-  const updateValueRef = useRef(updateValue);
-  const projectIdRef = useRef(currentProject?.id);
+  const updateDebugJobRef = useRef(updateDebugJob);
   const undoManagerRef = useRef(undoManager);
   // Cached so we don't rebuild the adjacency map on every param-only change event.
   // Invalidated whenever topology changes (edge/node add or delete) or on undo/redo.
@@ -313,19 +325,12 @@ export default function useGraphStaleness({
   // Sync all mutable values into refs on every render so the Yjs event handlers
   // always read the latest values without being listed as effect dependencies.
   useEffect(() => {
-    const job = debugRunState?.jobs?.find(
-      (j) => j.projectId === currentProject?.id,
-    );
-    debugJobRef.current = job as JobState | undefined;
-    updateValueRef.current = updateValue;
-    projectIdRef.current = currentProject?.id;
+    debugJobRef.current = debugJob;
+    updateDebugJobRef.current = updateDebugJob;
     undoManagerRef.current = undoManager;
   });
 
   const prevJobIdRef = useRef<string | undefined>(undefined);
-  const debugJob = debugRunState?.jobs?.find(
-    (j) => j.projectId === currentProject?.id,
-  ) as JobState | undefined;
 
   useEffect(() => {
     const jobId = debugJob?.jobId;
@@ -338,34 +343,23 @@ export default function useGraphStaleness({
     if (jobId === prevJobIdRef.current) return;
     prevJobIdRef.current = jobId;
 
-    const projectId = currentProject?.id;
     const existingSnapshot = debugJobRef.current?.graphSnapshot;
     const currentSnapshot = captureSnapshot(yWorkflows);
 
     if (!existingSnapshot) {
-      updateValueRef.current((prev) => ({
-        ...prev,
-        jobs: (prev.jobs ?? []).map((j) => {
-          if (j.projectId !== projectId) return j;
-          return {
-            ...j,
-            graphSnapshot: currentSnapshot,
-            isRunStale: false,
-            staleNodeIds: [],
-          };
-        }),
+      patchRun(updateDebugJobRef.current, jobId, () => ({
+        graphSnapshot: currentSnapshot,
+        isRunStale: false,
+        staleNodeIds: [],
       }));
       return;
     }
 
     if (!isSnapshotDifferent(existingSnapshot, currentSnapshot)) {
       if (debugJobRef.current?.isRunStale) {
-        updateValueRef.current((prev) => ({
-          ...prev,
-          jobs: (prev.jobs ?? []).map((j) => {
-            if (j.projectId !== projectId) return j;
-            return { ...j, isRunStale: false, staleNodeIds: [] };
-          }),
+        patchRun(updateDebugJobRef.current, jobId, () => ({
+          isRunStale: false,
+          staleNodeIds: [],
         }));
       }
       return;
@@ -376,14 +370,11 @@ export default function useGraphStaleness({
       currentSnapshot,
       yWorkflows,
     );
-    updateValueRef.current((prev) => ({
-      ...prev,
-      jobs: (prev.jobs ?? []).map((j) => {
-        if (j.projectId !== projectId) return j;
-        return { ...j, isRunStale: true, staleNodeIds };
-      }),
+    patchRun(updateDebugJobRef.current, jobId, () => ({
+      isRunStale: true,
+      staleNodeIds,
     }));
-  }, [debugJob?.jobId, yWorkflows, currentProject?.id]);
+  }, [debugJob?.jobId, yWorkflows]);
 
   // Main staleness detector — listens to all Yjs graph changes via observeDeep.
   // On each relevant change, BFS downstream from the affected nodes and
@@ -405,13 +396,9 @@ export default function useGraphStaleness({
       const currentSnapshot = captureSnapshot(yWorkflows);
       if (!isSnapshotDifferent(job.graphSnapshot, currentSnapshot)) {
         if (job.isRunStale) {
-          const projectId = projectIdRef.current;
-          updateValueRef.current((prev) => ({
-            ...prev,
-            jobs: (prev.jobs ?? []).map((j) => {
-              if (j.projectId !== projectId) return j;
-              return { ...j, isRunStale: false, staleNodeIds: [] };
-            }),
+          patchRun(updateDebugJobRef.current, job.jobId, () => ({
+            isRunStale: false,
+            staleNodeIds: [],
           }));
         }
         return;
@@ -498,16 +485,11 @@ export default function useGraphStaleness({
         }
       }
 
-      const projectId = projectIdRef.current;
-      updateValueRef.current((prev) => ({
-        ...prev,
-        jobs: (prev.jobs ?? []).map((j) => {
-          if (j.projectId !== projectId) return j;
-          const merged = Array.from(
-            new Set([...(j.staleNodeIds ?? []), ...staleIds]),
-          );
-          return { ...j, isRunStale: true, staleNodeIds: merged };
-        }),
+      patchRun(updateDebugJobRef.current, job.jobId, (j) => ({
+        isRunStale: true,
+        staleNodeIds: Array.from(
+          new Set([...(j.staleNodeIds ?? []), ...staleIds]),
+        ),
       }));
     };
 
@@ -531,15 +513,11 @@ export default function useGraphStaleness({
       adjacencyRef.current = null;
 
       const currentSnapshot = captureSnapshot(yWorkflows);
-      const projectId = projectIdRef.current;
 
       if (!isSnapshotDifferent(job.graphSnapshot, currentSnapshot)) {
-        updateValueRef.current((prev) => ({
-          ...prev,
-          jobs: (prev.jobs ?? []).map((j) => {
-            if (j.projectId !== projectId) return j;
-            return { ...j, isRunStale: false, staleNodeIds: [] };
-          }),
+        patchRun(updateDebugJobRef.current, job.jobId, () => ({
+          isRunStale: false,
+          staleNodeIds: [],
         }));
       } else {
         const staleNodeIds = computeStaleNodesFromDiff(
@@ -547,16 +525,9 @@ export default function useGraphStaleness({
           currentSnapshot,
           yWorkflows,
         );
-        updateValueRef.current((prev) => ({
-          ...prev,
-          jobs: (prev.jobs ?? []).map((j) => {
-            if (j.projectId !== projectId) return j;
-            return {
-              ...j,
-              isRunStale: true,
-              staleNodeIds,
-            };
-          }),
+        patchRun(updateDebugJobRef.current, job.jobId, () => ({
+          isRunStale: true,
+          staleNodeIds,
         }));
       }
     };

@@ -967,6 +967,7 @@ type Workspace struct {
 	Assets   *AssetConnection   `json:"assets"`
 	ID       ID                 `json:"id"`
 	Members  []*WorkspaceMember `json:"members"`
+	Metadata *WorkspaceMetadata `json:"metadata"`
 	Name     string             `json:"name"`
 	Personal bool               `json:"personal"`
 	Projects *ProjectConnection `json:"projects"`
@@ -979,6 +980,10 @@ type WorkspaceMember struct {
 	Role   Role  `json:"role"`
 	User   *User `json:"user,omitempty"`
 	UserID ID    `json:"userId"`
+}
+
+type WorkspaceMetadata struct {
+	PhotoURL *string `json:"photoURL,omitempty"`
 }
 
 // What the workspace's plan allows.

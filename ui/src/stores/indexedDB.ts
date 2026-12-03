@@ -33,7 +33,7 @@ export type GraphSnapshot = {
 export type JobState = {
   projectId: string;
   jobId: string;
-  status: JobStatus;
+  status?: JobStatus;
   variables?: AnyWorkflowVariable[];
   // The project's defaults when the run started, by variable id: what tells a
   // value the user set from one that was simply the default at the time.
@@ -55,19 +55,29 @@ export type JobState = {
   staleNodeIds?: string[];
 };
 
-export type DebugRunState = {
-  jobs: JobState[];
-};
-
 export type PreferencesState = {
   theme: string;
 };
 
 export type AppState = {
   [GENERAL_KEY]: GeneralState;
-  [DEBUG_RUN_KEY]: DebugRunState;
   [PREFERENCES_KEY]: PreferencesState;
 };
+
+export type InitialStateKeys = keyof AppState;
+
+// Each project's debug run is its own record, so tabs open on different
+// projects never write over each other's runs.
+export type DebugRunKey = `debugRun:${string}`;
+
+export const debugRunKey = (projectId: string): DebugRunKey =>
+  `debugRun:${projectId}`;
+
+export type StoreKey = InitialStateKeys | DebugRunKey;
+
+export type StoreValue<K extends StoreKey> = K extends InitialStateKeys
+  ? AppState[K]
+  : JobState;
 
 const DB_NAME = window.REEARTH_CONFIG?.brandName || "ReEarthFlowDB";
 const DB_VERSION = 1;
@@ -75,124 +85,205 @@ const DB_VERSION = 1;
 export const STORE_NAME = "appState";
 
 const GENERAL_KEY = "general";
-const DEBUG_RUN_KEY = "debugRun";
 const PREFERENCES_KEY = "preferences";
-const KEYS = [GENERAL_KEY, DEBUG_RUN_KEY, PREFERENCES_KEY];
+// Where every project's debug run used to share one `{ jobs: [] }` record.
+const LEGACY_DEBUG_RUN_KEY = "debugRun";
 
 const initialState: AppState = {
   [GENERAL_KEY]: {
     clipboard: undefined,
-  },
-  [DEBUG_RUN_KEY]: {
-    jobs: [],
   },
   [PREFERENCES_KEY]: {
     theme: "dark",
   },
 };
 
-export type InitialStateKeys = keyof typeof initialState;
+let dbPromise: Promise<IDBDatabase> | undefined;
 
-export async function openDatabase(): Promise<IDBDatabase> {
+// One connection per tab, opened on first use and reused after that.
+export function openDatabase(): Promise<IDBDatabase> {
+  dbPromise ??= connect().catch((err) => {
+    dbPromise = undefined;
+    throw err;
+  });
+  return dbPromise;
+}
+
+function connect(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
+    request.onupgradeneeded = () => {
+      const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
     };
 
-    request.onsuccess = async (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      await ensureInitialState(db);
-      const general = await loadStateFromIndexedDB("general", db);
-      const shouldClearClipboard = await isClipboardTimeoutExpired(general);
-
-      if (shouldClearClipboard && general?.clipboard) {
-        saveStateToIndexedDB({ clipboard: undefined }, "general");
-      }
-
-      resolve(db);
+    request.onsuccess = () => {
+      const db = request.result;
+      // Step aside for a newer version of the app, which can't upgrade the
+      // database while this tab holds it open.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = undefined;
+      };
+      db.onclose = () => {
+        dbPromise = undefined;
+      };
+      prepare(db).then(() => resolve(db), reject);
     };
 
     request.onerror = () => reject(request.error);
   });
 }
 
-async function isClipboardTimeoutExpired(
-  state: GeneralState | null,
-): Promise<boolean> {
-  if (!state) {
-    return false;
-  }
-  if (
-    state?.clipboard?.copiedAt &&
-    Date.now() - state.clipboard.copiedAt > CLIPBOARD_EXPIRATION_TIME
-  ) {
-    return true;
-  }
-  return false;
+// Fills in missing defaults, clears an expired clipboard, and splits the old
+// shared debug run record into one record per project.
+function prepare(db: IDBDatabase): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+
+    for (const key of Object.keys(initialState) as InitialStateKeys[]) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (!request.result) {
+          store.put(initialState[key], key);
+        } else if (key === GENERAL_KEY && isClipboardExpired(request.result)) {
+          store.put({ ...request.result, clipboard: undefined }, key);
+        }
+      };
+    }
+
+    const legacy = store.get(LEGACY_DEBUG_RUN_KEY);
+    legacy.onsuccess = () => {
+      if (!legacy.result) return;
+      const jobs: JobState[] = Array.isArray(legacy.result.jobs)
+        ? legacy.result.jobs
+        : [];
+      for (const job of jobs) {
+        if (!job?.projectId) continue;
+        const key = debugRunKey(job.projectId);
+        const existing = store.getKey(key);
+        existing.onsuccess = () => {
+          if (existing.result === undefined) store.put(job, key);
+        };
+      }
+      store.delete(LEGACY_DEBUG_RUN_KEY);
+    };
+
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
 }
 
-async function ensureInitialState(db: IDBDatabase) {
-  return Promise.all(
-    KEYS.map(
-      (key) =>
-        new Promise<void>((resolve, reject) => {
-          const transaction = db.transaction(STORE_NAME, "readwrite");
-          const store = transaction.objectStore(STORE_NAME);
-          const request = store.get(key);
-
-          request.onsuccess = () => {
-            if (!request.result) {
-              store.put(initialState[key as InitialStateKeys], key);
-            }
-            resolve();
-          };
-
-          request.onerror = () => reject(request.error);
-        }),
-    ),
+function isClipboardExpired(state: GeneralState): boolean {
+  return (
+    !!state.clipboard?.copiedAt &&
+    Date.now() - state.clipboard.copiedAt > CLIPBOARD_EXPIRATION_TIME
   );
 }
 
-async function saveStateToIndexedDB<T extends InitialStateKeys>(
-  partialData: Partial<AppState[T]>,
-  key: T,
-) {
+export async function readStoredValue<K extends StoreKey>(
+  key: K,
+): Promise<StoreValue<K> | undefined> {
   const db = await openDatabase();
-  const transaction = db.transaction(STORE_NAME, "readwrite");
-  const store = transaction.objectStore(STORE_NAME);
+  return new Promise((resolve, reject) => {
+    const request = db
+      .transaction(STORE_NAME, "readonly")
+      .objectStore(STORE_NAME)
+      .get(key);
+    request.onsuccess = () => resolve(request.result ?? undefined);
+    request.onerror = () => reject(request.error);
+  });
+}
 
-  return new Promise<void>((resolve, reject) => {
+/**
+ * Reads, updates and writes the record in one transaction, so a write from
+ * another tab can't land in between and be lost. `update` must be synchronous,
+ * returning `undefined` deletes the record, and returning `prev` writes nothing.
+ */
+export async function updateStoredValue<K extends StoreKey>(
+  key: K,
+  update: (prev: StoreValue<K> | undefined) => StoreValue<K> | undefined,
+): Promise<StoreValue<K> | undefined> {
+  const db = await openDatabase();
+  const { value, changed } = await new Promise<{
+    value: StoreValue<K> | undefined;
+    changed: boolean;
+  }>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    let value: StoreValue<K> | undefined;
+    let changed = false;
+
     const request = store.get(key);
-
     request.onsuccess = () => {
-      const existingData = request.result || {};
-      const newData = { ...existingData, ...partialData };
-
-      store.put(newData, key);
-
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
+      const prev: StoreValue<K> | undefined = request.result ?? undefined;
+      try {
+        value = update(prev);
+      } catch (err) {
+        transaction.abort();
+        reject(err);
+        return;
+      }
+      if (value === prev) return;
+      changed = true;
+      if (value === undefined) {
+        store.delete(key);
+      } else {
+        store.put(value, key);
+      }
     };
 
-    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => resolve({ value, changed });
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
   });
+
+  if (changed) {
+    publish(key, value);
+    channel?.postMessage({ key });
+  }
+  return value;
 }
 
-async function loadStateFromIndexedDB<T extends InitialStateKeys>(
-  key: T,
-  db: IDBDatabase,
-): Promise<AppState[T] | null> {
-  const transaction = db.transaction(STORE_NAME, "readonly");
-  const store = transaction.objectStore(STORE_NAME);
+type Subscriber = (value: unknown) => void;
 
-  return new Promise((resolve, reject) => {
-    const request = store.get(key);
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error);
-  });
+const subscribers = new Map<string, Set<Subscriber>>();
+
+function publish(key: string, value: unknown) {
+  subscribers.get(key)?.forEach((callback) => callback(value));
 }
+
+export function subscribeToStoredValue<K extends StoreKey>(
+  key: K,
+  callback: (value: StoreValue<K> | undefined) => void,
+): () => void {
+  const callbacks = subscribers.get(key) ?? new Set<Subscriber>();
+  subscribers.set(key, callbacks);
+  const subscriber = callback as Subscriber;
+  callbacks.add(subscriber);
+  return () => {
+    callbacks.delete(subscriber);
+    if (!callbacks.size) subscribers.delete(key);
+  };
+}
+
+// Tells this browser's other tabs which record changed. They read it back from
+// the database rather than take a value from the message, since messages from
+// different tabs can arrive out of order.
+const channel =
+  typeof BroadcastChannel === "undefined"
+    ? undefined
+    : new BroadcastChannel(`${DB_NAME}-${STORE_NAME}`);
+
+channel?.addEventListener("message", (event: MessageEvent) => {
+  const key = event.data?.key;
+  if (typeof key !== "string" || !subscribers.has(key)) return;
+  readStoredValue(key as StoreKey)
+    .then((value) => publish(key, value))
+    .catch((err) => console.error(err));
+});

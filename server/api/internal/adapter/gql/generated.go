@@ -683,6 +683,7 @@ type ComplexityRoot struct {
 		Assets   func(childComplexity int, pagination *gqlmodel.Pagination) int
 		ID       func(childComplexity int) int
 		Members  func(childComplexity int) int
+		Metadata func(childComplexity int) int
 		Name     func(childComplexity int) int
 		Personal func(childComplexity int) int
 		Projects func(childComplexity int, includeArchived *bool, pagination *gqlmodel.Pagination) int
@@ -692,6 +693,10 @@ type ComplexityRoot struct {
 		Role   func(childComplexity int) int
 		User   func(childComplexity int) int
 		UserID func(childComplexity int) int
+	}
+
+	WorkspaceMetadata struct {
+		PhotoURL func(childComplexity int) int
 	}
 
 	WorkspacePolicy struct {
@@ -3774,6 +3779,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Workspace.Members(childComplexity), true
+	case "Workspace.metadata":
+		if e.complexity.Workspace.Metadata == nil {
+			break
+		}
+
+		return e.complexity.Workspace.Metadata(childComplexity), true
 	case "Workspace.name":
 		if e.complexity.Workspace.Name == nil {
 			break
@@ -3816,6 +3827,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.WorkspaceMember.UserID(childComplexity), true
+
+	case "WorkspaceMetadata.photoURL":
+		if e.complexity.WorkspaceMetadata.PhotoURL == nil {
+			break
+		}
+
+		return e.complexity.WorkspaceMetadata.PhotoURL(childComplexity), true
 
 	case "WorkspacePolicy.canCreatePrivateProject":
 		if e.complexity.WorkspacePolicy.CanCreatePrivateProject == nil {
@@ -5450,12 +5468,17 @@ extend type Mutation {
   assets(pagination: Pagination): AssetConnection!
   id: ID!
   members: [WorkspaceMember!]!
+  metadata: WorkspaceMetadata!
   name: String!
   personal: Boolean!
   projects(
     includeArchived: Boolean
     pagination: Pagination
   ): ProjectConnection!
+}
+
+type WorkspaceMetadata {
+  photoURL: String
 }
 
 type WorkspaceMember {
@@ -6844,6 +6867,8 @@ func (ec *executionContext) fieldContext_AddMemberToWorkspacePayload_workspace(_
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -7237,6 +7262,8 @@ func (ec *executionContext) fieldContext_Asset_Workspace(_ context.Context, fiel
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -9535,6 +9562,8 @@ func (ec *executionContext) fieldContext_CreateWorkspacePayload_workspace(_ cont
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -10149,6 +10178,8 @@ func (ec *executionContext) fieldContext_Deployment_workspace(_ context.Context,
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -11576,6 +11607,8 @@ func (ec *executionContext) fieldContext_Job_workspace(_ context.Context, field 
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -12561,6 +12594,8 @@ func (ec *executionContext) fieldContext_Me_myWorkspace(_ context.Context, field
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -12705,6 +12740,8 @@ func (ec *executionContext) fieldContext_Me_workspaces(_ context.Context, field 
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -16587,6 +16624,8 @@ func (ec *executionContext) fieldContext_Project_workspace(_ context.Context, fi
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -19157,6 +19196,8 @@ func (ec *executionContext) fieldContext_RemoveMemberFromWorkspacePayload_worksp
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -19806,6 +19847,8 @@ func (ec *executionContext) fieldContext_Trigger_workspace(_ context.Context, fi
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -20595,6 +20638,8 @@ func (ec *executionContext) fieldContext_UpdateMemberOfWorkspacePayload_workspac
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -20697,6 +20742,8 @@ func (ec *executionContext) fieldContext_UpdateWorkspacePayload_workspace(_ cont
 				return ec.fieldContext_Workspace_id(ctx, field)
 			case "members":
 				return ec.fieldContext_Workspace_members(ctx, field)
+			case "metadata":
+				return ec.fieldContext_Workspace_metadata(ctx, field)
 			case "name":
 				return ec.fieldContext_Workspace_name(ctx, field)
 			case "personal":
@@ -21823,6 +21870,39 @@ func (ec *executionContext) fieldContext_Workspace_members(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _Workspace_metadata(ctx context.Context, field graphql.CollectedField, obj *gqlmodel.Workspace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Workspace_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNWorkspaceMetadata2ᚖgithubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐWorkspaceMetadata,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Workspace_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Workspace",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "photoURL":
+				return ec.fieldContext_WorkspaceMetadata_photoURL(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type WorkspaceMetadata", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Workspace_name(ctx context.Context, field graphql.CollectedField, obj *gqlmodel.Workspace) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -22024,6 +22104,35 @@ func (ec *executionContext) fieldContext_WorkspaceMember_userId(_ context.Contex
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WorkspaceMetadata_photoURL(ctx context.Context, field graphql.CollectedField, obj *gqlmodel.WorkspaceMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_WorkspaceMetadata_photoURL,
+		func(ctx context.Context) (any, error) {
+			return obj.PhotoURL, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_WorkspaceMetadata_photoURL(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WorkspaceMetadata",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -31154,6 +31263,11 @@ func (ec *executionContext) _Workspace(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "metadata":
+			out.Values[i] = ec._Workspace_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "name":
 			out.Values[i] = ec._Workspace_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -31277,6 +31391,42 @@ func (ec *executionContext) _WorkspaceMember(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.processDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var workspaceMetadataImplementors = []string{"WorkspaceMetadata"}
+
+func (ec *executionContext) _WorkspaceMetadata(ctx context.Context, sel ast.SelectionSet, obj *gqlmodel.WorkspaceMetadata) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, workspaceMetadataImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WorkspaceMetadata")
+		case "photoURL":
+			out.Values[i] = ec._WorkspaceMetadata_photoURL(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -33697,6 +33847,16 @@ func (ec *executionContext) marshalNWorkspaceMember2ᚖgithubᚗcomᚋreearthᚋ
 		return graphql.Null
 	}
 	return ec._WorkspaceMember(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNWorkspaceMetadata2ᚖgithubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐWorkspaceMetadata(ctx context.Context, sel ast.SelectionSet, v *gqlmodel.WorkspaceMetadata) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._WorkspaceMetadata(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNWorkspacePolicy2githubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐWorkspacePolicy(ctx context.Context, sel ast.SelectionSet, v gqlmodel.WorkspacePolicy) graphql.Marshaler {

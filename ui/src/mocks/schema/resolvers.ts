@@ -871,6 +871,7 @@ export const resolvers = {
         name: "Personal Workspace",
         alias: generateId("personal"),
         personal: true,
+        metadata: { photoURL: null },
         members: [{ userId: newUser.id, role: "owner", user: null }],
       };
 
@@ -907,6 +908,7 @@ export const resolvers = {
         name: input.name,
         alias: generateId("workspace"),
         personal: false,
+        metadata: { photoURL: null },
         members: [
           {
             userId: currentUser.id,

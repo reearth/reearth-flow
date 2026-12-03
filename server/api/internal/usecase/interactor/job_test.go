@@ -21,7 +21,6 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/file"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
-	"github.com/reearth/reearth-flow/api/pkg/job/monitor"
 	pkglog "github.com/reearth/reearth-flow/api/pkg/log"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
@@ -227,11 +226,10 @@ func newCheckStatusJob(jobRepo *mockCheckStatusJobRepo, diagRepo repo.NodeDiagno
 		transaction:         usecasex.NewTransactor(&usecasex.NopTransaction{}, 0),
 		file:                &mockCheckStatusFile{},
 		redis:               redisMock,
-		monitor:             monitor.NewMonitor(),
 		subscriptions:       subscription.NewJobManager(),
 		notifier:            notification.NewHTTPNotifier(),
 		permissionChecker:   alwaysAllowPermissionChecker(),
-		activeWatchers:      make(map[string]bool),
+		watchers:            make(map[string]struct{}),
 		jobLocks:            make(map[string]*sync.Mutex),
 	}
 }

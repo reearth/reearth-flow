@@ -3,16 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
 	"cloud.google.com/go/pubsub/v2"
 	"github.com/hellofresh/health-go/v5"
-	healthMongo "github.com/hellofresh/health-go/v5/checks/mongo"
 	healthRedis "github.com/hellofresh/health-go/v5/checks/redis"
 	"github.com/redis/go-redis/v9"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type HealthChecker struct {
@@ -24,9 +24,9 @@ func NewHealthChecker(
 	conf *Config,
 	ver string,
 	redisClient *redis.Client,
-	mongoClient *mongo.Client,
 	pubsubClient *pubsub.Client,
 	postgresPing func(context.Context) error,
+	diagnosticsPing func(context.Context) error,
 ) *HealthChecker {
 	checks := []health.Config{}
 
@@ -49,12 +49,14 @@ func NewHealthChecker(
 		})
 	}
 
-	if mongoClient != nil && conf.DB != "" {
+	// The durable diagnostic store when the diagnostic subscription is set; nil otherwise.
+	// Reported but not fatal: diagnostic writes are best-effort, so a probe must not restart the subscriber over them.
+	if diagnosticsPing != nil {
 		checks = append(checks, health.Config{
-			Name:      "db",
+			Name:      "node-diagnostics",
 			Timeout:   time.Second * 5,
-			SkipOnErr: false,
-			Check:     healthMongo.New(healthMongo.Config{DSN: conf.DB}),
+			SkipOnErr: true,
+			Check:     nodeDiagnosticsCheck(diagnosticsPing),
 		})
 	}
 
@@ -116,6 +118,19 @@ type HealthCheckError struct {
 
 func (e *HealthCheckError) Error() string {
 	return "health check failed"
+}
+
+// errNodeDiagnosticsUnavailable is all /health shows, so table and privilege details stay in the logs.
+var errNodeDiagnosticsUnavailable = errors.New("node diagnostics store unavailable")
+
+func nodeDiagnosticsCheck(ping func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := ping(ctx); err != nil {
+			log.Printf("[subscriber] node-diagnostics health check failed: %v", err)
+			return errNodeDiagnosticsUnavailable
+		}
+		return nil
+	}
 }
 
 func createPubSubCheck(client *pubsub.Client, conf *Config) func(ctx context.Context) error {
