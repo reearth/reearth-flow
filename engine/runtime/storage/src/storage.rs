@@ -80,10 +80,7 @@ impl Storage {
             .await
             .map_err(map_upload_error)?;
         let result = async {
-            for start in (0..bytes.len()).step_by(WRITE_CHUNK_SIZE) {
-                let end = (start + WRITE_CHUNK_SIZE).min(bytes.len());
-                writer.write(bytes.slice(start..end)).await?;
-            }
+            writer.write(bytes).await?;
             writer.close().await
         }
         .await;
