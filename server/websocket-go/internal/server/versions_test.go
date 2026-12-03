@@ -54,6 +54,17 @@ func (m *memVersions) Attribute(_ context.Context, _ string, id int64, a version
 	return nil
 }
 
+func (m *memVersions) Replace(_ context.Context, _ string, id int64, v versions.Version) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id < 1 || int(id) > len(m.saved) {
+		return persistence.ErrSnapshotNotFound
+	}
+	sv := &m.saved[id-1]
+	sv.Label, sv.State, sv.Attribution, sv.FirstSavedAt = v.Label, v.State, v.Attribution, v.FirstSavedAt
+	return nil
+}
+
 func (m *memVersions) checkpoint(context.Context, string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -86,11 +97,11 @@ func insertDoc(t *testing.T, text string) (*crdt.Doc, versions.Record) {
 // connections are named by the ?user= query parameter.
 func versionedServer(store versions.Store, snaps *memVersions, every time.Duration) *Server {
 	s := New(testConfig())
-	enableTestVersions(s, store, snaps, every)
+	enableTestVersions(s, store, snaps, every, 0)
 	return s
 }
 
-func enableTestVersions(s *Server, store versions.Store, snaps *memVersions, every time.Duration) {
+func enableTestVersions(s *Server, store versions.Store, snaps *memVersions, every, merge time.Duration) {
 	s.ws.Authorize = func(r *http.Request) (ygws.ConnectionConfig, bool) {
 		var id any
 		if u := r.URL.Query().Get("user"); u != "" {
@@ -99,11 +110,12 @@ func enableTestVersions(s *Server, store versions.Store, snaps *memVersions, eve
 		return ygws.ConnectionConfig{Identity: id}, true
 	}
 	s.EnableVersions(VersionsConfig{
-		Store:      store,
-		Snapshots:  snaps,
-		Checkpoint: snaps.checkpoint,
-		Every:      every,
-		MarkEvery:  10 * time.Millisecond,
+		Store:       store,
+		Snapshots:   snaps,
+		Checkpoint:  snaps.checkpoint,
+		Every:       every,
+		MergeWindow: merge,
+		MarkEvery:   10 * time.Millisecond,
 	})
 }
 
@@ -429,7 +441,7 @@ func TestVersions_LastPeerLeavingSavesOnASingleInstance(t *testing.T) {
 	mem := persistence.NewMemoryPersistence()
 	s := NewWithPersistence(context.Background(), testConfig(), mem)
 	snaps := &memVersions{}
-	enableTestVersions(s, versions.NewMemoryStore(), snaps, 0)
+	enableTestVersions(s, versions.NewMemoryStore(), snaps, 0, 0)
 	s.stored = func(ctx context.Context, room string) ([]byte, error) {
 		res, err := mem.Load(ctx, room)
 		return res.Update, err

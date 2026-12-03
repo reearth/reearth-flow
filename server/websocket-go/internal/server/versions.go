@@ -42,6 +42,10 @@ type VersionsConfig struct {
 	// Every is how long a room's first unsaved edit waits before the room is
 	// saved as a version, if nothing saved it sooner. <= 0 disables it.
 	Every time.Duration
+	// MergeWindow is how long an automatic version keeps absorbing later
+	// automatic versions; <= 0 saves a row per trigger. See
+	// versions.Saver.MergeWindow.
+	MergeWindow time.Duration
 	// MarkEvery is how often a busy room's edits reach Store (tests); <= 0
 	// uses versions.DefaultMarkEvery.
 	MarkEvery time.Duration
@@ -59,13 +63,14 @@ func (s *Server) EnableVersions(cfg VersionsConfig) {
 	s.stored = cfg.Stored
 	s.versionEvery = cfg.Every
 	s.versions = &versions.Saver{
-		Tracker:    s.tracker,
-		Store:      cfg.Store,
-		Snapshots:  cfg.Snapshots,
-		Lock:       cfg.Lock,
-		Checkpoint: cfg.Checkpoint,
-		Notify:     cfg.Notify,
-		Log:        s.log,
+		Tracker:     s.tracker,
+		Store:       cfg.Store,
+		Snapshots:   cfg.Snapshots,
+		Lock:        cfg.Lock,
+		Checkpoint:  cfg.Checkpoint,
+		Notify:      cfg.Notify,
+		MergeWindow: cfg.MergeWindow,
+		Log:         s.log,
 	}
 	s.ws.OnLastPeer = s.lastPeerLeft
 }

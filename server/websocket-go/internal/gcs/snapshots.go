@@ -33,16 +33,22 @@ const (
 	// snapMetaOrigin is "version" on a snapshot versions.Saver stored.
 	snapMetaOrigin = "flow-origin"
 	originVersion  = "version"
+	// snapMetaFirstSavedAt is when a version later versions were folded into
+	// was first saved (Unix ms). Overwriting the object resets its Created
+	// time, so the merge window is measured from this; a row without it was
+	// never replaced and Created is its first save.
+	snapMetaFirstSavedAt = "flow-first-saved-at"
 )
 
 // snapshotClass is a retention class: TrimSnapshots bounds each separately.
 type snapshotClass int
 
 const (
-	// classAuto is the automatic versions (versions.AutoLabel).
+	// classAuto is the automatic versions (versions.IsAutomatic): "auto", and
+	// the versions saved when a debug run starts.
 	classAuto snapshotClass = iota
-	// classVersion is the versions saved on request (Ctrl+S, runs,
-	// deployments), whatever their label.
+	// classVersion is the versions saved on request (Ctrl+S, deployments),
+	// whatever their label.
 	classVersion
 	// classOther is every other snapshot: the one the editor takes before a
 	// restore, and named snapshots saved before versions were attributed.
@@ -52,6 +58,9 @@ const (
 func classOf(label string, meta map[string]string) snapshotClass {
 	switch {
 	case label == versions.AutoLabel:
+		return classAuto
+	case meta[snapMetaOrigin] == originVersion && versions.IsAutomatic(label):
+		// A run's version; a snapshot a user named "run" is no version.
 		return classAuto
 	case meta[snapMetaOrigin] == originVersion:
 		return classVersion
@@ -312,6 +321,8 @@ func (a *Adapter) ListSnapshotDetails(ctx context.Context, room string) ([]versi
 type listedSnapshot struct {
 	versions.ListedVersion
 	class snapshotClass
+	// firstSavedAt is the row's snapMetaFirstSavedAt; zero when absent.
+	firstSavedAt time.Time
 }
 
 // listSnapshots lists room's snapshots newest first, from object attributes.
@@ -353,7 +364,8 @@ func (a *Adapter) listSnapshots(ctx context.Context, room string) ([]listedSnaps
 					},
 					Attribution: attributionFromMeta(at.Metadata),
 				},
-				class: classOf(label, at.Metadata),
+				class:        classOf(label, at.Metadata),
+				firstSavedAt: firstSavedAtFromMeta(at.Metadata),
 			})
 		}
 	}
@@ -430,7 +442,61 @@ func (a *Adapter) LatestVersion(ctx context.Context, room string) (versions.Stor
 	if err != nil {
 		return versions.StoredVersion{}, false, err
 	}
-	return versions.StoredVersion{ID: l.ID, Label: l.Label, CreatedAt: l.CreatedAt, State: state, Attribution: l.Attribution}, true, nil
+	return versions.StoredVersion{
+		ID: l.ID, Label: l.Label, CreatedAt: l.CreatedAt, FirstSavedAt: l.firstSavedAt,
+		// The listing is newest first, so a row before i is a newer snapshot
+		// that is no version, such as the one taken before a restore.
+		Superseded: i > 0,
+		State:      state, Attribution: l.Attribution,
+	}, true, nil
+}
+
+func firstSavedAtFromMeta(meta map[string]string) time.Time {
+	ms, err := strconv.ParseInt(meta[snapMetaFirstSavedAt], 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
+}
+
+// ReplaceAttributedSnapshot overwrites room's version id with state, label and
+// attr, keeping its id; firstSavedAt, when set, is recorded as the row's first
+// save. persistence.ErrSnapshotNotFound when the row is not in the primary
+// layout, or was deleted or rewritten while this replaced it: the write is
+// conditional on the generation it read, so it never brings a trimmed row
+// back.
+func (a *Adapter) ReplaceAttributedSnapshot(ctx context.Context, room string, id int64, label string, state []byte, attr versions.Attribution, firstSavedAt time.Time) error {
+	if err := a.validate(room); err != nil {
+		return err
+	}
+	if len(state) == 0 {
+		return persistence.ErrEmptySnapshot
+	}
+	if err := validateSnapshotLabel(label); err != nil {
+		return err
+	}
+	name := a.layout.SnapVersionName(DocID(room), id)
+	gen, err := a.store.generation(ctx, name)
+	if err != nil {
+		return err
+	}
+	if gen == 0 {
+		return persistence.ErrSnapshotNotFound
+	}
+	meta := attributionMeta(attr)
+	meta[snapMetaOrigin] = originVersion
+	meta[snapMetaLabel] = label
+	meta[snapMetaSize] = strconv.Itoa(len(state))
+	if !firstSavedAt.IsZero() {
+		meta[snapMetaFirstSavedAt] = strconv.FormatInt(firstSavedAt.UnixMilli(), 10)
+	}
+	if _, err := a.store.putIfGenerationMeta(ctx, name, compressBrotli(state), gen, meta); err != nil {
+		if errors.Is(err, errGenerationMoved) {
+			return persistence.ErrSnapshotNotFound
+		}
+		return err
+	}
+	return nil
 }
 
 // AttributeSnapshot replaces the attribution of room's snapshot id, keeping its

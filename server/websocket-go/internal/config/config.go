@@ -70,11 +70,16 @@ type Config struct {
 	// last person leaving saved it sooner. 0 disables this trigger only.
 	AutoVersionEvery time.Duration
 
+	// VersionMergeWindow is how long an automatic version (auto, or a debug
+	// run) keeps absorbing later automatic versions instead of adding a row,
+	// counted from its first save. 0 saves a row per trigger.
+	VersionMergeWindow time.Duration
+
 	// KeepSnapshots bounds a room's retained snapshots in each of three
-	// classes: automatic versions ("auto"), versions saved on request, and
-	// every other snapshot (such as the one taken before a restore), so no
-	// class evicts another's. Always at least 1: a value below 1 selects the
-	// default.
+	// classes: automatic versions ("auto" and debug runs), versions saved on
+	// request, and every other snapshot (such as the one taken before a
+	// restore), so no class evicts another's. Always at least 1: a value below
+	// 1 selects the default.
 	KeepSnapshots int
 
 	// KeepUpdates bounds a room's retained update log. It is the one retention
@@ -131,6 +136,8 @@ const (
 	defaultAutoVersionEvery = 15 * time.Minute
 	defaultKeepSnapshots    = 50
 
+	defaultVersionMergeWindow = 10 * time.Minute
+
 	// DefaultKeepUpdates is KeepUpdates' default, exported so every package that
 	// needs a fallback shares this one value rather than each spelling it out.
 	// Never 0: ygo reads that as "keep every update" and would never trim.
@@ -184,9 +191,10 @@ func Load() *Config {
 		RoomIdleTimeout: envDuration("REEARTH_FLOW_ROOM_IDLE_TIMEOUT", defaultRoomIdleTimeout),
 		SlowPeerResync:  envBool("REEARTH_FLOW_SLOW_PEER_RESYNC", true),
 
-		AutoVersionEvery: envDuration("REEARTH_FLOW_AUTO_VERSION_EVERY", defaultAutoVersionEvery),
-		KeepSnapshots:    envPositive("REEARTH_FLOW_KEEP_SNAPSHOTS", defaultKeepSnapshots),
-		KeepUpdates:      envPositive("REEARTH_FLOW_KEEP_UPDATES", DefaultKeepUpdates),
+		AutoVersionEvery:   envDuration("REEARTH_FLOW_AUTO_VERSION_EVERY", defaultAutoVersionEvery),
+		VersionMergeWindow: envDuration("REEARTH_FLOW_VERSION_MERGE_WINDOW", defaultVersionMergeWindow),
+		KeepSnapshots:      envPositive("REEARTH_FLOW_KEEP_SNAPSHOTS", defaultKeepSnapshots),
+		KeepUpdates:        envPositive("REEARTH_FLOW_KEEP_UPDATES", DefaultKeepUpdates),
 
 		OTLPEnabled:            envBool("REEARTH_FLOW_ENABLE_OTLP", false),
 		OTLPEndpoint:           os.Getenv("REEARTH_FLOW_OTLP_ENDPOINT"),
@@ -216,6 +224,17 @@ func (c *Config) Validate() error {
 		// negative value is more likely a typo than an intent.
 		if d < 0 {
 			return fmt.Errorf("REEARTH_FLOW_AUTO_VERSION_EVERY=%q is negative; use exactly 0 to disable auto-versioning, or a positive duration such as 15m", raw)
+		}
+	}
+	// envDuration falls back to the default for a value it cannot read, which
+	// would quietly keep folding at 10m for an operator who meant to change it.
+	if raw := strings.TrimSpace(os.Getenv("REEARTH_FLOW_VERSION_MERGE_WINDOW")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			return fmt.Errorf("REEARTH_FLOW_VERSION_MERGE_WINDOW=%q is not a valid Go duration (e.g. 10m, 30s; use 0 to save a version per trigger)", raw)
+		}
+		if d < 0 {
+			return fmt.Errorf("REEARTH_FLOW_VERSION_MERGE_WINDOW=%q is negative; use 0 to save a version per trigger, or a positive duration such as 10m", raw)
 		}
 	}
 	// The coordination backend decides which store carries cross-instance document

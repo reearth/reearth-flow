@@ -327,3 +327,148 @@ func TestLatestVersion_SkipsOtherSnapshots(t *testing.T) {
 		t.Fatalf("latest = %+v, %v, %v; want the version under the newer restore snapshot", v, ok, err)
 	}
 }
+
+func TestVersionStore_ReplaceKeepsTheIdAndUpdatesTheRow(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(0)
+	id, err := vs.Save(ctx, "room", versions.Version{
+		Label: versions.RunLabel, State: []byte("s1"),
+		Attribution: versions.Attribution{Contributors: []string{"alice"}, LastEditor: "alice", LastEditedAt: editedAt},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := editedAt.Add(time.Second)
+	if err := vs.Replace(ctx, "room", id, versions.Version{
+		Label: versions.AutoLabel, State: []byte("s22"), FirstSavedAt: editedAt,
+		Attribution: versions.Attribution{Contributors: []string{"alice", "bob"}, LastEditor: "bob", LastEditedAt: later},
+	}); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	latest, ok, err := vs.Latest(ctx, "room")
+	if err != nil || !ok {
+		t.Fatalf("Latest = %v, %v", ok, err)
+	}
+	if latest.ID != id || latest.Label != versions.AutoLabel || string(latest.State) != "s22" ||
+		!slices.Equal(latest.Contributors, []string{"alice", "bob"}) || latest.LastEditor != "bob" ||
+		!latest.FirstSavedAt.Equal(editedAt) {
+		t.Fatalf("latest = %+v", latest)
+	}
+	listed, _ := a.ListSnapshots(ctx, "room")
+	if len(listed) != 1 || listed[0].Size != 3 {
+		t.Fatalf("listed = %+v; want the one row, sized to its new state", listed)
+	}
+}
+
+func TestVersionStore_ReplaceOfAMissingRowIsNotFound(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	err := a.Versions(0).Replace(ctx, "room", 7, versions.Version{Label: versions.AutoLabel, State: []byte("s")})
+	if !errors.Is(err, persistence.ErrSnapshotNotFound) {
+		t.Fatalf("Replace = %v, want ErrSnapshotNotFound", err)
+	}
+	if listed, _ := a.ListSnapshots(ctx, "room"); len(listed) != 0 {
+		t.Fatalf("listed = %+v; a replace must never create a row", listed)
+	}
+}
+
+func TestVersionStore_RowWithoutFirstSavedAtHasZero(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(0)
+	if _, err := vs.Save(ctx, "room", versions.Version{Label: versions.AutoLabel, State: []byte("s")}); err != nil {
+		t.Fatal(err)
+	}
+	latest, ok, err := vs.Latest(ctx, "room")
+	if err != nil || !ok || !latest.FirstSavedAt.IsZero() || latest.CreatedAt.IsZero() {
+		t.Fatalf("latest = %+v, %v, %v; want no first-saved time and a creation time", latest, ok, err)
+	}
+}
+
+func TestVersionStore_LatestIsSupersededByANewerRestoreSnapshot(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(0)
+	id, err := vs.Save(ctx, "room", versions.Version{Label: versions.AutoLabel, State: []byte("s")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest, _, _ := vs.Latest(ctx, "room"); latest.Superseded {
+		t.Fatal("the newest snapshot is not superseded")
+	}
+	if _, err := a.SaveSnapshot(ctx, "room", "Before restore", []byte("s")); err != nil {
+		t.Fatal(err)
+	}
+	if latest, _, _ := vs.Latest(ctx, "room"); latest.ID != id || !latest.Superseded {
+		t.Fatalf("latest = %+v; want version %d, superseded by the restore snapshot", latest, id)
+	}
+}
+
+func TestTrimSnapshots_RunVersionsNeverEvictSaves(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(1)
+	for _, label := range []string{"save", versions.RunLabel, versions.RunLabel} {
+		if _, err := vs.Save(ctx, "room", versions.Version{Label: label, State: []byte("s")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := labelCounts(t, a); n["save"] != 1 || n[versions.RunLabel] != 1 {
+		t.Fatalf("counts = %v; runs are automatic and must not evict a save", n)
+	}
+}
+
+func TestTrimSnapshots_ClosingAnAutomaticRowTrimsItsNewClass(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(1)
+	if _, err := vs.Save(ctx, "room", versions.Version{Label: "save", State: []byte("s1")}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := vs.Save(ctx, "room", versions.Version{Label: versions.RunLabel, State: []byte("s2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Ctrl+S that found nothing new closes the run row as a save.
+	if err := vs.Replace(ctx, "room", id, versions.Version{Label: "save", State: []byte("s2")}); err != nil {
+		t.Fatal(err)
+	}
+	if n := labelCounts(t, a); n["save"] != 1 || n[versions.RunLabel] != 0 {
+		t.Fatalf("counts = %v; the closed row joins the saves, which must stay within keep", n)
+	}
+	if latest, _, _ := vs.Latest(ctx, "room"); latest.ID != id {
+		t.Fatalf("latest = %d; the trim must keep the row just closed (%d)", latest.ID, id)
+	}
+}
+
+func TestClassOf_UserNamedRunIsOther(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	if _, err := a.SaveSnapshot(ctx, "room", versions.RunLabel, []byte("s")); err != nil {
+		t.Fatal(err)
+	}
+	vs := a.Versions(1)
+	for range 2 {
+		if _, err := vs.Save(ctx, "room", versions.Version{Label: versions.AutoLabel, State: []byte("s")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := labelCounts(t, a); n[versions.RunLabel] != 1 || n[versions.AutoLabel] != 1 {
+		t.Fatalf("counts = %v; a snapshot named \"run\" by a user is no automatic version", n)
+	}
+}

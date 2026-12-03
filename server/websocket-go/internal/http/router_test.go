@@ -659,3 +659,43 @@ func TestCleanupRoutesTrimToTheConfiguredRetention(t *testing.T) {
 		}
 	})
 }
+
+// TestRollbackSnapshotsTheStateItReplaces: a rollback prunes the update log
+// above its target, and a folding automatic version would then overwrite the
+// last row holding the state it replaced. The state is snapshotted first, as
+// the editor's own restore does, which also closes that row.
+func TestRollbackSnapshotsTheStateItReplaces(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{materialized: []byte{1}, saveSnapshotID: 5}
+	snapshottedFirst := false
+	store.onPrune = func() { snapshottedFirst = store.savedLabel == RollbackSnapshotLabel }
+	rec := do(t, newTestRouter(store), "POST", "/api/document/proj1/rollback", `{"doc_id":"proj1","version":4}`)
+	if rec.Code != 200 || !store.rolledBack {
+		t.Fatalf("status = %d, rolled back %v", rec.Code, store.rolledBack)
+	}
+	if store.savedRoom != "proj1" || !snapshottedFirst {
+		t.Fatalf("snapshot room %q label %q before prune %v; want %q taken before the prune",
+			store.savedRoom, store.savedLabel, snapshottedFirst, RollbackSnapshotLabel)
+	}
+}
+
+func TestRollbackRefusedWhenTheSnapshotFails(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{materialized: []byte{1}, saveSnapshotErr: errors.New("gcs down")}
+	rec := do(t, newTestRouter(store), "POST", "/api/document/proj1/rollback", `{"doc_id":"proj1","version":4}`)
+	if rec.Code != http.StatusInternalServerError || store.rolledBack {
+		t.Fatalf("status = %d, rolled back %v; want a refused rollback", rec.Code, store.rolledBack)
+	}
+}
+
+func TestRollbackWithoutSnapshotsStillRollsBack(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{materialized: []byte{1}, saveSnapshotErr: persistence.ErrSnapshotsUnsupported}
+	rec := do(t, newTestRouter(store), "POST", "/api/document/proj1/rollback", `{"doc_id":"proj1","version":4}`)
+	if rec.Code != 200 || !store.rolledBack {
+		t.Fatalf("status = %d, rolled back %v", rec.Code, store.rolledBack)
+	}
+}
