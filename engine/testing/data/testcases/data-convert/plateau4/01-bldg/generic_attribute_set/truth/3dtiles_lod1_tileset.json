@@ -1,0 +1,169 @@
+{
+  "meshcode": {},
+  "feature_type": {},
+  "city_code": {},
+  "city_name": {},
+  "gml_id": {},
+  "attributes": {},
+  "core_creationDate": {
+    "name": "core:creationDate"
+  },
+  "bldg_class": {
+    "name": "bldg:class"
+  },
+  "bldg_usage": {
+    "name": "bldg:usage"
+  },
+  "bldg_yearOfConstruction": {
+    "minimum": 1,
+    "maximum": 1,
+    "name": "bldg:yearOfConstruction"
+  },
+  "bldg_measuredHeight": {
+    "minimum": 5.0,
+    "maximum": 5.0,
+    "name": "bldg:measuredHeight"
+  },
+  "uro_BuildingIDAttribute_uro_buildingID": {
+    "name": "uro:BuildingIDAttribute_uro:buildingID"
+  },
+  "uro_BuildingIDAttribute_uro_prefecture": {
+    "name": "uro:BuildingIDAttribute_uro:prefecture"
+  },
+  "uro_BuildingIDAttribute_uro_city": {
+    "name": "uro:BuildingIDAttribute_uro:city"
+  },
+  "uro_BuildingDetailAttribute_uro_buildingStructureType": {
+    "name": "uro:BuildingDetailAttribute_uro:buildingStructureType"
+  },
+  "uro_BuildingDetailAttribute_uro_urbanPlanType": {
+    "name": "uro:BuildingDetailAttribute_uro:urbanPlanType"
+  },
+  "uro_BuildingDetailAttribute_uro_areaClassificationType": {
+    "name": "uro:BuildingDetailAttribute_uro:areaClassificationType"
+  },
+  "uro_BuildingDetailAttribute_uro_districtsAndZonesType": {
+    "name": "uro:BuildingDetailAttribute_uro:districtsAndZonesType"
+  },
+  "uro_BuildingDetailAttribute_uro_landUseType": {
+    "name": "uro:BuildingDetailAttribute_uro:landUseType"
+  },
+  "uro_BuildingDetailAttribute_uro_surveyYear": {
+    "minimum": 2017,
+    "maximum": 2017,
+    "name": "uro:BuildingDetailAttribute_uro:surveyYear"
+  },
+  "uro_geometrySrcDescLod1": {
+    "name": "uro:geometrySrcDescLod1"
+  },
+  "uro_lod1HeightType": {
+    "name": "uro:lod1HeightType"
+  },
+  "gen_1": {
+    "minimum": 171,
+    "maximum": 171,
+    "name": "平成30年度商業施設_NO"
+  },
+  "gen_2": {
+    "name": "平成30年度商業施設_ADDRESS"
+  },
+  "gen_3": {
+    "name": "平成30年度商業施設_NAME"
+  },
+  "gen_4": {
+    "minimum": -47672.852,
+    "maximum": -47672.852,
+    "name": "平成30年度商業施設_X"
+  },
+  "gen_5": {
+    "minimum": 16491.094,
+    "maximum": 16491.094,
+    "name": "平成30年度商業施設_Y"
+  },
+  "gen_6": {
+    "name": "平成30年度商業施設_区分"
+  },
+  "gen_7": {
+    "name": "平成30年度商業施設_集計区分ID"
+  },
+  "gen_8": {
+    "name": "平成30年度商業施設_集計区分"
+  },
+  "_lod": {
+    "minimum": 1,
+    "maximum": 1
+  },
+  "_x": {
+    "minimum": 137.97021867758582,
+    "maximum": 137.97021867758582
+  },
+  "_y": {
+    "minimum": 36.14746422553657,
+    "maximum": 36.14746422553657
+  },
+  "_xmin": {
+    "minimum": 137.97010691799733,
+    "maximum": 137.97010691799733
+  },
+  "_xmax": {
+    "minimum": 137.97033043717434,
+    "maximum": 137.97033043717434
+  },
+  "_ymin": {
+    "minimum": 36.14740347175148,
+    "maximum": 36.14740347175148
+  },
+  "_ymax": {
+    "minimum": 36.14752497932165,
+    "maximum": 36.14752497932165
+  },
+  "_zmin": {
+    "minimum": 670.699,
+    "maximum": 670.699
+  },
+  "_zmax": {
+    "minimum": 675.299,
+    "maximum": 675.299
+  },
+  "__key_order": [
+    "meshcode",
+    "feature_type",
+    "city_code",
+    "city_name",
+    "gml_id",
+    "attributes",
+    "core_creationDate",
+    "bldg_class",
+    "bldg_usage",
+    "bldg_yearOfConstruction",
+    "bldg_measuredHeight",
+    "uro_BuildingIDAttribute_uro_buildingID",
+    "uro_BuildingIDAttribute_uro_prefecture",
+    "uro_BuildingIDAttribute_uro_city",
+    "uro_BuildingDetailAttribute_uro_buildingStructureType",
+    "uro_BuildingDetailAttribute_uro_urbanPlanType",
+    "uro_BuildingDetailAttribute_uro_areaClassificationType",
+    "uro_BuildingDetailAttribute_uro_districtsAndZonesType",
+    "uro_BuildingDetailAttribute_uro_landUseType",
+    "uro_BuildingDetailAttribute_uro_surveyYear",
+    "uro_geometrySrcDescLod1",
+    "uro_lod1HeightType",
+    "gen_1",
+    "gen_2",
+    "gen_3",
+    "gen_4",
+    "gen_5",
+    "gen_6",
+    "gen_7",
+    "gen_8",
+    "_lod",
+    "_x",
+    "_y",
+    "_xmin",
+    "_xmax",
+    "_ymin",
+    "_ymax",
+    "_zmin",
+    "_zmax"
+  ]
+}

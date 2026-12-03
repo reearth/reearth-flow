@@ -1,0 +1,215 @@
+{
+  "bldg_cdae7007-112e-4934-a959-e7e6f19e194b": {
+    "meshcode": "54371777",
+    "feature_type": "bldg:Building",
+    "city_code": "20202",
+    "city_name": "長野県松本市",
+    "gml_id": "bldg_cdae7007-112e-4934-a959-e7e6f19e194b",
+    "attributes": {
+      "core:creationDate": "2021-03-26",
+      "gen:genericAttribute": [
+        {
+          "name": "平成30年度商業施設",
+          "type": "attributeSet",
+          "value": [
+            {
+              "name": "NO",
+              "type": "int",
+              "value": 171
+            },
+            {
+              "name": "ADDRESS",
+              "type": "string",
+              "value": "松本市大字寿小赤２５７５－１"
+            },
+            {
+              "name": "NAME",
+              "type": "string",
+              "value": "ローソン／松本寿小赤店"
+            },
+            {
+              "name": "X",
+              "type": "double",
+              "value": -47672.852
+            },
+            {
+              "name": "Y",
+              "type": "double",
+              "value": 16491.094
+            },
+            {
+              "name": "区分",
+              "type": "string",
+              "value": "コンビニ"
+            },
+            {
+              "name": "集計区分ID",
+              "type": "string",
+              "value": "2"
+            },
+            {
+              "name": "集計区分",
+              "type": "string",
+              "value": "2_コンビ"
+            }
+          ]
+        }
+      ],
+      "bldg:class": "普通建物",
+      "bldg:class_code": "3001",
+      "bldg:usage": "商業施設",
+      "bldg:usage_code": "402",
+      "bldg:yearOfConstruction": 1,
+      "bldg:measuredHeight": 5.0,
+      "bldg:measuredHeight_uom": "m",
+      "bldg:storeysAboveGround": 9999,
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": [
+            "公共測量成果又は基本測量成果",
+            "数値地形図データ",
+            "その他の資料",
+            "都市計画基礎調査",
+            "その他のGISデータ",
+            "都市計画図書"
+          ],
+          "uro:thematicSrcDesc_code": [
+            "000",
+            "023",
+            "700",
+            "201",
+            "400",
+            "202"
+          ],
+          "uro:appearanceSrcDescLod2": "未作成",
+          "uro:appearanceSrcDescLod2_code": "99",
+          "uro:geometrySrcDescLod0": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod0_code": "000",
+          "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+          "uro:geometrySrcDescLod1_code": "000",
+          "uro:geometrySrcDescLod2": "未作成",
+          "uro:geometrySrcDescLod2_code": "999",
+          "uro:lod1HeightType": "点群から取得_中央値",
+          "uro:lod1HeightType_code": "2",
+          "uro:PublicSurveyDataQualityAttribute": [
+            {
+              "uro:srcScaleLod0": "地図情報レベル2500",
+              "uro:srcScaleLod0_code": "1",
+              "uro:srcScaleLod1": "地図情報レベル2500",
+              "uro:srcScaleLod1_code": "1",
+              "uro:publicSurveySrcDescLod0": "数値地形図データ",
+              "uro:publicSurveySrcDescLod0_code": "023",
+              "uro:publicSurveySrcDescLod1": "数値地形図データ",
+              "uro:publicSurveySrcDescLod1_code": "023"
+            }
+          ]
+        }
+      ],
+      "uro:BuildingDetailAttribute": [
+        {
+          "uro:totalFloorArea": -9999,
+          "uro:totalFloorArea_uom": "m2",
+          "uro:buildingStructureType": "不明",
+          "uro:buildingStructureType_code": "611",
+          "uro:urbanPlanType": "都市計画区域",
+          "uro:urbanPlanType_code": "21",
+          "uro:areaClassificationType": "市街化調整区域",
+          "uro:areaClassificationType_code": "23",
+          "uro:districtsAndZonesType": "不明",
+          "uro:districtsAndZonesType_code": "99",
+          "uro:landUseType": "商業用地（業務施設、商業施設、宿泊施設、商業系複合施設）",
+          "uro:landUseType_code": "212",
+          "uro:specifiedBuildingCoverageRate": -9999.0,
+          "uro:specifiedFloorAreaRate": -9999.0,
+          "uro:surveyYear": 2017
+        }
+      ],
+      "uro:BuildingIDAttribute": [
+        {
+          "uro:buildingID": "20202-bldg-151391",
+          "uro:prefecture": "長野県",
+          "uro:prefecture_code": "20",
+          "uro:city": "長野県松本市",
+          "uro:city_code": "20202"
+        }
+      ],
+      "gml:id": "bldg_cdae7007-112e-4934-a959-e7e6f19e194b",
+      "meshcode": "54371777",
+      "feature_type": "bldg:Building"
+    },
+    "core_creationDate": "2021-03-26",
+    "bldg_class": "普通建物",
+    "bldg_usage": "商業施設",
+    "bldg_yearOfConstruction": 1,
+    "bldg_measuredHeight": 5.0,
+    "uro_BuildingIDAttribute_uro_buildingID": "20202-bldg-151391",
+    "uro_BuildingIDAttribute_uro_prefecture": "長野県",
+    "uro_BuildingIDAttribute_uro_city": "長野県松本市",
+    "uro_BuildingDetailAttribute_uro_buildingStructureType": "不明",
+    "uro_BuildingDetailAttribute_uro_urbanPlanType": "都市計画区域",
+    "uro_BuildingDetailAttribute_uro_areaClassificationType": "市街化調整区域",
+    "uro_BuildingDetailAttribute_uro_districtsAndZonesType": "不明",
+    "uro_BuildingDetailAttribute_uro_landUseType": "商業用地（業務施設、商業施設、宿泊施設、商業系複合施設）",
+    "uro_BuildingDetailAttribute_uro_surveyYear": 2017,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "uro_lod1HeightType": "点群から取得_中央値",
+    "gen_1": 171,
+    "gen_2": "松本市大字寿小赤２５７５－１",
+    "gen_3": "ローソン／松本寿小赤店",
+    "gen_4": -47672.852,
+    "gen_5": 16491.094,
+    "gen_6": "コンビニ",
+    "gen_7": "2",
+    "gen_8": "2_コンビ",
+    "_lod": 1,
+    "_x": 137.97021867758582,
+    "_y": 36.14746422553657,
+    "_xmin": 137.97010691799733,
+    "_xmax": 137.97033043717434,
+    "_ymin": 36.14740347175148,
+    "_ymax": 36.14752497932165,
+    "_zmin": 670.699,
+    "_zmax": 675.299,
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "bldg_class",
+      "bldg_usage",
+      "bldg_yearOfConstruction",
+      "bldg_measuredHeight",
+      "uro_BuildingIDAttribute_uro_buildingID",
+      "uro_BuildingIDAttribute_uro_prefecture",
+      "uro_BuildingIDAttribute_uro_city",
+      "uro_BuildingDetailAttribute_uro_buildingStructureType",
+      "uro_BuildingDetailAttribute_uro_urbanPlanType",
+      "uro_BuildingDetailAttribute_uro_areaClassificationType",
+      "uro_BuildingDetailAttribute_uro_districtsAndZonesType",
+      "uro_BuildingDetailAttribute_uro_landUseType",
+      "uro_BuildingDetailAttribute_uro_surveyYear",
+      "uro_geometrySrcDescLod1",
+      "uro_lod1HeightType",
+      "gen_1",
+      "gen_2",
+      "gen_3",
+      "gen_4",
+      "gen_5",
+      "gen_6",
+      "gen_7",
+      "gen_8",
+      "_lod",
+      "_x",
+      "_y",
+      "_xmin",
+      "_xmax",
+      "_ymin",
+      "_ymax",
+      "_zmin",
+      "_zmax"
+    ]
+  }
+}
