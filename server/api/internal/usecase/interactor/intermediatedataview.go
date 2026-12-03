@@ -138,21 +138,21 @@ func (i *IntermediateDataView) renderOrJoin(
 
 	// Joining comes before taking a slot, so waiting for someone else's render
 	// never counts against the cap.
-	if r := i.renders.get(view); r != nil {
-		return r.wait(ctx)
-	}
-	live, err := i.claims.FindLive(ctx, view)
-	if err != nil {
-		return nil, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to look for a render in progress", err)
-	}
-	if live != nil {
-		return i.join(ctx, source, p, view, retry)
+	if res, answered, err := i.joinRunning(ctx, source, p, view, retry); answered {
+		return res, err
 	}
 
 	// The slot is taken before the claim, so a request the cap refuses never
 	// holds a claim that others would wait on.
 	done, err := i.planLimits.startRender(ctx, source.Workspace(), adapter.User(ctx))
 	if err != nil {
+		// A render of this view that started after the look above may hold the
+		// slot this request was refused, so it is joined rather than refused.
+		if errors.Is(err, interfaces.ErrConcurrentRenderLimit) {
+			if res, answered, err := i.joinRunning(ctx, source, p, view, retry); answered {
+				return res, err
+			}
+		}
 		return nil, err
 	}
 	holder := uuid.NewString()
@@ -169,6 +169,31 @@ func (i *IntermediateDataView) renderOrJoin(
 	r := i.renders.start(view)
 	go i.renderInBackground(ctx, p, view, holder, inputURI, r, done)
 	return r.wait(ctx)
+}
+
+// joinRunning waits for a render of the view that is running on any instance.
+// It reports whether it answered the request, which it does when it finds such
+// a render or cannot look for one.
+func (i *IntermediateDataView) joinRunning(
+	ctx context.Context,
+	source *job.Job,
+	p interfaces.RenderIntermediateDataViewParam,
+	view repo.ViewKey,
+	retry bool,
+) (*interfaces.IntermediateDataViewResult, bool, error) {
+	if r := i.renders.get(view); r != nil {
+		res, err := r.wait(ctx)
+		return res, true, err
+	}
+	live, err := i.claims.FindLive(ctx, view)
+	if err != nil {
+		return nil, true, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to look for a render in progress", err)
+	}
+	if live == nil {
+		return nil, false, nil
+	}
+	res, err := i.join(ctx, source, p, view, retry)
+	return res, true, err
 }
 
 // join waits for a render of the view that another API instance is running,

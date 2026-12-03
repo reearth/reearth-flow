@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,6 +57,7 @@ type scriptedClaims struct {
 	claimErr    error
 	releaseErr  error
 	beforeClaim func()
+	afterFind   func()
 	lookups     atomic.Int32
 }
 
@@ -64,7 +66,11 @@ func (c *scriptedClaims) FindLive(ctx context.Context, view repo.ViewKey) (*repo
 	if c.findErr != nil {
 		return nil, c.findErr
 	}
-	return c.ViewRenderClaim.FindLive(ctx, view)
+	live, err := c.ViewRenderClaim.FindLive(ctx, view)
+	if c.afterFind != nil {
+		c.afterFind()
+	}
+	return live, err
 }
 
 func (c *scriptedClaims) Claim(ctx context.Context, view repo.ViewKey, holder string, lifetime time.Duration) (bool, error) {
@@ -283,6 +289,36 @@ func TestIntermediateDataView_Render_JoinsARenderOnAnotherInstance(t *testing.T)
 	assert.Equal(t, featureview.StatusReady, res.got.Status)
 	assert.Zero(t, h.worker.calls)
 	assert.Empty(t, usage.keys, "a request that joins takes no slot")
+}
+
+func TestIntermediateDataView_Render_JoinsARenderThatFilledTheCap(t *testing.T) {
+	t.Parallel()
+
+	h := newViewHarness(t, job.StatusCompleted, true)
+	usage := h.limitRenders()
+	slot := renderSlotKey(h.source.Workspace(), viewTestUser.ID())
+	// A render elsewhere and a render of this view that starts just after this
+	// request looks for one fill the cap of two.
+	usage.counts = map[string]int64{slot: 2}
+	claims := h.scriptClaims()
+	view := h.view(gltfReq(42))
+	var once sync.Once
+	claims.afterFind = func() {
+		once.Do(func() {
+			_, _ = claims.ViewRenderClaim.Claim(context.Background(), view, "another instance", time.Minute)
+		})
+	}
+
+	out := h.renderAsync(viewTestContext(), gltfReq(42))
+	require.Eventually(t, func() bool { return claims.lookups.Load() >= 3 }, time.Second, time.Millisecond, "the refused request waits on the claim")
+	h.file.report = readyGLB(view.Key)
+	require.NoError(t, claims.ViewRenderClaim.Release(context.Background(), view, "another instance"))
+	res := <-out
+
+	require.NoError(t, res.err)
+	assert.Equal(t, featureview.StatusReady, res.got.Status)
+	assert.Zero(t, h.worker.calls)
+	assert.Equal(t, int64(2), usage.counts[slot], "the refused slot was given back")
 }
 
 func TestIntermediateDataView_Render_AnswersAJoinedFailureWithoutRetrying(t *testing.T) {
