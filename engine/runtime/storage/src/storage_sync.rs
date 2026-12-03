@@ -35,17 +35,23 @@ static SYNC_RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         .expect("failed to build the storage sync runtime")
 });
 
+/// Chunks [`Storage::stream_to_file_sync`] buffers between download and disk.
+const STREAM_BUFFER_CHUNKS: usize = 4;
+
 /// Runs `fut` on [`SYNC_RUNTIME`] and blocks the calling thread until it ends.
 fn block_on<T, F>(fut: F) -> Result<T>
 where
     T: Send + 'static,
     F: Future<Output = Result<T>> + Send + 'static,
 {
-    futures::executor::block_on(SYNC_RUNTIME.spawn(fut)).map_err(|err| {
-        object_store::Error::Generic {
-            store: "StorageSync",
-            source: Box::new(err),
-        }
+    join(SYNC_RUNTIME.spawn(fut))
+}
+
+/// Blocks the calling thread until a task on [`SYNC_RUNTIME`] ends.
+fn join<T>(task: tokio::task::JoinHandle<Result<T>>) -> Result<T> {
+    futures::executor::block_on(task).map_err(|err| object_store::Error::Generic {
+        store: "StorageSync",
+        source: Box::new(err),
     })?
 }
 
@@ -376,16 +382,12 @@ impl Storage {
                 Ok(())
             }
             _ => {
-                // Clone the file handle so ownership can move into the task.
-                // Both handles share the same underlying file and offset.
-                let mut dest_clone =
-                    dest.try_clone().map_err(|e| object_store::Error::Generic {
-                        store: "IoError",
-                        source: Box::new(e),
-                    })?;
+                // The runtime task only reads; the calling thread writes, so a
+                // slow disk never holds a runtime worker.
+                let (tx, mut rx) = tokio::sync::mpsc::channel(STREAM_BUFFER_CHUNKS);
                 let op = self.inner.clone();
                 let p = p.to_string();
-                block_on(async move {
+                let task = SYNC_RUNTIME.spawn(async move {
                     let reader = op
                         .reader(&p)
                         .await
@@ -403,15 +405,22 @@ impl Storage {
                                 source: Box::new(e),
                             })?
                     {
-                        dest_clone
-                            .write_all(&bs)
-                            .map_err(|e| object_store::Error::Generic {
-                                store: "IoError",
-                                source: Box::new(e),
-                            })?;
+                        if tx.send(bs).await.is_err() {
+                            break;
+                        }
                     }
                     Ok(())
-                })
+                });
+                while let Some(bs) = futures::executor::block_on(rx.recv()) {
+                    if let Err(e) = dest.write_all(&bs) {
+                        task.abort();
+                        return Err(object_store::Error::Generic {
+                            store: "IoError",
+                            source: Box::new(e),
+                        });
+                    }
+                }
+                join(task)
             }
         }
     }
