@@ -611,6 +611,9 @@ export const resolvers = {
 
     job: (_: any, args: { id: string }) => jobs.find((j) => j.id === args.id),
 
+    // Mock jobs carry no project, so no project has recent debug runs.
+    recentDebugRuns: () => [],
+
     latestProjectSnapshot: (_: any, args: { projectId: string }) => {
       // Mock project document
       return {
