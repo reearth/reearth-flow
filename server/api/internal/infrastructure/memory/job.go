@@ -312,6 +312,26 @@ func (r *Job) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job
 	return result, nil
 }
 
+func (r *Job) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	all, err := r.FindByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*job.Job, 0, len(all))
+	for _, j := range all {
+		if !j.StartedAt().Before(since) && r.f.CanRead(j.Workspace()) {
+			result = append(result, j)
+		}
+	}
+	sort.SliceStable(result, func(a, b int) bool {
+		return result[a].StartedAt().After(result[b].StartedAt())
+	})
+	if len(result) > limit {
+		result = result[:limit]
+	}
+	return result, nil
+}
+
 func (r *Job) RemoveByProject(ctx context.Context, projectID id.ProjectID) error {
 	r.lock.Lock()
 	defer r.lock.Unlock()

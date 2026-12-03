@@ -58,11 +58,19 @@ func (e *UsageLimitError) Error() string { return e.Err.Error() }
 
 func (e *UsageLimitError) Unwrap() error { return e.Err }
 
+const (
+	RecentDebugRunWindow = 24 * time.Hour
+	RecentDebugRunLimit  = 20
+)
+
 type Job interface {
 	Cancel(context.Context, id.JobID) (*job.Job, error)
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
 	FindByID(context.Context, id.JobID) (*job.Job, error)
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *PaginationParam, *string) ([]*job.Job, *PageBasedInfo, error)
+	// FindRecentDebugRuns returns the project's debug runs from the last
+	// RecentDebugRunWindow, newest first and at most RecentDebugRunLimit.
+	FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error)
 	GetStatus(context.Context, id.JobID) (job.Status, error)
 	// Refresh brings a job's stored status up to date with the worker, as the
 	// monitoring loop would, and returns the job as stored afterwards. It is

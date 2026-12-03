@@ -21,6 +21,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  PresenceAvatar,
 } from "@flow/components";
 import ConfirmationDialog from "@flow/features/ConfirmationDialog";
 import { useEditorContext } from "@flow/features/Editor/editorContext";
@@ -43,12 +44,14 @@ import { getJobStatusLabel } from "@flow/utils";
 import { copyToClipboard } from "@flow/utils/copyToClipboard";
 
 import {
-  DebugActiveRunsPopover,
+  DebugRunsPopover,
   DebugRunTimer,
   DebugStartPopover,
   DebugStopPopover,
   DebugWorkflowVariablesDialog,
 } from "./components";
+import type { DebugRunRunner } from "./components/debugRunRows";
+import { statusDotClass } from "./components/statusDotClass";
 import useHooks from "./hooks";
 
 const tooltipOffset = 6;
@@ -58,7 +61,8 @@ type Props = {
   selectedNodeIds: string[];
   edges?: Edge[];
   isSaving: boolean;
-  onDebugRunJoin?: (jobId: string, userName: string) => Promise<void>;
+  onDebugRunOpen?: (jobId: string, userName?: string) => Promise<void>;
+  onDebugRunShow?: (jobId: string | undefined) => Promise<void>;
   onDebugRunStart: () => Promise<void>;
   onDebugRunStartFromSelectedNode?: (
     node?: Node,
@@ -83,7 +87,8 @@ const DebugActionBar: React.FC<Props> = ({
   isSaving,
   customDebugRunWorkflowVariables,
   workflowVariableDefaults,
-  onDebugRunJoin,
+  onDebugRunOpen,
+  onDebugRunShow,
   onDebugRunStart,
   onDebugRunStartFromSelectedNode,
   onDebugRunStartToSelectedNode,
@@ -100,6 +105,8 @@ const DebugActionBar: React.FC<Props> = ({
     debugRunStarted,
     jobStatus,
     debugJob,
+    shownRunRunner,
+    isShowingOwnRun,
     handleDebugRunStart,
     handleDebugRunStop,
     handleShowDebugStartPopover,
@@ -109,6 +116,7 @@ const DebugActionBar: React.FC<Props> = ({
     handlePopoverClose,
     handleDebugRunReset,
   } = useHooks({
+    activeUsersDebugRuns,
     onDebugRunStart,
     onDebugRunStop,
     onResetDebugRunWorkflowVariables,
@@ -123,6 +131,7 @@ const DebugActionBar: React.FC<Props> = ({
         debugRunStarted={debugRunStarted}
         debugRunJob={debugJob}
         debugRunStatus={jobStatus}
+        shownRunRunner={shownRunRunner}
         selectedNodeIds={selectedNodeIds}
         edges={edges}
         isSaving={isSaving}
@@ -159,11 +168,17 @@ const DebugActionBar: React.FC<Props> = ({
         onClick={() => setShowClearConfirm(true)}
       />
       <ConfirmationDialog
-        title={t("Clear debug run?")}
-        description={t(
-          "This removes the debug run's results and intermediate data from the canvas, and resets debug run variable values to their defaults. To see the results again you will need to run the workflow again.",
-        )}
-        confirmLabel={t("Clear")}
+        title={isShowingOwnRun ? t("Clear debug run?") : t("Close this run?")}
+        description={
+          isShowingOwnRun
+            ? t(
+                "This removes the debug run's results and intermediate data from the canvas, and resets debug run variable values to their defaults. To see the results again you will need to run the workflow again.",
+              )
+            : t(
+                "This removes the run's results from the canvas and shows your own run again. You can open it again from Debug Runs.",
+              )
+        }
+        confirmLabel={isShowingOwnRun ? t("Clear") : t("Close")}
         isOpen={showClearConfirm}
         onClose={() => setShowClearConfirm(false)}
         onConfirm={async () => {
@@ -171,13 +186,13 @@ const DebugActionBar: React.FC<Props> = ({
           await handleDebugRunReset();
         }}
       />
-      <DebugActiveRunsPopover
+      <DebugRunsPopover
         activeUsersDebugRuns={activeUsersDebugRuns}
         showPopover={showOverlayElement}
-        onDebugRunJoin={onDebugRunJoin}
+        onDebugRunOpen={onDebugRunOpen}
+        onDebugRunShow={onDebugRunShow}
         onShowDebugRunsPopover={handleShowDebugActiveRunsPopover}
         onPopoverClose={handlePopoverClose}
-        onDebugRunStart={onDebugRunStart}
       />
       {showOverlayElement === "debugWorkflowVariables" && (
         <DebugWorkflowVariablesDialog
@@ -198,6 +213,7 @@ const StartButton: React.FC<{
   debugRunStarted: boolean;
   debugRunJob?: Job;
   debugRunStatus?: JobStatus;
+  shownRunRunner?: DebugRunRunner;
   selectedNodeIds: string[];
   edges?: Edge[];
   isSaving: boolean;
@@ -219,6 +235,7 @@ const StartButton: React.FC<{
   debugRunStarted,
   debugRunJob,
   debugRunStatus,
+  shownRunRunner,
   selectedNodeIds,
   edges,
   isSaving,
@@ -271,7 +288,12 @@ const StartButton: React.FC<{
                   isRunStale
                     ? t("Debug Cache is Stale")
                     : jobStatus
-                      ? getJobStatusLabel(jobStatus, t)
+                      ? shownRunRunner
+                        ? t("{{status}}: showing {{userName}}'s run", {
+                            status: getJobStatusLabel(jobStatus, t),
+                            userName: shownRunRunner.name,
+                          })
+                        : getJobStatusLabel(jobStatus, t)
                       : t("Start debug run of workflow")
                 }
                 tooltipOffset={tooltipOffset}
@@ -279,24 +301,21 @@ const StartButton: React.FC<{
                 icon={
                   debugRunStarted || jobStatus ? (
                     <div className="flex items-center gap-2">
+                      {shownRunRunner && (
+                        <PresenceAvatar
+                          user={{
+                            userName: shownRunRunner.name || "?",
+                            photoURL: shownRunRunner.photoURL,
+                            color: shownRunRunner.color ?? "",
+                          }}
+                        />
+                      )}
                       <div className="relative">
                         {isRunStale ? (
                           <WarningCircleIcon className="size-4 text-warning" />
                         ) : (
                           <div
-                            className={`${
-                              jobStatus === "completed"
-                                ? "bg-success"
-                                : jobStatus === "running"
-                                  ? "active-node-status"
-                                  : jobStatus === "cancelled"
-                                    ? "bg-warning"
-                                    : jobStatus === "failed"
-                                      ? "bg-destructive"
-                                      : jobStatus === "queued"
-                                        ? "queued-node-status"
-                                        : "bg-secondary"
-                            } size-3 rounded-full`}
+                            className={`${statusDotClass(jobStatus)} size-3 rounded-full`}
                           />
                         )}
                       </div>

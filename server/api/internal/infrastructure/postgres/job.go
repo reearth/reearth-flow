@@ -263,6 +263,27 @@ func (r *Job) FindByProject(ctx context.Context, pid id.ProjectID) ([]*job.Job, 
 	return js, nil
 }
 
+func (r *Job) FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	rows, err := pgxx.List(ctx, r.c.DB(ctx),
+		"SELECT "+jobColumns+" FROM jobs WHERE project_id = $1 AND debug = true AND mode <> 'preview-schema' AND started_at >= $2 ORDER BY started_at DESC LIMIT $3",
+		[]any{pid.String(), since, limit},
+		pgx.RowToStructByPos[gen.Job])
+	if err != nil {
+		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	js := make([]*job.Job, 0, len(rows))
+	for _, row := range rows {
+		j, err := jobFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if r.f.CanRead(j.Workspace()) {
+			js = append(js, j)
+		}
+	}
+	return js, nil
+}
+
 // RemoveByProject deletes debug jobs for a project (mirrors Mongo: {projectid, debug:true}).
 func (r *Job) RemoveByProject(ctx context.Context, pid id.ProjectID) error {
 	s := pid.String()

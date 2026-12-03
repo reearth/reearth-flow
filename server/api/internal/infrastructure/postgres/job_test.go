@@ -282,6 +282,10 @@ func TestJob_CountRunningByWorkspace(t *testing.T) {
 	repotest.JobCountRunning(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
 }
 
+func TestJob_FindRecentDebugByProject(t *testing.T) {
+	repotest.JobFindRecentDebugByProject(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
+}
+
 func TestJob_SaveIfRunningBelow(t *testing.T) {
 	repotest.JobSaveIfRunningBelow(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
 }
