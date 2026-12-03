@@ -153,6 +153,45 @@ describe("Version panel hooks", () => {
     expect(entry.get("name")?.toString()).toBe("previewed");
   });
 
+  test("a preview that answers after a newer selection is discarded", async () => {
+    // Rows stay clickable while a preview loads, so responses can arrive out
+    // of order.
+    const pending = new Map<number, (u: Uint8Array) => void>();
+    calls.getSnapshotState.mockImplementation(
+      (_: string, n: number) =>
+        new Promise<Uint8Array>((resolve) => pending.set(n, resolve)),
+    );
+    const yDoc = new Y.Doc();
+    const { result } = renderHook(() =>
+      useHooks({ projectId: "p1", yDoc, onDialogClose: () => {} }),
+    );
+
+    let first!: Promise<unknown>;
+    let second!: Promise<unknown>;
+    act(() => {
+      first = result.current.onSnapshotSelect(2);
+    });
+    act(() => {
+      second = result.current.onSnapshotSelect(3);
+    });
+    await act(async () => {
+      pending.get(3)?.(snapshotUpdate("three"));
+      await second;
+    });
+    await act(async () => {
+      pending.get(2)?.(snapshotUpdate("two"));
+      await first;
+    });
+
+    expect(result.current.selectedSnapshotNumber).toBe(3);
+    expect(result.current.isLoadingPreview).toBe(false);
+    await act(async () => {
+      await result.current.onSnapshotRestore();
+    });
+    const entry = yDoc.getMap("workflows").get("entry") as Y.Map<unknown>;
+    expect(entry.get("name")?.toString()).toBe("three");
+  });
+
   test("an evicted snapshot does not select or restore", async () => {
     // Retention evicts snapshots, so a listed row can be gone when clicked.
     calls.getSnapshotState.mockResolvedValue(undefined);

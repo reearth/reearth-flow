@@ -787,6 +787,45 @@ func TestSave_ManualSaveWithNothingNewClosesTheOpenRow(t *testing.T) {
 	}
 }
 
+func TestSave_FailedCloseOfTheOpenRowIsReturned(t *testing.T) {
+	t.Parallel()
+
+	t.Run("replace fails", func(t *testing.T) {
+		t.Parallel()
+
+		s, store, snaps, _, _ := foldSaver()
+		doc := newTestDoc(1)
+		if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+			t.Fatal(err)
+		}
+		snaps.mu.Lock()
+		snaps.failReplace = errors.New("gcs down")
+		snaps.mu.Unlock()
+		if _, err := s.Save(context.Background(), "p1", "save", doc.state); err == nil {
+			t.Fatal("Save(save) succeeded; a save that left the automatic row open must fail so it can be retried")
+		}
+		if v := snaps.all()[0]; v.Label != RunLabel {
+			t.Fatalf("label = %q; the failed close must not have changed the row", v.Label)
+		}
+	})
+
+	t.Run("latest fails", func(t *testing.T) {
+		t.Parallel()
+
+		s, store, snaps, _, _ := foldSaver()
+		doc := newTestDoc(1)
+		if _, err := saveEdit(t, s, store, doc, "alice", "a", RunLabel, 1); err != nil {
+			t.Fatal(err)
+		}
+		snaps.mu.Lock()
+		snaps.failLatest = errors.New("gcs down")
+		snaps.mu.Unlock()
+		if _, err := s.Save(context.Background(), "p1", "save", doc.state); err == nil {
+			t.Fatal("Save(save) succeeded; a save that could not check for an open row must fail so it can be retried")
+		}
+	})
+}
+
 func TestSave_ManualSaveOfHeldEditsClosesTheOpenRow(t *testing.T) {
 	t.Parallel()
 

@@ -40,6 +40,9 @@ export default ({
   const previewUpdatesRef = useRef<Awaited<
     ReturnType<typeof useGetProjectNamedSnapshot>
   > | null>(null);
+  // Counts selections, so a preview that answers after a newer selection is
+  // dropped instead of replacing the newer preview.
+  const previewRequestRef = useRef(0);
   const [previewDocYWorkflows, setPreviewDocYWorkflows] =
     useState<Y.Map<YWorkflow> | null>(null);
   const [selectedSnapshotNumber, setSelectedSnapshotNumber] = useState<
@@ -59,6 +62,8 @@ export default ({
 
   const onSnapshotSelect = useCallback(
     async (snapshotNumber: number) => {
+      const request = ++previewRequestRef.current;
+      const isCurrent = () => request === previewRequestRef.current;
       setSelectedSnapshotNumber(snapshotNumber);
       destroyPreview();
       setIsLoadingPreview(true);
@@ -68,6 +73,7 @@ export default ({
           projectId,
           snapshotNumber,
         );
+        if (!isCurrent()) return;
         if (!updates?.length) {
           // Retention evicts snapshots, so a listed row can be gone by the time
           // it is clicked. Say so rather than showing an unchanged canvas.
@@ -84,6 +90,7 @@ export default ({
         previewUpdatesRef.current = updates;
         setPreviewDocYWorkflows(previewDoc.getMap<YWorkflow>("workflows"));
       } catch (error) {
+        if (!isCurrent()) return;
         console.error("Snapshot preview failed:", error);
         setSelectedSnapshotNumber(null);
         toast({
@@ -91,7 +98,7 @@ export default ({
           variant: "destructive",
         });
       } finally {
-        setIsLoadingPreview(false);
+        if (isCurrent()) setIsLoadingPreview(false);
       }
     },
     [projectId, useGetProjectNamedSnapshot, destroyPreview, toast, t],

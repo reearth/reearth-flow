@@ -28,14 +28,21 @@ func (s *VersionStore) Save(ctx context.Context, room string, v versions.Version
 	if err != nil {
 		return 0, err
 	}
+	s.trim(ctx, room, v.Label)
+	return id, nil
+}
+
+// trim trims the snapshots of the class a version labelled label belongs to.
+// A failed trim is logged: the version is stored, and the next write trims
+// again.
+func (s *VersionStore) trim(ctx context.Context, room, label string) {
 	class := classVersion
-	if versions.IsAutomatic(v.Label) {
+	if versions.IsAutomatic(label) {
 		class = classAuto
 	}
 	if err := s.a.trimSnapshots(ctx, room, class, s.keep); err != nil {
-		s.a.log.Warn("trimming old versions failed", "room", room, "label", v.Label, "err", err)
+		s.a.log.Warn("trimming old versions failed", "room", room, "label", label, "err", err)
 	}
-	return id, nil
 }
 
 // Latest returns room's newest version; ok is false when it has none.
@@ -49,8 +56,13 @@ func (s *VersionStore) Attribute(ctx context.Context, room string, id int64, a v
 }
 
 // Replace overwrites room's version id with v, keeping its id; see
-// Adapter.ReplaceAttributedSnapshot. It does not trim: the row count is
-// unchanged.
+// Adapter.ReplaceAttributedSnapshot. It then trims v's class like Save: the
+// row count is unchanged, but closing an automatic row as a save moves it into
+// the class of saves.
 func (s *VersionStore) Replace(ctx context.Context, room string, id int64, v versions.Version) error {
-	return s.a.ReplaceAttributedSnapshot(ctx, room, id, v.Label, v.State, v.Attribution, v.FirstSavedAt)
+	if err := s.a.ReplaceAttributedSnapshot(ctx, room, id, v.Label, v.State, v.Attribution, v.FirstSavedAt); err != nil {
+		return err
+	}
+	s.trim(ctx, room, v.Label)
+	return nil
 }

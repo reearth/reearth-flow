@@ -429,6 +429,31 @@ func TestTrimSnapshots_RunVersionsNeverEvictSaves(t *testing.T) {
 	}
 }
 
+func TestTrimSnapshots_ClosingAnAutomaticRowTrimsItsNewClass(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	a := newVersionAdapter(t)
+	vs := a.Versions(1)
+	if _, err := vs.Save(ctx, "room", versions.Version{Label: "save", State: []byte("s1")}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := vs.Save(ctx, "room", versions.Version{Label: versions.RunLabel, State: []byte("s2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Ctrl+S that found nothing new closes the run row as a save.
+	if err := vs.Replace(ctx, "room", id, versions.Version{Label: "save", State: []byte("s2")}); err != nil {
+		t.Fatal(err)
+	}
+	if n := labelCounts(t, a); n["save"] != 1 || n[versions.RunLabel] != 0 {
+		t.Fatalf("counts = %v; the closed row joins the saves, which must stay within keep", n)
+	}
+	if latest, _, _ := vs.Latest(ctx, "room"); latest.ID != id {
+		t.Fatalf("latest = %d; the trim must keep the row just closed (%d)", latest.ID, id)
+	}
+}
+
 func TestClassOf_UserNamedRunIsOther(t *testing.T) {
 	t.Parallel()
 

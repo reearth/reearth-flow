@@ -312,8 +312,12 @@ func (s *Saver) save(ctx context.Context, room, label string, state func(context
 	}
 	if !ok {
 		// Nothing new, but a save or a deployment still marks the state the user
-		// chose: the open automatic row holding it must not be folded over.
-		s.closeOpenRow(ctx, room, label)
+		// chose: the open automatic row holding it must not be folded over. A
+		// failure is returned so the caller can retry before a later automatic
+		// version overwrites that row.
+		if err := s.closeOpenRow(ctx, room, label); err != nil {
+			return Result{}, err
+		}
 		return Result{}, nil
 	}
 	putBack := func(r Record, cause error) {
@@ -429,23 +433,19 @@ func (s *Saver) open(latest StoredVersion) bool {
 
 // closeOpenRow closes room's newest version as label when it is an open
 // automatic row, for a save or deployment that found nothing new: that row
-// already holds the state the user chose. Failures are logged; the save itself
-// had nothing to do.
-func (s *Saver) closeOpenRow(ctx context.Context, room, label string) {
+// already holds the state the user chose.
+func (s *Saver) closeOpenRow(ctx context.Context, room, label string) error {
 	if IsAutomatic(label) || s.MergeWindow <= 0 {
-		return
+		return nil
 	}
 	latest, ok, err := s.Snapshots.Latest(ctx, room)
 	if err != nil {
-		s.log().Warn("reading the newest version to close it failed", "room", room, "label", label, "err", err)
-		return
+		return fmt.Errorf("versions: read the newest version to close it: %w", err)
 	}
 	if !ok || !s.open(latest) {
-		return
+		return nil
 	}
-	if err := s.close(ctx, room, label, latest, latest.Attribution); err != nil {
-		s.log().Warn("closing the open automatic version failed", "room", room, "label", label, "err", err)
-	}
+	return s.close(ctx, room, label, latest, latest.Attribution)
 }
 
 // close relabels latest, an open automatic row, as the manual label, crediting
