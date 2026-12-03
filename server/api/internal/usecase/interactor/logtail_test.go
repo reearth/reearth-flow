@@ -2,6 +2,7 @@ package interactor
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -16,8 +17,9 @@ import (
 )
 
 type fakeLiveStream struct {
-	entries []string
-	mu      sync.Mutex
+	entries  []string
+	failNext int
+	mu       sync.Mutex
 }
 
 func (f *fakeLiveStream) add(e ...string) {
@@ -26,9 +28,19 @@ func (f *fakeLiveStream) add(e ...string) {
 	f.entries = append(f.entries, e...)
 }
 
+func (f *fakeLiveStream) failReads(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failNext = n
+}
+
 func (f *fakeLiveStream) read(_ context.Context, _ id.JobID, cursor string) ([]string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failNext > 0 {
+		f.failNext--
+		return nil, "", errors.New("store unavailable")
+	}
 	n := 0
 	if cursor != "" {
 		n, _ = strconv.Atoi(cursor)
@@ -44,6 +56,7 @@ func newTestTail(t *testing.T, status job.Status) (*logTail[string], *fakeLiveSt
 	store := &fakeLiveStream{}
 	tail := newLogTail("test", &mockJobRepo{job: j}, subscription.NewBroker[string](subscription.DefaultMaxQueue), store.read)
 	tail.interval = 5 * time.Millisecond
+	tail.drain = 50 * time.Millisecond
 	return tail, store, j.ID()
 }
 
@@ -95,14 +108,50 @@ func TestLogTail_LateJoinerGetsEarlierEntries(t *testing.T) {
 	assert.Equal(t, 1, watcherCount(tail))
 }
 
-func TestLogTail_TerminalJobFlushesAndStops(t *testing.T) {
+func TestLogTail_TerminalJobDrainsThenStops(t *testing.T) {
 	tail, store, jobID := newTestTail(t, job.StatusCompleted)
 	store.add("last line")
 
 	ch := tail.subscribe(context.Background(), jobID)
 	defer tail.unsubscribe(jobID, ch)
 	receive(t, ch, "last line")
+
+	// Committed before the job ended but readable only after it.
+	store.add("settled after the end")
+	receive(t, ch, "settled after the end")
 	assert.Eventually(t, func() bool { return watcherCount(tail) == 0 }, 2*time.Second, time.Millisecond)
+}
+
+func TestLogTail_CatchUpRetriesAfterReadError(t *testing.T) {
+	tail, store, jobID := newTestTail(t, job.StatusRunning)
+	store.add("a")
+
+	first := tail.subscribe(context.Background(), jobID)
+	defer tail.unsubscribe(jobID, first)
+	receive(t, first, "a")
+
+	store.failReads(2)
+	second := tail.subscribe(context.Background(), jobID)
+	defer tail.unsubscribe(jobID, second)
+	receive(t, second, "a")
+}
+
+func TestLogTail_BacklogLargerThanQueueIsDelivered(t *testing.T) {
+	tail, store, jobID := newTestTail(t, job.StatusRunning)
+	tail.broker = subscription.NewBroker[string](10)
+	want := make([]string, 25)
+	for i := range want {
+		want[i] = strconv.Itoa(i)
+	}
+	store.add(want...)
+
+	first := tail.subscribe(context.Background(), jobID)
+	defer tail.unsubscribe(jobID, first)
+	receive(t, first, want...)
+
+	second := tail.subscribe(context.Background(), jobID)
+	defer tail.unsubscribe(jobID, second)
+	receive(t, second, want...)
 }
 
 func TestLogTail_ResubscribeChurnKeepsDelivering(t *testing.T) {

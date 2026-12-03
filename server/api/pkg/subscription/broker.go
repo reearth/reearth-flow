@@ -23,6 +23,7 @@ func (b *Broker[T]) Subscribe(key string) chan T {
 	s := &subscriber[T]{
 		out:  make(chan T),
 		wake: make(chan struct{}, 1),
+		room: make(chan struct{}, 1),
 		done: make(chan struct{}),
 	}
 	go s.pump()
@@ -58,15 +59,27 @@ func (b *Broker[T]) Notify(key string, items []T) {
 	}
 }
 
-func (b *Broker[T]) Send(key string, ch chan T, items []T) {
-	if len(items) == 0 {
-		return
+// Deliver queues items for one subscriber, waiting for room instead of overflowing, and filling at most
+// half its queue so live items still fit. It reports false if the subscriber is gone.
+func (b *Broker[T]) Deliver(key string, ch chan T, items []T) bool {
+	b.mu.Lock()
+	s, ok := b.subs[key][ch]
+	b.mu.Unlock()
+	if !ok {
+		return false
 	}
+	return s.pushWait(items, max(b.maxQueue/2, 1))
+}
+
+// Channels returns key's current subscribers.
+func (b *Broker[T]) Channels(key string) []chan T {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if s, ok := b.subs[key][ch]; ok && !s.push(items, b.maxQueue) {
-		b.removeLocked(key, ch, s)
+	chs := make([]chan T, 0, len(b.subs[key]))
+	for ch := range b.subs[key] {
+		chs = append(chs, ch)
 	}
+	return chs
 }
 
 func (b *Broker[T]) CountSubscribers(key string) int {
@@ -86,6 +99,7 @@ func (b *Broker[T]) removeLocked(key string, ch chan T, s *subscriber[T]) {
 type subscriber[T any] struct {
 	out   chan T
 	wake  chan struct{}
+	room  chan struct{}
 	done  chan struct{}
 	queue []T
 	mu    sync.Mutex
@@ -100,12 +114,36 @@ func (s *subscriber[T]) push(items []T, maxQueue int) bool {
 	}
 	s.queue = append(s.queue, items...)
 	s.mu.Unlock()
+	signal(s.wake)
+	return true
+}
 
-	select {
-	case s.wake <- struct{}{}:
-	default:
+// pushWait queues items while keeping the queue at most limit long, and reports false if the subscriber closes first.
+func (s *subscriber[T]) pushWait(items []T, limit int) bool {
+	for len(items) > 0 {
+		s.mu.Lock()
+		if n := min(limit-len(s.queue), len(items)); n > 0 {
+			s.queue = append(s.queue, items[:n]...)
+			items = items[n:]
+			s.mu.Unlock()
+			signal(s.wake)
+			continue
+		}
+		s.mu.Unlock()
+		select {
+		case <-s.room:
+		case <-s.done:
+			return false
+		}
 	}
 	return true
+}
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 func (s *subscriber[T]) pump() {
@@ -127,6 +165,7 @@ func (s *subscriber[T]) pump() {
 		s.queue[0] = zero
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
+		signal(s.room)
 
 		select {
 		case s.out <- item:

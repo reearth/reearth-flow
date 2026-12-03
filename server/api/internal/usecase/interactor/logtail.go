@@ -12,7 +12,12 @@ import (
 	reearth_log "github.com/reearth/reearthx/log"
 )
 
-const defaultLogTailInterval = 15 * time.Second
+const (
+	defaultLogTailInterval = 15 * time.Second
+	// defaultLogTailDrain outlasts the Postgres reader's 5s hold-back, so rows committed before a job
+	// ended are still delivered.
+	defaultLogTailDrain = 10 * time.Second
+)
 
 type logTailReader[T any] func(ctx context.Context, jobID id.JobID, cursor string) ([]T, string, error)
 
@@ -25,6 +30,7 @@ type logTail[T any] struct {
 	watchers map[string]struct{}
 	name     string
 	interval time.Duration
+	drain    time.Duration
 	mu       sync.Mutex
 }
 
@@ -36,6 +42,7 @@ func newLogTail[T any](name string, jobRepo repo.Job, broker *subscription.Broke
 		read:     read,
 		watchers: make(map[string]struct{}),
 		interval: defaultLogTailInterval,
+		drain:    defaultLogTailDrain,
 	}
 }
 
@@ -61,18 +68,29 @@ func (t *logTail[T]) unsubscribe(jobID id.JobID, ch chan T) {
 }
 
 func (t *logTail[T]) catchUp(ctx context.Context, jobID id.JobID, ch chan T) {
-	items, _, err := t.read(ctx, jobID, "")
-	if err != nil {
-		reearth_log.Warnfc(ctx, "%s: failed to read earlier entries for a new subscriber: %v", t.name, err)
-		return
+	for {
+		items, _, err := t.read(ctx, jobID, "")
+		if err == nil {
+			t.broker.Deliver(jobID.String(), ch, items)
+			return
+		}
+		reearth_log.Warnfc(ctx, "%s: failed to read earlier entries for a new subscriber, retrying: %v", t.name, err)
+		select {
+		case <-time.After(t.interval):
+		case <-ctx.Done():
+			return
+		}
 	}
-	t.broker.Send(jobID.String(), ch, items)
 }
 
+// watch stops when the job has no subscribers, or at the first successful read drain after the job was seen terminal.
+// Its first successful read is the backlog for the subscribers present then.
 func (t *logTail[T]) watch(jobID id.JobID) {
 	ctx := context.Background()
 	key := jobID.String()
 	cursor := ""
+	first := true
+	var terminalAt time.Time
 
 	ticker := time.NewTicker(t.interval)
 	defer ticker.Stop()
@@ -82,25 +100,34 @@ func (t *logTail[T]) watch(jobID id.JobID) {
 			return
 		}
 
-		terminal := false
-		if j, err := t.jobRepo.FindByID(ctx, jobID); err != nil {
-			reearth_log.Warnfc(ctx, "%s: failed to get job status: %v", t.name, err)
-		} else if j != nil {
-			s := j.Status()
-			terminal = s == job.StatusCompleted || s == job.StatusFailed || s == job.StatusCancelled
+		if terminalAt.IsZero() {
+			if j, err := t.jobRepo.FindByID(ctx, jobID); err != nil {
+				reearth_log.Warnfc(ctx, "%s: failed to get job status: %v", t.name, err)
+			} else if j != nil {
+				s := j.Status()
+				if s == job.StatusCompleted || s == job.StatusFailed || s == job.StatusCancelled {
+					terminalAt = time.Now()
+				}
+			}
 		}
 
 		items, next, err := t.read(ctx, jobID, cursor)
 		if err != nil {
 			reearth_log.Warnfc(ctx, "%s: failed to read new entries: %v", t.name, err)
 		} else {
-			t.broker.Notify(key, items)
+			if first {
+				for _, ch := range t.broker.Channels(key) {
+					t.broker.Deliver(key, ch, items)
+				}
+				first = false
+			} else {
+				t.broker.Notify(key, items)
+			}
 			cursor = next
-		}
-
-		if terminal && err == nil {
-			t.stop(key)
-			return
+			if !terminalAt.IsZero() && time.Since(terminalAt) >= t.drain {
+				t.stop(key)
+				return
+			}
 		}
 
 		<-ticker.C

@@ -309,6 +309,10 @@ func TestLogInteractor_StopsMonitoringWhenJobCompleted(t *testing.T) {
 	ctx = adapter.AttachUser(ctx, mockUser)
 
 	t.Run("monitoring stops when job is completed", func(t *testing.T) {
+		tail := li.(*LogInteractor).tail
+		tail.interval = 10 * time.Millisecond
+		tail.drain = 10 * time.Millisecond
+
 		ch, err := li.Subscribe(ctx, completedJob.ID())
 		if err != nil {
 			t.Fatal(err)

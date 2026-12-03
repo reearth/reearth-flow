@@ -119,10 +119,12 @@ func TestUsecaseContainer_SharedAcrossRequests_LogPollerIsNotDuplicated(t *testi
 	defer func() { _ = sub2.Close() }()
 
 	// The poller's first read and the second subscriber's catch-up read happen
-	// at subscribe time; that is not the behaviour under test, so let it
-	// settle first.
-	time.Sleep(500 * time.Millisecond)
-	afterSubscribe := redisGateway.readLogsCalls.Load()
+	// at subscribe time; that is not the behaviour under test, so wait for both.
+	var afterSubscribe int64
+	require.Eventually(t, func() bool {
+		afterSubscribe = redisGateway.readLogsCalls.Load()
+		return afterSubscribe >= 2
+	}, 5*time.Second, 10*time.Millisecond, "expected the poller's first read and the catch-up read")
 
 	// Wait for the first monitoring tick (internal/usecase/interactor/logtail.go,
 	// 15s ticker) rather than sleeping a fixed window: this is both faster in
