@@ -27,13 +27,13 @@ func (r *editCountingProjectRepo) RecordEdit(ctx context.Context, pid id.Project
 }
 
 type parameterEditTest struct {
+	before  time.Time
 	i       interfaces.Parameter
 	ctx     context.Context
 	r       *repo.Container
-	pid     id.ProjectID
 	counter *editCountingProjectRepo
 	params  []*parameter.Parameter
-	before  time.Time
+	pid     id.ProjectID
 }
 
 // setupParameterEditTest declares variables "a" and "b", then resets the
@@ -85,30 +85,30 @@ func TestParameter_MutationsRecordProjectEdit(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name string
 		run  func(tt *parameterEditTest) error
+		name string
 	}{
-		{"declare", func(tt *parameterEditTest) error {
+		{name: "declare", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.DeclareParameter(tt.ctx, interfaces.DeclareParameterParam{ProjectID: tt.pid, Name: "c", Type: parameter.TypeText})
 			return err
 		}},
-		{"update", func(tt *parameterEditTest) error {
+		{name: "update", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.UpdateParameter(tt.ctx, interfaces.UpdateParameterParam{ParamID: tt.params[0].ID(), NameValue: "renamed", TypeValue: parameter.TypeText})
 			return err
 		}},
-		{"reorder", func(tt *parameterEditTest) error {
+		{name: "reorder", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.UpdateParameterOrder(tt.ctx, interfaces.UpdateParameterOrderParam{ProjectID: tt.pid, ParamID: tt.params[0].ID(), NewIndex: 1})
 			return err
 		}},
-		{"remove", func(tt *parameterEditTest) error {
+		{name: "remove", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.RemoveParameter(tt.ctx, tt.params[0].ID())
 			return err
 		}},
-		{"remove several", func(tt *parameterEditTest) error {
+		{name: "remove several", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.RemoveParameters(tt.ctx, id.ParameterIDList{tt.params[0].ID(), tt.params[1].ID()})
 			return err
 		}},
-		{"batch of every kind", func(tt *parameterEditTest) error {
+		{name: "batch of every kind", run: func(tt *parameterEditTest) error {
 			_, err := tt.i.UpdateParameters(tt.ctx, interfaces.UpdateParametersParam{
 				ProjectID: tt.pid,
 				Creates:   []interfaces.DeclareParameterParam{{Name: "c", Type: parameter.TypeText}},
