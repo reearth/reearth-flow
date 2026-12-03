@@ -135,6 +135,7 @@ impl GcsMock {
                 .disable_config_load()
                 .disable_vm_metadata()
                 .skip_signature(),
+            true,
         )
         .unwrap();
         Storage::new(Uri::for_test("gs://test-bucket"), operator)

@@ -57,28 +57,25 @@ pub(crate) fn resolve_operator(uri: &Uri) -> Result<Operator> {
     reearth_flow_common::tls::install_crypto_provider();
     opendal_http_transport_reqwest::install_default();
     match uri.protocol() {
-        Protocol::File => build_operator(init_fs_operator(uri)),
-        Protocol::Ram => build_operator(init_memory_operator()),
-        Protocol::Google => build_operator(init_gcs_operator(uri)),
-        Protocol::Http => build_operator(init_http_operator(uri)),
-        Protocol::Https => build_operator(init_https_operator(uri)),
+        Protocol::File => build_operator(init_fs_operator(uri), false),
+        Protocol::Ram => build_operator(init_memory_operator(), false),
+        Protocol::Google => build_operator(init_gcs_operator(uri), true),
+        Protocol::Http => build_operator(init_http_operator(uri), true),
+        Protocol::Https => build_operator(init_https_operator(uri), true),
     }
 }
 
-pub(crate) fn build_operator<B: Builder>(builder: B) -> Result<Operator> {
-    let ob = Operator::new(builder)?;
-    let op = ob
-        .layer(
-            TimeoutLayer::new()
-                // Return timeout error if the operation failed to finish in
-                // 10s
-                .with_timeout(Duration::from_secs(30))
-                // Return timeout error if the operation failed to finish in
-                // 5s
-                .with_io_timeout(Duration::from_secs(30)),
-        )
-        // Add retry
-        .layer(
+/// `retry` adds a [`RetryLayer`]. Use it only for remote backends.
+pub(crate) fn build_operator<B: Builder>(builder: B, retry: bool) -> Result<Operator> {
+    let op = Operator::new(builder)?.layer(
+        TimeoutLayer::new()
+            // Timeout for non-IO operations such as stat, delete and list.
+            .with_timeout(Duration::from_secs(30))
+            // Timeout for each IO call, e.g. writing one chunk.
+            .with_io_timeout(Duration::from_secs(30)),
+    );
+    let op = if retry {
+        op.layer(
             RetryLayer::new()
                 .with_jitter()
                 .with_notify(|event: RetryEvent<'_>| {
@@ -92,9 +89,12 @@ pub(crate) fn build_operator<B: Builder>(builder: B) -> Result<Operator> {
                     );
                 }),
         )
+    } else {
+        op
+    };
+    Ok(op
         .layer(LoggingLayer::new(StorageLoggingInterceptor))
-        .layer(MetricsLayer::default());
-    Ok(op)
+        .layer(MetricsLayer::default()))
 }
 
 /// init_fs_operator will init a opendal fs operator.
@@ -144,4 +144,126 @@ fn init_http_operator(uri: &Uri) -> impl Builder + use<> {
     builder
         .endpoint(&format!("http://{}", uri.root()))
         .root("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use opendal::raw::*;
+    use opendal::{Capability, Error, ErrorKind, OperationContext};
+
+    use super::*;
+
+    #[derive(Clone, Debug, Default)]
+    struct FlakyBuilder {
+        attempts: Arc<AtomicUsize>,
+    }
+
+    impl Builder for FlakyBuilder {
+        type Config = ();
+
+        fn build(self) -> opendal::Result<impl Service> {
+            Ok(FlakyService {
+                attempts: self.attempts,
+            })
+        }
+    }
+
+    #[derive(Debug)]
+    struct FlakyService {
+        attempts: Arc<AtomicUsize>,
+    }
+
+    fn unsupported<T>() -> opendal::Result<T> {
+        Err(Error::new(ErrorKind::Unsupported, "unsupported"))
+    }
+
+    impl Service for FlakyService {
+        type Reader = ();
+        type Writer = ();
+        type Lister = ();
+        type Deleter = ();
+        type Copier = ();
+        type Composer = ();
+
+        fn info(&self) -> ServiceInfo {
+            ServiceInfo::with_scheme("flaky")
+        }
+
+        fn capability(&self) -> Capability {
+            Capability {
+                stat: true,
+                ..Default::default()
+            }
+        }
+
+        async fn create_dir(
+            &self,
+            _: &OperationContext,
+            _: &str,
+            _: OpCreateDir,
+        ) -> opendal::Result<RpCreateDir> {
+            unsupported()
+        }
+
+        async fn stat(&self, _: &OperationContext, _: &str, _: OpStat) -> opendal::Result<RpStat> {
+            self.attempts.fetch_add(1, Ordering::SeqCst);
+            Err(Error::new(ErrorKind::Unexpected, "stalled").set_temporary())
+        }
+
+        fn read(&self, _: &OperationContext, _: &str, _: OpRead) -> opendal::Result<()> {
+            unsupported()
+        }
+
+        fn write(&self, _: &OperationContext, _: &str, _: OpWrite) -> opendal::Result<()> {
+            unsupported()
+        }
+
+        fn delete(&self, _: &OperationContext) -> opendal::Result<()> {
+            unsupported()
+        }
+
+        fn list(&self, _: &OperationContext, _: &str, _: OpList) -> opendal::Result<()> {
+            unsupported()
+        }
+
+        fn copy(&self, _: &OperationContext, _: &str, _: &str, _: OpCopy) -> opendal::Result<()> {
+            unsupported()
+        }
+
+        async fn rename(
+            &self,
+            _: &OperationContext,
+            _: &str,
+            _: &str,
+            _: OpRename,
+        ) -> opendal::Result<RpRename> {
+            unsupported()
+        }
+
+        async fn presign(
+            &self,
+            _: &OperationContext,
+            _: &str,
+            _: OpPresign,
+        ) -> opendal::Result<RpPresign> {
+            unsupported()
+        }
+    }
+
+    async fn stat_attempts(retry: bool) -> usize {
+        let builder = FlakyBuilder::default();
+        let attempts = builder.attempts.clone();
+        let operator = build_operator(builder, retry).unwrap();
+        operator.stat("file").await.unwrap_err();
+        attempts.load(Ordering::SeqCst)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_retrying_operators_retry_temporary_errors() {
+        assert_eq!(stat_attempts(false).await, 1);
+        assert!(stat_attempts(true).await > 1);
+    }
 }
