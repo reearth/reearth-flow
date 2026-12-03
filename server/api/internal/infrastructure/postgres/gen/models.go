@@ -256,6 +256,16 @@ type Trigger struct {
 	LastRefusalRetryUntil *time.Time
 }
 
+type ViewRenderClaim struct {
+	JobID   string
+	FileID  string
+	ViewKey string
+	// random per render; only the holder releases the claim
+	Holder    string
+	StartedAt time.Time
+	ExpiresAt time.Time
+}
+
 type WorkerConfig struct {
 	ID                    string
 	MachineType           *string
