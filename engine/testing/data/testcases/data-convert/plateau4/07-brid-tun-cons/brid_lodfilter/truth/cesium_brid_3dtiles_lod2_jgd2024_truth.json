@@ -33,11 +33,11 @@
       "meshcode": "53393680",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-15",
-    "brid__class": "不明",
-    "brid__function": "不明",
-    "uro__geometrySrcDescLod1": "未作成",
-    "uro__lodType": "道路橋、桟道橋及び鉄道橋は、床版及び主桁によって、厚みと高さをもった立体として表現する。橋脚などの構造上不可欠な部材を表現してもよい。横断歩道橋、ペデストリアンデッキ及び跨線橋は、本体（上部工、階段及び踊り場）を、それぞれを厚みと高さを持った立体として表現する。上部工、階段及び踊り場は分けて取得できる。階段の個々の段は取得せず、下端と上端を結んだ面として表現する。",
+    "core_creationDate": "2024-03-15",
+    "brid_class": "不明",
+    "brid_function": "不明",
+    "uro_geometrySrcDescLod1": "未作成",
+    "uro_lodType": "道路橋、桟道橋及び鉄道橋は、床版及び主桁によって、厚みと高さをもった立体として表現する。橋脚などの構造上不可欠な部材を表現してもよい。横断歩道橋、ペデストリアンデッキ及び跨線橋は、本体（上部工、階段及び踊り場）を、それぞれを厚みと高さを持った立体として表現する。上部工、階段及び踊り場は分けて取得できる。階段の個々の段は取得せず、下端と上端を結んだ面として表現する。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -45,11 +45,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__class",
-      "brid__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "brid_class",
+      "brid_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "brid_67b209ad-0344-4718-bfeb-0b2d77920464": {
@@ -86,11 +86,11 @@
       "meshcode": "53393680",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-15",
-    "brid__class": "不明",
-    "brid__function": "不明",
-    "uro__geometrySrcDescLod1": "未作成",
-    "uro__lodType": "道路橋、桟道橋及び鉄道橋は、床版及び主桁によって、厚みと高さをもった立体として表現する。橋脚などの構造上不可欠な部材を表現してもよい。横断歩道橋、ペデストリアンデッキ及び跨線橋は、本体（上部工、階段及び踊り場）を、それぞれを厚みと高さを持った立体として表現する。上部工、階段及び踊り場は分けて取得できる。階段の個々の段は取得せず、下端と上端を結んだ面として表現する。",
+    "core_creationDate": "2024-03-15",
+    "brid_class": "不明",
+    "brid_function": "不明",
+    "uro_geometrySrcDescLod1": "未作成",
+    "uro_lodType": "道路橋、桟道橋及び鉄道橋は、床版及び主桁によって、厚みと高さをもった立体として表現する。橋脚などの構造上不可欠な部材を表現してもよい。横断歩道橋、ペデストリアンデッキ及び跨線橋は、本体（上部工、階段及び踊り場）を、それぞれを厚みと高さを持った立体として表現する。上部工、階段及び踊り場は分けて取得できる。階段の個々の段は取得せず、下端と上端を結んだ面として表現する。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -98,11 +98,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__class",
-      "brid__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "brid_class",
+      "brid_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

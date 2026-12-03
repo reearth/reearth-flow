@@ -59,9 +59,9 @@
       "meshcode": "54400098",
       "feature_type": "frn:CityFurniture"
     },
-    "core__creationDate": "2024-03-19",
-    "uro__geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
-    "uro__lodType": "都市設備の主要な部分同士の接続部を表現する。",
+    "core_creationDate": "2024-03-19",
+    "uro_geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
+    "uro_lodType": "都市設備の主要な部分同士の接続部を表現する。",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -69,9 +69,9 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "frn_d8a189a1-809b-439c-b36b-fc8bc3885ae6": {
@@ -134,9 +134,9 @@
       "meshcode": "54400098",
       "feature_type": "frn:CityFurniture"
     },
-    "core__creationDate": "2024-03-19",
-    "uro__geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
-    "uro__lodType": "都市設備の主要な部分同士の接続部を表現する。",
+    "core_creationDate": "2024-03-19",
+    "uro_geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
+    "uro_lodType": "都市設備の主要な部分同士の接続部を表現する。",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -144,9 +144,9 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "frn_554186af-c9dd-46c1-8e84-5d06ca597114": {
@@ -209,9 +209,9 @@
       "meshcode": "54400098",
       "feature_type": "frn:CityFurniture"
     },
-    "core__creationDate": "2024-03-19",
-    "uro__geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
-    "uro__lodType": "都市設備の主要な部分同士の接続部を表現する。",
+    "core_creationDate": "2024-03-19",
+    "uro_geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
+    "uro_lodType": "都市設備の主要な部分同士の接続部を表現する。",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -219,9 +219,9 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "frn_8aa45471-55f1-430f-b425-1717a7019f0d": {
@@ -284,9 +284,9 @@
       "meshcode": "54400098",
       "feature_type": "frn:CityFurniture"
     },
-    "core__creationDate": "2024-03-19",
-    "uro__geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
-    "uro__lodType": "都市設備の主要な部分同士の接続部を表現する。",
+    "core_creationDate": "2024-03-19",
+    "uro_geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
+    "uro_lodType": "都市設備の主要な部分同士の接続部を表現する。",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -294,9 +294,9 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "frn_16f9ecd6-38a3-47c9-9d02-17597f4d5038": {
@@ -359,9 +359,9 @@
       "meshcode": "54400098",
       "feature_type": "frn:CityFurniture"
     },
-    "core__creationDate": "2024-03-19",
-    "uro__geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
-    "uro__lodType": "都市設備の主要な部分同士の接続部を表現する。",
+    "core_creationDate": "2024-03-19",
+    "uro_geometrySrcDescLod1": "（公共測量又は基本測量ではない）空中写真測量の測量成果",
+    "uro_lodType": "都市設備の主要な部分同士の接続部を表現する。",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -369,9 +369,9 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

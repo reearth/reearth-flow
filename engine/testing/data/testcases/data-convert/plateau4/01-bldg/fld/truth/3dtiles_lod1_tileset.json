@@ -5,64 +5,64 @@
   "city_name": {},
   "gml_id": {},
   "attributes": {},
-  "core__creationDate": {
+  "core_creationDate": {
     "name": "core:creationDate"
   },
-  "bldg__class": {
+  "bldg_class": {
     "name": "bldg:class"
   },
-  "bldg__usage": {
+  "bldg_usage": {
     "name": "bldg:usage"
   },
-  "bldg__measuredHeight": {
+  "bldg_measuredHeight": {
     "minimum": 3.4,
     "maximum": 11.4,
     "name": "bldg:measuredHeight"
   },
-  "bldg__storeysAboveGround": {
+  "bldg_storeysAboveGround": {
     "minimum": 1,
     "maximum": 3,
     "name": "bldg:storeysAboveGround"
   },
-  "uro__BuildingIDAttribute_uro__buildingID": {
+  "uro_BuildingIDAttribute_uro_buildingID": {
     "name": "uro:BuildingIDAttribute_uro:buildingID"
   },
-  "uro__BuildingIDAttribute_uro__prefecture": {
+  "uro_BuildingIDAttribute_uro_prefecture": {
     "name": "uro:BuildingIDAttribute_uro:prefecture"
   },
-  "uro__BuildingIDAttribute_uro__city": {
+  "uro_BuildingIDAttribute_uro_city": {
     "name": "uro:BuildingIDAttribute_uro:city"
   },
-  "uro__BuildingDetailAttribute_uro__totalFloorArea": {
+  "uro_BuildingDetailAttribute_uro_totalFloorArea": {
     "minimum": 62.565,
     "maximum": 193.614,
     "name": "uro:BuildingDetailAttribute_uro:totalFloorArea"
   },
-  "uro__BuildingDetailAttribute_uro__buildingFootprintArea": {
+  "uro_BuildingDetailAttribute_uro_buildingFootprintArea": {
     "minimum": 49.281,
     "maximum": 108.908,
     "name": "uro:BuildingDetailAttribute_uro:buildingFootprintArea"
   },
-  "uro__BuildingDetailAttribute_uro__buildingStructureType": {
+  "uro_BuildingDetailAttribute_uro_buildingStructureType": {
     "name": "uro:BuildingDetailAttribute_uro:buildingStructureType"
   },
-  "uro__BuildingDetailAttribute_uro__fireproofStructureType": {
+  "uro_BuildingDetailAttribute_uro_fireproofStructureType": {
     "name": "uro:BuildingDetailAttribute_uro:fireproofStructureType"
   },
-  "uro__BuildingDetailAttribute_uro__buildingHeight": {
+  "uro_BuildingDetailAttribute_uro_buildingHeight": {
     "minimum": 3.4,
     "maximum": 11.4,
     "name": "uro:BuildingDetailAttribute_uro:buildingHeight"
   },
-  "uro__BuildingDetailAttribute_uro__surveyYear": {
+  "uro_BuildingDetailAttribute_uro_surveyYear": {
     "minimum": 2023,
     "maximum": 2023,
     "name": "uro:BuildingDetailAttribute_uro:surveyYear"
   },
-  "uro__geometrySrcDescLod1": {
+  "uro_geometrySrcDescLod1": {
     "name": "uro:geometrySrcDescLod1"
   },
-  "uro__lod1HeightType": {
+  "uro_lod1HeightType": {
     "name": "uro:lod1HeightType"
   },
   "fld_1_1_1_rank": {
@@ -356,22 +356,22 @@
     "city_name",
     "gml_id",
     "attributes",
-    "core__creationDate",
-    "bldg__class",
-    "bldg__usage",
-    "bldg__measuredHeight",
-    "bldg__storeysAboveGround",
-    "uro__BuildingIDAttribute_uro__buildingID",
-    "uro__BuildingIDAttribute_uro__prefecture",
-    "uro__BuildingIDAttribute_uro__city",
-    "uro__BuildingDetailAttribute_uro__totalFloorArea",
-    "uro__BuildingDetailAttribute_uro__buildingFootprintArea",
-    "uro__BuildingDetailAttribute_uro__buildingStructureType",
-    "uro__BuildingDetailAttribute_uro__fireproofStructureType",
-    "uro__BuildingDetailAttribute_uro__buildingHeight",
-    "uro__BuildingDetailAttribute_uro__surveyYear",
-    "uro__geometrySrcDescLod1",
-    "uro__lod1HeightType",
+    "core_creationDate",
+    "bldg_class",
+    "bldg_usage",
+    "bldg_measuredHeight",
+    "bldg_storeysAboveGround",
+    "uro_BuildingIDAttribute_uro_buildingID",
+    "uro_BuildingIDAttribute_uro_prefecture",
+    "uro_BuildingIDAttribute_uro_city",
+    "uro_BuildingDetailAttribute_uro_totalFloorArea",
+    "uro_BuildingDetailAttribute_uro_buildingFootprintArea",
+    "uro_BuildingDetailAttribute_uro_buildingStructureType",
+    "uro_BuildingDetailAttribute_uro_fireproofStructureType",
+    "uro_BuildingDetailAttribute_uro_buildingHeight",
+    "uro_BuildingDetailAttribute_uro_surveyYear",
+    "uro_geometrySrcDescLod1",
+    "uro_lod1HeightType",
     "fld_1_1_1_rank",
     "fld_1_1_1_rank_code",
     "fld_1_1_1_depth",

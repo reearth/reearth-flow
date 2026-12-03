@@ -28,27 +28,27 @@
       ],
       "feature_type": "wtr:WaterBody"
     },
-    "gml__name": "防災重点ため池浸水想定区域図（田川貯水池下）",
-    "core__creationDate": "2025-03-21",
-    "wtr__class": "flooded land（浸水域）",
-    "wtr__function": "ため池ハザードマップ",
-    "uro__description": "防災重点ため池浸水想定区域図（田川貯水池下）",
-    "uro__rank": "0.5m未満",
-    "uro__rank_code": 1,
-    "uro__geometrySrcDescLod1": "その他のGISデータ",
+    "gml_name": "防災重点ため池浸水想定区域図（田川貯水池下）",
+    "core_creationDate": "2025-03-21",
+    "wtr_class": "flooded land（浸水域）",
+    "wtr_function": "ため池ハザードマップ",
+    "uro_description": "防災重点ため池浸水想定区域図（田川貯水池下）",
+    "uro_rank": "0.5m未満",
+    "uro_rank_code": 1,
+    "uro_geometrySrcDescLod1": "その他のGISデータ",
     "__key_order": [
       "city_code",
       "city_name",
       "feature_type",
       "attributes",
-      "gml__name",
-      "core__creationDate",
-      "wtr__class",
-      "wtr__function",
-      "uro__description",
-      "uro__rank",
-      "uro__rank_code",
-      "uro__geometrySrcDescLod1"
+      "gml_name",
+      "core_creationDate",
+      "wtr_class",
+      "wtr_function",
+      "uro_description",
+      "uro_rank",
+      "uro_rank_code",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

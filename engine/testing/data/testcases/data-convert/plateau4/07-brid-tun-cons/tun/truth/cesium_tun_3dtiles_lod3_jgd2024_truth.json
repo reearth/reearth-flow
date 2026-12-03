@@ -104,11 +104,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:Tunnel"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "fld_10_2_2_rank": "5m以上10m未満",
     "fld_10_2_2_rank_code": 4,
     "__key_order": [
@@ -118,11 +118,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType",
       "fld_10_2_2_rank",
       "fld_10_2_2_rank_code"
     ]

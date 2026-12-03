@@ -6,14 +6,17 @@
     "city_name": "神奈川県厚木市",
     "gml_id": "squr_e899eb74-d5ec-498e-8268-634c0222aaa0",
     "attributes": {
+      "meshcode": "533912",
+      "feature_type": "tran:Square",
+      "gml:id": "squr_e899eb74-d5ec-498e-8268-634c0222aaa0",
       "gml:name": "本厚木駅前北口広場",
       "core:creationDate": "2024-03-29",
       "uro:DataQualityAttribute": [
         {
-          "uro:thematicSrcDesc": "都市計画図書",
-          "uro:thematicSrcDesc_code": "202",
           "uro:geometrySrcDescLod1": "都市計画図書",
-          "uro:geometrySrcDescLod1_code": "202"
+          "uro:geometrySrcDescLod1_code": "202",
+          "uro:thematicSrcDesc": "都市計画図書",
+          "uro:thematicSrcDesc_code": "202"
         }
       ],
       "uro:StationSquareAttribute": [
@@ -29,20 +32,17 @@
           "uro:status": "事業中",
           "uro:status_code": "2"
         }
-      ],
-      "gml:id": "squr_e899eb74-d5ec-498e-8268-634c0222aaa0",
-      "meshcode": "533912",
-      "feature_type": "tran:Square"
+      ]
     },
-    "gml__name": "本厚木駅前北口広場",
-    "core__creationDate": "2024-03-29",
-    "uro__StationSquareAttribute_uro__prefecture": "神奈川県",
-    "uro__StationSquareAttribute_uro__city": "神奈川県厚木市",
-    "uro__StationSquareAttribute_uro__urbanPlanningAreaName": "本厚木駅前北口広場",
-    "uro__StationSquareAttribute_uro__dateOfDecision": "1963-03-02",
-    "uro__StationSquareAttribute_uro__areaPlanned": 5010,
-    "uro__StationSquareAttribute_uro__status": "事業中",
-    "uro__geometrySrcDescLod1": "都市計画図書",
+    "gml_name": "本厚木駅前北口広場",
+    "core_creationDate": "2024-03-29",
+    "uro_StationSquareAttribute_uro_prefecture": "神奈川県",
+    "uro_StationSquareAttribute_uro_city": "神奈川県厚木市",
+    "uro_StationSquareAttribute_uro_urbanPlanningAreaName": "本厚木駅前北口広場",
+    "uro_StationSquareAttribute_uro_dateOfDecision": "1963-03-02",
+    "uro_StationSquareAttribute_uro_areaPlanned": 5010,
+    "uro_StationSquareAttribute_uro_status": "事業中",
+    "uro_geometrySrcDescLod1": "都市計画図書",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -50,15 +50,15 @@
       "city_name",
       "gml_id",
       "attributes",
-      "gml__name",
-      "core__creationDate",
-      "uro__StationSquareAttribute_uro__prefecture",
-      "uro__StationSquareAttribute_uro__city",
-      "uro__StationSquareAttribute_uro__urbanPlanningAreaName",
-      "uro__StationSquareAttribute_uro__dateOfDecision",
-      "uro__StationSquareAttribute_uro__areaPlanned",
-      "uro__StationSquareAttribute_uro__status",
-      "uro__geometrySrcDescLod1"
+      "gml_name",
+      "core_creationDate",
+      "uro_StationSquareAttribute_uro_prefecture",
+      "uro_StationSquareAttribute_uro_city",
+      "uro_StationSquareAttribute_uro_urbanPlanningAreaName",
+      "uro_StationSquareAttribute_uro_dateOfDecision",
+      "uro_StationSquareAttribute_uro_areaPlanned",
+      "uro_StationSquareAttribute_uro_status",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "squr_20151e0d-cca1-4baa-a8be-b81e5ebad749": {
@@ -68,14 +68,17 @@
     "city_name": "神奈川県厚木市",
     "gml_id": "squr_20151e0d-cca1-4baa-a8be-b81e5ebad749",
     "attributes": {
+      "meshcode": "533912",
+      "feature_type": "tran:Square",
+      "gml:id": "squr_20151e0d-cca1-4baa-a8be-b81e5ebad749",
       "gml:name": "本厚木駅前南口広場",
       "core:creationDate": "2024-03-29",
       "uro:DataQualityAttribute": [
         {
-          "uro:thematicSrcDesc": "都市計画図書",
-          "uro:thematicSrcDesc_code": "202",
           "uro:geometrySrcDescLod1": "都市計画図書",
-          "uro:geometrySrcDescLod1_code": "202"
+          "uro:geometrySrcDescLod1_code": "202",
+          "uro:thematicSrcDesc": "都市計画図書",
+          "uro:thematicSrcDesc_code": "202"
         }
       ],
       "uro:StationSquareAttribute": [
@@ -91,20 +94,17 @@
           "uro:status": "計画",
           "uro:status_code": "1"
         }
-      ],
-      "gml:id": "squr_20151e0d-cca1-4baa-a8be-b81e5ebad749",
-      "meshcode": "533912",
-      "feature_type": "tran:Square"
+      ]
     },
-    "gml__name": "本厚木駅前南口広場",
-    "core__creationDate": "2024-03-29",
-    "uro__StationSquareAttribute_uro__prefecture": "神奈川県",
-    "uro__StationSquareAttribute_uro__city": "神奈川県厚木市",
-    "uro__StationSquareAttribute_uro__urbanPlanningAreaName": "本厚木駅前南口広場",
-    "uro__StationSquareAttribute_uro__dateOfDecision": "2015-05-29",
-    "uro__StationSquareAttribute_uro__areaPlanned": 4270,
-    "uro__StationSquareAttribute_uro__status": "計画",
-    "uro__geometrySrcDescLod1": "都市計画図書",
+    "gml_name": "本厚木駅前南口広場",
+    "core_creationDate": "2024-03-29",
+    "uro_StationSquareAttribute_uro_prefecture": "神奈川県",
+    "uro_StationSquareAttribute_uro_city": "神奈川県厚木市",
+    "uro_StationSquareAttribute_uro_urbanPlanningAreaName": "本厚木駅前南口広場",
+    "uro_StationSquareAttribute_uro_dateOfDecision": "2015-05-29",
+    "uro_StationSquareAttribute_uro_areaPlanned": 4270,
+    "uro_StationSquareAttribute_uro_status": "計画",
+    "uro_geometrySrcDescLod1": "都市計画図書",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -112,15 +112,15 @@
       "city_name",
       "gml_id",
       "attributes",
-      "gml__name",
-      "core__creationDate",
-      "uro__StationSquareAttribute_uro__prefecture",
-      "uro__StationSquareAttribute_uro__city",
-      "uro__StationSquareAttribute_uro__urbanPlanningAreaName",
-      "uro__StationSquareAttribute_uro__dateOfDecision",
-      "uro__StationSquareAttribute_uro__areaPlanned",
-      "uro__StationSquareAttribute_uro__status",
-      "uro__geometrySrcDescLod1"
+      "gml_name",
+      "core_creationDate",
+      "uro_StationSquareAttribute_uro_prefecture",
+      "uro_StationSquareAttribute_uro_city",
+      "uro_StationSquareAttribute_uro_urbanPlanningAreaName",
+      "uro_StationSquareAttribute_uro_dateOfDecision",
+      "uro_StationSquareAttribute_uro_areaPlanned",
+      "uro_StationSquareAttribute_uro_status",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

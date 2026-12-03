@@ -104,11 +104,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:HollowSpace"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -116,11 +116,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "hllw_3a6feaca-861b-450d-8ba1-b8451fbc8425": {
@@ -228,11 +228,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:HollowSpace"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -240,11 +240,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "tun_b1307bc4-0534-4586-87c5-fd2e97fb2b79_inst": {
@@ -352,11 +352,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:TunnelInstallation"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -364,135 +364,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
-    ]
-  },
-  "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a": {
-    "meshcode": "53393690",
-    "feature_type": "tun:ClosureSurface",
-    "city_code": "13999",
-    "city_name": "東京都帰属未定地",
-    "gml_id": "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a",
-    "attributes": {
-      "gml:name": "築地虎ノ門トンネル",
-      "core:creationDate": "2024-03-22",
-      "tun:class": "交通",
-      "tun:class_code": "1000",
-      "tun:function": "道路用トンネル",
-      "tun:function_code": "1010",
-      "uro:ConstructionBaseAttribute": [
-        {
-          "uro:administrator": "東京都"
-        }
-      ],
-      "uro:DataQualityAttribute": [
-        {
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5",
-          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod4_code": "5",
-          "uro:geometrySrcDescLod0": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod0_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod1": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod1_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod2": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod2_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod3": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod3_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod4": [
-            "公共測量成果又は基本測量成果",
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod4_code": [
-            "000",
-            "202",
-            "500"
-          ],
-          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-          "uro:lodType_code": "4.0",
-          "uro:lod1HeightType": "図面から取得した高さ",
-          "uro:lod1HeightType_code": "10"
-        }
-      ],
-      "uro:RiverFloodingRiskAttribute": [
-        {
-          "uro:description": "荒川水系隅田川・新河岸川流域",
-          "uro:description_code": "10",
-          "uro:rank": "5m以上10m未満",
-          "uro:rank_code": "4",
-          "uro:adminType": "都道府県",
-          "uro:adminType_code": "2",
-          "uro:scale": "L2（想定最大規模）",
-          "uro:scale_code": "2"
-        }
-      ],
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "道路のトンネル",
-          "uro:dmCode_code": "2219",
-          "uro:meshCode": "09LD281",
-          "uro:geometryType": "線",
-          "uro:geometryType_code": "E2",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
-      "gml:id": "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a",
-      "meshcode": "53393690",
-      "feature_type": "tun:ClosureSurface"
-    },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-    "__key_order": [
-      "meshcode",
-      "feature_type",
-      "city_code",
-      "city_name",
-      "gml_id",
-      "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-2d44a3b6-a830-414a-9cfa-e8919327c3b5": {
@@ -600,11 +476,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:ClosureSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -612,11 +488,135 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
+    ]
+  },
+  "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a": {
+    "meshcode": "53393690",
+    "feature_type": "tun:ClosureSurface",
+    "city_code": "13999",
+    "city_name": "東京都帰属未定地",
+    "gml_id": "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a",
+    "attributes": {
+      "gml:name": "築地虎ノ門トンネル",
+      "core:creationDate": "2024-03-22",
+      "tun:class": "交通",
+      "tun:class_code": "1000",
+      "tun:function": "道路用トンネル",
+      "tun:function_code": "1010",
+      "uro:ConstructionBaseAttribute": [
+        {
+          "uro:administrator": "東京都"
+        }
+      ],
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
+          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod4_code": "5",
+          "uro:geometrySrcDescLod0": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod0_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod1": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod1_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod2": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod2_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod3": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod3_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod4": [
+            "公共測量成果又は基本測量成果",
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod4_code": [
+            "000",
+            "202",
+            "500"
+          ],
+          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+          "uro:lodType_code": "4.0",
+          "uro:lod1HeightType": "図面から取得した高さ",
+          "uro:lod1HeightType_code": "10"
+        }
+      ],
+      "uro:RiverFloodingRiskAttribute": [
+        {
+          "uro:description": "荒川水系隅田川・新河岸川流域",
+          "uro:description_code": "10",
+          "uro:rank": "5m以上10m未満",
+          "uro:rank_code": "4",
+          "uro:adminType": "都道府県",
+          "uro:adminType_code": "2",
+          "uro:scale": "L2（想定最大規模）",
+          "uro:scale_code": "2"
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "道路のトンネル",
+          "uro:dmCode_code": "2219",
+          "uro:meshCode": "09LD281",
+          "uro:geometryType": "線",
+          "uro:geometryType_code": "E2",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
+      "gml:id": "surface-e6bc8c3c-4925-4d97-894c-6d85120b196a",
+      "meshcode": "53393690",
+      "feature_type": "tun:ClosureSurface"
+    },
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "tun_6a4e7fcf-6cff-4be7-9520-5acbc9dc4172_inst": {
@@ -724,11 +724,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:TunnelInstallation"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -736,11 +736,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-4a02a41b-4984-4763-bd4f-892fb9292504": {
@@ -848,11 +848,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:GroundSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -860,259 +860,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
-    ]
-  },
-  "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e": {
-    "meshcode": "53393690",
-    "feature_type": "tun:RoofSurface",
-    "city_code": "13999",
-    "city_name": "東京都帰属未定地",
-    "gml_id": "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e",
-    "attributes": {
-      "gml:name": "築地虎ノ門トンネル",
-      "core:creationDate": "2024-03-22",
-      "tun:class": "交通",
-      "tun:class_code": "1000",
-      "tun:function": "道路用トンネル",
-      "tun:function_code": "1010",
-      "uro:ConstructionBaseAttribute": [
-        {
-          "uro:administrator": "東京都"
-        }
-      ],
-      "uro:DataQualityAttribute": [
-        {
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5",
-          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod4_code": "5",
-          "uro:geometrySrcDescLod0": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod0_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod1": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod1_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod2": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod2_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod3": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod3_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod4": [
-            "公共測量成果又は基本測量成果",
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod4_code": [
-            "000",
-            "202",
-            "500"
-          ],
-          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-          "uro:lodType_code": "4.0",
-          "uro:lod1HeightType": "図面から取得した高さ",
-          "uro:lod1HeightType_code": "10"
-        }
-      ],
-      "uro:RiverFloodingRiskAttribute": [
-        {
-          "uro:description": "荒川水系隅田川・新河岸川流域",
-          "uro:description_code": "10",
-          "uro:rank": "5m以上10m未満",
-          "uro:rank_code": "4",
-          "uro:adminType": "都道府県",
-          "uro:adminType_code": "2",
-          "uro:scale": "L2（想定最大規模）",
-          "uro:scale_code": "2"
-        }
-      ],
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "道路のトンネル",
-          "uro:dmCode_code": "2219",
-          "uro:meshCode": "09LD281",
-          "uro:geometryType": "線",
-          "uro:geometryType_code": "E2",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
-      "gml:id": "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e",
-      "meshcode": "53393690",
-      "feature_type": "tun:RoofSurface"
-    },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-    "__key_order": [
-      "meshcode",
-      "feature_type",
-      "city_code",
-      "city_name",
-      "gml_id",
-      "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
-    ]
-  },
-  "surface-4f059062-b90b-49fb-b11e-68ced8c00caf": {
-    "meshcode": "53393690",
-    "feature_type": "tun:ClosureSurface",
-    "city_code": "13999",
-    "city_name": "東京都帰属未定地",
-    "gml_id": "surface-4f059062-b90b-49fb-b11e-68ced8c00caf",
-    "attributes": {
-      "gml:name": "築地虎ノ門トンネル",
-      "core:creationDate": "2024-03-22",
-      "tun:class": "交通",
-      "tun:class_code": "1000",
-      "tun:function": "道路用トンネル",
-      "tun:function_code": "1010",
-      "uro:ConstructionBaseAttribute": [
-        {
-          "uro:administrator": "東京都"
-        }
-      ],
-      "uro:DataQualityAttribute": [
-        {
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5",
-          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod4_code": "5",
-          "uro:geometrySrcDescLod0": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod0_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod1": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod1_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod2": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod2_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod3": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod3_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod4": [
-            "公共測量成果又は基本測量成果",
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod4_code": [
-            "000",
-            "202",
-            "500"
-          ],
-          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-          "uro:lodType_code": "4.0",
-          "uro:lod1HeightType": "図面から取得した高さ",
-          "uro:lod1HeightType_code": "10"
-        }
-      ],
-      "uro:RiverFloodingRiskAttribute": [
-        {
-          "uro:description": "荒川水系隅田川・新河岸川流域",
-          "uro:description_code": "10",
-          "uro:rank": "5m以上10m未満",
-          "uro:rank_code": "4",
-          "uro:adminType": "都道府県",
-          "uro:adminType_code": "2",
-          "uro:scale": "L2（想定最大規模）",
-          "uro:scale_code": "2"
-        }
-      ],
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "道路のトンネル",
-          "uro:dmCode_code": "2219",
-          "uro:meshCode": "09LD281",
-          "uro:geometryType": "線",
-          "uro:geometryType_code": "E2",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
-      "gml:id": "surface-4f059062-b90b-49fb-b11e-68ced8c00caf",
-      "meshcode": "53393690",
-      "feature_type": "tun:ClosureSurface"
-    },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-    "__key_order": [
-      "meshcode",
-      "feature_type",
-      "city_code",
-      "city_name",
-      "gml_id",
-      "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-f7b88dda-89f9-4923-9275-e28035a7effd": {
@@ -1220,11 +972,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:ClosureSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1232,11 +984,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-b0686d3c-a9af-424f-b1df-ac1c3a129e5c": {
@@ -1344,11 +1096,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:WallSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1356,11 +1108,259 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
+    ]
+  },
+  "surface-4f059062-b90b-49fb-b11e-68ced8c00caf": {
+    "meshcode": "53393690",
+    "feature_type": "tun:ClosureSurface",
+    "city_code": "13999",
+    "city_name": "東京都帰属未定地",
+    "gml_id": "surface-4f059062-b90b-49fb-b11e-68ced8c00caf",
+    "attributes": {
+      "gml:name": "築地虎ノ門トンネル",
+      "core:creationDate": "2024-03-22",
+      "tun:class": "交通",
+      "tun:class_code": "1000",
+      "tun:function": "道路用トンネル",
+      "tun:function_code": "1010",
+      "uro:ConstructionBaseAttribute": [
+        {
+          "uro:administrator": "東京都"
+        }
+      ],
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
+          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod4_code": "5",
+          "uro:geometrySrcDescLod0": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod0_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod1": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod1_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod2": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod2_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod3": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod3_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod4": [
+            "公共測量成果又は基本測量成果",
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod4_code": [
+            "000",
+            "202",
+            "500"
+          ],
+          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+          "uro:lodType_code": "4.0",
+          "uro:lod1HeightType": "図面から取得した高さ",
+          "uro:lod1HeightType_code": "10"
+        }
+      ],
+      "uro:RiverFloodingRiskAttribute": [
+        {
+          "uro:description": "荒川水系隅田川・新河岸川流域",
+          "uro:description_code": "10",
+          "uro:rank": "5m以上10m未満",
+          "uro:rank_code": "4",
+          "uro:adminType": "都道府県",
+          "uro:adminType_code": "2",
+          "uro:scale": "L2（想定最大規模）",
+          "uro:scale_code": "2"
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "道路のトンネル",
+          "uro:dmCode_code": "2219",
+          "uro:meshCode": "09LD281",
+          "uro:geometryType": "線",
+          "uro:geometryType_code": "E2",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
+      "gml:id": "surface-4f059062-b90b-49fb-b11e-68ced8c00caf",
+      "meshcode": "53393690",
+      "feature_type": "tun:ClosureSurface"
+    },
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
+    ]
+  },
+  "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e": {
+    "meshcode": "53393690",
+    "feature_type": "tun:RoofSurface",
+    "city_code": "13999",
+    "city_name": "東京都帰属未定地",
+    "gml_id": "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e",
+    "attributes": {
+      "gml:name": "築地虎ノ門トンネル",
+      "core:creationDate": "2024-03-22",
+      "tun:class": "交通",
+      "tun:class_code": "1000",
+      "tun:function": "道路用トンネル",
+      "tun:function_code": "1010",
+      "uro:ConstructionBaseAttribute": [
+        {
+          "uro:administrator": "東京都"
+        }
+      ],
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
+          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod4_code": "5",
+          "uro:geometrySrcDescLod0": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod0_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod1": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod1_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod2": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod2_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod3": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod3_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod4": [
+            "公共測量成果又は基本測量成果",
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod4_code": [
+            "000",
+            "202",
+            "500"
+          ],
+          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+          "uro:lodType_code": "4.0",
+          "uro:lod1HeightType": "図面から取得した高さ",
+          "uro:lod1HeightType_code": "10"
+        }
+      ],
+      "uro:RiverFloodingRiskAttribute": [
+        {
+          "uro:description": "荒川水系隅田川・新河岸川流域",
+          "uro:description_code": "10",
+          "uro:rank": "5m以上10m未満",
+          "uro:rank_code": "4",
+          "uro:adminType": "都道府県",
+          "uro:adminType_code": "2",
+          "uro:scale": "L2（想定最大規模）",
+          "uro:scale_code": "2"
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "道路のトンネル",
+          "uro:dmCode_code": "2219",
+          "uro:meshCode": "09LD281",
+          "uro:geometryType": "線",
+          "uro:geometryType_code": "E2",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
+      "gml:id": "surface-929c1310-5f9b-46b8-a17d-dd39493e7c2e",
+      "meshcode": "53393690",
+      "feature_type": "tun:RoofSurface"
+    },
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-f32cd914-1480-4909-a7ac-8c184d6f0d3a": {
@@ -1468,11 +1468,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:GroundSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1480,11 +1480,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-8a5deecf-ba64-4f0c-98ac-312a4702260f": {
@@ -1592,11 +1592,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:RoofSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1604,11 +1604,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-7950800d-6055-43a3-b9c2-e5bd89ea37fb": {
@@ -1716,11 +1716,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:WallSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1728,135 +1728,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
-    ]
-  },
-  "surface-50f696bf-61cb-4784-8c64-18a0f086f09f": {
-    "meshcode": "53393690",
-    "feature_type": "tun:ClosureSurface",
-    "city_code": "13999",
-    "city_name": "東京都帰属未定地",
-    "gml_id": "surface-50f696bf-61cb-4784-8c64-18a0f086f09f",
-    "attributes": {
-      "gml:name": "築地虎ノ門トンネル",
-      "core:creationDate": "2024-03-22",
-      "tun:class": "交通",
-      "tun:class_code": "1000",
-      "tun:function": "道路用トンネル",
-      "tun:function_code": "1010",
-      "uro:ConstructionBaseAttribute": [
-        {
-          "uro:administrator": "東京都"
-        }
-      ],
-      "uro:DataQualityAttribute": [
-        {
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5",
-          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod4_code": "5",
-          "uro:geometrySrcDescLod0": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod0_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod1": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod1_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod2": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod2_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod3": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod3_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod4": [
-            "公共測量成果又は基本測量成果",
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod4_code": [
-            "000",
-            "202",
-            "500"
-          ],
-          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-          "uro:lodType_code": "4.0",
-          "uro:lod1HeightType": "図面から取得した高さ",
-          "uro:lod1HeightType_code": "10"
-        }
-      ],
-      "uro:RiverFloodingRiskAttribute": [
-        {
-          "uro:description": "荒川水系隅田川・新河岸川流域",
-          "uro:description_code": "10",
-          "uro:rank": "5m以上10m未満",
-          "uro:rank_code": "4",
-          "uro:adminType": "都道府県",
-          "uro:adminType_code": "2",
-          "uro:scale": "L2（想定最大規模）",
-          "uro:scale_code": "2"
-        }
-      ],
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "道路のトンネル",
-          "uro:dmCode_code": "2219",
-          "uro:meshCode": "09LD281",
-          "uro:geometryType": "線",
-          "uro:geometryType_code": "E2",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
-      "gml:id": "surface-50f696bf-61cb-4784-8c64-18a0f086f09f",
-      "meshcode": "53393690",
-      "feature_type": "tun:ClosureSurface"
-    },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-    "__key_order": [
-      "meshcode",
-      "feature_type",
-      "city_code",
-      "city_name",
-      "gml_id",
-      "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-8b9b8b16-bc04-4121-bd40-0ea2e96c8729": {
@@ -1964,11 +1840,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:ClosureSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -1976,11 +1852,135 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
+    ]
+  },
+  "surface-50f696bf-61cb-4784-8c64-18a0f086f09f": {
+    "meshcode": "53393690",
+    "feature_type": "tun:ClosureSurface",
+    "city_code": "13999",
+    "city_name": "東京都帰属未定地",
+    "gml_id": "surface-50f696bf-61cb-4784-8c64-18a0f086f09f",
+    "attributes": {
+      "gml:name": "築地虎ノ門トンネル",
+      "core:creationDate": "2024-03-22",
+      "tun:class": "交通",
+      "tun:class_code": "1000",
+      "tun:function": "道路用トンネル",
+      "tun:function_code": "1010",
+      "uro:ConstructionBaseAttribute": [
+        {
+          "uro:administrator": "東京都"
+        }
+      ],
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
+          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod4_code": "5",
+          "uro:geometrySrcDescLod0": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod0_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod1": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod1_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod2": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod2_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod3": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod3_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod4": [
+            "公共測量成果又は基本測量成果",
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod4_code": [
+            "000",
+            "202",
+            "500"
+          ],
+          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+          "uro:lodType_code": "4.0",
+          "uro:lod1HeightType": "図面から取得した高さ",
+          "uro:lod1HeightType_code": "10"
+        }
+      ],
+      "uro:RiverFloodingRiskAttribute": [
+        {
+          "uro:description": "荒川水系隅田川・新河岸川流域",
+          "uro:description_code": "10",
+          "uro:rank": "5m以上10m未満",
+          "uro:rank_code": "4",
+          "uro:adminType": "都道府県",
+          "uro:adminType_code": "2",
+          "uro:scale": "L2（想定最大規模）",
+          "uro:scale_code": "2"
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "道路のトンネル",
+          "uro:dmCode_code": "2219",
+          "uro:meshCode": "09LD281",
+          "uro:geometryType": "線",
+          "uro:geometryType_code": "E2",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
+      "gml:id": "surface-50f696bf-61cb-4784-8c64-18a0f086f09f",
+      "meshcode": "53393690",
+      "feature_type": "tun:ClosureSurface"
+    },
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-783d44a7-89e9-4f9b-84ec-da61509bbf0e": {
@@ -2088,11 +2088,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:FloorSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2100,11 +2100,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-c218178a-cf9d-4fc1-aff6-9a9b85e25ccf": {
@@ -2212,11 +2212,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:FloorSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2224,135 +2224,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
-    ]
-  },
-  "surface-22b7ed15-dfff-454f-85a6-243329d38c27": {
-    "meshcode": "53393690",
-    "feature_type": "tun:InteriorWallSurface",
-    "city_code": "13999",
-    "city_name": "東京都帰属未定地",
-    "gml_id": "surface-22b7ed15-dfff-454f-85a6-243329d38c27",
-    "attributes": {
-      "gml:name": "築地虎ノ門トンネル",
-      "core:creationDate": "2024-03-22",
-      "tun:class": "交通",
-      "tun:class_code": "1000",
-      "tun:function": "道路用トンネル",
-      "tun:function_code": "1010",
-      "uro:ConstructionBaseAttribute": [
-        {
-          "uro:administrator": "東京都"
-        }
-      ],
-      "uro:DataQualityAttribute": [
-        {
-          "uro:thematicSrcDesc": "その他の資料",
-          "uro:thematicSrcDesc_code": "700",
-          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod2_code": "5",
-          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod3_code": "5",
-          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
-          "uro:appearanceSrcDescLod4_code": "5",
-          "uro:geometrySrcDescLod0": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod0_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod1": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod1_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod2": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod2_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod3": [
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod3_code": [
-            "202",
-            "500"
-          ],
-          "uro:geometrySrcDescLod4": [
-            "公共測量成果又は基本測量成果",
-            "都市計画図書",
-            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
-          ],
-          "uro:geometrySrcDescLod4_code": [
-            "000",
-            "202",
-            "500"
-          ],
-          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-          "uro:lodType_code": "4.0",
-          "uro:lod1HeightType": "図面から取得した高さ",
-          "uro:lod1HeightType_code": "10"
-        }
-      ],
-      "uro:RiverFloodingRiskAttribute": [
-        {
-          "uro:description": "荒川水系隅田川・新河岸川流域",
-          "uro:description_code": "10",
-          "uro:rank": "5m以上10m未満",
-          "uro:rank_code": "4",
-          "uro:adminType": "都道府県",
-          "uro:adminType_code": "2",
-          "uro:scale": "L2（想定最大規模）",
-          "uro:scale_code": "2"
-        }
-      ],
-      "uro:DmGeometricAttribute": [
-        {
-          "uro:dmCode": "道路のトンネル",
-          "uro:dmCode_code": "2219",
-          "uro:meshCode": "09LD281",
-          "uro:geometryType": "線",
-          "uro:geometryType_code": "E2",
-          "uro:mapLevel": "地図情報レベル2500",
-          "uro:mapLevel_code": "2500",
-          "uro:shapeType": "非区分（下記に該当しない全データ）",
-          "uro:shapeType_code": "0"
-        }
-      ],
-      "gml:id": "surface-22b7ed15-dfff-454f-85a6-243329d38c27",
-      "meshcode": "53393690",
-      "feature_type": "tun:InteriorWallSurface"
-    },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
-    "__key_order": [
-      "meshcode",
-      "feature_type",
-      "city_code",
-      "city_name",
-      "gml_id",
-      "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-deb2f6df-f5a1-44ec-8a1b-7d956fddde04": {
@@ -2460,11 +2336,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:InteriorWallSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2472,11 +2348,135 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
+    ]
+  },
+  "surface-22b7ed15-dfff-454f-85a6-243329d38c27": {
+    "meshcode": "53393690",
+    "feature_type": "tun:InteriorWallSurface",
+    "city_code": "13999",
+    "city_name": "東京都帰属未定地",
+    "gml_id": "surface-22b7ed15-dfff-454f-85a6-243329d38c27",
+    "attributes": {
+      "gml:name": "築地虎ノ門トンネル",
+      "core:creationDate": "2024-03-22",
+      "tun:class": "交通",
+      "tun:class_code": "1000",
+      "tun:function": "道路用トンネル",
+      "tun:function_code": "1010",
+      "uro:ConstructionBaseAttribute": [
+        {
+          "uro:administrator": "東京都"
+        }
+      ],
+      "uro:DataQualityAttribute": [
+        {
+          "uro:thematicSrcDesc": "その他の資料",
+          "uro:thematicSrcDesc_code": "700",
+          "uro:appearanceSrcDescLod2": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod2_code": "5",
+          "uro:appearanceSrcDescLod3": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod3_code": "5",
+          "uro:appearanceSrcDescLod4": "疑似テクスチャ",
+          "uro:appearanceSrcDescLod4_code": "5",
+          "uro:geometrySrcDescLod0": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod0_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod1": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod1_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod2": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod2_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod3": [
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod3_code": [
+            "202",
+            "500"
+          ],
+          "uro:geometrySrcDescLod4": [
+            "公共測量成果又は基本測量成果",
+            "都市計画図書",
+            "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）"
+          ],
+          "uro:geometrySrcDescLod4_code": [
+            "000",
+            "202",
+            "500"
+          ],
+          "uro:lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+          "uro:lodType_code": "4.0",
+          "uro:lod1HeightType": "図面から取得した高さ",
+          "uro:lod1HeightType_code": "10"
+        }
+      ],
+      "uro:RiverFloodingRiskAttribute": [
+        {
+          "uro:description": "荒川水系隅田川・新河岸川流域",
+          "uro:description_code": "10",
+          "uro:rank": "5m以上10m未満",
+          "uro:rank_code": "4",
+          "uro:adminType": "都道府県",
+          "uro:adminType_code": "2",
+          "uro:scale": "L2（想定最大規模）",
+          "uro:scale_code": "2"
+        }
+      ],
+      "uro:DmGeometricAttribute": [
+        {
+          "uro:dmCode": "道路のトンネル",
+          "uro:dmCode_code": "2219",
+          "uro:meshCode": "09LD281",
+          "uro:geometryType": "線",
+          "uro:geometryType_code": "E2",
+          "uro:mapLevel": "地図情報レベル2500",
+          "uro:mapLevel_code": "2500",
+          "uro:shapeType": "非区分（下記に該当しない全データ）",
+          "uro:shapeType_code": "0"
+        }
+      ],
+      "gml:id": "surface-22b7ed15-dfff-454f-85a6-243329d38c27",
+      "meshcode": "53393690",
+      "feature_type": "tun:InteriorWallSurface"
+    },
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "__key_order": [
+      "meshcode",
+      "feature_type",
+      "city_code",
+      "city_name",
+      "gml_id",
+      "attributes",
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-120d98fa-9b8c-4227-974b-cda582e5b577": {
@@ -2584,11 +2584,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:CeilingSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2596,11 +2596,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-486b580e-d372-4b41-ae82-c8043862213f": {
@@ -2708,11 +2708,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:CeilingSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2720,11 +2720,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-56bed45f-2061-4665-b4af-99cd8663cac7": {
@@ -2832,11 +2832,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:InteriorWallSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2844,11 +2844,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-f4f812e3-3c3d-4fee-be10-4537174fe0da": {
@@ -2956,11 +2956,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:InteriorWallSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -2968,11 +2968,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-5d301844-90d1-48e7-aa35-d67bf73b49de": {
@@ -3080,11 +3080,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:Door"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3092,11 +3092,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-859014b9-2ae6-44ee-905e-063f2a4a592b": {
@@ -3204,11 +3204,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:Door"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3216,11 +3216,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-2cc2813e-12ce-4884-af17-142297a86bcd": {
@@ -3328,11 +3328,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:CeilingSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3340,11 +3340,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-3db4320b-fcae-4596-863d-00d954269e39": {
@@ -3452,11 +3452,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:CeilingSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3464,11 +3464,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-74ad0e21-1115-48c8-b786-9a7550b6bd30": {
@@ -3576,11 +3576,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:FloorSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3588,11 +3588,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "surface-bf747f67-3e0c-41a9-9b84-6a06ce3e5769": {
@@ -3700,11 +3700,11 @@
       "meshcode": "53393690",
       "feature_type": "tun:FloorSurface"
     },
-    "core__creationDate": "2024-03-22",
-    "tun__class": "交通",
-    "tun__function": "道路用トンネル",
-    "uro__geometrySrcDescLod1": "都市計画図書",
-    "uro__lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
+    "core_creationDate": "2024-03-22",
+    "tun_class": "交通",
+    "tun_function": "道路用トンネル",
+    "uro_geometrySrcDescLod1": "都市計画図書",
+    "uro_lodType": "LOD3.0の外形に加え、トンネル内部（内空）を再現する。内空の境界面を床、内壁面又は天井面に区分する。また、内壁等に扉や窓がある場合に区分する。トンネル内部の付属物は取得しない。",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -3712,11 +3712,11 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tun__class",
-      "tun__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "tun_class",
+      "tun_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

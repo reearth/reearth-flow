@@ -35,10 +35,10 @@
       "meshcode": "49303414",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-22",
-    "brid__class": "桁橋",
-    "brid__function": "ペデストリアンデッキ",
-    "uro__geometrySrcDescLod1": "未作成",
+    "core_creationDate": "2024-03-22",
+    "brid_class": "桁橋",
+    "brid_function": "ペデストリアンデッキ",
+    "uro_geometrySrcDescLod1": "未作成",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -46,10 +46,10 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__class",
-      "brid__function",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "brid_class",
+      "brid_function",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "brid_4f6e2097-d3f0-4859-abaf-c148247ef830": {
@@ -94,10 +94,10 @@
       "meshcode": "49303414",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-22",
-    "brid__class": "桁橋",
-    "brid__function": "道路橋",
-    "uro__geometrySrcDescLod1": "未作成",
+    "core_creationDate": "2024-03-22",
+    "brid_class": "桁橋",
+    "brid_function": "道路橋",
+    "uro_geometrySrcDescLod1": "未作成",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -105,10 +105,10 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__class",
-      "brid__function",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "brid_class",
+      "brid_function",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "brid_7d485fee-1019-4628-b58f-62b1557f7625": {
@@ -147,10 +147,10 @@
       "meshcode": "49303414",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-22",
-    "brid__class": "桁橋",
-    "brid__function": "ペデストリアンデッキ",
-    "uro__geometrySrcDescLod1": "未作成",
+    "core_creationDate": "2024-03-22",
+    "brid_class": "桁橋",
+    "brid_function": "ペデストリアンデッキ",
+    "uro_geometrySrcDescLod1": "未作成",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -158,10 +158,10 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__class",
-      "brid__function",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "brid_class",
+      "brid_function",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

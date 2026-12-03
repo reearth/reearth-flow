@@ -65,8 +65,8 @@
       "meshcode": "533936",
       "feature_type": "wtr:WaterBody"
     },
-    "core__creationDate": "2024-03-22",
-    "uro__geometrySrcDescLod1": "都市計画図書",
+    "core_creationDate": "2024-03-22",
+    "uro_geometrySrcDescLod1": "都市計画図書",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -74,8 +74,8 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

@@ -25,7 +25,7 @@
       "meshcode": "53393680",
       "feature_type": "uro:Manhole"
     },
-    "core__creationDate": "2024-03-22",
+    "core_creationDate": "2024-03-22",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -33,7 +33,7 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate"
+      "core_creationDate"
     ]
   }
 }

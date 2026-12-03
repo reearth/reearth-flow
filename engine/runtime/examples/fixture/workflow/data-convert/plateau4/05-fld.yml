@@ -263,16 +263,16 @@ graphs:
           city_name: "",
           feature_type: "wtr:WaterBody",
           attributes: "",
-          "gml__name@gml:name": "",
-          "core__creationDate@core:creationDate": "",
-          "wtr__class@wtr:class": "",
-          "wtr__function@wtr:function": "",
-          "uro__description@uro:description": "",
-          "uro__rank@uro:rank": "",
-          "uro__rank_code@uro:rank_code": 0,
-          "uro__rankOrg@uro:rankOrg": "",
-          "uro__rankOrg_code@uro:rankOrg_code": 0,
-          "uro__geometrySrcDescLod1@uro:geometrySrcDescLod1": "",
+          "gml_name@gml:name": "",
+          "core_creationDate@core:creationDate": "",
+          "wtr_class@wtr:class": "",
+          "wtr_function@wtr:function": "",
+          "uro_description@uro:description": "",
+          "uro_rank@uro:rank": "",
+          "uro_rank_code@uro:rank_code": 0,
+          "uro_rankOrg@uro:rankOrg": "",
+          "uro_rankOrg_code@uro:rankOrg_code": 0,
+          "uro_geometrySrcDescLod1@uro:geometrySrcDescLod1": "",
         };
         let target_packages = env.get("targetPackages") ?? [];
         let has_fld = if target_packages.type_of() == "array" {
@@ -281,8 +281,8 @@ graphs:
           target_packages == "fld"
         };
         if has_fld {
-          schema["uro__adminType@uro:adminType"] = "";
-          schema["uro__scale@uro:scale"] = "";
+          schema["uro_adminType@uro:adminType"] = "";
+          schema["uro_scale@uro:scale"] = "";
         }
         schema
   - id: bf49c15a-ed5b-41ab-80f6-252c0569b224
@@ -299,30 +299,30 @@ graphs:
         valueAttribute: feature_type
       - attribute: attributes
         valueAttribute: attributes
-      - attribute: gml__name@gml:name
-        valueAttribute: gml__name@gml:name
-      - attribute: core__creationDate@core:creationDate
-        valueAttribute: core__creationDate@core:creationDate
-      - attribute: wtr__class@wtr:class
-        valueAttribute: wtr__class@wtr:class
-      - attribute: wtr__function@wtr:function
-        valueAttribute: wtr__function@wtr:function
-      - attribute: uro__description@uro:description
-        valueAttribute: uro__description@uro:description
-      - attribute: uro__rank@uro:rank
-        valueAttribute: uro__rank@uro:rank
-      - attribute: uro__rank_code@uro:rank_code
-        valueAttribute: uro__rank_code@uro:rank_code
-      - attribute: uro__rankOrg@uro:rankOrg
-        valueAttribute: uro__rankOrg@uro:rankOrg
-      - attribute: uro__rankOrg_code@uro:rankOrg_code
-        valueAttribute: uro__rankOrg_code@uro:rankOrg_code
-      - attribute: uro__adminType@uro:adminType
-        valueAttribute: uro__adminType@uro:adminType
-      - attribute: uro__scale@uro:scale
-        valueAttribute: uro__scale@uro:scale
-      - attribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
-        valueAttribute: uro__geometrySrcDescLod1@uro:geometrySrcDescLod1
+      - attribute: gml_name@gml:name
+        valueAttribute: gml_name@gml:name
+      - attribute: core_creationDate@core:creationDate
+        valueAttribute: core_creationDate@core:creationDate
+      - attribute: wtr_class@wtr:class
+        valueAttribute: wtr_class@wtr:class
+      - attribute: wtr_function@wtr:function
+        valueAttribute: wtr_function@wtr:function
+      - attribute: uro_description@uro:description
+        valueAttribute: uro_description@uro:description
+      - attribute: uro_rank@uro:rank
+        valueAttribute: uro_rank@uro:rank
+      - attribute: uro_rank_code@uro:rank_code
+        valueAttribute: uro_rank_code@uro:rank_code
+      - attribute: uro_rankOrg@uro:rankOrg
+        valueAttribute: uro_rankOrg@uro:rankOrg
+      - attribute: uro_rankOrg_code@uro:rankOrg_code
+        valueAttribute: uro_rankOrg_code@uro:rankOrg_code
+      - attribute: uro_adminType@uro:adminType
+        valueAttribute: uro_adminType@uro:adminType
+      - attribute: uro_scale@uro:scale
+        valueAttribute: uro_scale@uro:scale
+      - attribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
+        valueAttribute: uro_geometrySrcDescLod1@uro:geometrySrcDescLod1
   - id: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
     name: VerticalReprojector
     type: action
@@ -430,12 +430,12 @@ graphs:
           }
           let item = #{
             name: feature.dict_name,
-            description: feature["uro__description"],
+            description: feature["uro_description"],
           };
-          if "uro__adminType" in feature {
-            item.admin = feature["uro__adminType"];
+          if "uro_adminType" in feature {
+            item.admin = feature["uro_adminType"];
           }
-          let scale = feature["uro__scale"] ?? "";
+          let scale = feature["uro_scale"] ?? "";
           if scale.len() < 2 {
           } else if scale[1] == "1" {
             item.scale = "計画規模";

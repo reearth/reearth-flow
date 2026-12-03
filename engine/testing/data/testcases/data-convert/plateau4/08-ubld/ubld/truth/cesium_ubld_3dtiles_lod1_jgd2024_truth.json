@@ -46,12 +46,12 @@
       "meshcode": "53394611",
       "feature_type": "uro:UndergroundBuilding"
     },
-    "core__creationDate": "2024-03-15",
-    "uro__buildingID": "13101-ubld-1",
-    "uro__prefecture": "東京都",
-    "uro__city": "東京都千代田区",
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-    "uro__lodType": "LOD4.1",
+    "core_creationDate": "2024-03-15",
+    "uro_buildingID": "13101-ubld-1",
+    "uro_prefecture": "東京都",
+    "uro_city": "東京都千代田区",
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "uro_lodType": "LOD4.1",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -59,12 +59,12 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__buildingID",
-      "uro__prefecture",
-      "uro__city",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_buildingID",
+      "uro_prefecture",
+      "uro_city",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

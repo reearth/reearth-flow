@@ -5,28 +5,28 @@
   "city_name": {},
   "gml_id": {},
   "attributes": {},
-  "gml__name": {
+  "gml_name": {
     "name": "gml:name"
   },
-  "core__creationDate": {
+  "core_creationDate": {
     "name": "core:creationDate"
   },
-  "tran__class": {
+  "tran_class": {
     "name": "tran:class"
   },
-  "tran__Track_tran__function": {
+  "tran_Track_tran_function": {
     "name": "tran:Track_tran:function"
   },
-  "tran__function": {
+  "tran_function": {
     "name": "tran:function"
   },
-  "tran__usage": {
+  "tran_usage": {
     "name": "tran:usage"
   },
-  "uro__geometrySrcDescLod1": {
+  "uro_geometrySrcDescLod1": {
     "name": "uro:geometrySrcDescLod1"
   },
-  "uro__lodType": {
+  "uro_lodType": {
     "name": "uro:lodType"
   },
   "__key_order": [
@@ -36,13 +36,13 @@
     "city_name",
     "gml_id",
     "attributes",
-    "gml__name",
-    "core__creationDate",
-    "tran__class",
-    "tran__Track_tran__function",
-    "tran__function",
-    "tran__usage",
-    "uro__geometrySrcDescLod1",
-    "uro__lodType"
+    "gml_name",
+    "core_creationDate",
+    "tran_class",
+    "tran_Track_tran_function",
+    "tran_function",
+    "tran_usage",
+    "uro_geometrySrcDescLod1",
+    "uro_lodType"
   ]
 }

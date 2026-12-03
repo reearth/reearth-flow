@@ -13,7 +13,7 @@ fn is_risk_type(path: &str) -> bool {
 
 /// Creates a composite key for feature comparison.
 /// For risk types (fld, tnm, htd, ifld, rfld) which don't have gml_id,
-/// use {path}/{uro__rank_code} to create a unique key.
+/// use {path}/{uro_rank_code} to create a unique key.
 /// For DmGeometricAttribute features (which can have multiple children per parent),
 /// use gml_id + dm_geometryType_code to create a unique key.
 /// For other features, use gml_id alone (extracted from props).
@@ -32,16 +32,16 @@ pub fn make_feature_key(props: &Value, path: Option<&str>) -> String {
     // For risk types, use path/rank_code as the key
     if let Some(p) = path {
         if is_risk_type(p) {
-            let rank_code = getter("uro__rank_code");
+            let rank_code = getter("uro_rank_code");
             if !rank_code.is_empty() {
                 return format!("{}/{}", p, rank_code);
             }
-            let rankorg_code = getter("uro__rankOrg_code");
+            let rankorg_code = getter("uro_rankOrg_code");
             if !rankorg_code.is_empty() {
                 return format!("{}/{}", p, rankorg_code);
             }
             panic!(
-                "both uro__rank_code and uro__rankOrg_code are missing in {}",
+                "both uro_rank_code and uro_rankOrg_code are missing in {}",
                 p
             );
         }

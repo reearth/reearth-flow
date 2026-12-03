@@ -6,6 +6,9 @@
     "city_name": "東京都杉並区",
     "gml_id": "tran_947e130c-7a22-4ed5-855b-c91047ea0feb",
     "attributes": {
+      "meshcode": "53394503",
+      "feature_type": "tran:Road",
+      "gml:id": "tran_947e130c-7a22-4ed5-855b-c91047ea0feb",
       "core:creationDate": "2024-03-15",
       "tran:class": "道路",
       "tran:class_code": "1040",
@@ -15,10 +18,6 @@
       "tran:usage_code": "9",
       "uro:DataQualityAttribute": [
         {
-          "uro:thematicSrcDesc": "数値地形図データ",
-          "uro:thematicSrcDesc_code": "023",
-          "uro:appearanceSrcDescLod3": "未作成",
-          "uro:appearanceSrcDescLod3_code": "99",
           "uro:geometrySrcDescLod0": "未作成",
           "uro:geometrySrcDescLod0_code": "999",
           "uro:geometrySrcDescLod1": "公共測量成果又は基本測量成果",
@@ -27,6 +26,10 @@
           "uro:geometrySrcDescLod2_code": "000",
           "uro:geometrySrcDescLod3": "未作成",
           "uro:geometrySrcDescLod3_code": "999",
+          "uro:thematicSrcDesc": "数値地形図データ",
+          "uro:thematicSrcDesc_code": "023",
+          "uro:appearanceSrcDescLod3": "未作成",
+          "uro:appearanceSrcDescLod3_code": "99",
           "uro:PublicSurveyDataQualityAttribute": [
             {
               "uro:srcScaleLod1": "地図情報レベル2500",
@@ -46,17 +49,14 @@
           "uro:sectionType": "交差部",
           "uro:sectionType_code": "4"
         }
-      ],
-      "gml:id": "tran_947e130c-7a22-4ed5-855b-c91047ea0feb",
-      "meshcode": "53394503",
-      "feature_type": "tran:Road"
+      ]
     },
-    "core__creationDate": "2024-03-15",
-    "tran__class": "道路",
-    "tran__function": "不明",
-    "tran__usage": "不明",
-    "uro__RoadStructureAttribute_uro__sectionType": "交差部",
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-15",
+    "tran_class": "道路",
+    "tran_function": "不明",
+    "tran_usage": "不明",
+    "uro_RoadStructureAttribute_uro_sectionType": "交差部",
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -64,12 +64,12 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "tran__class",
-      "tran__function",
-      "tran__usage",
-      "uro__RoadStructureAttribute_uro__sectionType",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "tran_class",
+      "tran_function",
+      "tran_usage",
+      "uro_RoadStructureAttribute_uro_sectionType",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

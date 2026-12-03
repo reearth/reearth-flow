@@ -5,68 +5,68 @@
   "city_name": {},
   "gml_id": {},
   "attributes": {},
-  "gml__name": {
+  "gml_name": {
     "name": "gml:name"
   },
-  "core__creationDate": {
+  "core_creationDate": {
     "name": "core:creationDate"
   },
-  "bldg__class": {
+  "bldg_class": {
     "name": "bldg:class"
   },
-  "bldg__usage": {
+  "bldg_usage": {
     "name": "bldg:usage"
   },
-  "bldg__measuredHeight": {
+  "bldg_measuredHeight": {
     "minimum": 2.922,
     "maximum": 7.25,
     "name": "bldg:measuredHeight"
   },
-  "bldg__storeysAboveGround": {
+  "bldg_storeysAboveGround": {
     "minimum": 1,
     "maximum": 1,
     "name": "bldg:storeysAboveGround"
   },
-  "bldg__storeysBelowGround": {
+  "bldg_storeysBelowGround": {
     "minimum": 0,
     "maximum": 0,
     "name": "bldg:storeysBelowGround"
   },
-  "bldg__address": {
+  "bldg_address": {
     "name": "bldg:address"
   },
-  "uro__BuildingIDAttribute_uro__buildingID": {
+  "uro_BuildingIDAttribute_uro_buildingID": {
     "name": "uro:BuildingIDAttribute_uro:buildingID"
   },
-  "uro__BuildingIDAttribute_uro__prefecture": {
+  "uro_BuildingIDAttribute_uro_prefecture": {
     "name": "uro:BuildingIDAttribute_uro:prefecture"
   },
-  "uro__BuildingIDAttribute_uro__city": {
+  "uro_BuildingIDAttribute_uro_city": {
     "name": "uro:BuildingIDAttribute_uro:city"
   },
-  "uro__BuildingDetailAttribute_uro__buildingRoofEdgeArea": {
+  "uro_BuildingDetailAttribute_uro_buildingRoofEdgeArea": {
     "minimum": 61.909,
     "maximum": 374.743,
     "name": "uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"
   },
-  "uro__BuildingDetailAttribute_uro__fireproofStructureType": {
+  "uro_BuildingDetailAttribute_uro_fireproofStructureType": {
     "name": "uro:BuildingDetailAttribute_uro:fireproofStructureType"
   },
-  "uro__BuildingDetailAttribute_uro__urbanPlanType": {
+  "uro_BuildingDetailAttribute_uro_urbanPlanType": {
     "name": "uro:BuildingDetailAttribute_uro:urbanPlanType"
   },
-  "uro__BuildingDetailAttribute_uro__landUseType": {
+  "uro_BuildingDetailAttribute_uro_landUseType": {
     "name": "uro:BuildingDetailAttribute_uro:landUseType"
   },
-  "uro__BuildingDetailAttribute_uro__surveyYear": {
+  "uro_BuildingDetailAttribute_uro_surveyYear": {
     "minimum": 2022,
     "maximum": 2022,
     "name": "uro:BuildingDetailAttribute_uro:surveyYear"
   },
-  "uro__geometrySrcDescLod1": {
+  "uro_geometrySrcDescLod1": {
     "name": "uro:geometrySrcDescLod1"
   },
-  "uro__lod1HeightType": {
+  "uro_lod1HeightType": {
     "name": "uro:lod1HeightType"
   },
   "gen_1": {
@@ -210,24 +210,24 @@
     "city_name",
     "gml_id",
     "attributes",
-    "gml__name",
-    "core__creationDate",
-    "bldg__class",
-    "bldg__usage",
-    "bldg__measuredHeight",
-    "bldg__storeysAboveGround",
-    "bldg__storeysBelowGround",
-    "bldg__address",
-    "uro__BuildingIDAttribute_uro__buildingID",
-    "uro__BuildingIDAttribute_uro__prefecture",
-    "uro__BuildingIDAttribute_uro__city",
-    "uro__BuildingDetailAttribute_uro__buildingRoofEdgeArea",
-    "uro__BuildingDetailAttribute_uro__fireproofStructureType",
-    "uro__BuildingDetailAttribute_uro__urbanPlanType",
-    "uro__BuildingDetailAttribute_uro__landUseType",
-    "uro__BuildingDetailAttribute_uro__surveyYear",
-    "uro__geometrySrcDescLod1",
-    "uro__lod1HeightType",
+    "gml_name",
+    "core_creationDate",
+    "bldg_class",
+    "bldg_usage",
+    "bldg_measuredHeight",
+    "bldg_storeysAboveGround",
+    "bldg_storeysBelowGround",
+    "bldg_address",
+    "uro_BuildingIDAttribute_uro_buildingID",
+    "uro_BuildingIDAttribute_uro_prefecture",
+    "uro_BuildingIDAttribute_uro_city",
+    "uro_BuildingDetailAttribute_uro_buildingRoofEdgeArea",
+    "uro_BuildingDetailAttribute_uro_fireproofStructureType",
+    "uro_BuildingDetailAttribute_uro_urbanPlanType",
+    "uro_BuildingDetailAttribute_uro_landUseType",
+    "uro_BuildingDetailAttribute_uro_surveyYear",
+    "uro_geometrySrcDescLod1",
+    "uro_lod1HeightType",
     "gen_1",
     "gen_2",
     "gen_3",

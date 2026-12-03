@@ -7872,7 +7872,7 @@ Flatten attributes for building feature
       "type": "boolean"
     },
     "specValidKeys": {
-      "description": "When true, the flattened columns have keys that are valid identifiers of 3D Tiles metadata properties: `:` is written `__` (`bldg__usage`), a risk column is keyed by its codes (`fld_1_1_2_rank`) and a generic attribute column by a number (`gen_1`). The schema outputs state the display name of each such column. When false (default), the columns are keyed by their attribute names.",
+      "description": "When true, the flattened columns have keys that are valid identifiers of 3D Tiles metadata properties: `:` is written `_` (`bldg_usage`), a risk column is keyed by its codes (`fld_1_1_2_rank`) and a generic attribute column by a number (`gen_1`). The schema outputs state the display name of each such column. When false (default), the columns are keyed by their attribute names.",
       "default": false,
       "type": "boolean"
     }

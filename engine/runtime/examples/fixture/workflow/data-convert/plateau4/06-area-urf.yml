@@ -374,6 +374,7 @@ graphs:
       minZoom: 8
       maxZoom: 16
       skipUnexposedAttributes: true
+      colonToUnderscore: true
       extent: 4096
       extentAtMaxZoom: 65536
       keepAllAtMaxZoom: true

@@ -71,10 +71,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:PlantCover"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "草花",
-    "veg__averageHeight": 0.8,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.8,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -82,10 +82,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__averageHeight",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "veg_7a43e497-ed0e-4e04-a861-c5e85a620c04": {
@@ -160,10 +160,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:PlantCover"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "草花",
-    "veg__averageHeight": 0.5,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.5,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -171,10 +171,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__averageHeight",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "veg_23183a4d-8e87-42cd-a759-aaa4a470b676": {
@@ -249,10 +249,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:PlantCover"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "草花",
-    "veg__averageHeight": 0.3,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "草花",
+    "veg_averageHeight": 0.3,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -260,10 +260,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__averageHeight",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_averageHeight",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

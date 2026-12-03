@@ -27,8 +27,8 @@
       "meshcode": "08EE752",
       "feature_type": "uro:SewerPipe"
     },
-    "core__creationDate": "2025-03-21",
-    "uro__geometrySrcDescLod1": "未作成",
+    "core_creationDate": "2025-03-21",
+    "uro_geometrySrcDescLod1": "未作成",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -36,8 +36,8 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

@@ -99,10 +99,10 @@
       "meshcode": "54400098",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-19",
-    "brid__function": "横断歩道橋",
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-    "uro__lodType": "不明",
+    "core_creationDate": "2024-03-19",
+    "brid_function": "横断歩道橋",
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "uro_lodType": "不明",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -110,10 +110,10 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "brid_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   },
   "brid_ca4b3e03-01b0-4dec-b0b4-9f6b0d6a867e": {
@@ -198,10 +198,10 @@
       "meshcode": "54400098",
       "feature_type": "brid:Bridge"
     },
-    "core__creationDate": "2024-03-19",
-    "brid__function": "横断歩道橋",
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
-    "uro__lodType": "不明",
+    "core_creationDate": "2024-03-19",
+    "brid_function": "横断歩道橋",
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "uro_lodType": "不明",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -209,10 +209,10 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "brid__function",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "brid_function",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }

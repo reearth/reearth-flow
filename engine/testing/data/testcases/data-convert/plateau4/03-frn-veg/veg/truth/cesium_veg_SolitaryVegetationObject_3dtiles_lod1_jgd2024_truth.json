@@ -71,10 +71,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:SolitaryVegetationObject"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "高木（樹高3m以上）",
-    "veg__height": 8.0,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "高木（樹高3m以上）",
+    "veg_height": 8.0,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -82,10 +82,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__height",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_height",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "veg_37a47d13-36b8-4163-b462-5ba4aeb583f3": {
@@ -160,10 +160,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:SolitaryVegetationObject"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "高木（樹高3m以上）",
-    "veg__height": 12.4,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "高木（樹高3m以上）",
+    "veg_height": 12.4,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -171,10 +171,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__height",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_height",
+      "uro_geometrySrcDescLod1"
     ]
   },
   "veg_d376789c-4eb7-4be5-9d91-719d809f63ee": {
@@ -249,10 +249,10 @@
       "meshcode": "54401008",
       "feature_type": "veg:SolitaryVegetationObject"
     },
-    "core__creationDate": "2024-03-19",
-    "veg__class": "高木（樹高3m以上）",
-    "veg__height": 12.4,
-    "uro__geometrySrcDescLod1": "公共測量成果又は基本測量成果",
+    "core_creationDate": "2024-03-19",
+    "veg_class": "高木（樹高3m以上）",
+    "veg_height": 12.4,
+    "uro_geometrySrcDescLod1": "公共測量成果又は基本測量成果",
     "__key_order": [
       "meshcode",
       "city_code",
@@ -260,10 +260,10 @@
       "feature_type",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "veg__class",
-      "veg__height",
-      "uro__geometrySrcDescLod1"
+      "core_creationDate",
+      "veg_class",
+      "veg_height",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

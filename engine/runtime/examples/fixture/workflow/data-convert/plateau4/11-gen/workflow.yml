@@ -99,11 +99,11 @@ graphs:
             - attribute: code
               method: create
               value: |
-                env.get("__value")["gml__name_code"]
+                env.get("__value")["gml_name_code"]
             - attribute: description
               method: create
               value: |
-                env.get("__value")["gml__name"]
+                env.get("__value")["gml_name"]
 
       - id: abc6a99c-5730-423c-a449-38911ab4a4e7
         name: AttributeDuplicateFilterDict
@@ -151,14 +151,14 @@ graphs:
             - attribute: package
               method: rename
               value: __package
-            - attribute: gml__name_code
+            - attribute: gml_name_code
               method: rename
               value: __gml_name_code
             - attribute: __z_group
               method: create
               value: |
                 let v = env.get("__value");
-                v["gml__name_code"] + "_lod" + v.lod
+                v["gml_name_code"] + "_lod" + v.lod
 
       # 2D/3D routing: a (gml:name code, LOD) group goes to MVT only if all its geometry is flat
       - id: 0bc6c431-db8f-4823-ae2a-c389e171c454
@@ -251,6 +251,7 @@ graphs:
             }
             file::join_path(artifact, city_gml + "_gen_" + gml_name_code + "_mvt_lod" + lod + "_jgd2024.zip")
           skipUnexposedAttributes: true
+          colonToUnderscore: true
 
       # 3D branch
       - id: 9b751be1-8355-4bcd-8b71-22c6e8d5a817

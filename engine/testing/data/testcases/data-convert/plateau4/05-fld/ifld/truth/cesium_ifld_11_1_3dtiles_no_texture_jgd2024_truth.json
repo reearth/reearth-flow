@@ -28,27 +28,27 @@
       ],
       "feature_type": "wtr:WaterBody"
     },
-    "gml__name": "さいたま市内水浸水想定区域",
-    "core__creationDate": "2024-02-29",
-    "wtr__class": "flooded land（浸水域）",
-    "wtr__function": "内水浸水想定区域",
-    "uro__description": "さいたま市内水ハザードマップ",
-    "uro__rankOrg": "0.2m以上0.3m未満",
-    "uro__rankOrg_code": 1,
-    "uro__geometrySrcDescLod1": "その他のGISデータ",
+    "gml_name": "さいたま市内水浸水想定区域",
+    "core_creationDate": "2024-02-29",
+    "wtr_class": "flooded land（浸水域）",
+    "wtr_function": "内水浸水想定区域",
+    "uro_description": "さいたま市内水ハザードマップ",
+    "uro_rankOrg": "0.2m以上0.3m未満",
+    "uro_rankOrg_code": 1,
+    "uro_geometrySrcDescLod1": "その他のGISデータ",
     "__key_order": [
       "city_code",
       "city_name",
       "feature_type",
       "attributes",
-      "gml__name",
-      "core__creationDate",
-      "wtr__class",
-      "wtr__function",
-      "uro__description",
-      "uro__rankOrg",
-      "uro__rankOrg_code",
-      "uro__geometrySrcDescLod1"
+      "gml_name",
+      "core_creationDate",
+      "wtr_class",
+      "wtr_function",
+      "uro_description",
+      "uro_rankOrg",
+      "uro_rankOrg_code",
+      "uro_geometrySrcDescLod1"
     ]
   }
 }

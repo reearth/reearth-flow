@@ -118,7 +118,7 @@ pub(crate) struct AttributeFlattenerParam {
     #[serde(default)]
     exclude_nested_attributes: Vec<String>,
     /// When true, the flattened columns have keys that are valid identifiers of 3D Tiles metadata
-    /// properties: `:` is written `__` (`bldg__usage`), a risk column is keyed by its codes
+    /// properties: `:` is written `_` (`bldg_usage`), a risk column is keyed by its codes
     /// (`fld_1_1_2_rank`) and a generic attribute column by a number (`gen_1`). The schema outputs
     /// state the display name of each such column. When false (default), the columns are keyed by
     /// their attribute names.
@@ -316,12 +316,12 @@ fn remove_keys_recursive(mut map: Attributes, is_removed: &impl Fn(&str) -> bool
     map
 }
 
-/// Returns `attributes` with every `:` in their keys replaced by `__`, keeping the order.
+/// Returns `attributes` with every `:` in their keys replaced by `_`, keeping the order.
 fn with_output_keys(attributes: Attributes) -> Attributes {
     attributes
         .into_iter()
         .map(|(key, value)| match key.as_ref().contains(':') {
-            true => (Attribute::new(key.as_ref().replace(':', "__")), value),
+            true => (Attribute::new(key.as_ref().replace(':', "_")), value),
             false => (key, value),
         })
         .collect()
@@ -896,7 +896,7 @@ impl AttributeFlattener {
         for (key, value) in std::mem::take(feature.attributes_mut()) {
             let key = match key.as_ref().contains(':') {
                 true => Attribute::new(reearth_flow_types::named_column_key(
-                    &key.as_ref().replace(':', "__"),
+                    &key.as_ref().replace(':', "_"),
                     key.as_ref(),
                 )),
                 false => key,
@@ -1412,12 +1412,12 @@ mod tests {
         expected.extend(
             super::super::constants::PACKAGE_SCHEMAS["tran"]
                 .iter()
-                .map(|c| c.attribute.replace(':', "__")),
+                .map(|c| c.attribute.replace(':', "_")),
         );
         assert_eq!(traffic, expected);
-        assert_eq!(traffic[BASE_SCHEMA_KEYS.len()], "gml__name");
-        let lanes = traffic.iter().position(|k| k == "uro__numberOfLanes");
-        let material = traffic.iter().position(|k| k == "tran__surfaceMaterial");
+        assert_eq!(traffic[BASE_SCHEMA_KEYS.len()], "gml_name");
+        let lanes = traffic.iter().position(|k| k == "uro_numberOfLanes");
+        let material = traffic.iter().position(|k| k == "tran_surfaceMaterial");
         assert!(lanes < material);
     }
 
@@ -1464,7 +1464,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check that bldg:measuredHeight is a float
-        let measured_height = result.get("bldg__measuredHeight").unwrap();
+        let measured_height = result.get("bldg_measuredHeight").unwrap();
         match measured_height {
             AttributeValue::Number(n) => {
                 assert!(n.is_f64(), "bldg:measuredHeight should be float");
@@ -1500,7 +1500,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check flattened attribute
-        let survey_year = result.get("uro__BuildingDetailAttribute_uro__surveyYear");
+        let survey_year = result.get("uro_BuildingDetailAttribute_uro_surveyYear");
         match survey_year {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_i64(), "uro:surveyYear should be integer");
@@ -1678,7 +1678,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Check top-level flattened attribute
-        let address = result.get("bldg__address");
+        let address = result.get("bldg_address");
         match address {
             Some(AttributeValue::String(s)) => {
                 assert_eq!(s, "東京都新島村式根島");
@@ -1736,7 +1736,7 @@ mod tests {
         let mut flattener = AttributeFlattener::with_spec_valid_keys(true);
         let result = flattener.flatten_feature(feature).unwrap();
 
-        let address = result.get("bldg__address");
+        let address = result.get("bldg_address");
         match address {
             Some(AttributeValue::String(s)) => {
                 assert_eq!(s, "福島県福島市");
@@ -1779,7 +1779,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
-            result.get("bldg__address"),
+            result.get("bldg_address"),
             Some(&AttributeValue::String(
                 "福島県福島市下野寺字薬師堂".to_string()
             ))
@@ -1820,7 +1820,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
-            result.get("bldg__address"),
+            result.get("bldg_address"),
             Some(&AttributeValue::String("東京都○○区××2-2-3".to_string()))
         );
     }
@@ -1869,7 +1869,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         assert_eq!(
-            result.get("bldg__address"),
+            result.get("bldg_address"),
             Some(&AttributeValue::String(
                 "福島県福島市下野寺字薬師堂".to_string()
             ))
@@ -1968,7 +1968,7 @@ mod tests {
         let result = flattener.flatten_feature(feature).unwrap();
 
         // Verify date types - core:creationDate is parsed as String
-        let creation_date = result.get("core__creationDate");
+        let creation_date = result.get("core_creationDate");
         match creation_date {
             Some(AttributeValue::String(dt)) => {
                 assert_eq!(
@@ -1982,20 +1982,20 @@ mod tests {
             ),
         }
         assert_eq!(
-            result.get("bldg__class"),
+            result.get("bldg_class"),
             Some(&AttributeValue::String("普通建物".to_string()))
         );
         assert_eq!(
-            result.get("bldg__usage"),
+            result.get("bldg_usage"),
             Some(&AttributeValue::String("供給処理施設".to_string()))
         );
         assert_eq!(
-            result.get("bldg__address"),
+            result.get("bldg_address"),
             Some(&AttributeValue::String("東京都新島村式根島".to_string()))
         );
 
         // Verify integer types
-        let storeys_above = result.get("bldg__storeysAboveGround");
+        let storeys_above = result.get("bldg_storeysAboveGround");
         match storeys_above {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_i64());
@@ -2007,7 +2007,7 @@ mod tests {
             ),
         }
 
-        let storeys_below = result.get("bldg__storeysBelowGround");
+        let storeys_below = result.get("bldg_storeysBelowGround");
         match storeys_below {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_i64());
@@ -2020,7 +2020,7 @@ mod tests {
         }
 
         // Verify float types (measure)
-        let measured_height = result.get("bldg__measuredHeight");
+        let measured_height = result.get("bldg_measuredHeight");
         match measured_height {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_f64(), "bldg:measuredHeight should be float");
@@ -2034,20 +2034,20 @@ mod tests {
 
         // Verify nested attributes are flattened
         assert_eq!(
-            result.get("uro__BuildingIDAttribute_uro__buildingID"),
+            result.get("uro_BuildingIDAttribute_uro_buildingID"),
             Some(&AttributeValue::String("13363-bldg-5013".to_string()))
         );
         assert_eq!(
-            result.get("uro__BuildingIDAttribute_uro__prefecture"),
+            result.get("uro_BuildingIDAttribute_uro_prefecture"),
             Some(&AttributeValue::String("東京都".to_string()))
         );
         assert_eq!(
-            result.get("uro__BuildingIDAttribute_uro__city"),
+            result.get("uro_BuildingIDAttribute_uro_city"),
             Some(&AttributeValue::String("東京都新島村".to_string()))
         );
 
         // Verify surveyYear is integer
-        let survey_year = result.get("uro__BuildingDetailAttribute_uro__surveyYear");
+        let survey_year = result.get("uro_BuildingDetailAttribute_uro_surveyYear");
         match survey_year {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_i64(), "surveyYear should be integer");
@@ -2060,7 +2060,7 @@ mod tests {
         }
 
         // Verify buildingRoofEdgeArea is float
-        let roof_area = result.get("uro__BuildingDetailAttribute_uro__buildingRoofEdgeArea");
+        let roof_area = result.get("uro_BuildingDetailAttribute_uro_buildingRoofEdgeArea");
         match roof_area {
             Some(AttributeValue::Number(n)) => {
                 assert!(n.is_f64(), "buildingRoofEdgeArea should be float");
@@ -2074,13 +2074,13 @@ mod tests {
 
         // Verify DataQualityAttribute fields
         assert_eq!(
-            result.get("uro__geometrySrcDescLod1"),
+            result.get("uro_geometrySrcDescLod1"),
             Some(&AttributeValue::String(
                 "公共測量成果又は基本測量成果".to_string()
             ))
         );
         assert_eq!(
-            result.get("uro__lod1HeightType"),
+            result.get("uro_lod1HeightType"),
             Some(&AttributeValue::String("点群から取得_中央値".to_string()))
         );
 
@@ -2178,18 +2178,18 @@ mod tests {
         }"#,
         );
 
-        assert!(building.get("uro__lodType").is_some());
-        assert!(building.get("uro__lod1HeightType").is_some());
-        match room.get("bldg__measuredHeight") {
+        assert!(building.get("uro_lodType").is_some());
+        assert!(building.get("uro_lod1HeightType").is_some());
+        match room.get("bldg_measuredHeight") {
             Some(AttributeValue::Number(n)) => assert_eq!(n.as_f64(), Some(19.9)),
             other => panic!("bldg:measuredHeight should be inherited, got {other:?}"),
         }
         assert_eq!(
-            room.get("uro__BuildingIDAttribute_uro__buildingID"),
+            room.get("uro_BuildingIDAttribute_uro_buildingID"),
             Some(&AttributeValue::String("14100-bldg-440865".to_string()))
         );
-        assert_eq!(room.get("uro__lodType"), None);
-        assert_eq!(room.get("uro__lod1HeightType"), None);
+        assert_eq!(room.get("uro_lodType"), None);
+        assert_eq!(room.get("uro_lod1HeightType"), None);
     }
 
     /// Test that an LOD4 bldg sub-feature takes the root's risk attributes
@@ -2236,14 +2236,14 @@ mod tests {
         );
 
         assert_eq!(
-            part.get("uro__lodType"),
+            part.get("uro_lodType"),
             Some(&AttributeValue::String("2.2".to_string()))
         );
         assert_eq!(
-            part.get("uro__lod1HeightType"),
+            part.get("uro_lod1HeightType"),
             Some(&AttributeValue::String("点群から取得_中央値".to_string()))
         );
-        match part.get("bldg__measuredHeight") {
+        match part.get("bldg_measuredHeight") {
             Some(AttributeValue::Number(n)) => assert_eq!(n.as_f64(), Some(12.0)),
             other => panic!("bldg:measuredHeight should be the part's own, got {other:?}"),
         }
@@ -2272,9 +2272,9 @@ mod tests {
         }"#,
         );
 
-        assert_eq!(part.get("uro__lodType"), None);
+        assert_eq!(part.get("uro_lodType"), None);
         assert_eq!(
-            part.get("uro__lod1HeightType"),
+            part.get("uro_lod1HeightType"),
             Some(&AttributeValue::String("航空写真図化_最高高さ".to_string()))
         );
     }
@@ -2327,24 +2327,24 @@ mod tests {
 
         // Verify that -9999 sentinel values are NOT present in the output
         assert_eq!(
-            result.get("uro__BuildingDetailAttribute_uro__specifiedBuildingCoverageRate"),
+            result.get("uro_BuildingDetailAttribute_uro_specifiedBuildingCoverageRate"),
             None,
             "Sentinel value -9999 for specifiedBuildingCoverageRate should be filtered out"
         );
         assert_eq!(
-            result.get("uro__BuildingDetailAttribute_uro__specifiedFloorAreaRate"),
+            result.get("uro_BuildingDetailAttribute_uro_specifiedFloorAreaRate"),
             None,
             "Sentinel value -9999 for specifiedFloorAreaRate should be filtered out"
         );
 
         // Verify that valid values are still present
         assert_eq!(
-            result.get("uro__BuildingDetailAttribute_uro__buildingStructureType"),
+            result.get("uro_BuildingDetailAttribute_uro_buildingStructureType"),
             Some(&AttributeValue::String("鉄筋コンクリート造".to_string())),
             "Valid string attributes should still be present"
         );
 
-        let survey_year = result.get("uro__BuildingDetailAttribute_uro__surveyYear");
+        let survey_year = result.get("uro_BuildingDetailAttribute_uro_surveyYear");
         match survey_year {
             Some(AttributeValue::Number(n)) => {
                 assert_eq!(n.as_i64().unwrap(), 2022);
@@ -2407,10 +2407,10 @@ mod tests {
         let bldg_schema = flattener.generate_schema_feature("bldg/bldg:Building");
         let road_schema = flattener.generate_schema_feature("tran/tran:Road");
 
-        assert!(schema_value(&bldg_schema, "bldg__measuredHeight").is_some());
-        assert!(schema_value(&road_schema, "bldg__measuredHeight").is_none());
-        assert!(schema_value(&road_schema, "tran__function").is_some());
-        assert!(schema_value(&bldg_schema, "tran__function").is_none());
+        assert!(schema_value(&bldg_schema, "bldg_measuredHeight").is_some());
+        assert!(schema_value(&road_schema, "bldg_measuredHeight").is_none());
+        assert!(schema_value(&road_schema, "tran_function").is_some());
+        assert!(schema_value(&bldg_schema, "tran_function").is_none());
     }
 
     /// Test all attributes on processed feature are tracked
@@ -2426,8 +2426,8 @@ mod tests {
         let _ = flattener.flatten_feature(feature).unwrap();
         let schema = flattener.generate_schema_feature("bldg/bldg:Building");
 
-        assert!(schema_value(&schema, "bldg__class").is_some());
-        assert!(schema_value(&schema, "bldg__usage").is_some());
+        assert!(schema_value(&schema, "bldg_class").is_some());
+        assert!(schema_value(&schema, "bldg_usage").is_some());
     }
 
     /// Column keys of the schema feature `feature`, without the display names they state.
@@ -2639,9 +2639,9 @@ mod tests {
                 && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
         };
         let flattened = [
-            "bldg__class",
-            "bldg__measuredHeight",
-            "uro__BuildingDetailAttribute_uro__landUseType",
+            "bldg_class",
+            "bldg_measuredHeight",
+            "uro_BuildingDetailAttribute_uro_landUseType",
             "ifld_1_rank",
             "gen_1",
         ];
@@ -2665,15 +2665,15 @@ mod tests {
         );
         for schema in &schemas {
             assert_eq!(
-                schema_name(schema, "bldg__class"),
+                schema_name(schema, "bldg_class"),
                 Some("bldg:class".to_string())
             );
-            assert!(schema.get("bldg__class@bldg:class").is_some());
+            assert!(schema.get("bldg_class@bldg:class").is_some());
             assert_eq!(schema_name(schema, "gml_id"), None);
             assert!(schema.get("gml_id").is_some());
         }
         assert_eq!(
-            schema_name(&schemas[0], "uro__BuildingDetailAttribute_uro__landUseType"),
+            schema_name(&schemas[0], "uro_BuildingDetailAttribute_uro_landUseType"),
             Some("uro:BuildingDetailAttribute_uro:landUseType".to_string())
         );
         assert!(result
@@ -2735,9 +2735,9 @@ mod tests {
         let expected_kept = [
             "gml_id",
             "_lod",
-            "bldg__usage",
-            "bldg__measuredHeight",
-            "uro__BuildingDetailAttribute_uro__landUseType",
+            "bldg_usage",
+            "bldg_measuredHeight",
+            "uro_BuildingDetailAttribute_uro_landUseType",
             "fld_1_1_2_rank",
             "fld_1_1_2_rank_code",
             "lsld_1_area_type",
@@ -2748,8 +2748,8 @@ mod tests {
         }
         let expected_dropped = [
             "attributes",
-            "uro__BuildingIDAttribute_uro__buildingID",
-            "uro__BuildingDetailAttribute_uro__surveyYear",
+            "uro_BuildingIDAttribute_uro_buildingID",
+            "uro_BuildingDetailAttribute_uro_surveyYear",
             "fld_1_1_2_depth",
             "fld_1_1_2_duration",
             "rfld_1_rank",
@@ -2788,7 +2788,7 @@ mod tests {
         assert_eq!(building, room);
         assert!(!room
             .iter()
-            .any(|k| k == "uro__BuildingIDAttribute_uro__buildingID"));
+            .any(|k| k == "uro_BuildingIDAttribute_uro_buildingID"));
     }
 
     #[test]
@@ -2868,7 +2868,7 @@ mod tests {
         assert_eq!(detail_keys, vec!["uro:orgLandUse", "uro:city"]);
 
         assert!(result
-            .get("uro__LandUseDetailAttribute_uro__areaInSquareMeter")
+            .get("uro_LandUseDetailAttribute_uro_areaInSquareMeter")
             .is_some());
     }
 }

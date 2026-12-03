@@ -67,9 +67,9 @@
       "meshcode": "53393690",
       "feature_type": "uro:UndergroundBuilding"
     },
-    "core__creationDate": "2024-03-22",
-    "uro__geometrySrcDescLod1": "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）",
-    "uro__lodType": "LOD2.0,LOD3.0,LOD4.0",
+    "core_creationDate": "2024-03-22",
+    "uro_geometrySrcDescLod1": "BIMモデル、CADデータ、設計図、完成図、一般図（平面図、配置図、断面図等）",
+    "uro_lodType": "LOD2.0,LOD3.0,LOD4.0",
     "__key_order": [
       "meshcode",
       "feature_type",
@@ -77,9 +77,9 @@
       "city_name",
       "gml_id",
       "attributes",
-      "core__creationDate",
-      "uro__geometrySrcDescLod1",
-      "uro__lodType"
+      "core_creationDate",
+      "uro_geometrySrcDescLod1",
+      "uro_lodType"
     ]
   }
 }
