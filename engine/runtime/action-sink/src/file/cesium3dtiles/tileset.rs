@@ -19,14 +19,17 @@ const SUBTREES_URI_TEMPLATE: &str = "subtrees/{level}.{x}.{y}.subtree";
 /// more than 1 switches every cell to a `contents` array so the array's
 /// positions line up with each `.subtree` file's `contentAvailability` entries.
 ///
-/// Each `properties` entry carries the column's value range and, where
-/// `property_names` has one, its display name under `name`.
+/// The top-level `properties` has one entry per column: the value range of a
+/// numeric column with a known range and, where `property_names` has one, the
+/// column's display name under `name`. With `numeric_properties_only`, columns
+/// without a range are left out.
 pub(super) fn build(
     root: &GeoBox,
     available_levels: u32,
     max_contents: usize,
     property_stats: &IndexMap<String, ColumnStats>,
     property_names: &HashMap<String, String>,
+    numeric_properties_only: bool,
 ) -> Value {
     let region = [
         root.west.to_radians(),
@@ -69,16 +72,17 @@ pub(super) fn build(
 
     let properties: serde_json::Map<String, Value> = property_stats
         .iter()
-        .map(|(key, stats)| {
+        .filter_map(|(key, stats)| {
             let mut entry = match *stats {
                 ColumnStats::Int(Some((min, max))) => json!({"minimum": min, "maximum": max}),
                 ColumnStats::Float64(Some((min, max))) => json!({"minimum": min, "maximum": max}),
+                _ if numeric_properties_only => return None,
                 _ => json!({}),
             };
             if let Some(name) = property_names.get(key) {
                 entry["name"] = json!(name);
             }
-            (key.clone(), entry)
+            Some((key.clone(), entry))
         })
         .collect();
 
@@ -96,7 +100,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_property_entry_states_its_display_name() {
+    fn properties_keep_only_numeric_columns_with_a_range() {
         let root = GeoBox {
             west: 139.0,
             south: 35.0,
@@ -106,23 +110,29 @@ mod tests {
             max_height: 10.0,
         };
         let stats = IndexMap::from([
+            ("height".to_string(), ColumnStats::Float64(Some((1.5, 9.0)))),
+            ("name".to_string(), ColumnStats::String),
+            (
+                "_bldg_usage_code".to_string(),
+                ColumnStats::Int(Some((401, 461))),
+            ),
+            ("empty".to_string(), ColumnStats::Int(None)),
             ("gen_1".to_string(), ColumnStats::Int(Some((1, 4)))),
             ("gen_2".to_string(), ColumnStats::String),
-            ("gml_id".to_string(), ColumnStats::String),
         ]);
         let names = HashMap::from([
             ("gen_1".to_string(), "階数".to_string()),
             ("gen_2".to_string(), "用途".to_string()),
         ]);
 
-        let tileset = build(&root, 1, 1, &stats, &names);
+        let tileset = build(&root, 1, 1, &stats, &names, true);
 
         assert_eq!(
             tileset["properties"],
             json!({
+                "height": {"minimum": 1.5, "maximum": 9.0},
+                "_bldg_usage_code": {"minimum": 401, "maximum": 461},
                 "gen_1": {"minimum": 1, "maximum": 4, "name": "階数"},
-                "gen_2": {"name": "用途"},
-                "gml_id": {},
             })
         );
     }

@@ -42,6 +42,7 @@ path = "cesium_ubld_3dtiles_lod4_jgd2024_truth.json"
 
 [tests.json_attributes.tilesets_lod1]
 path = "13102_chuo-ku_pref_2023_citygml_2_op_ubld_3dtiles_lod1_jgd2024/tileset.json"
+ranged_properties = ".properties"
 extracted = true
 
 [tests.json_attributes.tilesets_lod1.casts]
@@ -51,6 +52,7 @@ extracted = true
 
 [tests.json_attributes.tilesets_lod4]
 path = "13102_chuo-ku_pref_2023_citygml_2_op_ubld_3dtiles_lod4_jgd2024/tileset.json"
+ranged_properties = ".properties"
 extracted = true
 
 [tests.json_attributes.tilesets_lod4.casts]

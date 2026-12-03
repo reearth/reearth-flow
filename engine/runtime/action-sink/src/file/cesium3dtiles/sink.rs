@@ -138,6 +138,7 @@ impl SinkFactory for Cesium3DTilesSinkFactory {
                 compress_output,
                 draco_compression: params.draco_compression,
                 skip_unexposed_attributes: params.skip_unexposed_attributes.unwrap_or(false),
+                numeric_properties_only: params.numeric_properties_only.unwrap_or(false),
                 chunk_by_attribute: params.chunk_by_attribute,
                 target_tile_size: params.target_tile_size,
                 compute_flat_normal: params.compute_flat_normal,
@@ -214,6 +215,10 @@ pub struct Cesium3DTilesWriterParam {
     /// # Skip unexposed Attributes
     /// Skip attributes with double underscore prefix
     pub(super) skip_unexposed_attributes: Option<bool>,
+    /// # Numeric Properties Only
+    /// List only numeric columns with a value range in the `properties` of tileset.json, as the
+    /// 3D Tiles specification requires. When false (default), every column is listed.
+    pub(super) numeric_properties_only: Option<bool>,
     /// # Chunk By Attribute
     /// An attribute name to split processing into chunks by. Features sharing a
     /// value must already be adjacent, and every feature must have it set. Each
@@ -276,6 +281,7 @@ pub struct Cesium3DTilesWriterCompiledParam {
     pub(super) compress_output: Option<rhai::AST>,
     pub(super) draco_compression: reearth_flow_gltf::DracoCompression,
     pub(super) skip_unexposed_attributes: bool,
+    pub(super) numeric_properties_only: bool,
     pub(super) chunk_by_attribute: Option<String>,
     pub(super) target_tile_size: Option<u64>,
     pub(super) compute_flat_normal: bool,
@@ -591,6 +597,7 @@ impl Cesium3DTilesWriter {
             atlas_size: self.params.atlas_size.unwrap_or(2048),
             atlas_extrusion: self.params.atlas_extrusion.unwrap_or(0),
             texture_codec: self.params.texture_codec,
+            numeric_properties_only: self.params.numeric_properties_only,
         };
         let target_tile_size = self.params.target_tile_size.unwrap_or(1_048_576);
 
@@ -698,6 +705,7 @@ mod tests {
                 compress_output: None,
                 draco_compression: reearth_flow_gltf::DracoCompression::Disabled,
                 skip_unexposed_attributes: false,
+                numeric_properties_only: false,
                 chunk_by_attribute: None,
                 target_tile_size: None,
                 compute_flat_normal: false,

@@ -209,7 +209,8 @@ fn as_float(value: &AttributeValue) -> Option<f64> {
 /// (built once) plus, on each primitive, an `EXT_mesh_features` declaration
 /// reading the `FEATURE_ID_0` attribute the caller pushed with it. All
 /// primitives share the one property table (reference `propertyTable` 0).
-/// No-op if `table` has no properties. Returns each column's [`ColumnStats`].
+/// A string column whose values are all empty is left out of the glb, and
+/// nothing is attached when no column remains. Returns each column's [`ColumnStats`].
 pub fn encode(
     table: &PropertyTable,
     builder: &mut Builder,
@@ -226,6 +227,10 @@ pub fn encode(
     for (col, (raw_name, display_name, kind)) in table.properties.iter().enumerate() {
         let values = table.rows.iter().map(|row| row[col].as_ref());
         let (mut class_property, table_property, column_stats) = match kind {
+            ColumnKind::String if is_all_empty_strings(values.clone()) => {
+                stats.insert(raw_name.clone(), ColumnStats::String);
+                continue;
+            }
             ColumnKind::String => {
                 let enum_id = format!("Enum{col}");
                 let (class_property, table_property, enum_def) =
@@ -242,6 +247,9 @@ pub fn encode(
         class_properties.insert(raw_name.clone(), class_property);
         table_properties.insert(raw_name.clone(), table_property);
         stats.insert(raw_name.clone(), column_stats);
+    }
+    if class_properties.is_empty() {
+        return stats;
     }
 
     let mut classes = IndexMap::new();
@@ -285,6 +293,12 @@ pub fn encode(
         );
     }
     stats
+}
+
+/// Whether every value is an empty string. Such a column has no valid `STRING`
+/// or `ENUM` encoding, since its values buffer view would be empty.
+fn is_all_empty_strings<'a>(mut values: impl Iterator<Item = Option<&'a AttributeValue>>) -> bool {
+    values.all(|v| v.is_some_and(|v| v.to_string().is_empty()))
 }
 
 /// Upper bound on an `ENUM` column's JSON and padding, excluding its enum
@@ -951,6 +965,41 @@ mod tests {
         let decoded = crate::extract_feature_properties(&gltf).unwrap();
         assert_eq!(decoded[0]["usage"], "");
         assert_eq!(decoded[1]["usage"], "residential");
+    }
+
+    #[test]
+    fn all_empty_string_column_is_left_out() {
+        let owned: Vec<Feature> = (0..3)
+            .map(|_| {
+                Feature::from(IndexMap::from([
+                    ("note".to_string(), AttributeValue::String(String::new())),
+                    ("kind".to_string(), AttributeValue::String("a".to_string())),
+                ]))
+            })
+            .collect();
+        let features: Vec<&Feature> = owned.iter().collect();
+
+        let table = table_of(
+            &features,
+            &vec![None; features.len()],
+            MetadataOptions::default(),
+        );
+        let mut builder = Builder::new();
+        let stats = encode(&table, &mut builder, &[]);
+        let glb = builder.build([0.0, 0.0, 0.0]);
+
+        let gltf = crate::parse_gltf(&bytes::Bytes::from(glb)).unwrap();
+        let metadata = gltf.extension_value("EXT_structural_metadata").unwrap();
+        assert!(metadata["propertyTables"][0]["properties"]
+            .get("note")
+            .is_none());
+        assert!(metadata["schema"]["classes"]["Feature"]["properties"]
+            .get("note")
+            .is_none());
+        assert!(metadata["propertyTables"][0]["properties"]
+            .get("kind")
+            .is_some());
+        assert!(matches!(stats.get("note"), Some(ColumnStats::String)));
     }
 
     #[test]

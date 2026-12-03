@@ -59,6 +59,7 @@ static BLDG_LOD4_INHERITED_COLUMNS: &[&str] = &[
     "core:creationDate",
     "bldg:class",
     "bldg:usage",
+    "_bldg:usage_code",
     "bldg:yearOfConstruction",
     "bldg:measuredHeight",
     "bldg:storeysAboveGround",
@@ -2765,6 +2766,53 @@ mod tests {
 
         let full_order: Vec<&String> = full.iter().filter(|k| flat.contains(k)).collect();
         assert_eq!(full_order, flat.iter().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn test_styling_code_columns() {
+        let attrs = citygml_attrs_from_json(
+            r#"{
+            "bldg:usage": "住宅",
+            "bldg:usage_code": "411",
+            "uro:BuildingDetailAttribute": [{
+                "uro:buildingStructureType": "鉄骨造",
+                "uro:buildingStructureType_code": "604",
+                "uro:fireproofStructureType": "耐火",
+                "uro:fireproofStructureType_code": "1001"
+            }]
+        }"#,
+        );
+        let feature = create_test_feature("b1", "bldg:Building", "bldg", attrs, "m.gml");
+        let mut flattener = AttributeFlattener {
+            filter_existing_flatten_attributes: true,
+            ..AttributeFlattener::with_spec_valid_keys(true)
+        };
+        let flattened = flattener.flatten_feature(feature).unwrap();
+
+        let expected = [
+            ("_bldg_usage_code", 411),
+            (
+                "_uro_BuildingDetailAttribute_uro_buildingStructureType_code",
+                604,
+            ),
+            (
+                "_uro_BuildingDetailAttribute_uro_fireproofStructureType_code",
+                1001,
+            ),
+        ];
+        let flat = flattener.generate_flat_schema_feature("bldg/bldg:Building");
+        for (key, code) in expected {
+            assert_eq!(
+                flattened.get(key),
+                Some(&AttributeValue::Number(code.into())),
+                "{key}"
+            );
+            assert_eq!(
+                schema_value(&flat, key),
+                Some(&AttributeValue::default_number()),
+                "{key} should be a numeric flat schema column"
+            );
+        }
     }
 
     #[test]

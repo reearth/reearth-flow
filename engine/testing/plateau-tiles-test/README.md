@@ -34,6 +34,17 @@ Stages:
   - `flow_extracted/` - Flow tile outputs extracted for comparison
   - `runtime/` - Flow intermediate data
 
+## Deliberate differences from the truths
+
+Flow's 3D Tiles differ from the truths in ways that the comparison accounts for:
+
+- `ranged_properties` (on `tests.json_attributes` and `tests.json_attributes_v2`): path of a
+  `tileset.json` `properties` object in the compared document. Flow lists only the columns with a
+  value range there, so the entries of the truth without `minimum` and `maximum` are not compared.
+- `empty_strings_optional` (on `tests.json_attributes_v2`): Flow leaves a text column out of a tile
+  when all of its values there are empty, so an empty string of a feature in the truth may be
+  absent in Flow.
+
 ## Caveats
 
 - `3d-tiles-tools` has several [problems](https://github.com/reearth/reearth-flow/pull/1841) especially when testing tiles containing multiple features.
