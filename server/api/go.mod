@@ -32,6 +32,7 @@ require (
 	github.com/reearth/reearth-proto v1.5.0
 	github.com/reearth/reearthx v0.0.0-20261126113950-961ea2e2b719
 	github.com/samber/lo v1.52.0
+	github.com/sony/gobreaker/v2 v2.4.0
 	github.com/spf13/afero v1.15.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/echo-swagger v1.5.2
