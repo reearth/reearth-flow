@@ -637,3 +637,11 @@ func TestNodeDiagnostics_ArtifactFallback(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+func (m *mockDiagnosticsRedis) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*log.Log, string, error) {
+	return nil, cursor, nil
+}
+
+func (m *mockDiagnosticsRedis) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
+}
