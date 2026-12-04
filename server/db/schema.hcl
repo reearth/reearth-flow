@@ -1039,6 +1039,10 @@ table "job_logs" {
   index "job_logs_job_id_ts_idx" {
     columns = [column.job_id, column.ts]
   }
+  // Live subscriptions page through one job's logs in insertion order.
+  index "job_logs_job_id_id_idx" {
+    columns = [column.job_id, column.id]
+  }
   // The janitor's retention sweep.
   index "job_logs_created_at_idx" {
     columns = [column.created_at]
@@ -1098,6 +1102,9 @@ table "job_user_facing_logs" {
   }
   index "job_user_facing_logs_job_id_ts_idx" {
     columns = [column.job_id, column.ts]
+  }
+  index "job_user_facing_logs_job_id_id_idx" {
+    columns = [column.job_id, column.id]
   }
   index "job_user_facing_logs_created_at_idx" {
     columns = [column.created_at]

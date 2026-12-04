@@ -57,8 +57,12 @@ type Querier interface {
 	// Transient job live data (REEARTH_FLOW_LIVE_BACKEND=postgres). Written by the
 	// subscriber, read here; see the unlogged section of db/schema.hcl.
 	ListJobLogs(ctx context.Context, arg ListJobLogsParams) ([]ListJobLogsRow, error)
+	// Live subscriptions read in insertion order from an id cursor. Rows younger
+	// than 5s are left for the next read, so a lower id that commits late is not skipped.
+	ListJobLogsAfter(ctx context.Context, arg ListJobLogsAfterParams) ([]ListJobLogsAfterRow, error)
 	ListJobLogsByJobIDs(ctx context.Context, arg ListJobLogsByJobIDsParams) ([]ListJobLogsByJobIDsRow, error)
 	ListJobUserFacingLogs(ctx context.Context, arg ListJobUserFacingLogsParams) ([]ListJobUserFacingLogsRow, error)
+	ListJobUserFacingLogsAfter(ctx context.Context, arg ListJobUserFacingLogsAfterParams) ([]ListJobUserFacingLogsAfterRow, error)
 	ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, error)
 	// Diagnostics are returned newest first, matching the LPUSH'd Redis lists.
 	ListNodeDiagnostics(ctx context.Context, arg ListNodeDiagnosticsParams) ([][]byte, error)
