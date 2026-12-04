@@ -521,17 +521,28 @@ impl AttributeValue {
             let mut attr_map = Attributes::new();
             attr_map.insert(Attribute::new("name"), AttributeValue::String(name.clone()));
 
-            // Determine type and value based on the Value discriminant
+            // Determine type and value based on the Value discriminant. The type names are the
+            // ones the PLATEAU attribute flatteners match on.
+            let mut uom = None;
             let (type_str, value_attr) = match value {
                 nusamai_citygml::Value::String(v) => ("string", AttributeValue::String(v.clone())),
                 nusamai_citygml::Value::Integer(v) => {
-                    ("integer", AttributeValue::String(v.to_string()))
+                    ("int", AttributeValue::Number(serde_json::Number::from(*v)))
                 }
-                nusamai_citygml::Value::Double(v) => {
-                    ("double", AttributeValue::String(v.to_string()))
-                }
+                nusamai_citygml::Value::Double(v) => (
+                    "double",
+                    serde_json::Number::from_f64(*v)
+                        .map(AttributeValue::Number)
+                        .unwrap_or_else(|| AttributeValue::String(v.to_string())),
+                ),
                 nusamai_citygml::Value::Measure(m) => {
-                    ("measure", AttributeValue::String(m.value().to_string()))
+                    uom = m.uom();
+                    (
+                        "measure",
+                        AttributeValue::Number(serde_json::Number::from_string_unchecked(
+                            m.value().to_string(),
+                        )),
+                    )
                 }
                 nusamai_citygml::Value::Date(d) => (
                     "date",
@@ -546,7 +557,7 @@ impl AttributeValue {
                 nusamai_citygml::Value::Object(obj) => {
                     // Nested generic attribute set
                     let nested_attrs = Self::convert_generic_attributes(&obj.attributes);
-                    ("genericAttributeSet", AttributeValue::Array(nested_attrs))
+                    ("attributeSet", AttributeValue::Array(nested_attrs))
                 }
                 _ => {
                     // Fallback for any other types
@@ -559,6 +570,12 @@ impl AttributeValue {
                 AttributeValue::String(type_str.to_string()),
             );
             attr_map.insert(Attribute::new("value"), value_attr);
+            if let Some(uom) = uom {
+                attr_map.insert(
+                    Attribute::new("uom"),
+                    AttributeValue::String(uom.to_owned()),
+                );
+            }
 
             result.push(AttributeValue::Map(attr_map));
         }
@@ -614,6 +631,82 @@ mod tests {
                 AttributeValue::Null,
             ]))
         );
+    }
+
+    #[test]
+    fn generic_attributes_keep_types_and_uom() {
+        let mut set = nusamai_citygml::object::Map::default();
+        set.insert("code".to_owned(), Value::String("1".to_owned()));
+        let mut attributes = nusamai_citygml::object::Map::default();
+        attributes.insert(
+            "鉄塔高".to_owned(),
+            Value::Measure(Measure::new("36.45".to_owned(), Some("m".to_owned()))),
+        );
+        attributes.insert(
+            "最大高".to_owned(),
+            Value::Measure(Measure::new("2.0".to_owned(), None)),
+        );
+        attributes.insert("ParkCapa".to_owned(), Value::Integer(101));
+        attributes.insert("係数".to_owned(), Value::Double(0.59));
+        attributes.insert(
+            "rank".to_owned(),
+            Value::Object(nusamai_citygml::object::Object {
+                typename: "gen:genericAttribute".into(),
+                stereotype: nusamai_citygml::object::ObjectStereotype::Data,
+                attributes: set,
+            }),
+        );
+
+        let actual = AttributeValue::convert_generic_attributes(&attributes);
+
+        let entry = |pairs: Vec<(&str, AttributeValue)>| {
+            AttributeValue::Map(
+                pairs
+                    .into_iter()
+                    .map(|(k, v)| (Attribute::new(k), v))
+                    .collect(),
+            )
+        };
+        let s = |v: &str| AttributeValue::String(v.to_owned());
+        let expected = vec![
+            entry(vec![
+                ("name", s("鉄塔高")),
+                ("type", s("measure")),
+                ("value", number("36.45")),
+                ("uom", s("m")),
+            ]),
+            entry(vec![
+                ("name", s("最大高")),
+                ("type", s("measure")),
+                ("value", number("2.0")),
+            ]),
+            entry(vec![
+                ("name", s("ParkCapa")),
+                ("type", s("int")),
+                ("value", AttributeValue::Number(Number::from(101))),
+            ]),
+            entry(vec![
+                ("name", s("係数")),
+                ("type", s("double")),
+                (
+                    "value",
+                    AttributeValue::Number(Number::from_f64(0.59).unwrap()),
+                ),
+            ]),
+            entry(vec![
+                ("name", s("rank")),
+                ("type", s("attributeSet")),
+                (
+                    "value",
+                    AttributeValue::Array(vec![entry(vec![
+                        ("name", s("code")),
+                        ("type", s("string")),
+                        ("value", s("1")),
+                    ])]),
+                ),
+            ]),
+        ];
+        assert_eq!(actual, expected);
     }
 
     #[test]

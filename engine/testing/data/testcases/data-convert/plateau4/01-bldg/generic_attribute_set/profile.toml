@@ -1,0 +1,29 @@
+# to test:
+# - the members of a gen:genericAttributeSet are flattened into columns of their own
+# - gen:intAttribute and gen:doubleAttribute keep their types
+
+citygml_zip_name = "20202_matsumoto-shi_city_2020_citygml_7_op_bldg.zip"
+
+[convs.cesium_attributes.lod1]
+path = "20202_matsumoto-shi_city_2020_citygml_7_op_bldg_3dtiles_lod1_jgd2024_full"
+truth_path = "cesium_lod1_truth.json"
+generate_truth = true
+
+[convs.cesium_attributes.lod1.casts]
+"" = "ordered_dict"
+".attributes" = "json"
+
+[tests.json_attributes_v2.cesium_lod1]
+path = "cesium_lod1_truth.json"
+
+[convs.json.tileset_lod1]
+flow_path = "20202_matsumoto-shi_city_2020_citygml_7_op_bldg_3dtiles_lod1_jgd2024_full/tileset.json"
+output_path = "3dtiles_lod1_tileset.json"
+generate_truth = true
+json_path = ".properties"
+
+[convs.json.tileset_lod1.casts]
+"" = "ordered_dict"
+
+[tests.json_attributes_v2.tileset_lod1]
+path = "3dtiles_lod1_tileset.json"

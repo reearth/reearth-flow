@@ -1,0 +1,97 @@
+{
+  "_bldg_usage_code": {
+    "minimum": 402,
+    "maximum": 402,
+    "name": "_bldg:usage_code"
+  },
+  "bldg_yearOfConstruction": {
+    "minimum": 1,
+    "maximum": 1,
+    "name": "bldg:yearOfConstruction"
+  },
+  "bldg_measuredHeight": {
+    "minimum": 5.0,
+    "maximum": 5.0,
+    "name": "bldg:measuredHeight"
+  },
+  "_uro_BuildingDetailAttribute_uro_buildingStructureType_code": {
+    "minimum": 611,
+    "maximum": 611,
+    "name": "_uro:BuildingDetailAttribute_uro:buildingStructureType_code"
+  },
+  "uro_BuildingDetailAttribute_uro_surveyYear": {
+    "minimum": 2017,
+    "maximum": 2017,
+    "name": "uro:BuildingDetailAttribute_uro:surveyYear"
+  },
+  "gen_1": {
+    "minimum": 171,
+    "maximum": 171,
+    "name": "平成30年度商業施設_NO"
+  },
+  "gen_4": {
+    "minimum": -47672.852,
+    "maximum": -47672.852,
+    "name": "平成30年度商業施設_X"
+  },
+  "gen_5": {
+    "minimum": 16491.094,
+    "maximum": 16491.094,
+    "name": "平成30年度商業施設_Y"
+  },
+  "_lod": {
+    "minimum": 1,
+    "maximum": 1
+  },
+  "_x": {
+    "minimum": 137.97021867758582,
+    "maximum": 137.97021867758582
+  },
+  "_y": {
+    "minimum": 36.14746422553657,
+    "maximum": 36.14746422553657
+  },
+  "_xmin": {
+    "minimum": 137.97010691799733,
+    "maximum": 137.97010691799733
+  },
+  "_xmax": {
+    "minimum": 137.97033043717434,
+    "maximum": 137.97033043717434
+  },
+  "_ymin": {
+    "minimum": 36.14740347175148,
+    "maximum": 36.14740347175148
+  },
+  "_ymax": {
+    "minimum": 36.14752497932165,
+    "maximum": 36.14752497932165
+  },
+  "_zmin": {
+    "minimum": 670.699,
+    "maximum": 670.699
+  },
+  "_zmax": {
+    "minimum": 675.299,
+    "maximum": 675.299
+  },
+  "__key_order": [
+    "_bldg_usage_code",
+    "bldg_yearOfConstruction",
+    "bldg_measuredHeight",
+    "_uro_BuildingDetailAttribute_uro_buildingStructureType_code",
+    "uro_BuildingDetailAttribute_uro_surveyYear",
+    "gen_1",
+    "gen_4",
+    "gen_5",
+    "_lod",
+    "_x",
+    "_y",
+    "_xmin",
+    "_xmax",
+    "_ymin",
+    "_ymax",
+    "_zmin",
+    "_zmax"
+  ]
+}

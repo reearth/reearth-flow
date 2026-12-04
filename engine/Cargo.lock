@@ -5897,7 +5897,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plateau-gis-quality-checker"
-version = "0.0.346"
+version = "0.0.347"
 dependencies = [
  "directories",
  "log",
@@ -5926,7 +5926,7 @@ dependencies = [
 
 [[package]]
 name = "plateau-tiles-test"
-version = "0.2.58"
+version = "0.2.59"
 dependencies = [
  "bytes",
  "gltf 1.4.1 (git+https://github.com/gltf-rs/gltf?rev=3def30c9caf96f2dbc85238179ea5a6152c5cf22)",
@@ -11055,7 +11055,7 @@ dependencies = [
 
 [[package]]
 name = "workflow-tests"
-version = "0.1.248"
+version = "0.1.249"
 dependencies = [
  "anyhow",
  "csv",
