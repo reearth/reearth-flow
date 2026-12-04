@@ -1,0 +1,5 @@
+[submodule "engine/testing/plateau-tests"]
+	path = engine/testing/plateau-tests
+	url = git@github.com:reearth/reearth-flow-plateau-tests.git
+	shallow = true
+	ignore = untracked

@@ -2,6 +2,10 @@ name: ci-engine
 
 on:
   workflow_call:
+    secrets:
+      # For the token that fetches the private PLATEAU test data submodule.
+      GH_APP_PRIVATE_KEY:
+        required: true
 
 env:
   # Disable incremental compilation.
@@ -58,10 +62,14 @@ jobs:
         run: cargo make proj-grids-notice -- --check
       - name: Check action tracing call sites
         run: cargo make check-action-tracing
-      # xmllint is not in the runner image; the vendored schemas are, so this is
-      # the only thing the CityGML schema check needs from the network.
+      # xmllint is not in the runner image, so the CityGML schema check installs it.
       - name: Install xmllint
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+      # The ADE cases read the i-UR schemas from the PLATEAU test data.
+      - uses: ./.github/actions/fetch-plateau-tests
+        with:
+          client-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       - name: Check CityGML output validates against the OGC schemas
         run: cargo make check-citygml-schema
 
@@ -135,6 +143,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-engine-ci
+      - uses: ./.github/actions/fetch-plateau-tests
+        with:
+          client-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       - name: test-rs
         run: cargo make test-rs
 
@@ -150,6 +162,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-engine-ci
+      - uses: ./.github/actions/fetch-plateau-tests
+        with:
+          client-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       # This build enables `new-geometry`, whose `ktx2-rw` dep compiles
       # KTX-Software from source.
       - uses: ./.github/actions/install-ktx-toolchain
@@ -190,6 +206,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-engine-ci
+      - uses: ./.github/actions/fetch-plateau-tests
+        with:
+          client-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       - name: test-conv
         run: cargo make test-conv
 
@@ -205,6 +225,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-engine-ci
+      - uses: ./.github/actions/fetch-plateau-tests
+        with:
+          client-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       # This build enables `new-geometry`, whose `ktx2-rw` dep compiles
       # KTX-Software from source.
       - uses: ./.github/actions/install-ktx-toolchain

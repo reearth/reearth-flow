@@ -29,6 +29,34 @@ script = ['''
 cargo clippy --workspace --all-targets --fix ${@:-}
 ''']
 
+# Fetches the private PLATEAU test data submodule; CI passes a token.
+# To keep your own submodule commit while editing the test data:
+# `git config submodule.engine/testing/plateau-tests.update none`
+[tasks.fetch-plateau-tests]
+script = ['''
+#!/usr/bin/env bash
+# No -x: it would print the token.
+set -euo pipefail
+if [ -n "${PLATEAU_TESTS_TOKEN:-}" ]; then
+  auth=$(printf 'x-access-token:%s' "$PLATEAU_TESTS_TOKEN" | base64 | tr -d '\n')
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    # Hide it from the GitHub Actions log.
+    echo "::add-mask::$auth"
+  fi
+  # Config via env, not `-c`, keeps the token out of the process list.
+  export GIT_CONFIG_COUNT=3
+  # .gitmodules uses SSH.
+  export GIT_CONFIG_KEY_0='url.https://github.com/.insteadOf'
+  export GIT_CONFIG_VALUE_0='git@github.com:'
+  # The empty value drops the header actions/checkout set.
+  export GIT_CONFIG_KEY_1='http.https://github.com/.extraheader'
+  export GIT_CONFIG_VALUE_1=''
+  export GIT_CONFIG_KEY_2='http.https://github.com/.extraheader'
+  export GIT_CONFIG_VALUE_2="AUTHORIZATION: basic $auth"
+fi
+git submodule update --init testing/plateau-tests
+''']
+
 [tasks.test]
 script = ['''
 #!/usr/bin/env bash -eux
@@ -40,6 +68,7 @@ cargo make test-conv-new-geometry ${@:-}
 ''']
 
 [tasks.test-rs]
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eux
 # Both geometry worlds.
@@ -64,6 +93,7 @@ cargo test -p reearth-flow-tests --all-targets --features new-geometry \
 # still has `skipNewGeometry` set is `#[ignore]`d, so today this only builds the
 # suite; cases are enabled as their workflows are migrated.
 [tasks.test-qc]
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eux
 # Defaults to cargo's normal thread count (= N_CPUs). CI overrides via
@@ -78,6 +108,7 @@ cargo test -p workflow-tests --features new-geometry ${@:-}
 # the other cases — still `skipNewGeometry`, and only ever green in the
 # new-geometry pass — are not dragged in.
 [tasks.test-qc-citygml-legacy]
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eux
 export WORKFLOW_TEST_CLEANUP=1
@@ -85,6 +116,7 @@ cargo test -p workflow-tests citygml ${@:-}
 ''']
 
 [tasks.test-conv]
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eux
 export RUST_LOG=warn,plateau_tiles_test=info # avoid engine info log flooding
@@ -95,6 +127,7 @@ cargo run -p plateau-tiles-test --bin plateau-tiles-test ${@:-}
 
 # Separate task since it builds a distinct binary (new-geometry feature).
 [tasks.test-conv-new-geometry]
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eux
 export RUST_LOG=warn,plateau_tiles_test=info # avoid engine info log flooding
@@ -139,6 +172,8 @@ git ls-files |grep -E '.rs$' |(! xargs grep 'todo!')
 ''']
 
 [tasks.check-citygml-schema]
+# The ADE cases import i-UR schemas from the PLATEAU fixture.
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eu
 # Validate the CityGML the writer's golden cases expect against the vendored OGC
