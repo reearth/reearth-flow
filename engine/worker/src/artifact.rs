@@ -108,7 +108,7 @@ pub(crate) async fn upload_artifact(
                 info!("Uploading artifact from {:?} to {:?}", uri, location);
                 let path = location.path();
                 let result = match location.protocol() {
-                    Protocol::Google => root_storage.put_resumable(path.as_path(), bytes).await,
+                    Protocol::Google => root_storage.put_if_not_exists(path.as_path(), bytes).await,
                     Protocol::File | Protocol::Ram | Protocol::Http | Protocol::Https => {
                         root_storage.put(path.as_path(), bytes).await
                     }
