@@ -64,10 +64,11 @@ impl ReqwestHttpClient {
     }
 
     pub fn with_config(config: ClientConfig) -> Result<Self> {
+        reearth_flow_common::tls::install_crypto_provider();
         let mut builder = Client::builder()
             .timeout(Duration::from_secs(config.transfer_timeout))
             .connect_timeout(Duration::from_secs(config.connection_timeout))
-            .danger_accept_invalid_certs(!config.verify_ssl);
+            .tls_danger_accept_invalid_certs(!config.verify_ssl);
 
         if config.follow_redirects {
             builder = builder.redirect(reqwest::redirect::Policy::limited(

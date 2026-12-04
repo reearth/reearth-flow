@@ -4,8 +4,11 @@ use std::path::Path;
 use std::pin::Pin;
 use std::task::Context;
 use std::task::Poll;
+use std::time::SystemTime;
 
 use bytes::Bytes;
+use chrono::DateTime;
+use chrono::Utc;
 use futures::stream::BoxStream;
 use futures::Stream;
 use futures::StreamExt;
@@ -15,16 +18,12 @@ use object_store::GetResultPayload;
 use object_store::ObjectMeta;
 use object_store::Result;
 use opendal::Buffer;
+use opendal::Metadata;
 use opendal::Operator;
 
 use reearth_flow_common::uri::Uri;
-use tracing::warn;
 
-/// Chunk size for [`Storage::put`]. GCS multipart parts must be at least 5 MiB.
-const WRITE_CHUNK_SIZE: usize = 16 * 1024 * 1024;
-
-/// Maximum number of chunks in flight per [`Storage::put`].
-const WRITE_CONCURRENCY: usize = 4;
+const WRITE_CHUNK_SIZE: usize = 8 * 1024 * 1024;
 
 #[derive(Debug)]
 pub struct Storage {
@@ -46,38 +45,50 @@ impl Storage {
         }
     }
 
-    /// Writes `bytes` to `location` in chunks of [`WRITE_CHUNK_SIZE`].
-    ///
-    /// Each chunk is a separate IO call, so the operator's IO timeout applies
-    /// per chunk rather than to the whole object. On object stores, data larger
-    /// than one chunk goes up as a multipart upload, which is aborted on failure.
     pub async fn put(&self, location: &Path, bytes: Bytes) -> Result<()> {
         let p = location.to_str().ok_or(object_store::Error::InvalidPath {
             source: object_store::path::Error::InvalidPath {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let mut w = self
+        let _ = self
             .inner
-            .writer_with(p)
-            .chunk(WRITE_CHUNK_SIZE)
-            .concurrent(WRITE_CONCURRENCY)
+            .write(p, bytes)
             .await
             .map_err(|err| format_object_store_error(err, p))?;
+        Ok(())
+    }
+
+    /// Creates an object without replacing an existing one.
+    /// GCS uses resumable uploads for this conditional write.
+    pub async fn put_if_not_exists(&self, location: &Path, bytes: Bytes) -> Result<()> {
+        let p = location.to_str().ok_or(object_store::Error::InvalidPath {
+            source: object_store::path::Error::InvalidPath {
+                path: format!("{location:?}").into(),
+            },
+        })?;
+        let map_upload_error = |err: opendal::Error| {
+            let error = opendal::Error::new(err.kind(), "Artifact upload failed")
+                .with_temporary(err.is_temporary());
+            format_object_store_error(error, p)
+        };
+        let mut writer = self
+            .inner
+            .writer_with(p)
+            .if_not_exists(true)
+            .chunk(WRITE_CHUNK_SIZE)
+            .await
+            .map_err(map_upload_error)?;
         let result = async {
-            w.write(bytes).await?;
-            w.close().await
+            writer.write(bytes).await?;
+            writer.close().await
         }
         .await;
         if let Err(err) = result {
-            // Discard uploaded parts. A no-op if no multipart upload was started.
-            if let Err(abort_err) = w.abort().await {
-                // Fs without an atomic write dir cannot abort.
-                if abort_err.kind() != opendal::ErrorKind::Unsupported {
-                    warn!("Failed to abort write to {p}: {abort_err}");
-                }
+            if writer.abort().await.is_err() {
+                tracing::warn!("Failed to abort incomplete artifact upload");
             }
-            return Err(format_object_store_error(err, p));
+            return Err(map_upload_error(err));
         }
         Ok(())
     }
@@ -134,7 +145,7 @@ impl Storage {
 
         let meta = ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: last_modified(&meta),
             size: meta.content_length(),
             e_tag: meta.etag().map(|x| x.to_string()),
             version: None,
@@ -195,11 +206,26 @@ impl Storage {
 
         Ok(ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: last_modified(&meta),
             size: meta.content_length(),
             e_tag: None,
             version: None,
         })
+    }
+
+    /// Writes an object through a resumable upload, replacing an existing object.
+    /// The existing object is deleted before the second attempt, so the replacement is not atomic.
+    pub async fn put_resumable(&self, location: &Path, bytes: Bytes) -> Result<()> {
+        match self.put_if_not_exists(location, bytes.clone()).await {
+            Err(object_store::Error::Generic {
+                store: "ConditionNotMatch",
+                ..
+            }) => {
+                self.delete(location).await?;
+                self.put_if_not_exists(location, bytes).await
+            }
+            result => result,
+        }
     }
 
     pub async fn delete(&self, location: &Path) -> Result<()> {
@@ -285,6 +311,13 @@ impl Storage {
     }
 }
 
+/// The object's last-modified time, or the Unix epoch if the backend has none.
+pub(crate) fn last_modified(meta: &Metadata) -> DateTime<Utc> {
+    meta.last_modified()
+        .map(|t| DateTime::<Utc>::from(SystemTime::from(t)))
+        .unwrap_or_default()
+}
+
 pub(crate) fn format_object_store_error(err: opendal::Error, path: &str) -> object_store::Error {
     use opendal::ErrorKind;
     match err.kind() {
@@ -332,7 +365,7 @@ mod tests {
     use std::path::Path;
 
     async fn create_test_object_store() -> Storage {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         let path = Path::new("/data/test.txt");
@@ -345,23 +378,27 @@ mod tests {
         object_store
     }
 
+    /// OpenDAL installs no HTTP transport with the features the engine uses;
+    /// without one, GCS and HTTP requests fail before reaching the network.
     #[tokio::test]
-    async fn test_put_larger_than_chunk() {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
-        let store = Storage::new(Uri::for_test("ram://"), op);
-        let path = Path::new("/data/large.bin");
-        let bytes: Bytes = (0..(2 * WRITE_CHUNK_SIZE + 123))
-            .map(|i| (i % 251) as u8)
-            .collect::<Vec<_>>()
-            .into();
-        store.put(path, bytes.clone()).await.unwrap();
-        let read = store.get(path).await.unwrap().bytes().await.unwrap();
-        assert_eq!(read, bytes);
+    async fn test_http_transport_is_installed() {
+        let resolver = crate::resolve::StorageResolver::new();
+        // Port 9 (discard) is closed on a normal host: the request fails to connect.
+        let storage = resolver
+            .resolve(&Uri::for_test("http://127.0.0.1:9/"))
+            .unwrap();
+
+        let err = storage.head(Path::new("/missing")).await.unwrap_err();
+
+        assert!(
+            !format!("{err:?}").contains("not installed"),
+            "unexpected error: {err:?}"
+        );
     }
 
     #[tokio::test]
     async fn test_basic() {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         // Retrieve a specific file
@@ -400,11 +437,92 @@ mod tests {
         assert_eq!(locations, expected_files);
     }
 
+    #[tokio::test]
+    async fn test_fs_list_nested_directories() {
+        let directory = tempfile::tempdir().unwrap();
+        let nested = directory.path().join("schemas/nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("leaf.txt"), b"fixture").unwrap();
+        let resolver = crate::resolve::StorageResolver::new();
+        let uri = Uri::for_test(directory.path().to_str().unwrap());
+        let storage = resolver.resolve(&uri).unwrap();
+
+        let entries = storage
+            .list_with_result(Some(directory.path()), true)
+            .await
+            .unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry.to_string().ends_with("schemas/nested/leaf.txt")));
+        let entries = storage.list_sync(Some(directory.path()), true).unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry.to_string().ends_with("schemas/nested/leaf.txt")));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_fs_list_symlinked_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        std::fs::write(target.path().join("schema.xsd"), b"fixture").unwrap();
+        std::os::unix::fs::symlink(target.path(), directory.path().join("schemas")).unwrap();
+        let resolver = crate::resolve::StorageResolver::new();
+        let uri = Uri::for_test(directory.path().to_str().unwrap());
+        let storage = resolver.resolve(&uri).unwrap();
+
+        let entries = storage
+            .list_with_result(Some(directory.path()), true)
+            .await
+            .unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry.path() == directory.path().join("schemas")));
+        let entries = storage.list_sync(Some(directory.path()), true).unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry.path() == directory.path().join("schemas")));
+        let entries = storage
+            .inner
+            .list(&format!("{}/", directory.path().display()))
+            .await
+            .unwrap();
+        assert!(entries
+            .iter()
+            .any(|entry| entry.path().ends_with("schemas/") && entry.metadata().is_dir()));
+        let schema = storage
+            .get(&directory.path().join("schemas/schema.xsd"))
+            .await
+            .unwrap()
+            .bytes()
+            .await
+            .unwrap();
+        assert_eq!(schema.as_ref(), b"fixture");
+    }
+
+    /// OpenDAL's own blocking operator panics when called from async code.
+    #[tokio::test]
+    async fn test_sync_calls_inside_async_context() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("ram://"), op);
+        let path = Path::new("/data/sync.txt");
+
+        storage
+            .put_sync(path, Bytes::from_static(b"hello"))
+            .unwrap();
+
+        assert_eq!(
+            storage.get_sync(path).unwrap(),
+            Bytes::from_static(b"hello")
+        );
+        assert_eq!(storage.head_sync(path).unwrap().size, 5);
+    }
+
     #[test]
     fn test_stream_to_file_sync() {
         use std::io::{Read, Seek, SeekFrom};
 
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let storage = Storage::new(Uri::for_test("ram://"), op);
 
         let data = b"hello, world!";
@@ -421,5 +539,21 @@ mod tests {
         let mut buf = Vec::new();
         tmp.read_to_end(&mut buf).unwrap();
         assert_eq!(buf, data);
+    }
+
+    #[test]
+    fn test_stream_to_file_sync_missing_object() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("ram://"), op);
+        let mut tmp = tempfile::tempfile().unwrap();
+
+        let err = storage
+            .stream_to_file_sync(Path::new("/data/missing.bin"), &mut tmp)
+            .unwrap_err();
+
+        assert!(
+            err.to_string().contains("NotFound"),
+            "unexpected error: {err:?}"
+        );
     }
 }

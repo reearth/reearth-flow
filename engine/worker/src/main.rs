@@ -9,6 +9,8 @@ use command::{build_worker_command, RunWorkerCommand};
 use reearth_flow_worker::logger;
 
 fn main() {
+    // Before anything opens a TLS connection (the Pub/Sub client among them).
+    reearth_flow_common::tls::install_crypto_provider();
     let app = build_worker_command().version(env!("CARGO_PKG_VERSION"));
     let matches = app.get_matches();
     let command = match RunWorkerCommand::parse_cli_args(matches) {

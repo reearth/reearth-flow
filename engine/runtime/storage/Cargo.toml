@@ -12,9 +12,11 @@ version.workspace = true
 
 [dependencies]
 bytes.workspace = true
+chrono.workspace = true
 futures.workspace = true
 object_store.workspace = true
 opendal.workspace = true
+opendal-http-transport-reqwest.workspace = true
 parking_lot.workspace = true
 reearth-flow-common.workspace = true
 reqwest.workspace = true
@@ -24,3 +26,4 @@ tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

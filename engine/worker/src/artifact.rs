@@ -6,7 +6,7 @@ use reearth_flow_common::{
 };
 use reearth_flow_storage::resolve::StorageResolver;
 use tokio::sync::Semaphore;
-use tracing::{info, warn};
+use tracing::info;
 use walkdir::WalkDir;
 
 use reearth_flow_worker::errors::{self, Error};
@@ -91,18 +91,13 @@ pub(crate) async fn upload_artifact(
 
                 info!("Uploading artifact from {:?} to {:?}", uri, location);
                 let path = location.path();
-                if let Err(err) = root_storage.put(path.as_path(), bytes).await {
-                    // Only GCS guarantees an existing object is a completed upload.
-                    // No wildcard, so a new protocol must decide.
-                    let atomic = match location.protocol() {
-                        Protocol::Google => true,
-                        Protocol::File | Protocol::Ram | Protocol::Http | Protocol::Https => false,
-                    };
-                    if !atomic || root_storage.head(path.as_path()).await.is_err() {
-                        return Err(Error::failed_to_upload_artifact(err));
+                let result = match location.protocol() {
+                    Protocol::Google => root_storage.put_resumable(path.as_path(), bytes).await,
+                    Protocol::File | Protocol::Ram | Protocol::Http | Protocol::Https => {
+                        root_storage.put(path.as_path(), bytes).await
                     }
-                    warn!("Upload to {location:?} failed but the object exists: {err}");
-                }
+                };
+                result.map_err(Error::failed_to_upload_artifact)?;
                 Ok(())
             }
         })
