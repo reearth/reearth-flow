@@ -29,6 +29,12 @@ query GetJob($id: ID!) {
   }
 }
 
+query GetRecentDebugRuns($projectId: ID!) {
+  recentDebugRuns(projectId: $projectId) {
+    ...Job
+  }
+}
+
 mutation CancelJob($input: CancelJobInput!) {
   cancelJob(input: $input) {
     job {
