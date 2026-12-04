@@ -102,6 +102,8 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.engine == 'true'
     uses: ./.github/workflows/ci_engine.yml
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
   ci-policies:
     needs: prepare
     if: needs.prepare.outputs.policies == 'true'
