@@ -55,6 +55,9 @@ func NewWithPersistence(ctx context.Context, cfg *config.Config, p persistence.V
 	// each instance holding a room would save its own copy. EnableVersions saves
 	// versions from user edits instead.
 	s.ws.AutoVersionEvery = 0
+	// Every instance shares one store, so only the instance an edit arrived on
+	// stores it; relayed edits are not appended again by each sibling.
+	s.ws.PersistLocalOnly = true
 	s.enableProjectLock()
 	return s
 }
