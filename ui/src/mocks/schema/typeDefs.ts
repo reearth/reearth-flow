@@ -276,6 +276,7 @@ export const typeDefs = `
     failedNodes: [Diagnostic!]
     droppedEventCount: Int
     nodeDiagnostics(nodeId: String!): [Diagnostic!]
+    workflow: JSON
     variables: [Variable!]!
     triggerId: ID
     trigger: Trigger
@@ -848,6 +849,7 @@ export const typeDefs = `
     # Job queries
     jobs(workspaceId: ID!, pagination: PageBasedPagination!): JobConnection!
     job(id: ID!): Job
+    recentDebugRuns(projectId: ID!): [Job!]!
 
     # Node execution queries
 

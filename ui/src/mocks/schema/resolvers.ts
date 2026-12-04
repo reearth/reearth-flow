@@ -353,6 +353,8 @@ export const resolvers = {
     // Exact nodeId match, as the server does it: an empty id is the job-level
     // bucket (rows with no nodeId), not "every node".
     variables: (job: JobFragment) => jobVariables[job.id] ?? [],
+    // The mock keeps no workflow files, so runs can't be compared with the canvas.
+    workflow: () => null,
     nodeDiagnostics: (job: JobFragment, args: { nodeId: string }) =>
       (jobDiagnostics[job.id] ?? []).filter(
         (diagnostic) => (diagnostic.nodeId ?? "") === args.nodeId,
@@ -610,6 +612,9 @@ export const resolvers = {
     },
 
     job: (_: any, args: { id: string }) => jobs.find((j) => j.id === args.id),
+
+    // Mock jobs carry no project, so no project has recent debug runs.
+    recentDebugRuns: () => [],
 
     latestProjectSnapshot: (_: any, args: { projectId: string }) => {
       // Mock project document

@@ -51,6 +51,9 @@ export type JobState = {
   selectedIntermediateData?: SelectedIntermediateData[]; // undefined = never touched, [] = user has selected/deselected
   availableIntermediateData?: AvailableIntermediateData[];
   graphSnapshot?: GraphSnapshot;
+  // For a run started elsewhere: whether graphSnapshot comes from the workflow
+  // the run ran, or, when that can't be read, from the canvas when it opened.
+  baseline?: "run" | "unavailable";
   isRunStale?: boolean;
   staleNodeIds?: string[];
 };
@@ -66,18 +69,31 @@ export type AppState = {
 
 export type InitialStateKeys = keyof AppState;
 
-// Each project's debug run is its own record, so tabs open on different
+// Each project's debug runs are one record, so tabs open on different
 // projects never write over each other's runs.
-export type DebugRunKey = `debugRun:${string}`;
+export type DebugRunsKey = `debugRuns:${string}`;
 
-export const debugRunKey = (projectId: string): DebugRunKey =>
-  `debugRun:${projectId}`;
+export const debugRunsKey = (projectId: string): DebugRunsKey =>
+  `debugRuns:${projectId}`;
 
-export type StoreKey = InitialStateKeys | DebugRunKey;
+// The most runs by others a project keeps open, beyond the user's own.
+export const MAX_OTHER_RUNS = 5;
+
+export type DebugRunsState = {
+  // The run this browser last started for the project.
+  own?: JobState;
+  // Runs started by others or elsewhere, opened here to look at, most
+  // recently opened first.
+  others: JobState[];
+  // The run the canvas shows. Unset, or naming a run no longer kept, means `own`.
+  activeJobId?: string;
+};
+
+export type StoreKey = InitialStateKeys | DebugRunsKey;
 
 export type StoreValue<K extends StoreKey> = K extends InitialStateKeys
   ? AppState[K]
-  : JobState;
+  : DebugRunsState;
 
 const DB_NAME = window.REEARTH_CONFIG?.brandName || "ReEarthFlowDB";
 const DB_VERSION = 1;
@@ -87,7 +103,9 @@ export const STORE_NAME = "appState";
 const GENERAL_KEY = "general";
 const PREFERENCES_KEY = "preferences";
 // Where every project's debug run used to share one `{ jobs: [] }` record.
-const LEGACY_DEBUG_RUN_KEY = "debugRun";
+const LEGACY_SHARED_DEBUG_RUN_KEY = "debugRun";
+// Where each project's one debug run used to be kept, before others' runs were.
+const LEGACY_DEBUG_RUN_PREFIX = "debugRun:";
 
 const initialState: AppState = {
   [GENERAL_KEY]: {
@@ -138,8 +156,8 @@ function connect(): Promise<IDBDatabase> {
   });
 }
 
-// Fills in missing defaults, clears an expired clipboard, and splits the old
-// shared debug run record into one record per project.
+// Fills in missing defaults, clears an expired clipboard, and moves debug runs
+// kept in older layouts into each project's debug runs record.
 function prepare(db: IDBDatabase): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
@@ -156,21 +174,45 @@ function prepare(db: IDBDatabase): Promise<void> {
       };
     }
 
-    const legacy = store.get(LEGACY_DEBUG_RUN_KEY);
-    legacy.onsuccess = () => {
-      if (!legacy.result) return;
-      const jobs: JobState[] = Array.isArray(legacy.result.jobs)
-        ? legacy.result.jobs
-        : [];
-      for (const job of jobs) {
-        if (!job?.projectId) continue;
-        const key = debugRunKey(job.projectId);
-        const existing = store.getKey(key);
-        existing.onsuccess = () => {
-          if (existing.result === undefined) store.put(job, key);
-        };
+    // The first run found for a project wins, and a project that already has a
+    // debug runs record keeps it.
+    const claimed = new Set<string>();
+    const moveRun = (job: JobState | undefined) => {
+      if (!job?.projectId || !job.jobId || claimed.has(job.projectId)) return;
+      claimed.add(job.projectId);
+      const key = debugRunsKey(job.projectId);
+      const existing = store.getKey(key);
+      existing.onsuccess = () => {
+        if (existing.result !== undefined) return;
+        const state: DebugRunsState = job.joinedUserName
+          ? { others: [job], activeJobId: job.jobId }
+          : { own: job, others: [] };
+        store.put(state, key);
+      };
+    };
+
+    const keys = store.getAllKeys();
+    keys.onsuccess = () => {
+      const perProject = keys.result.filter(
+        (key): key is string =>
+          typeof key === "string" && key.startsWith(LEGACY_DEBUG_RUN_PREFIX),
+      );
+      // Per-project records were written after the shared one, so they go first.
+      for (const key of perProject) {
+        const request = store.get(key);
+        request.onsuccess = () => moveRun(request.result);
+        store.delete(key);
       }
-      store.delete(LEGACY_DEBUG_RUN_KEY);
+
+      const shared = store.get(LEGACY_SHARED_DEBUG_RUN_KEY);
+      shared.onsuccess = () => {
+        if (!shared.result) return;
+        const jobs: JobState[] = Array.isArray(shared.result.jobs)
+          ? shared.result.jobs
+          : [];
+        jobs.forEach(moveRun);
+        store.delete(LEGACY_SHARED_DEBUG_RUN_KEY);
+      };
     };
 
     transaction.oncomplete = () => resolve();

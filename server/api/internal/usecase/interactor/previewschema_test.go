@@ -184,6 +184,12 @@ func (j *previewFakeJob) FindByID(context.Context, id.JobID) (*job.Job, error) {
 func (j *previewFakeJob) FindByWorkspace(context.Context, accountsid.WorkspaceID, *interfaces.PaginationParam, *string) ([]*job.Job, *interfaces.PageBasedInfo, error) {
 	panic("unused")
 }
+func (j *previewFakeJob) FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error) {
+	panic("unused")
+}
+func (j *previewFakeJob) FindWorkflow(context.Context, id.JobID) (map[string]any, error) {
+	panic("unused")
+}
 func (j *previewFakeJob) GetStatus(context.Context, id.JobID) (job.Status, error) {
 	panic("unused")
 }

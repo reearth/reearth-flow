@@ -17,7 +17,6 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/log"
-	"github.com/reearth/reearth-flow/api/pkg/subscription"
 	"github.com/reearth/reearth-flow/api/pkg/userfacinglog"
 	"github.com/reearth/reearthx/appx"
 	"github.com/reearth/reearthx/rerror"
@@ -31,6 +30,20 @@ type mockLogGateway struct {
 
 func (m *mockLogGateway) GetLogs(ctx context.Context, since time.Time, until time.Time, jobID id.JobID) ([]*log.Log, error) {
 	return m.logs, m.err
+}
+
+func (m *mockLogGateway) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*log.Log, string, error) {
+	if m.err != nil {
+		return nil, "", m.err
+	}
+	if cursor != "" {
+		return nil, cursor, nil
+	}
+	return m.logs, "end", nil
+}
+
+func (m *mockLogGateway) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
 }
 
 func (m *mockLogGateway) GetUserFacingLogs(ctx context.Context, since time.Time, until time.Time, jobID id.JobID) ([]*userfacinglog.UserFacingLog, error) {
@@ -72,6 +85,10 @@ func (m *mockJobRepo) FindByWorkspace(ctx context.Context, workspaceID accountsi
 
 func (m *mockJobRepo) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job.Job, error) {
 	return []*job.Job{m.job}, m.err
+}
+
+func (m *mockJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	return nil, nil
 }
 
 func (m *mockJobRepo) Save(ctx context.Context, job *job.Job) error {
@@ -247,7 +264,7 @@ func TestLogInteractor_Unsubscribe(t *testing.T) {
 	li.Unsubscribe(jobID, ch)
 
 	testLog2 := log.NewLog(jobID, nil, time.Now(), log.LevelInfo, "test log 2")
-	li.subscriptions.Notify(jobID.String(), []*log.Log{testLog2})
+	li.tail.broker.Notify(jobID.String(), []*log.Log{testLog2})
 
 	select {
 	case l, ok := <-ch:
@@ -296,20 +313,28 @@ func TestLogInteractor_StopsMonitoringWhenJobCompleted(t *testing.T) {
 	ctx = adapter.AttachUser(ctx, mockUser)
 
 	t.Run("monitoring stops when job is completed", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
+		tail := li.(*LogInteractor).tail
+		tail.interval = 10 * time.Millisecond
+		tail.drain = 10 * time.Millisecond
 
-		done := make(chan bool)
-		go func() {
-			li.(*LogInteractor).runLogMonitoringLoop(ctx, completedJob.ID(), time.Now().Add(-1*time.Hour))
-			done <- true
-		}()
+		ch, err := li.Subscribe(ctx, completedJob.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer li.Unsubscribe(completedJob.ID(), ch)
 
 		select {
-		case <-done:
+		case got := <-ch:
+			assert.Equal(t, "test log", got.Message())
 		case <-time.After(5 * time.Second):
-			t.Fatal("Log monitoring loop did not stop when job was completed")
+			t.Fatal("final logs were not delivered")
 		}
+		assert.Eventually(t, func() bool {
+			tail := li.(*LogInteractor).tail
+			tail.mu.Lock()
+			defer tail.mu.Unlock()
+			return len(tail.watchers) == 0
+		}, 5*time.Second, 10*time.Millisecond, "watcher did not stop for a completed job")
 	})
 }
 
@@ -370,70 +395,11 @@ func TestLogInteractor_SecondSubscriberDoesNotStartSecondPoller(t *testing.T) {
 		}
 	}
 
-	li.mu.Lock()
-	watcherCount := len(li.watchers)
-	li.mu.Unlock()
+	li.tail.mu.Lock()
+	watcherCount := len(li.tail.watchers)
+	li.tail.mu.Unlock()
 	assert.Equal(t, 1, watcherCount, "expected exactly one poller for the job, got %d", watcherCount)
 
 	li.Unsubscribe(jobID, chans[0])
 	li.Unsubscribe(jobID, chans[1])
-	li.stopWatchingLogs(jobID.String())
-}
-
-func TestLogInteractor_FlushFinalLogs(t *testing.T) {
-	t.Parallel()
-
-	jobID := id.NewJobID()
-	finalLog := log.NewLog(jobID, nil, time.Now(), log.LevelInfo, "final log")
-
-	t.Run("notifies subscribers with final logs on terminal state", func(t *testing.T) {
-		t.Parallel()
-
-		redisMock := &mockLogGateway{logs: []*log.Log{finalLog}}
-		li := &LogInteractor{
-			logsGatewayRedis:  redisMock,
-			subscriptions:     subscription.NewLogManager(),
-			permissionChecker: NewMockPermissionChecker(func(_ context.Context, _, _ string) (bool, error) { return true, nil }),
-		}
-
-		ch := li.subscriptions.Subscribe(jobID.String())
-		li.flushFinalLogs(context.Background(), jobID.String(), jobID, time.Now().Add(-time.Minute))
-
-		select {
-		case got := <-ch:
-			assert.Equal(t, finalLog, got)
-		case <-time.After(500 * time.Millisecond):
-			t.Fatal("subscriber did not receive final log")
-		}
-
-		select {
-		case extra, ok := <-ch:
-			if ok && extra != nil {
-				t.Fatalf("received unexpected second message: %v", extra)
-			}
-		default:
-		}
-	})
-
-	t.Run("does not notify when final fetch returns no logs", func(t *testing.T) {
-		t.Parallel()
-
-		redisMock := &mockLogGateway{logs: []*log.Log{}}
-		li := &LogInteractor{
-			logsGatewayRedis:  redisMock,
-			subscriptions:     subscription.NewLogManager(),
-			permissionChecker: NewMockPermissionChecker(func(_ context.Context, _, _ string) (bool, error) { return true, nil }),
-		}
-
-		ch := li.subscriptions.Subscribe(jobID.String())
-		li.flushFinalLogs(context.Background(), jobID.String(), jobID, time.Now().Add(-time.Minute))
-
-		select {
-		case msg, ok := <-ch:
-			if ok && msg != nil {
-				t.Fatalf("expected no notification but got: %v", msg)
-			}
-		case <-time.After(100 * time.Millisecond):
-		}
-	})
 }

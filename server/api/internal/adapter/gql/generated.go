@@ -306,6 +306,7 @@ type ComplexityRoot struct {
 		UserFacingLogsURL func(childComplexity int) int
 		Variables         func(childComplexity int) int
 		WorkerLogsURL     func(childComplexity int) int
+		Workflow          func(childComplexity int) int
 		Workspace         func(childComplexity int) int
 		WorkspaceID       func(childComplexity int) int
 	}
@@ -533,6 +534,7 @@ type ComplexityRoot struct {
 		ProjectSharingInfo    func(childComplexity int, projectID gqlmodel.ID) int
 		ProjectSnapshot       func(childComplexity int, projectID gqlmodel.ID, version *int, snapshotNumber *int) int
 		Projects              func(childComplexity int, workspaceID gqlmodel.ID, includeArchived *bool, keyword *string, createdBy []gqlmodel.ID, pagination gqlmodel.PageBasedPagination) int
+		RecentDebugRuns       func(childComplexity int, projectID gqlmodel.ID) int
 		SearchUser            func(childComplexity int, nameOrEmail string) int
 		SharedProject         func(childComplexity int, token string) int
 		Triggers              func(childComplexity int, workspaceID gqlmodel.ID, keyword *string, pagination gqlmodel.PageBasedPagination) int
@@ -721,6 +723,7 @@ type JobResolver interface {
 	FailedNodes(ctx context.Context, obj *gqlmodel.Job) ([]*gqlmodel.Diagnostic, error)
 	DroppedEventCount(ctx context.Context, obj *gqlmodel.Job) (*int, error)
 	NodeDiagnostics(ctx context.Context, obj *gqlmodel.Job, nodeID string) ([]*gqlmodel.Diagnostic, error)
+	Workflow(ctx context.Context, obj *gqlmodel.Job) (gqlmodel.JSON, error)
 
 	Trigger(ctx context.Context, obj *gqlmodel.Job) (*gqlmodel.Trigger, error)
 }
@@ -818,6 +821,7 @@ type QueryResolver interface {
 	IntermediateDataView(ctx context.Context, jobID gqlmodel.ID, fileID string, viewID gqlmodel.ID) (*gqlmodel.IntermediateDataView, error)
 	Jobs(ctx context.Context, workspaceID gqlmodel.ID, keyword *string, pagination gqlmodel.PageBasedPagination) (*gqlmodel.JobConnection, error)
 	Job(ctx context.Context, id gqlmodel.ID) (*gqlmodel.Job, error)
+	RecentDebugRuns(ctx context.Context, projectID gqlmodel.ID) ([]*gqlmodel.Job, error)
 	Parameters(ctx context.Context, projectID gqlmodel.ID) ([]*gqlmodel.Parameter, error)
 	Projects(ctx context.Context, workspaceID gqlmodel.ID, includeArchived *bool, keyword *string, createdBy []gqlmodel.ID, pagination gqlmodel.PageBasedPagination) (*gqlmodel.ProjectConnection, error)
 	CheckProjectAlias(ctx context.Context, workspaceID gqlmodel.ID, alias string, projectID *gqlmodel.ID) (*gqlmodel.ProjectAliasAvailability, error)
@@ -1848,6 +1852,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Job.WorkerLogsURL(childComplexity), true
+	case "Job.workflow":
+		if e.complexity.Job.Workflow == nil {
+			break
+		}
+
+		return e.complexity.Job.Workflow(childComplexity), true
 	case "Job.workspace":
 		if e.complexity.Job.Workspace == nil {
 			break
@@ -3230,6 +3240,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.complexity.Query.Projects(childComplexity, args["workspaceId"].(gqlmodel.ID), args["includeArchived"].(*bool), args["keyword"].(*string), args["createdBy"].([]gqlmodel.ID), args["pagination"].(gqlmodel.PageBasedPagination)), true
+	case "Query.recentDebugRuns":
+		if e.complexity.Query.RecentDebugRuns == nil {
+			break
+		}
+
+		args, err := ec.field_Query_recentDebugRuns_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.complexity.Query.RecentDebugRuns(childComplexity, args["projectId"].(gqlmodel.ID)), true
 	case "Query.searchUser":
 		if e.complexity.Query.SearchUser == nil {
 			break
@@ -4720,6 +4741,8 @@ extend type Mutation {
   droppedEventCount: Int
   "Diagnostics for one node. Pass an empty nodeId for the job-level bucket."
   nodeDiagnostics(nodeId: String!): [Diagnostic!]
+  "The engine workflow the job ran. Null for jobs from before it was recorded and when its file no longer exists."
+  workflow: JSON
   "The trigger that started the job."
   triggerId: ID
   trigger: Trigger
@@ -4794,6 +4817,8 @@ extend type Query {
     pagination: PageBasedPagination!
   ): JobConnection!
   job(id: ID!): Job
+  "Each user's latest debug run on the project from the last 24 hours, newest first and at most 10."
+  recentDebugRuns(projectId: ID!): [Job!]!
 }
 
 extend type Mutation {
@@ -6666,6 +6691,17 @@ func (ec *executionContext) field_Query_projects_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["pagination"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_recentDebugRuns_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "projectId", ec.unmarshalNID2githubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐID)
+	if err != nil {
+		return nil, err
+	}
+	args["projectId"] = arg0
 	return args, nil
 }
 
@@ -9284,6 +9320,8 @@ func (ec *executionContext) fieldContext_CancelJobPayload_job(_ context.Context,
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -11888,6 +11926,35 @@ func (ec *executionContext) fieldContext_Job_nodeDiagnostics(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Job_workflow(ctx context.Context, field graphql.CollectedField, obj *gqlmodel.Job) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Job_workflow,
+		func(ctx context.Context) (any, error) {
+			return ec.resolvers.Job().Workflow(ctx, obj)
+		},
+		nil,
+		ec.marshalOJSON2githubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐJSON,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Job_workflow(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Job",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Job_triggerId(ctx context.Context, field graphql.CollectedField, obj *gqlmodel.Job) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12100,6 +12167,8 @@ func (ec *executionContext) fieldContext_JobConnection_nodes(_ context.Context, 
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -12286,6 +12355,8 @@ func (ec *executionContext) fieldContext_JobPayload_job(_ context.Context, field
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -15713,6 +15784,8 @@ func (ec *executionContext) fieldContext_PreviewSchemaPayload_job(_ context.Cont
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -18520,6 +18593,8 @@ func (ec *executionContext) fieldContext_Query_job(ctx context.Context, field gr
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -18540,6 +18615,95 @@ func (ec *executionContext) fieldContext_Query_job(ctx context.Context, field gr
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_job_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_recentDebugRuns(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_recentDebugRuns,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.resolvers.Query().RecentDebugRuns(ctx, fc.Args["projectId"].(gqlmodel.ID))
+		},
+		nil,
+		ec.marshalNJob2ᚕᚖgithubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐJobᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_recentDebugRuns(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "completedAt":
+				return ec.fieldContext_Job_completedAt(ctx, field)
+			case "deployment":
+				return ec.fieldContext_Job_deployment(ctx, field)
+			case "deploymentId":
+				return ec.fieldContext_Job_deploymentId(ctx, field)
+			case "debug":
+				return ec.fieldContext_Job_debug(ctx, field)
+			case "id":
+				return ec.fieldContext_Job_id(ctx, field)
+			case "logsURL":
+				return ec.fieldContext_Job_logsURL(ctx, field)
+			case "workerLogsURL":
+				return ec.fieldContext_Job_workerLogsURL(ctx, field)
+			case "userFacingLogsURL":
+				return ec.fieldContext_Job_userFacingLogsURL(ctx, field)
+			case "outputURLs":
+				return ec.fieldContext_Job_outputURLs(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_Job_startedAt(ctx, field)
+			case "status":
+				return ec.fieldContext_Job_status(ctx, field)
+			case "workspace":
+				return ec.fieldContext_Job_workspace(ctx, field)
+			case "workspaceId":
+				return ec.fieldContext_Job_workspaceId(ctx, field)
+			case "logs":
+				return ec.fieldContext_Job_logs(ctx, field)
+			case "variables":
+				return ec.fieldContext_Job_variables(ctx, field)
+			case "failedNodes":
+				return ec.fieldContext_Job_failedNodes(ctx, field)
+			case "droppedEventCount":
+				return ec.fieldContext_Job_droppedEventCount(ctx, field)
+			case "nodeDiagnostics":
+				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
+			case "triggerId":
+				return ec.fieldContext_Job_triggerId(ctx, field)
+			case "trigger":
+				return ec.fieldContext_Job_trigger(ctx, field)
+			case "origin":
+				return ec.fieldContext_Job_origin(ctx, field)
+			case "runById":
+				return ec.fieldContext_Job_runById(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Job", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_recentDebugRuns_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -19324,6 +19488,8 @@ func (ec *executionContext) fieldContext_RunProjectPayload_job(_ context.Context
 				return ec.fieldContext_Job_droppedEventCount(ctx, field)
 			case "nodeDiagnostics":
 				return ec.fieldContext_Job_nodeDiagnostics(ctx, field)
+			case "workflow":
+				return ec.fieldContext_Job_workflow(ctx, field)
 			case "triggerId":
 				return ec.fieldContext_Job_triggerId(ctx, field)
 			case "trigger":
@@ -27772,6 +27938,39 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "workflow":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Job_workflow(ctx, field, obj)
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		case "triggerId":
 			out.Values[i] = ec._Job_triggerId(ctx, field, obj)
 		case "trigger":
@@ -29877,6 +30076,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_job(ctx, field)
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "recentDebugRuns":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_recentDebugRuns(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
 				return res
 			}
 
@@ -32817,6 +33038,50 @@ func (ec *executionContext) marshalNJob2ᚕᚖgithubᚗcomᚋreearthᚋreearth�
 
 	}
 	wg.Wait()
+
+	return ret
+}
+
+func (ec *executionContext) marshalNJob2ᚕᚖgithubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐJobᚄ(ctx context.Context, sel ast.SelectionSet, v []*gqlmodel.Job) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	var wg sync.WaitGroup
+	isLen1 := len(v) == 1
+	if !isLen1 {
+		wg.Add(len(v))
+	}
+	for i := range v {
+		i := i
+		fc := &graphql.FieldContext{
+			Index:  &i,
+			Result: &v[i],
+		}
+		ctx := graphql.WithFieldContext(ctx, fc)
+		f := func(i int) {
+			defer func() {
+				if r := recover(); r != nil {
+					ec.Error(ctx, ec.Recover(ctx, r))
+					ret = nil
+				}
+			}()
+			if !isLen1 {
+				defer wg.Done()
+			}
+			ret[i] = ec.marshalNJob2ᚖgithubᚗcomᚋreearthᚋreearthᚑflowᚋapiᚋinternalᚋadapterᚋgqlᚋgqlmodelᚐJob(ctx, sel, v[i])
+		}
+		if isLen1 {
+			f(i)
+		} else {
+			go f(i)
+		}
+
+	}
+	wg.Wait()
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
 
 	return ret
 }

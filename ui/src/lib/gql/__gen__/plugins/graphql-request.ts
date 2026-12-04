@@ -702,6 +702,13 @@ export type RenderIntermediateDataFeatureViewMutationVariables = Exact<{
 
 export type RenderIntermediateDataFeatureViewMutation = { renderIntermediateDataFeatureView: { view: { id: string, jobId: string, fileId: string, shape: IntermediateDataViewShape, status: IntermediateDataViewStatus, selectedFeatures: number | null, renderedFeatures: number | null, sizeLimitedFeatures: number | null, sizeLimitedTiles: number | null, error: string | null, layers: Array<{ format: IntermediateDataViewFormat, entryPointUrl: string, selectedFeatures: number, renderedFeatures: number, sizeLimitedFeatures: number | null, sizeLimitedTiles: number | null }> } } };
 
+export type GetJobWorkflowQueryVariables = Exact<{
+  id: string;
+}>;
+
+
+export type GetJobWorkflowQuery = { job: { id: string, workflow: any } | null };
+
 export type GetJobsQueryVariables = Exact<{
   workspaceId: string;
   keyword?: string | null | undefined;
@@ -717,6 +724,13 @@ export type GetJobQueryVariables = Exact<{
 
 
 export type GetJobQuery = { job: { id: string, workspaceId: string, status: JobStatus, startedAt: any, completedAt: any, outputURLs: Array<string> | null, userFacingLogsURL: string | null, debug: boolean | null, runById: string | null, triggerId: string | null, variables: Array<{ key: string, type: ParameterType, value: any }>, deployment: { id: string, description: string } | null, trigger: { id: string, description: string } | null } | null };
+
+export type GetRecentDebugRunsQueryVariables = Exact<{
+  projectId: string;
+}>;
+
+
+export type GetRecentDebugRunsQuery = { recentDebugRuns: Array<{ id: string, workspaceId: string, status: JobStatus, startedAt: any, completedAt: any, outputURLs: Array<string> | null, userFacingLogsURL: string | null, debug: boolean | null, runById: string | null, triggerId: string | null, deployment: { id: string, description: string } | null, trigger: { id: string, description: string } | null }> };
 
 export type CancelJobMutationVariables = Exact<{
   input: CancelJobInput;
@@ -1658,6 +1672,14 @@ export const RenderIntermediateDataFeatureViewDocument = gql`
   }
 }
     ${IntermediateDataViewFragmentDoc}`;
+export const GetJobWorkflowDocument = gql`
+    query GetJobWorkflow($id: ID!) {
+  job(id: $id) {
+    id
+    workflow
+  }
+}
+    `;
 export const GetJobsDocument = gql`
     query GetJobs($workspaceId: ID!, $keyword: String, $pagination: PageBasedPagination!) {
   jobs(workspaceId: $workspaceId, keyword: $keyword, pagination: $pagination) {
@@ -1682,6 +1704,13 @@ export const GetJobDocument = gql`
       type
       value
     }
+  }
+}
+    ${JobFragmentDoc}`;
+export const GetRecentDebugRunsDocument = gql`
+    query GetRecentDebugRuns($projectId: ID!) {
+  recentDebugRuns(projectId: $projectId) {
+    ...Job
   }
 }
     ${JobFragmentDoc}`;
@@ -2209,11 +2238,17 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     RenderIntermediateDataFeatureView(variables: RenderIntermediateDataFeatureViewMutationVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<RenderIntermediateDataFeatureViewMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<RenderIntermediateDataFeatureViewMutation>({ document: RenderIntermediateDataFeatureViewDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'RenderIntermediateDataFeatureView', 'mutation', variables);
     },
+    GetJobWorkflow(variables: GetJobWorkflowQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobWorkflowQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetJobWorkflowQuery>({ document: GetJobWorkflowDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJobWorkflow', 'query', variables);
+    },
     GetJobs(variables: GetJobsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobsQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetJobsQuery>({ document: GetJobsDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJobs', 'query', variables);
     },
     GetJob(variables: GetJobQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetJobQuery>({ document: GetJobDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJob', 'query', variables);
+    },
+    GetRecentDebugRuns(variables: GetRecentDebugRunsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetRecentDebugRunsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetRecentDebugRunsQuery>({ document: GetRecentDebugRunsDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetRecentDebugRuns', 'query', variables);
     },
     CancelJob(variables: CancelJobMutationVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<CancelJobMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<CancelJobMutation>({ document: CancelJobDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'CancelJob', 'mutation', variables);

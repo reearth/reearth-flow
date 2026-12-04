@@ -30,6 +30,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, account *accountrepo.Container
 		NodeDiagnostics: NewNodeDiagnostics(client),
 		Asset:           NewAsset(client),
 		AssetUpload:     NewAssetUpload(client),
+		ViewRenderClaim: NewViewRenderClaim(client),
 		AuthRequest:     authserver.NewPostgres(client),
 		Lock:            lock,
 		Transaction:     client,
