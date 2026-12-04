@@ -85,6 +85,11 @@ func (b *JobBuilder) MetadataURL(metadataURL string) *JobBuilder {
 	return b
 }
 
+func (b *JobBuilder) WorkflowURL(workflowURL string) *JobBuilder {
+	b.j.workflowURL = workflowURL
+	return b
+}
+
 func (b *JobBuilder) Mode(mode Mode) *JobBuilder {
 	b.j.mode = mode
 	return b

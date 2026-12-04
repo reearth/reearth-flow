@@ -107,6 +107,7 @@ type Job struct {
 	NotifiedAt         *time.Time
 	ArtifactsPending   bool
 	NotifyClaimedUntil *time.Time
+	WorkflowUrl        *string
 }
 
 type JobCompleteEvent struct {

@@ -1,4 +1,4 @@
-import { PlaylistIcon, CheckIcon } from "@phosphor-icons/react";
+import { CheckIcon, QueueIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -120,7 +120,7 @@ const DebugRunsPopover: React.FC<Props> = ({
               disabled={!currentProject}
               tooltipText={t("Debug Runs")}
               tooltipOffset={6}
-              icon={<PlaylistIcon weight="thin" size={18} />}
+              icon={<QueueIcon weight="thin" size={18} />}
               onClick={onShowDebugRunsPopover}
             />
           </div>
@@ -133,7 +133,7 @@ const DebugRunsPopover: React.FC<Props> = ({
         {open && (
           <div className="flex flex-col gap-2 p-4">
             <h4 className="text-md flex items-center gap-2 leading-none tracking-tight dark:font-thin">
-              <PlaylistIcon weight="thin" size={18} />
+              <QueueIcon weight="thin" size={18} />
               {t("Debug Runs")}
             </h4>
             <p className="text-xs text-muted-foreground">

@@ -410,6 +410,7 @@
   "Edited since this run": "",
   "{{count}} actions out of date_one": "{{count}} action out of date",
   "{{count}} actions out of date_other": "",
+  "Changes from before you opened this run aren't shown": "",
   "{{count}} changed_one": "",
   "{{count}} changed_other": "",
   "Changed": "",

@@ -413,6 +413,7 @@
   "{{count}} actions out of date_one": "{{count}} acción desactualizada",
   "{{count}} actions out of date_many": "{{count}} acciones desactualizadas",
   "{{count}} actions out of date_other": "{{count}} acciones desactualizadas",
+  "Changes from before you opened this run aren't shown": "No se muestran los cambios anteriores a abrir esta ejecución",
   "{{count}} changed_one": "{{count}} cambiada",
   "{{count}} changed_many": "{{count}} cambiadas",
   "{{count}} changed_other": "{{count}} cambiadas",

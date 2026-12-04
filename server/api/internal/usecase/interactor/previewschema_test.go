@@ -189,6 +189,9 @@ func (j *previewFakeJob) FindByWorkspace(context.Context, accountsid.WorkspaceID
 func (j *previewFakeJob) FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error) {
 	panic("unused")
 }
+func (j *previewFakeJob) FindWorkflow(context.Context, id.JobID) (map[string]any, error) {
+	panic("unused")
+}
 func (j *previewFakeJob) GetStatus(context.Context, id.JobID) (job.Status, error) {
 	panic("unused")
 }
