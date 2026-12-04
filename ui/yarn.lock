@@ -3576,6 +3576,7 @@ __metadata:
     perfect-cursors: "npm:1.0.5"
     postprocessing: "npm:6.39.6"
     prettier: "npm:3.10.1"
+    proj4: "npm:2.23.0"
     quill: "npm:2.0.3"
     react: "npm:19.3.1"
     react-datepicker: "npm:9.1.0"
@@ -11687,6 +11688,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mgrs@npm:1.0.0":
+  version: 1.0.0
+  resolution: "mgrs@npm:1.0.0"
+  checksum: 10c0/a360853be5a3b4f4734dbf0a193851c08039ccb6077362ab0f890cccd170ef88b59585129757da9fea4d7a313d7dc3ee88f37f594fc1ae3e4e8efc5353144d77
+  languageName: node
+  linkType: hard
+
 "micromark-core-commonmark@npm:^2.0.0":
   version: 2.0.4
   resolution: "micromark-core-commonmark@npm:2.0.4"
@@ -13047,6 +13055,21 @@ __metadata:
   version: 2.0.1
   resolution: "process-nextick-args@npm:2.0.1"
   checksum: 10c0/bec089239487833d46b59d80327a1605e1c5287eaad770a291add7f45fda1bb5e28b38e0e061add0a1d0ee0984788ce74fa394d345eed1c420cacf392c554367
+  languageName: node
+  linkType: hard
+
+"proj4@npm:2.23.0":
+  version: 2.23.0
+  resolution: "proj4@npm:2.23.0"
+  dependencies:
+    mgrs: "npm:1.0.0"
+    wkt-parser: "npm:^1.9.0"
+  peerDependencies:
+    geotiff: "*"
+  peerDependenciesMeta:
+    geotiff:
+      optional: true
+  checksum: 10c0/f7fef6991efcd6f1562691cd5bef261d4e641414a1dc8c3e2c65c7ac4e8a315916376ea563fae929e511bbf4d1f51a73ee4da781c62412d2137924e07836556f
   languageName: node
   linkType: hard
 
@@ -16020,6 +16043,13 @@ __metadata:
   bin:
     why-is-node-running: cli.js
   checksum: 10c0/e3f82673aac2c0a330fdbcf4b282ecdf7e9c773fa82fb4217db5b8b3d374cbb51e708d928f5b17999bc65bc1a5a90fad0f6bd794641bd15fdd525949ccee5e39
+  languageName: node
+  linkType: hard
+
+"wkt-parser@npm:^1.9.0":
+  version: 1.9.0
+  resolution: "wkt-parser@npm:1.9.0"
+  checksum: 10c0/5e82ec2f72e5978b3cb15ed3c4d798e401d142b0a810a970e996bf196c348e97099ca3a97a5523531003ff094a0d5b00cb99941a4c098535816ee200c54a41f0
   languageName: node
   linkType: hard
 
