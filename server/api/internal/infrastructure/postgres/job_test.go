@@ -314,6 +314,14 @@ func TestJob_RunBy(t *testing.T) {
 	})
 }
 
+func TestJob_WorkflowURL(t *testing.T) {
+	t.Parallel()
+	connect := pgtest.Connect(t)
+	repotest.JobWorkflowURL(t, func(t *testing.T) repo.Job {
+		return postgres.NewJob(pgxx.NewClient(connect(t)))
+	})
+}
+
 func TestJob_SaveIfNotTerminal(t *testing.T) {
 	t.Parallel()
 	connect := pgtest.Connect(t)

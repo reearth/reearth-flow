@@ -428,6 +428,8 @@ type Job struct {
 	DroppedEventCount *int          `json:"droppedEventCount,omitempty"`
 	// Diagnostics for one node. Pass an empty nodeId for the job-level bucket.
 	NodeDiagnostics []*Diagnostic `json:"nodeDiagnostics,omitempty"`
+	// The engine workflow the job ran. Null for jobs from before it was recorded and when its file no longer exists.
+	Workflow JSON `json:"workflow,omitempty"`
 	// The trigger that started the job.
 	TriggerID *ID      `json:"triggerId,omitempty"`
 	Trigger   *Trigger `json:"trigger,omitempty"`

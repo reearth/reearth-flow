@@ -407,6 +407,7 @@
   "Debug Run": "デバッグ実行",
   "Edited since this run": "この実行後に編集されています",
   "{{count}} actions out of date_other": "{{count}}件のアクションが古くなっています",
+  "Changes from before you opened this run aren't shown": "この実行を開く前の変更は表示されません",
   "{{count}} changed_other": "{{count}}件変更",
   "Changed": "変更済み",
   "Default: {{value}}": "デフォルト: {{value}}",

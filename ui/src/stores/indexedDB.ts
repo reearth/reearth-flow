@@ -51,6 +51,9 @@ export type JobState = {
   selectedIntermediateData?: SelectedIntermediateData[]; // undefined = never touched, [] = user has selected/deselected
   availableIntermediateData?: AvailableIntermediateData[];
   graphSnapshot?: GraphSnapshot;
+  // For a run started elsewhere: whether graphSnapshot comes from the workflow
+  // the run ran, or, when that can't be read, from the canvas when it opened.
+  baseline?: "run" | "unavailable";
   isRunStale?: boolean;
   staleNodeIds?: string[];
 };

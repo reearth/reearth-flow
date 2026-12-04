@@ -413,6 +413,7 @@
   "{{count}} actions out of date_one": "{{count}} action obsolète",
   "{{count}} actions out of date_many": "{{count}} actions obsolètes",
   "{{count}} actions out of date_other": "{{count}} actions obsolètes",
+  "Changes from before you opened this run aren't shown": "Les modifications antérieures à l'ouverture de cette exécution ne sont pas affichées",
   "{{count}} changed_one": "{{count}} modifiée",
   "{{count}} changed_many": "{{count}} modifiées",
   "{{count}} changed_other": "{{count}} modifiées",
