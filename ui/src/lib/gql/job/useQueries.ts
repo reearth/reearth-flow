@@ -185,4 +185,14 @@ const isEngineWorkflow = (value: unknown): value is EngineReadyWorkflow =>
   !!value &&
   typeof value === "object" &&
   typeof (value as EngineReadyWorkflow).entryGraphId === "string" &&
-  Array.isArray((value as EngineReadyWorkflow).graphs);
+  Array.isArray((value as EngineReadyWorkflow).graphs) &&
+  (value as EngineReadyWorkflow).graphs.every(
+    (graph) =>
+      !!graph &&
+      typeof graph === "object" &&
+      typeof graph.id === "string" &&
+      Array.isArray(graph.nodes) &&
+      graph.nodes.every((node) => !!node && typeof node === "object") &&
+      Array.isArray(graph.edges) &&
+      graph.edges.every((edge) => !!edge && typeof edge === "object"),
+  );

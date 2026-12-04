@@ -169,6 +169,23 @@ describe("useGraphStaleness", () => {
       expect([...(state.job?.staleNodeIds ?? [])].sort()).toEqual(["A", "B"]);
     });
 
+    test("keeps edits made while the workflow loaded when the run has none", () => {
+      const { yWorkflows } = setup(1);
+
+      const { rerender } = renderHook(() =>
+        useGraphStaleness({ yWorkflows, undoManager: null }),
+      );
+      const yNodes = yWorkflows
+        .get(DEFAULT_ENTRY_GRAPH_ID)
+        ?.get("nodes") as Y.Map<any>;
+      (yNodes.get("A").get("data") as Y.Map<any>).set("params", { value: 5 });
+      state.workflow = null;
+      rerender();
+
+      expect(state.job?.baseline).toBe("unavailable");
+      expect([...(state.job?.staleNodeIds ?? [])].sort()).toEqual(["A", "B"]);
+    });
+
     test("falls back to the canvas at opening when the run has no workflow", () => {
       const { yWorkflows } = setup(2);
       state.workflow = null;

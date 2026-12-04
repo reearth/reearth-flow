@@ -335,6 +335,11 @@ export default function useGraphStaleness({
   });
 
   const prevJobIdRef = useRef<string | undefined>(undefined);
+  // The canvas when a run started elsewhere was opened, to fall back on if
+  // its workflow can't be read.
+  const openedSnapshotRef = useRef<
+    { jobId: string; snapshot: GraphSnapshot } | undefined
+  >(undefined);
 
   useEffect(() => {
     const jobId = debugJob?.jobId;
@@ -346,7 +351,13 @@ export default function useGraphStaleness({
 
     if (jobId === prevJobIdRef.current) return;
     prevJobIdRef.current = jobId;
-    if (awaitingBaselineRef.current) return;
+    if (awaitingBaselineRef.current) {
+      openedSnapshotRef.current = {
+        jobId,
+        snapshot: captureSnapshot(yWorkflows),
+      };
+      return;
+    }
 
     const existingSnapshot = debugJobRef.current?.graphSnapshot;
     const currentSnapshot = captureSnapshot(yWorkflows);
@@ -382,30 +393,24 @@ export default function useGraphStaleness({
   }, [debugJob?.jobId, yWorkflows]);
 
   // Measures a run started elsewhere once its workflow arrives. With none to
-  // read, only edits made from now on can be marked.
+  // read, it is measured from the canvas as it was when the run was opened.
   useEffect(() => {
     const jobId = debugJob?.jobId;
     if (!jobId || !awaitingBaseline || runWorkflow === undefined) return;
 
     const currentSnapshot = captureSnapshot(yWorkflows);
-    if (!runWorkflow) {
-      patchRun(updateDebugJobRef.current, jobId, () => ({
-        baseline: "unavailable",
-        graphSnapshot: currentSnapshot,
-        isRunStale: false,
-        staleNodeIds: [],
-      }));
-      return;
-    }
-
-    const snapshot = runBaseline(
-      runWorkflow,
-      currentSnapshot,
-      Array.from(yWorkflows.values()).map(rebuildWorkflow),
-    );
+    const snapshot = runWorkflow
+      ? runBaseline(
+          runWorkflow,
+          currentSnapshot,
+          Array.from(yWorkflows.values()).map(rebuildWorkflow),
+        )
+      : openedSnapshotRef.current?.jobId === jobId
+        ? openedSnapshotRef.current.snapshot
+        : currentSnapshot;
     const isRunStale = isSnapshotDifferent(snapshot, currentSnapshot);
     patchRun(updateDebugJobRef.current, jobId, () => ({
-      baseline: "run",
+      baseline: runWorkflow ? "run" : "unavailable",
       graphSnapshot: snapshot,
       isRunStale,
       staleNodeIds: isRunStale

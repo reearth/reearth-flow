@@ -10,7 +10,8 @@ export function sortedJsonStringify(obj: unknown): string {
             sorted[key] = (value as Record<string, unknown>)[key];
             return sorted;
           },
-          {} as Record<string, unknown>,
+          // Without a prototype, an own "__proto__" key is kept as a key.
+          Object.create(null) as Record<string, unknown>,
         );
     }
     return value;
