@@ -111,11 +111,11 @@ beforeEach(() => {
 
 describe("TilesView", () => {
   test("shows a running render and how long it has taken", () => {
-    state = { isRendering: true, renderStartedAt: Date.now() - 5_000 };
+    state = { isRendering: true, renderStartedAt: Date.now() - 12_000 };
     setup();
 
     expect(screen.getByText(/Rendering the map/)).toBeInTheDocument();
-    expect(screen.getByText("0:05")).toBeInTheDocument();
+    expect(screen.getByText("0:12")).toBeInTheDocument();
   });
 
   test("draws a ready view on the default basemap, with its counts and credits", async () => {
