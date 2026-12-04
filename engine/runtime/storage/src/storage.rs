@@ -21,6 +21,7 @@ use opendal::Buffer;
 use opendal::Metadata;
 use opendal::Operator;
 
+use reearth_flow_common::uri::Protocol;
 use reearth_flow_common::uri::Uri;
 
 const WRITE_CHUNK_SIZE: usize = 8 * 1024 * 1024;
@@ -45,6 +46,8 @@ impl Storage {
         }
     }
 
+    /// Sends the object in one request, which must finish within the IO timeout.
+    /// Large GCS objects go through `put_if_not_exists`, which uploads resumable chunks.
     pub async fn put(&self, location: &Path, bytes: Bytes) -> Result<()> {
         let p = location.to_str().ok_or(object_store::Error::InvalidPath {
             source: object_store::path::Error::InvalidPath {
@@ -137,24 +140,45 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let meta = self
-            .inner
-            .stat(p)
-            .await
-            .map_err(|err| format_object_store_error(err, p))?;
-
-        let meta = ObjectMeta {
-            location: object_store::path::Path::parse(p)?,
-            last_modified: last_modified(&meta),
-            size: meta.content_length(),
-            e_tag: meta.etag().map(|x| x.to_string()),
-            version: None,
+        let location = object_store::path::Path::parse(p)?;
+        let (meta, r) = match self.base_uri.protocol() {
+            // HTTP servers may omit Content-Length, so the size comes from the body instead of a HEAD.
+            Protocol::Http | Protocol::Https => {
+                let r = self
+                    .inner
+                    .read(p)
+                    .await
+                    .map_err(|err| format_object_store_error(err, p))?;
+                let meta = ObjectMeta {
+                    location,
+                    last_modified: DateTime::default(),
+                    size: r.len() as u64,
+                    e_tag: None,
+                    version: None,
+                };
+                (meta, r)
+            }
+            Protocol::File | Protocol::Ram | Protocol::Google => {
+                let meta = self
+                    .inner
+                    .stat(p)
+                    .await
+                    .map_err(|err| format_object_store_error(err, p))?;
+                let meta = ObjectMeta {
+                    location,
+                    last_modified: last_modified(&meta),
+                    size: meta.content_length(),
+                    e_tag: meta.etag().map(|x| x.to_string()),
+                    version: None,
+                };
+                let r = self
+                    .inner
+                    .read(p)
+                    .await
+                    .map_err(|err| format_object_store_error(err, p))?;
+                (meta, r)
+            }
         };
-        let r = self
-            .inner
-            .read(p)
-            .await
-            .map_err(|err| format_object_store_error(err, p))?;
         Ok(GetResult {
             payload: GetResultPayload::Stream(Box::pin(OpendalReader { inner: r })),
             range: (0..meta.size),
@@ -211,21 +235,6 @@ impl Storage {
             e_tag: None,
             version: None,
         })
-    }
-
-    /// Writes an object through a resumable upload, replacing an existing object.
-    /// The existing object is deleted before the second attempt, so the replacement is not atomic.
-    pub async fn put_resumable(&self, location: &Path, bytes: Bytes) -> Result<()> {
-        match self.put_if_not_exists(location, bytes.clone()).await {
-            Err(object_store::Error::Generic {
-                store: "ConditionNotMatch",
-                ..
-            }) => {
-                self.delete(location).await?;
-                self.put_if_not_exists(location, bytes).await
-            }
-            result => result,
-        }
     }
 
     pub async fn delete(&self, location: &Path) -> Result<()> {
@@ -394,6 +403,68 @@ mod tests {
             !format!("{err:?}").contains("not installed"),
             "unexpected error: {err:?}"
         );
+    }
+
+    async fn serve_http_object(
+        body: &'static str,
+        content_length: bool,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    let mut chunk = [0; 1024];
+                    let count = stream.read(&mut chunk).await.unwrap();
+                    assert_ne!(count, 0, "request ended before headers");
+                    request.extend_from_slice(&chunk[..count]);
+                }
+                let head = request.starts_with(b"HEAD ");
+                let response = match (head, content_length) {
+                    (true, true) => format!(
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                        body.len()
+                    ),
+                    (true, false) => "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string(),
+                    (false, true) => format!(
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    ),
+                    (false, false) => format!(
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{body}\r\n0\r\n\r\n",
+                        body.len()
+                    ),
+                };
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        (endpoint, task)
+    }
+
+    #[tokio::test]
+    async fn test_http_get_reads_objects_with_and_without_content_length() {
+        for content_length in [true, false] {
+            let (endpoint, server) = serve_http_object("workflow body", content_length).await;
+            let storage = crate::resolve::StorageResolver::new()
+                .resolve(&Uri::for_test(&endpoint))
+                .unwrap();
+
+            let result = storage.get(Path::new("/workflow.yml")).await;
+
+            server.abort();
+            let result = result.unwrap_or_else(|err| {
+                panic!("get failed with content_length={content_length}: {err:?}")
+            });
+            assert_eq!(result.meta.size, 13);
+            assert_eq!(
+                result.bytes().await.unwrap(),
+                Bytes::from_static(b"workflow body")
+            );
+        }
     }
 
     #[tokio::test]
