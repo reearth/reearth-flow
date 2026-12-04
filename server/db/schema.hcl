@@ -1165,3 +1165,33 @@ table "job_complete_events" {
     columns = [column.created_at]
   }
 }
+
+// Intermediate-data view renders in progress, one row per view, shared by every API instance.
+// A row is deleted when its render ends; one left by a stopped server is replaced once it expires.
+table "view_render_claims" {
+  schema = schema.public
+
+  column "job_id" {
+    type = text
+  }
+  column "file_id" {
+    type = text
+  }
+  column "view_key" {
+    type = text
+  }
+  column "holder" {
+    type    = text
+    comment = "random per render; only the holder releases the claim"
+  }
+  column "started_at" {
+    type = timestamptz
+  }
+  column "expires_at" {
+    type = timestamptz
+  }
+
+  primary_key {
+    columns = [column.job_id, column.file_id, column.view_key]
+  }
+}

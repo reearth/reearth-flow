@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
@@ -19,24 +23,33 @@ import (
 	"github.com/reearth/reearthx/rerror"
 )
 
-// renderTimeout bounds how long a request waits for the renderer. A view is
-// normally seconds of work, so this is a ceiling, not an expected wait.
-//
-// It sits above the worker's own limit: the worker stops a render at 100
-// seconds and has a short budget left to write its failed report, which the
-// request then reads and answers with. So this only runs out when the worker
-// never answers at all.
+// renderTimeout bounds the worker call. The worker stops a render at 100
+// seconds and writes a failed report, so this runs out only when the worker
+// never answers.
 const renderTimeout = 2 * time.Minute
 
+// renderClaimLifetime is how long a render's claim on its view lasts. It is
+// above renderWorkTimeout, so a claim never expires while its render runs.
+const renderClaimLifetime = renderWorkTimeout + 15*time.Second
+
+// renderJoinPoll is how often a request waiting for a render on another API
+// instance checks whether that render has ended.
+const renderJoinPoll = time.Second
+
 // IntermediateDataView renders the intermediate data a finished run left on one
-// output port into a form a viewer can open. The render is awaited in the
-// request and is not tracked as a Job.
+// output port into a form a viewer can open. A render runs apart from the
+// request that started it, and a request for a view that is already rendering
+// waits for that render instead of starting another.
 type IntermediateDataView struct {
 	jobRepo           repo.Job
 	file              gateway.File
 	cloudRunWorker    gateway.CloudRunWorker
 	permissionChecker gateway.PermissionChecker
 	planLimits        planLimits
+	claims            repo.ViewRenderClaim
+	renders           viewRenders
+	// pollInterval overrides renderJoinPoll when set.
+	pollInterval time.Duration
 }
 
 func NewIntermediateDataView(
@@ -50,6 +63,7 @@ func NewIntermediateDataView(
 		cloudRunWorker:    gr.CloudRunWorker,
 		permissionChecker: permissionChecker,
 		planLimits:        newPlanLimits(r, gr, nil),
+		claims:            r.ViewRenderClaim,
 	}
 }
 
@@ -78,28 +92,37 @@ func (i *IntermediateDataView) Render(
 	}
 	p.Request.ServedFrom = i.file.GetFeatureViewURL(p.JobID.String(), p.FileID, "")
 	p.Request.EngineVersion = i.engineVersion(ctx)
-	key := p.Request.Key()
+	view := repo.ViewKey{JobID: p.JobID, FileID: p.FileID, Key: p.Request.Key()}
 
-	// A rendered view is reused rather than rebuilt: it is a pure function of
-	// the request, and the key already encodes every input. This is also what
-	// keeps clicking around a table from re-rendering anything.
-	existing, err := i.readReport(ctx, p.JobID, p.FileID, key)
+	return i.renderOrJoin(ctx, source, p, view, true)
+}
+
+// renderOrJoin answers from a reusable report, joins a render of the view that
+// is already running, or starts one. retry lets a joined render that ended
+// without a report be followed by one more attempt.
+func (i *IntermediateDataView) renderOrJoin(
+	ctx context.Context,
+	source *job.Job,
+	p interfaces.RenderIntermediateDataViewParam,
+	view repo.ViewKey,
+	retry bool,
+) (*interfaces.IntermediateDataViewResult, error) {
+	// A rendered view is a pure function of the request, and the key encodes
+	// every input, so a view that is still there is reused. A cached failure is
+	// not, so asking again retries it.
+	existing, err := i.readReport(ctx, p.JobID, p.FileID, view.Key)
 	if err != nil {
 		return nil, err
 	}
 	if existing != nil && existing.Status != featureview.StatusFailed {
-		reusable, err := i.viewStillPresent(ctx, p.JobID, p.FileID, key, existing)
+		reusable, err := i.viewStillPresent(ctx, p.JobID, p.FileID, view.Key, existing)
 		if err != nil {
 			return nil, err
 		}
 		if reusable {
-			return i.result(ctx, p.JobID, p.FileID, key, p.Request.Shape, existing), nil
+			return i.result(ctx, p.JobID, p.FileID, view.Key, p.Request.Shape, existing), nil
 		}
-		// The report outlived its view. Fall through and render it again.
 	}
-	// A cached FAILURE is not reused. Empty and unsupported-geometry are
-	// properties of the data and will not change; a fault might have been a
-	// storage blip, so the caller gets to retry by asking again.
 
 	if i.cloudRunWorker == nil {
 		return nil, interfaces.ErrViewsUnavailable
@@ -113,24 +136,184 @@ func (i *IntermediateDataView) Render(
 		return nil, fmt.Errorf("%w: %s on job %s", interfaces.ErrIntermediateDataNotFound, p.FileID, p.JobID)
 	}
 
-	// Only a render takes one of the plan's slots: a view reused above costs
-	// the worker nothing. The slot is taken before the previous report is
-	// cleared, so a refused retry leaves that report's outcome in place, and
-	// it is given back however the render ends, a failed clear included.
+	// Joining comes before taking a slot, so waiting for someone else's render
+	// never counts against the cap.
+	if res, answered, err := i.joinRunning(ctx, source, p, view, retry); answered {
+		return res, err
+	}
+
+	// The slot is taken before the claim, so a request the cap refuses never
+	// holds a claim that others would wait on.
 	done, err := i.planLimits.startRender(ctx, source.Workspace(), adapter.User(ctx))
+	if err != nil {
+		// A render of this view that started after the look above may hold the
+		// slot this request was refused, so it is joined rather than refused.
+		if errors.Is(err, interfaces.ErrConcurrentRenderLimit) {
+			if res, answered, err := i.joinRunning(ctx, source, p, view, retry); answered {
+				return res, err
+			}
+		}
+		return nil, err
+	}
+	holder := uuid.NewString()
+	won, err := i.claims.Claim(ctx, view, holder, renderClaimLifetime)
+	if err != nil {
+		done()
+		return nil, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to claim the render", err)
+	}
+	if !won {
+		done()
+		return i.join(ctx, source, p, view, retry)
+	}
+
+	r := i.renders.start(view)
+	go i.renderInBackground(ctx, p, view, holder, inputURI, r, done)
+	return r.wait(ctx)
+}
+
+// joinRunning waits for a render of the view that is running on any instance.
+// It reports whether it answered the request, which it does when it finds such
+// a render or cannot look for one.
+func (i *IntermediateDataView) joinRunning(
+	ctx context.Context,
+	source *job.Job,
+	p interfaces.RenderIntermediateDataViewParam,
+	view repo.ViewKey,
+	retry bool,
+) (*interfaces.IntermediateDataViewResult, bool, error) {
+	if r := i.renders.get(view); r != nil {
+		res, err := r.wait(ctx)
+		return res, true, err
+	}
+	live, err := i.claims.FindLive(ctx, view)
+	if err != nil {
+		return nil, true, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to look for a render in progress", err)
+	}
+	if live == nil {
+		return nil, false, nil
+	}
+	res, err := i.join(ctx, source, p, view, retry)
+	return res, true, err
+}
+
+// join waits for a render of the view that another API instance is running,
+// then answers from the report it left.
+func (i *IntermediateDataView) join(
+	ctx context.Context,
+	source *job.Job,
+	p interfaces.RenderIntermediateDataViewParam,
+	view repo.ViewKey,
+	retry bool,
+) (*interfaces.IntermediateDataViewResult, error) {
+	poll := i.pollInterval
+	if poll <= 0 {
+		poll = renderJoinPoll
+	}
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for {
+		// The claim may have gone to a render on this instance since the last look.
+		if r := i.renders.get(view); r != nil {
+			return r.wait(ctx)
+		}
+		live, err := i.claims.FindLive(ctx, view)
+		if err != nil {
+			return nil, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to check a render in progress", err)
+		}
+		if live == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ticker.C:
+		}
+	}
+
+	report, err := i.readReport(ctx, p.JobID, p.FileID, view.Key)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
-	// The slot is held only so long, so the work it covers ends before then.
-	ctx, cancel := context.WithTimeout(ctx, renderWorkTimeout)
-	defer cancel()
+	// A failed report is the joined render's outcome, so unlike in renderOrJoin
+	// it is answered, not retried.
+	if report != nil {
+		present, err := i.viewStillPresent(ctx, p.JobID, p.FileID, view.Key, report)
+		if err != nil {
+			return nil, err
+		}
+		if present {
+			return i.result(ctx, p.JobID, p.FileID, view.Key, p.Request.Shape, report), nil
+		}
+	}
 
-	// The outcome is read back from the report after the call, so a report left
-	// by an earlier render has to go first. A render that dies before writing
-	// one — a timeout, a reclaimed instance — would otherwise be answered with
-	// the old outcome: a READY whose view is gone, or a stale failure in place
-	// of the real one.
+	// The render ended without a usable report: the workers turned it away or
+	// its instance stopped.
+	if !retry {
+		return nil, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to render the view",
+			fmt.Errorf("the render of %s/%s/%s that this request joined ended without a report", p.JobID, p.FileID, view.Key))
+	}
+	return i.renderOrJoin(ctx, source, p, view, false)
+}
+
+// renderInBackground runs a claimed render to its end whether or not the
+// request that started it is still waiting. It gives back the claim and the
+// render slot before r reports the outcome.
+func (i *IntermediateDataView) renderInBackground(
+	reqCtx context.Context,
+	p interfaces.RenderIntermediateDataViewParam,
+	view repo.ViewKey,
+	holder, inputURI string,
+	r *viewRender,
+	done func(),
+) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(reqCtx), renderWorkTimeout)
+	defer cancel()
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Errorfc(ctx, "intermediateDataView: render of %s/%s/%s panicked: %v\n%s", p.JobID, p.FileID, view.Key, rec, debug.Stack())
+			r.result = nil
+			r.err = rerror.ErrInternalByWithContextAndLabel(ctx, "failed to render the view", fmt.Errorf("panic: %v", rec))
+		}
+		i.renders.remove(view, r)
+		releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(reqCtx), 10*time.Second)
+		defer cancelRelease()
+		if err := i.claims.Release(releaseCtx, view, holder); err != nil {
+			log.Warnfc(ctx, "intermediateDataView: could not release the claim on %s/%s/%s, it expires on its own: %v", p.JobID, p.FileID, view.Key, err)
+		}
+		done()
+		if n := r.waiters.Load(); n > 1 {
+			log.Infofc(ctx, "intermediateDataView: render of %s/%s/%s was waited for by %d requests", p.JobID, p.FileID, view.Key, n)
+		}
+		close(r.done)
+	}()
+
+	r.result, r.err = i.renderClaimed(ctx, p, view.Key, inputURI)
+}
+
+// renderClaimed renders a view this instance holds the claim on.
+func (i *IntermediateDataView) renderClaimed(
+	ctx context.Context,
+	p interfaces.RenderIntermediateDataViewParam,
+	key, inputURI string,
+) (*interfaces.IntermediateDataViewResult, error) {
+	// Another render may have finished between the request's look at the report
+	// and winning the claim.
+	existing, err := i.readReport(ctx, p.JobID, p.FileID, key)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil && existing.Status != featureview.StatusFailed {
+		reusable, err := i.viewStillPresent(ctx, p.JobID, p.FileID, key, existing)
+		if err != nil {
+			return nil, err
+		}
+		if reusable {
+			return i.result(ctx, p.JobID, p.FileID, key, p.Request.Shape, existing), nil
+		}
+	}
+
+	// The outcome is read back from the report, so an earlier report has to go
+	// first or a render that dies without writing one is answered with it.
 	if existing != nil {
 		if err := i.file.DeleteFeatureViewReport(ctx, p.JobID.String(), p.FileID, key); err != nil {
 			return nil, rerror.ErrInternalByWithContextAndLabel(ctx, "failed to clear the previous view report", err)
@@ -138,6 +321,60 @@ func (i *IntermediateDataView) Render(
 	}
 
 	return i.render(ctx, p, key, inputURI)
+}
+
+// viewRenders are the renders this API instance is running, by view, so a
+// request on the same instance can wait for one without polling.
+type viewRenders struct {
+	m  map[repo.ViewKey]*viewRender
+	mu sync.Mutex
+}
+
+// viewRender is one render in progress. Its result and err are set before done
+// is closed.
+type viewRender struct {
+	done   chan struct{}
+	result *interfaces.IntermediateDataViewResult
+	err    error
+	// waiters counts the requests that have waited for the render.
+	waiters atomic.Int32
+}
+
+func (v *viewRenders) get(view repo.ViewKey) *viewRender {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.m[view]
+}
+
+func (v *viewRenders) start(view repo.ViewKey) *viewRender {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.m == nil {
+		v.m = map[repo.ViewKey]*viewRender{}
+	}
+	r := &viewRender{done: make(chan struct{})}
+	v.m[view] = r
+	return r
+}
+
+func (v *viewRenders) remove(view repo.ViewKey, r *viewRender) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.m[view] == r {
+		delete(v.m, view)
+	}
+}
+
+// wait returns the render's outcome, or the context's error if the request
+// ends first; the render carries on either way.
+func (r *viewRender) wait(ctx context.Context) (*interfaces.IntermediateDataViewResult, error) {
+	r.waiters.Add(1)
+	select {
+	case <-r.done:
+		return r.result, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (i *IntermediateDataView) render(
@@ -171,7 +408,7 @@ func (i *IntermediateDataView) render(
 	// Read the report before judging the call. A render that drew nothing exits
 	// successfully and says why in the report, so the report is more
 	// informative than the status whenever it exists. Any report found here is
-	// this render's: Render cleared the previous one before dispatching.
+	// this render's: renderClaimed cleared the previous one before dispatching.
 	report, err := i.readReport(ctx, p.JobID, p.FileID, key)
 	if err != nil {
 		return nil, err

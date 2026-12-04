@@ -400,8 +400,8 @@ func renderSlotKey(wid accountsid.WorkspaceID, uid accountsid.UserID) string {
 }
 
 // renderWorkTimeout bounds all of a render's work once it holds a slot: the
-// render itself, which renderTimeout bounds, and reading its report back.
-const renderWorkTimeout = renderTimeout + time.Minute
+// worker call, which renderTimeout bounds, and clearing and reading the report.
+const renderWorkTimeout = renderTimeout + 15*time.Second
 
 // renderSlotLifetime is how long a render's lease lasts, which bounds how long
 // a slot never given back, as when the server stops mid-render, stays taken. It

@@ -55,6 +55,24 @@ func (c *JobLoader) FindByID(ctx context.Context, jobID gqlmodel.ID) (*gqlmodel.
 	return gqlmodel.ToJob(job), nil
 }
 
+func (c *JobLoader) FindRecentDebugRuns(ctx context.Context, projectID gqlmodel.ID) ([]*gqlmodel.Job, error) {
+	pid, err := gqlmodel.ToID[id.Project](projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := c.usecase.FindRecentDebugRuns(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+
+	jobs := make([]*gqlmodel.Job, 0, len(res))
+	for _, j := range res {
+		jobs = append(jobs, gqlmodel.ToJob(j))
+	}
+	return jobs, nil
+}
+
 func (c *JobLoader) FindByWorkspacePage(ctx context.Context, wsID gqlmodel.ID, keyword *string, pagination gqlmodel.PageBasedPagination) (*gqlmodel.JobConnection, error) {
 	tid, err := gqlmodel.ToID[accountsid.Workspace](wsID)
 	if err != nil {

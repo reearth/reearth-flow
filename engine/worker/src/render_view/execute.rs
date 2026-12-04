@@ -7,10 +7,13 @@
 //! the log.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Instant;
 
+use futures::{StreamExt, TryStreamExt};
 use reearth_flow_common::uri::{Protocol, Uri};
 use reearth_flow_feature_view::{
     Destination, RenderedLayer, RenderedView, Selection, ViewOptions, load_selected,
@@ -196,8 +199,15 @@ fn render(
     let report = match rendered {
         Ok(view) => {
             let view = if stage_output {
-                upload_rendered(&view, &render_root, output, storage_resolver, runtime)
-                    .map_err(Fault::save)?
+                upload_rendered(
+                    &view,
+                    &render_root,
+                    output,
+                    &args.name,
+                    storage_resolver,
+                    runtime,
+                )
+                .map_err(Fault::save)?
             } else {
                 view
             };
@@ -340,40 +350,88 @@ fn stage_input(
 /// `SinkOutput::write`, which is opendal's synchronous `put_sync` and fails
 /// against GCS the same way `load_selected`'s read does (`BlockingWriter =
 /// ()`).
+///
+/// Up to [`UPLOAD_CONCURRENCY`] files upload at once, each read from disk only
+/// when its upload starts. The first upload that fails stops the rest: none
+/// start after it, those in flight are cancelled, and files already uploaded
+/// stay where they are.
 fn upload_rendered(
     view: &RenderedView,
     local_root: &Uri,
     real_root: &Uri,
+    name: &str,
     storage_resolver: &StorageResolver,
     runtime: &tokio::runtime::Runtime,
 ) -> Result<RenderedView, String> {
-    let mut written = Vec::with_capacity(view.written.len());
-    let mut uploaded = HashMap::with_capacity(view.written.len());
-    for uri in &view.written {
-        // The relative path is identical under either root: both are the same
-        // `Destination { root, prefix }` shape, just staged vs. real.
-        let relative = relativise(local_root.as_str(), uri.as_str());
-        let bytes = std::fs::read(uri.path().as_path())
-            .map_err(|e| format!("cannot read staged render output {}: {e}", uri.as_str()))?;
-        let final_uri = real_root
-            .join(&relative)
-            .map_err(|e| format!("cannot address upload target for {relative}: {e}"))?;
-        let storage = storage_resolver
-            .resolve(&final_uri)
-            .map_err(|e| format!("cannot resolve upload target {}: {e}", final_uri.as_str()))?;
-        runtime
-            .block_on(storage.put(final_uri.path().as_path(), bytes::Bytes::from(bytes)))
-            .map_err(|e| format!("cannot upload {} to {}: {e}", relative, final_uri.as_str()))?;
-        uploaded.insert(uri.as_str(), final_uri.clone());
-        written.push(final_uri);
-    }
+    let uploads = view
+        .written
+        .iter()
+        .map(|staged| {
+            // The relative path is identical under either root: both are the
+            // same `Destination { root, prefix }` shape, just staged vs. real.
+            let relative = relativise(local_root.as_str(), staged.as_str());
+            let target = real_root
+                .join(&relative)
+                .map_err(|e| format!("cannot address upload target for {relative}: {e}"))?;
+            Ok(Upload {
+                staged,
+                relative,
+                target,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let storage = storage_resolver
+        .resolve(real_root)
+        .map_err(|e| format!("cannot resolve upload target {}: {e}", real_root.as_str()))?;
+    let storage = &storage;
+
+    let started = Instant::now();
+    let total_bytes = runtime.block_on(upload_all(
+        &uploads,
+        UPLOAD_CONCURRENCY,
+        move |upload| async move {
+            let data = tokio::fs::read(upload.staged.path().as_path())
+                .await
+                .map_err(|e| {
+                    format!(
+                        "cannot read staged render output {}: {e}",
+                        upload.staged.as_str()
+                    )
+                })?;
+            let size = data.len() as u64;
+            storage
+                .put(upload.target.path().as_path(), bytes::Bytes::from(data))
+                .await
+                .map_err(|e| {
+                    format!(
+                        "cannot upload {} to {}: {e}",
+                        upload.relative,
+                        upload.target.as_str()
+                    )
+                })?;
+            Ok(size)
+        },
+    ))?;
+    tracing::info!(
+        view = name,
+        output = real_root.as_str(),
+        files = uploads.len(),
+        bytes = total_bytes,
+        ms = started.elapsed().as_millis() as u64,
+        "render-view upload finished"
+    );
+
+    let uploaded: HashMap<&str, &Uri> = uploads
+        .iter()
+        .map(|upload| (upload.staged.as_str(), &upload.target))
+        .collect();
     let layers = view
         .layers
         .iter()
         .map(|layer| {
             let entry_point = uploaded
                 .get(layer.entry_point.as_str())
-                .cloned()
+                .map(|target| (*target).clone())
                 .ok_or_else(|| {
                     "the render's entry point was not among its written files".to_string()
                 })?;
@@ -386,11 +444,43 @@ fn upload_rendered(
             })
         })
         .collect::<Result<_, String>>()?;
+    // Listed in the order the render wrote them, not the order uploads finished.
+    let written = uploads.into_iter().map(|upload| upload.target).collect();
     Ok(RenderedView {
         rendered_features: view.rendered_features,
         layers,
         written,
     })
+}
+
+/// How many staged files upload at once. A view's tiles are small, so each
+/// upload is mostly waiting on one round trip to storage.
+const UPLOAD_CONCURRENCY: usize = 16;
+
+/// One staged file and where it is uploaded to.
+struct Upload<'a> {
+    staged: &'a Uri,
+    relative: String,
+    target: Uri,
+}
+
+/// Run `put` on every item, at most `limit` at once, and return the sum of
+/// what they return. The first error is returned at once: no further `put`
+/// starts, and those in flight are dropped.
+async fn upload_all<T, F, Fut>(
+    items: impl IntoIterator<Item = T>,
+    limit: usize,
+    put: F,
+) -> Result<u64, String>
+where
+    F: FnMut(T) -> Fut,
+    Fut: Future<Output = Result<u64, String>>,
+{
+    futures::stream::iter(items)
+        .map(put)
+        .buffer_unordered(limit)
+        .try_fold(0, |total, size| async move { Ok(total + size) })
+        .await
 }
 
 /// Write the report. A failure here is fatal: the report is the only structured
@@ -603,6 +693,7 @@ mod tests {
             &view,
             &file_uri(&staged).expect("a file uri"),
             &file_uri(&real).expect("a file uri"),
+            "view",
             &StorageResolver::new(),
             &runtime,
         )
@@ -630,6 +721,130 @@ mod tests {
                 layer.entry_point.as_str()
             );
         }
+    }
+
+    /// Many files, more than upload at once, all arrive with their contents,
+    /// and the view lists them in the order the render wrote them.
+    #[test]
+    fn a_large_upload_keeps_every_file_and_its_order() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staged = dir.path().join("staged");
+        let real = dir.path().join("real");
+        let mut relatives = Vec::new();
+        for z in 0..4 {
+            for x in 0..10 {
+                for y in 0..5 {
+                    relatives.push(format!("view/{z}/{x}/{y}.mvt"));
+                }
+            }
+        }
+        relatives.push("view/tilejson.json".to_string());
+        let written: Vec<Uri> = relatives
+            .iter()
+            .map(|relative| {
+                let path = staged.join(relative);
+                std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+                std::fs::write(&path, relative).expect("stage a file");
+                file_uri(&path).expect("a file uri")
+            })
+            .collect();
+        let view = RenderedView {
+            rendered_features: 1,
+            layers: vec![RenderedLayer {
+                format: Format::VectorTiles,
+                entry_point: written.last().expect("a tilejson").clone(),
+                selected_features: 1,
+                rendered_features: 1,
+                size_limited: None,
+            }],
+            written,
+        };
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+
+        let uploaded = upload_rendered(
+            &view,
+            &file_uri(&staged).expect("a file uri"),
+            &file_uri(&real).expect("a file uri"),
+            "view",
+            &StorageResolver::new(),
+            &runtime,
+        )
+        .expect("the view uploads");
+
+        let expected: Vec<String> = relatives
+            .iter()
+            .map(|relative| {
+                file_uri(&real.join(relative))
+                    .expect("a file uri")
+                    .as_str()
+                    .to_string()
+            })
+            .collect();
+        let listed: Vec<String> = uploaded
+            .written
+            .iter()
+            .map(|uri| uri.as_str().to_string())
+            .collect();
+        assert_eq!(listed, expected);
+        for relative in &relatives {
+            let content = std::fs::read_to_string(real.join(relative)).expect("uploaded");
+            assert_eq!(&content, relative);
+        }
+        assert_eq!(
+            uploaded.layers[0].entry_point.as_str(),
+            expected.last().expect("a tilejson")
+        );
+    }
+
+    /// A failed upload is returned, and no upload starts after it.
+    #[tokio::test]
+    async fn a_failed_upload_starts_no_more() {
+        let started = std::sync::atomic::AtomicUsize::new(0);
+        let started = &started;
+        let result = upload_all(0..50, 4, move |i| {
+            started.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move {
+                if i == 0 {
+                    return Err(format!("cannot upload {i}"));
+                }
+                tokio::task::yield_now().await;
+                Ok(1)
+            }
+        })
+        .await;
+
+        assert_eq!(result, Err("cannot upload 0".to_string()));
+        let started = started.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(started <= 4, "{started} uploads started");
+    }
+
+    /// Uploads overlap, but never more of them than the limit.
+    #[tokio::test]
+    async fn uploads_overlap_up_to_the_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let in_flight = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        let (in_flight, most) = (&in_flight, &most);
+        let total = upload_all(0..20, 4, move |_| async move {
+            let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            most.fetch_max(now, Ordering::SeqCst);
+            for _ in 0..3 {
+                tokio::task::yield_now().await;
+            }
+            in_flight.fetch_sub(1, Ordering::SeqCst);
+            Ok(2)
+        })
+        .await;
+
+        assert_eq!(total, Ok(40), "every upload ran");
+        let most = most.load(Ordering::SeqCst);
+        assert!(
+            most > 1 && most <= 4,
+            "{most} uploads were in flight at once"
+        );
     }
 
     /// The request's tile URL reaches the tilejson the render writes, so a
