@@ -6,6 +6,7 @@ import (
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
 	gqlworkspace "github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/auth"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 )
 
@@ -26,6 +27,13 @@ func NewChecker(repo cerbos.Repo, workspaceRepo gqlworkspace.WorkspaceRepo, serv
 }
 
 func (c *checker) CheckPermission(ctx context.Context, resource string, action string, workspaceID ...accountsid.WorkspaceID) (bool, error) {
+	// Accounts answers a check only for a signed-in user, and the alias fetch
+	// below is shared by concurrent callers, so a caller without a token must
+	// not start or join it.
+	if !auth.HasUserToken(ctx) {
+		return false, auth.ErrNoUserToken
+	}
+
 	param := cerbos.CheckPermissionParam{
 		Service:  c.service,
 		Resource: resource,

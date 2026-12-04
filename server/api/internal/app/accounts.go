@@ -9,5 +9,5 @@ import (
 const accountsTimeoutSec = 30
 
 func newAccountsClient(host string) *gqlclient.Client {
-	return gqlclient.NewClient(host, accountsTimeoutSec, otelhttp.NewTransport(authserver.NewDynamicAuthTransport()))
+	return authserver.RequireUserToken(gqlclient.NewClient(host, accountsTimeoutSec, otelhttp.NewTransport(authserver.NewDynamicAuthTransport())))
 }
