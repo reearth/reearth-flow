@@ -1,11 +1,10 @@
 import { MapTrifoldIcon, XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
 
 import {
   IconButton,
   Label,
-  LoadingSkeleton,
   RenderFallback,
   Select,
   SelectContent,
@@ -42,9 +41,9 @@ import Legend from "../Legend";
 import { Notice, Rendering } from "../ViewStatus";
 
 // The map engine is large, so it is fetched only when a map is first opened.
-const TilesViewer = lazy(
-  () => import("@flow/components/visualizations/TilesViewer"),
-);
+const loadTilesViewer = () =>
+  import("@flow/components/visualizations/TilesViewer");
+const TilesViewer = lazy(loadTilesViewer);
 
 type Props = {
   request: IntermediateDataViewRequest;
@@ -84,6 +83,11 @@ const TilesView: React.FC<Props> = ({
   const basemaps = useBasemaps();
   const { useView, errorMessage } = useIntermediateDataView();
   const { view, error, isRendering, renderStartedAt } = useView(request);
+  // Fetched while the render runs, so the map appears as soon as it is ready.
+  // A failed fetch here is ignored; the map's own load fetches again and reports it.
+  useEffect(() => {
+    loadTilesViewer().catch(() => undefined);
+  }, []);
   // Kept with the view, so the map is built again only for another view.
   const mapLayers = useMemo(
     () => view?.layers.filter(isTilesLayer) ?? [],
@@ -148,12 +152,7 @@ const TilesView: React.FC<Props> = ({
             <RenderFallback
               message={t("The map could not be displayed.")}
               textSize="sm">
-              <Suspense
-                fallback={
-                  <div className="flex h-full items-center justify-center">
-                    <LoadingSkeleton />
-                  </div>
-                }>
+              <Suspense fallback={null}>
                 <TilesViewer
                   layers={mapLayers}
                   basemaps={basemaps}
