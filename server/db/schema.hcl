@@ -532,6 +532,11 @@ table "jobs" {
     type = timestamptz
     null = true
   }
+  // The engine workflow file the job ran; null for jobs from before it was recorded.
+  column "workflow_url" {
+    type = text
+    null = true
+  }
 
   primary_key {
     columns = [column.id]

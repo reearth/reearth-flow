@@ -98,7 +98,7 @@ func jobIDListStrings(ids id.JobIDList) []string {
 }
 
 // jobColumns lists gen.Job's columns in order, so a column added later does not break this code's positional scans.
-const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until"
+const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url"
 
 var jobOrderByColumns = map[string]string{
 	"startedAt":   "started_at",
@@ -453,6 +453,9 @@ func jobToParams(j *job.Job) (gen.UpsertJobParams, error) {
 	p.NotificationUrl = j.NotificationURL()
 	p.NotifiedAt = j.NotifiedAt()
 	p.ArtifactsPending = j.ArtifactsPending()
+	if u := j.WorkflowURL(); u != "" {
+		p.WorkflowUrl = &u
+	}
 	return p, nil
 }
 
@@ -481,6 +484,9 @@ func jobFromRow(row gen.Job) (*job.Job, error) {
 		NotificationURL(row.NotificationUrl).
 		NotifiedAt(row.NotifiedAt).
 		ArtifactsPending(row.ArtifactsPending)
+	if row.WorkflowUrl != nil {
+		b = b.WorkflowURL(*row.WorkflowUrl)
+	}
 
 	if row.DeploymentID != nil {
 		did, err := id.DeploymentIDFrom(*row.DeploymentID)

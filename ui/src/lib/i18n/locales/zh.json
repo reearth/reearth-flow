@@ -407,6 +407,7 @@
   "Debug Run": "调试运行",
   "Edited since this run": "此次运行后已编辑",
   "{{count}} actions out of date_other": "{{count}} 个操作已过期",
+  "Changes from before you opened this run aren't shown": "不显示打开此次运行之前的更改",
   "{{count}} changed_other": "已更改 {{count}} 项",
   "Changed": "已更改",
   "Default: {{value}}": "默认值：{{value}}",

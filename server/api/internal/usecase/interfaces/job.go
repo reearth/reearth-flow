@@ -71,6 +71,9 @@ type Job interface {
 	// FindRecentDebugRuns returns each user's latest debug run on the project
 	// from the last RecentDebugRunWindow, newest first and at most RecentDebugRunLimit.
 	FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error)
+	// FindWorkflow returns the engine workflow the job ran. It is nil when the
+	// job has none recorded or the file no longer exists.
+	FindWorkflow(context.Context, id.JobID) (map[string]any, error)
 	GetStatus(context.Context, id.JobID) (job.Status, error)
 	// Refresh brings a job's stored status up to date with the worker, as the
 	// monitoring loop would, and returns the job as stored afterwards. It is

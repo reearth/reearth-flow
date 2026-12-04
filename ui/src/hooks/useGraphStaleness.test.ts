@@ -2,13 +2,22 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 
+import { DEFAULT_ENTRY_GRAPH_ID } from "@flow/global-constants";
+import { yWorkflowConstructor } from "@flow/lib/yjs/conversions";
 import type { YWorkflow } from "@flow/lib/yjs/types";
+import type { EngineReadyWorkflow, Node } from "@flow/types";
+import { createEngineReadyWorkflow } from "@flow/utils/toEngineWorkflow/engineReadyWorkflow";
 
 import useGraphStaleness from "./useGraphStaleness";
 
 type JobEntry = Record<string, any>;
 
-const state = vi.hoisted(() => ({ job: undefined as JobEntry | undefined }));
+const state = vi.hoisted(() => ({
+  job: undefined as JobEntry | undefined,
+  ownJobId: undefined as string | undefined,
+  // undefined while loading, null when the server has no workflow for the run.
+  workflow: undefined as EngineReadyWorkflow | null | undefined,
+}));
 const updateDebugJob = vi.hoisted(() =>
   vi.fn(async (fn: (prev: JobEntry | undefined) => JobEntry | undefined) => {
     state.job = fn(state.job);
@@ -17,6 +26,18 @@ const updateDebugJob = vi.hoisted(() =>
 
 vi.mock("@flow/lib/indexedDB", () => ({
   useDebugRunJob: () => ({ debugJob: state.job, loaded: true, updateDebugJob }),
+  useDebugRuns: () => ({
+    ownRun: state.ownJobId ? { jobId: state.ownJobId } : undefined,
+  }),
+}));
+
+vi.mock("@flow/lib/gql/job", () => ({
+  useJob: () => ({
+    useGetJobWorkflow: (_jobId: string, enabled: boolean) => ({
+      workflow: enabled ? state.workflow : undefined,
+      isError: false,
+    }),
+  }),
 }));
 
 vi.mock("@flow/stores", () => ({
@@ -47,11 +68,13 @@ const buildGraph = () => {
 describe("useGraphStaleness", () => {
   beforeEach(() => {
     updateDebugJob.mockClear();
+    state.workflow = undefined;
   });
 
   test("marks a node edited during a run as stale", () => {
     const { yWorkflows, yData } = buildGraph();
     state.job = { projectId: "project-1", jobId: "job-1", status: "running" };
+    state.ownJobId = "job-1";
 
     const { rerender } = renderHook(() =>
       useGraphStaleness({ yWorkflows, undoManager: null }),
@@ -63,5 +86,98 @@ describe("useGraphStaleness", () => {
 
     expect(state.job?.isRunStale).toBe(true);
     expect(state.job?.staleNodeIds).toEqual(["node-1"]);
+  });
+
+  describe("a run started elsewhere", () => {
+    const action = (id: string, value: number): Node => ({
+      id,
+      type: "transformer",
+      position: { x: 0, y: 0 },
+      data: { officialName: `Action${id}`, params: { value } },
+    });
+    const nodes = (aValue: number) => [action("A", aValue), action("B", 1)];
+    const edges = [{ id: "A-B", source: "A", target: "B" }];
+
+    // The canvas now, and the workflow the run sent when A's value was 1.
+    const setup = (aValueNow: number) => {
+      const doc = new Y.Doc();
+      const yWorkflows = doc.getMap<YWorkflow>("workflows");
+      yWorkflows.set(
+        DEFAULT_ENTRY_GRAPH_ID,
+        yWorkflowConstructor(
+          DEFAULT_ENTRY_GRAPH_ID,
+          "Main",
+          nodes(aValueNow),
+          edges,
+        ),
+      );
+      const run = createEngineReadyWorkflow(
+        "Project",
+        [],
+        [{ id: DEFAULT_ENTRY_GRAPH_ID, name: "Main", nodes: nodes(1), edges }],
+      );
+      state.job = { projectId: "project-1", jobId: "job-2" };
+      state.ownJobId = "job-1";
+      return { yWorkflows, run };
+    };
+
+    test("waits for the run's workflow, then marks what changed since the run", () => {
+      const { yWorkflows, run } = setup(2);
+
+      const { rerender } = renderHook(() =>
+        useGraphStaleness({ yWorkflows, undoManager: null }),
+      );
+      expect(state.job?.graphSnapshot).toBeUndefined();
+
+      state.workflow = run;
+      rerender();
+
+      expect(state.job?.baseline).toBe("run");
+      expect(state.job?.isRunStale).toBe(true);
+      expect([...(state.job?.staleNodeIds ?? [])].sort()).toEqual(["A", "B"]);
+    });
+
+    test("marks nothing when the canvas matches the run", () => {
+      const { yWorkflows, run } = setup(1);
+      state.workflow = run;
+
+      renderHook(() => useGraphStaleness({ yWorkflows, undoManager: null }));
+
+      expect(state.job?.baseline).toBe("run");
+      expect(state.job?.isRunStale).toBe(false);
+    });
+
+    test("measures a run opened before from its workflow, not its old snapshot", () => {
+      const { yWorkflows, run } = setup(2);
+      // What an earlier version stored: the canvas when the run was opened.
+      state.job = {
+        ...state.job,
+        graphSnapshot: {
+          nodeHashes: {},
+          nodeIds: {},
+          edgeSignatures: {},
+          subworkflowBridges: [],
+        },
+        isRunStale: false,
+        staleNodeIds: [],
+      };
+      state.workflow = run;
+
+      renderHook(() => useGraphStaleness({ yWorkflows, undoManager: null }));
+
+      expect(state.job?.baseline).toBe("run");
+      expect([...(state.job?.staleNodeIds ?? [])].sort()).toEqual(["A", "B"]);
+    });
+
+    test("falls back to the canvas at opening when the run has no workflow", () => {
+      const { yWorkflows } = setup(2);
+      state.workflow = null;
+
+      renderHook(() => useGraphStaleness({ yWorkflows, undoManager: null }));
+
+      expect(state.job?.baseline).toBe("unavailable");
+      expect(state.job?.isRunStale).toBe(false);
+      expect(state.job?.graphSnapshot).toBeDefined();
+    });
   });
 });
