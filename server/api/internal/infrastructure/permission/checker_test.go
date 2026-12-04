@@ -3,16 +3,23 @@ package permission
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
 	gqlworkspace "github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-accounts/server/pkg/workspace"
+	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func signedIn() context.Context {
+	return adapter.AttachJWT(context.Background(), "user-token")
+}
 
 type fakeCerbosRepo struct {
 	gotParam cerbos.CheckPermissionParam
@@ -54,7 +61,7 @@ func TestChecker_SendsWorkspaceAlias_WhenWorkspaceIDProvided(t *testing.T) {
 	ws := workspace.New().NewID().Alias("acme").MustBuild()
 	c := NewChecker(cer, &fakeWorkspaceRepo{ws: ws}, "flow")
 
-	allowed, err := c.CheckPermission(context.Background(), "deployment", "any", ws.ID())
+	allowed, err := c.CheckPermission(signedIn(), "deployment", "any", ws.ID())
 
 	require.NoError(t, err)
 	assert.True(t, allowed)
@@ -66,7 +73,7 @@ func TestChecker_NoWorkspaceAlias_WhenNoWorkspaceID(t *testing.T) {
 	cer := &fakeCerbosRepo{result: &cerbos.CheckPermissionResult{Allowed: true}}
 	c := NewChecker(cer, &fakeWorkspaceRepo{}, "flow")
 
-	_, err := c.CheckPermission(context.Background(), "user", "read")
+	_, err := c.CheckPermission(signedIn(), "user", "read")
 
 	require.NoError(t, err)
 	assert.Nil(t, cer.gotParam.WorkspaceAlias, "workspace-agnostic checks must not send an alias")
@@ -77,7 +84,7 @@ func TestChecker_NoWorkspaceAlias_WhenWorkspaceIDNil(t *testing.T) {
 	c := NewChecker(cer, &fakeWorkspaceRepo{}, "flow")
 
 	var zero accountsid.WorkspaceID
-	_, err := c.CheckPermission(context.Background(), "deployment", "any", zero)
+	_, err := c.CheckPermission(signedIn(), "deployment", "any", zero)
 
 	require.NoError(t, err)
 	assert.Nil(t, cer.gotParam.WorkspaceAlias)
@@ -88,7 +95,7 @@ func TestChecker_PropagatesWorkspaceLookupError(t *testing.T) {
 	ws := workspace.New().NewID().Alias("acme").MustBuild()
 	c := NewChecker(cer, &fakeWorkspaceRepo{err: errors.New("boom")}, "flow")
 
-	allowed, err := c.CheckPermission(context.Background(), "deployment", "any", ws.ID())
+	allowed, err := c.CheckPermission(signedIn(), "deployment", "any", ws.ID())
 
 	require.Error(t, err, "workspace lookup failure must fail closed (no allow)")
 	assert.False(t, allowed)
@@ -100,11 +107,61 @@ func TestChecker_CheckPermission_SecondCallSameWorkspace_MakesNoAdditionalWorksp
 	wsRepo := &countingWorkspaceRepo{ws: ws}
 	c := NewChecker(cer, wsRepo, "flow")
 
-	_, err := c.CheckPermission(context.Background(), "deployment", "any", ws.ID())
+	_, err := c.CheckPermission(signedIn(), "deployment", "any", ws.ID())
 	require.NoError(t, err)
 
-	_, err = c.CheckPermission(context.Background(), "project", "edit", ws.ID())
+	_, err = c.CheckPermission(signedIn(), "project", "edit", ws.ID())
 	require.NoError(t, err)
 
 	assert.Equal(t, int32(1), atomic.LoadInt32(&wsRepo.calls), "second CheckPermission for the same workspace must reuse the cached alias")
+}
+
+type allowAllCerbosRepo struct{}
+
+func (allowAllCerbosRepo) CheckPermission(context.Context, cerbos.CheckPermissionParam) (*cerbos.CheckPermissionResult, error) {
+	return &cerbos.CheckPermissionResult{Allowed: true}, nil
+}
+
+// slowRefusalWorkspaceRepo answers a caller with a user token and refuses one
+// without, but only once release is closed.
+type slowRefusalWorkspaceRepo struct {
+	gqlworkspace.WorkspaceRepo
+	ws      *workspace.Workspace
+	release chan struct{}
+}
+
+func (r *slowRefusalWorkspaceRepo) FindByID(ctx context.Context, _ string) (*workspace.Workspace, error) {
+	if adapter.JWT(ctx) == "" {
+		<-r.release
+		return nil, errors.New("no user token")
+	}
+	return r.ws, nil
+}
+
+func TestChecker_SignedInCheckIsNotRefusedByAConcurrentAnonymousCheck(t *testing.T) {
+	ws := workspace.New().NewID().Alias("acme").MustBuild()
+	repo := &slowRefusalWorkspaceRepo{ws: ws}
+	c := NewChecker(allowAllCerbosRepo{}, repo, "flow")
+
+	synctest.Test(t, func(t *testing.T) {
+		repo.release = make(chan struct{})
+		var wg sync.WaitGroup
+		var anonymousErr, signedInErr error
+		var signedInAllowed bool
+
+		wg.Go(func() {
+			_, anonymousErr = c.CheckPermission(context.Background(), "job", "read", ws.ID())
+		})
+		synctest.Wait()
+		wg.Go(func() {
+			signedInAllowed, signedInErr = c.CheckPermission(signedIn(), "job", "read", ws.ID())
+		})
+		synctest.Wait()
+		close(repo.release)
+		wg.Wait()
+
+		assert.Error(t, anonymousErr)
+		require.NoError(t, signedInErr)
+		assert.True(t, signedInAllowed)
+	})
 }
