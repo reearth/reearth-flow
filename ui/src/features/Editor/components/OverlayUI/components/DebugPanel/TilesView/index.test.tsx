@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { Basemap } from "@flow/components/visualizations/TilesViewer/sources";
-import { PAPER } from "@flow/components/visualizations/TilesViewer/sources";
 import type * as IntermediateDataViewModule from "@flow/lib/gql/intermediateDataView";
 import type { IntermediateDataViewState } from "@flow/lib/gql/intermediateDataView/useApi";
+import { ThemeProvider } from "@flow/lib/theme";
 import type {
   IntermediateDataView,
   IntermediateDataViewLayer,
@@ -13,7 +13,6 @@ import type {
 import TilesView from "./index";
 
 let state: IntermediateDataViewState = { isRendering: false };
-let basemaps: Basemap[] = [PAPER];
 
 vi.mock("@flow/lib/gql/intermediateDataView", async (importOriginal) => ({
   ...(await importOriginal<typeof IntermediateDataViewModule>()),
@@ -22,10 +21,6 @@ vi.mock("@flow/lib/gql/intermediateDataView", async (importOriginal) => ({
     requestView: vi.fn(),
     errorMessage: () => "message",
   }),
-}));
-
-vi.mock("@flow/components/visualizations/TilesViewer/useBasemaps", () => ({
-  useBasemaps: () => basemaps,
 }));
 
 // The map engine needs WebGL and WebAssembly, so a stand-in shows what it was
@@ -106,7 +101,6 @@ const setup = (overlay?: () => React.ReactNode) =>
 
 beforeEach(() => {
   state = { isRendering: false };
-  basemaps = [PAPER];
 });
 
 describe("TilesView", () => {
@@ -118,13 +112,13 @@ describe("TilesView", () => {
     expect(screen.getByText("0:12")).toBeInTheDocument();
   });
 
-  test("draws a ready view on the default basemap, with its counts and credits", async () => {
+  test("draws a ready view on the map that suits the theme, with its counts and credits", async () => {
     state = ready({ sizeLimitedFeatures: 3 });
     setup();
 
     expect(
       await screen.findByText(
-        "cesium3dTiles map of https://api/v/tileset.json on paper",
+        "cesium3dTiles map of https://api/v/tileset.json on map-dark",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("8 of 8 features drawn")).toBeInTheDocument();
@@ -186,7 +180,7 @@ describe("TilesView", () => {
 
     expect(
       await screen.findByText(
-        "cesium3dTiles map of https://api/v/tileset.json and vectorTiles map of https://api/v/tilejson.json on paper",
+        "cesium3dTiles map of https://api/v/tileset.json and vectorTiles map of https://api/v/tilejson.json on map-dark",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("15 of 16 features drawn")).toBeInTheDocument();
@@ -194,12 +188,51 @@ describe("TilesView", () => {
     expect(screen.getByText("2D: 7 of 8")).toBeInTheDocument();
   });
 
-  test("offers a choice of basemap only when there is one to make", async () => {
+  test("draws on the light map under the light theme", async () => {
+    state = ready();
+    render(
+      <ThemeProvider defaultTheme="light" storageKey="tiles-view-test-theme">
+        <TilesView
+          request={request}
+          onPickRow={vi.fn()}
+          onRetry={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText(/ on map-light$/)).toBeInTheDocument();
+  });
+
+  test("switches to satellite imagery, with the credits it is owed", async () => {
+    const user = userEvent.setup();
     state = ready();
     setup();
-    await screen.findByText(/cesium3dTiles map/);
+    await screen.findByText(/ on map-dark$/);
+
+    await user.click(screen.getByRole("combobox", { name: "Basemap" }));
+    await user.click(await screen.findByRole("option", { name: "Satellite" }));
+
+    expect(await screen.findByText(/ on satellite$/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "EOxCloudless" })).toHaveAttribute(
+      "href",
+      "https://cloudless.eox.at",
+    );
     expect(
-      screen.queryByRole("combobox", { name: "Basemap" }),
+      screen.getByText(
+        /Contains modified Copernicus Sentinel data 2016 & 2017/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by/4.0/",
+    );
+    expect(screen.getByRole("link", { name: "地理院タイル" })).toHaveAttribute(
+      "href",
+      "https://maps.gsi.go.jp/development/ichiran.html",
+    );
+    expect(
+      screen.queryByRole("link", { name: "Re:Earth Papers" }),
     ).not.toBeInTheDocument();
   });
 
