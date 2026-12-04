@@ -34,6 +34,14 @@ vi.mock("@flow/lib/indexedDB", () => ({
     loaded: true,
     updateDebugJob: vi.fn(),
   }),
+  useDebugRuns: (projectId?: string) => {
+    const own = state.jobs.find((job) => job.projectId === projectId);
+    return { ownRun: own, otherRuns: [], activeJobId: own?.jobId };
+  },
+}));
+
+vi.mock("@flow/lib/gql", () => ({
+  useUser: () => ({ useGetMe: () => ({ me: undefined }) }),
 }));
 
 vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
@@ -42,6 +50,7 @@ vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
 
 vi.mock("@flow/lib/gql/job", () => ({
   useJob: () => ({
+    useGetRecentDebugRuns: () => ({ recentDebugRuns: [], refetch: vi.fn() }),
     useGetJob: () => ({ job: undefined, refetch: vi.fn() }),
   }),
 }));

@@ -60,7 +60,8 @@ export default function Editor({
     showSearchPanel,
     openNodePickerViaShortcut,
     workflowVariableDefaults,
-    loadExternalDebugJob,
+    handleDebugRunOpen,
+    handleDebugRunShow,
     handleWorkflowAdd,
     handleWorkflowDeployment,
     sharingUrl,
@@ -258,7 +259,8 @@ export default function Editor({
             onSpotlightUserSelect={handleSpotlightUserSelect}
             onSpotlightUserDeselect={handleSpotlightUserDeselect}
             onLayoutChange={handleLayoutChange}
-            onDebugRunJoin={loadExternalDebugJob}
+            onDebugRunOpen={handleDebugRunOpen}
+            onDebugRunShow={handleDebugRunShow}
             activeUsersDebugRuns={activeUsersDebugRuns}
             showSearchPanel={showSearchPanel}
             onShowSearchPanel={handleShowSearchPanel}
