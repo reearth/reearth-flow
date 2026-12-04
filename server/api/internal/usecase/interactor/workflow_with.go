@@ -26,7 +26,7 @@ func openWorkflow(ctx context.Context, files gateway.File, workflowURL string) (
 		return nil, "", gateway.ErrInvalidFile
 	}
 
-	r, err := files.ReadWorkflow(ctx, name)
+	r, _, err := files.ReadWorkflow(ctx, name)
 	if err != nil {
 		return nil, "", fmt.Errorf("read workflow %s: %w", name, err)
 	}
