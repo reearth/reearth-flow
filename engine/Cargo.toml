@@ -28,6 +28,7 @@ opt-level = 0
 
 [patch.crates-io]
 opendal-core = { git = "https://github.com/apache/opendal", rev = "0610f20a794c63d4b5c41105ff90671100cdc62e" }
+opendal-service-http = { git = "https://github.com/apache/opendal", rev = "0610f20a794c63d4b5c41105ff90671100cdc62e" }
 
 # Like release, but with full debug symbols and with stack unwinds. Useful for e.g. `perf`.
 [profile.debug-fast]

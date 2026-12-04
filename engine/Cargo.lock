@@ -5363,8 +5363,7 @@ dependencies = [
 [[package]]
 name = "opendal-service-http"
 version = "0.59.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86fcb1bc533926c94a0b59fef011127736db19812fa0630280a4bde1a3cfaf6a"
+source = "git+https://github.com/apache/opendal?rev=0610f20a794c63d4b5c41105ff90671100cdc62e#0610f20a794c63d4b5c41105ff90671100cdc62e"
 dependencies = [
  "http 1.5.0",
  "log",
