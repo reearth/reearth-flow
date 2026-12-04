@@ -48,6 +48,46 @@ impl tracing::Subscriber for CapturedEvents {
     fn exit(&self, _span: &tracing::span::Id) {}
 }
 
+// Global subscriber that keeps every callsite's interest at `sometimes`, so no callsite is cached
+// as never while a test-scoped collector is live. It records nothing, and each event still
+// reaches the test's own dispatcher.
+struct KeepInterest;
+
+impl tracing::Subscriber for KeepInterest {
+    fn register_callsite(
+        &self,
+        _metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+fn capture(events: &CapturedEvents) -> tracing::Dispatch {
+    static KEEP_INTEREST: std::sync::Once = std::sync::Once::new();
+    KEEP_INTEREST.call_once(|| {
+        tracing::dispatcher::set_global_default(tracing::Dispatch::new(KeepInterest)).unwrap();
+    });
+    tracing::Dispatch::new(events.clone())
+}
+
 #[derive(Clone, Copy, Default)]
 enum Failure {
     #[default]
@@ -451,7 +491,7 @@ async fn gcs_artifact_upload_errors_and_logs_hide_session_credentials() {
         let error = mock
             .storage()
             .put_if_not_exists(Path::new("artifact.bin"), Bytes::from_static(b"artifact"))
-            .with_subscriber(events.clone())
+            .with_subscriber(capture(&events))
             .await
             .unwrap_err();
         assert!(!format!("{error}").contains(SESSION_MARKER));
@@ -462,8 +502,11 @@ async fn gcs_artifact_upload_errors_and_logs_hide_session_credentials() {
         let upload_error = source.downcast_ref::<opendal::Error>().unwrap();
         assert!(std::error::Error::source(upload_error).is_none());
         let recorded = events.0.lock().unwrap();
-        assert!(recorded.contains("Storage operation failed"));
-        assert!(!recorded.contains(SESSION_MARKER));
+        assert!(
+            recorded.contains("Storage operation failed"),
+            "recorded: {recorded}"
+        );
+        assert!(!recorded.contains(SESSION_MARKER), "recorded: {recorded}");
     }
 }
 
@@ -477,12 +520,15 @@ async fn gcs_artifact_upload_retry_logs_hide_session_credentials() {
                 Path::new("artifact.bin"),
                 Bytes::from(vec![7; 12 * 1024 * 1024 + 3]),
             )
-            .with_subscriber(events.clone())
+            .with_subscriber(capture(&events))
             .await
             .unwrap();
         let recorded = events.0.lock().unwrap();
-        assert!(recorded.contains("Retrying storage operation"));
-        assert!(!recorded.contains(SESSION_MARKER));
+        assert!(
+            recorded.contains("Retrying storage operation"),
+            "recorded: {recorded}"
+        );
+        assert!(!recorded.contains(SESSION_MARKER), "recorded: {recorded}");
     }
 }
 
