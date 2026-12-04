@@ -171,6 +171,8 @@ git ls-files |grep -E '.rs$' |(! xargs grep 'todo!')
 ''']
 
 [tasks.check-citygml-schema]
+# The ADE cases import i-UR schemas from the PLATEAU fixture.
+dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eu
 # Validate the CityGML the writer's golden cases expect against the vendored OGC
