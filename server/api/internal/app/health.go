@@ -173,7 +173,7 @@ func createStorageCheck(fileRepo gateway.File) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		// Try to read a non-existent file to verify connectivity
 		// The storage should return a "not found" error rather than a connection error
-		_, err := fileRepo.ReadAsset(ctx, "__health_check_test__")
+		_, _, err := fileRepo.ReadAsset(ctx, "__health_check_test__")
 		if err != nil {
 			// Check if it's a "not found" error (expected) vs a connectivity error
 			errStr := err.Error()

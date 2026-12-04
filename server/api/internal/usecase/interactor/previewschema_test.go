@@ -111,7 +111,9 @@ func (f *previewFakeFile) GetJobPreviewSchemaUploadURI(jobID string) string {
 func (f *previewFakeFile) CheckJobPreviewSchemaExists(context.Context, string) (bool, error) {
 	return true, nil
 }
-func (f *previewFakeFile) ReadAsset(context.Context, string) (io.ReadCloser, error) { panic("unused") }
+func (f *previewFakeFile) ReadAsset(context.Context, string) (io.ReadCloser, int64, error) {
+	panic("unused")
+}
 func (f *previewFakeFile) ReadActions(context.Context, string) (io.ReadCloser, error) {
 	panic("unused")
 }
@@ -119,15 +121,15 @@ func (f *previewFakeFile) UploadAsset(context.Context, *file.File) (*url.URL, in
 	panic("unused")
 }
 func (f *previewFakeFile) DeleteAsset(context.Context, *url.URL) error { panic("unused") }
-func (f *previewFakeFile) ReadWorkflow(context.Context, string) (io.ReadCloser, error) {
+func (f *previewFakeFile) ReadWorkflow(context.Context, string) (io.ReadCloser, int64, error) {
 	panic("unused")
 }
 func (f *previewFakeFile) RemoveWorkflow(context.Context, *url.URL) error { panic("unused") }
-func (f *previewFakeFile) ReadMetadata(context.Context, string) (io.ReadCloser, error) {
+func (f *previewFakeFile) ReadMetadata(context.Context, string) (io.ReadCloser, int64, error) {
 	panic("unused")
 }
 func (f *previewFakeFile) RemoveMetadata(context.Context, *url.URL) error { panic("unused") }
-func (f *previewFakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, error) {
+func (f *previewFakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, int64, error) {
 	panic("unused")
 }
 func (f *previewFakeFile) ListJobArtifacts(context.Context, string) ([]string, error) {

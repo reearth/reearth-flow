@@ -124,10 +124,10 @@ func (f *fileRepo) signProbeURL() error {
 	return err
 }
 
-func (f *fileRepo) ReadAsset(ctx context.Context, name string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadAsset(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	sn := sanitizePath(name)
 	if sn == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 	return f.read(ctx, path.Join(gcsAssetBasePath, sn))
 }
@@ -137,7 +137,8 @@ func (f *fileRepo) ReadActions(ctx context.Context, name string) (io.ReadCloser,
 	if sn == "" {
 		return nil, rerror.ErrNotFound
 	}
-	return f.read(ctx, path.Join(gcsActionsBasePath, sn))
+	r, _, err := f.read(ctx, path.Join(gcsActionsBasePath, sn))
+	return r, err
 }
 
 func (f *fileRepo) UploadAsset(ctx context.Context, file *file.File) (*url.URL, int64, error) {
@@ -195,10 +196,10 @@ func (f *fileRepo) DeleteAsset(ctx context.Context, u *url.URL) error {
 	return f.delete(ctx, sn)
 }
 
-func (f *fileRepo) ReadWorkflow(ctx context.Context, name string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadWorkflow(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	sn := sanitizePath(name)
 	if sn == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 	return f.read(ctx, path.Join(gcsWorkflowBasePath, sn))
 }
@@ -236,10 +237,10 @@ func (f *fileRepo) RemoveWorkflow(ctx context.Context, u *url.URL) error {
 	return f.delete(ctx, sn)
 }
 
-func (f *fileRepo) ReadMetadata(ctx context.Context, name string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadMetadata(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	sn := sanitizePath(name)
 	if sn == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 	return f.read(ctx, path.Join(gcsMetadataBasePath, sn))
 }
@@ -280,10 +281,10 @@ func (f *fileRepo) RemoveMetadata(ctx context.Context, u *url.URL) error {
 	return f.delete(ctx, sn)
 }
 
-func (f *fileRepo) ReadArtifact(ctx context.Context, name string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadArtifact(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	sn := sanitizePath(name)
 	if sn == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 	return f.read(ctx, path.Join(gcsArtifactBasePath, sn))
 }
@@ -464,9 +465,9 @@ func (f *fileRepo) bucket() *storage.BucketHandle {
 	return f.client.Bucket(f.bucketName)
 }
 
-func (f *fileRepo) read(ctx context.Context, filename string) (io.ReadCloser, error) {
+func (f *fileRepo) read(ctx context.Context, filename string) (io.ReadCloser, int64, error) {
 	if filename == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 
 	bucket := f.bucket()
@@ -474,13 +475,13 @@ func (f *fileRepo) read(ctx context.Context, filename string) (io.ReadCloser, er
 	reader, err := bucket.Object(filename).NewReader(ctx)
 	if err != nil {
 		if errors.Is(err, storage.ErrObjectNotExist) {
-			return nil, rerror.ErrNotFound
+			return nil, 0, rerror.ErrNotFound
 		}
 		log.Errorfc(ctx, "gcs: read err: %+v\n", err)
-		return nil, rerror.ErrInternalByWithContext(ctx, err)
+		return nil, 0, rerror.ErrInternalByWithContext(ctx, err)
 	}
 
-	return reader, nil
+	return reader, reader.Remain(), nil
 }
 
 func (f *fileRepo) upload(ctx context.Context, filename string, content io.Reader) (int64, error) {
@@ -760,7 +761,8 @@ func (f *fileRepo) ReadFeatureViewReport(ctx context.Context, jobID, fileID, key
 	if jobID == "" || fileID == "" || key == "" {
 		return nil, gateway.ErrInvalidFile
 	}
-	return f.read(ctx, path.Join(gcsFeatureViewDir(jobID, fileID), featureview.ReportName(key)))
+	r, _, err := f.read(ctx, path.Join(gcsFeatureViewDir(jobID, fileID), featureview.ReportName(key)))
+	return r, err
 }
 
 func (f *fileRepo) DeleteFeatureViewReport(ctx context.Context, jobID, fileID, key string) error {
