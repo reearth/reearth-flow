@@ -9,7 +9,10 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/fs"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,9 +25,9 @@ type artifactFakeFile struct {
 	lastName string
 }
 
-func (f *artifactFakeFile) ReadArtifact(_ context.Context, name string) (io.ReadCloser, error) {
+func (f *artifactFakeFile) ReadArtifact(_ context.Context, name string) (io.ReadCloser, int64, error) {
 	f.lastName = name
-	return io.NopCloser(strings.NewReader("{}")), nil
+	return io.NopCloser(strings.NewReader("{}")), 2, nil
 }
 
 // A feature view's entry point is nested, so the artifacts route has to match
@@ -85,9 +88,9 @@ type closingFakeFile struct {
 	body *closeRecorder
 }
 
-func (f *closingFakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, error) {
+func (f *closingFakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, int64, error) {
 	f.body = &closeRecorder{Reader: strings.NewReader("{}")}
-	return f.body, nil
+	return f.body, 2, nil
 }
 
 // Every tile of a view is served through this route, and each read opens a
@@ -106,6 +109,51 @@ func TestServeFilesClosesWhatItReads(t *testing.T) {
 			assert.Equal(t, http.StatusOK, rec.Code)
 			require.NotNil(t, repo.body)
 			assert.True(t, repo.body.closed)
+		})
+	}
+}
+
+// The engine stats a file with HEAD and reads it with GET, and its storage
+// client fails either one without a Content-Length.
+func TestServeFilesContentLength(t *testing.T) {
+	mfs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mfs, "metadata/metadata-1.json", []byte(`{"jobId":"1"}`), 0666))
+	repo, err := fs.NewFile(mfs, "", "")
+	require.NoError(t, err)
+
+	e := echo.New()
+	e.Use(middleware.Gzip())
+	serveFiles(e, repo)
+
+	for _, method := range []string{http.MethodHead, http.MethodGet} {
+		t.Run(method, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(method, "/metadata/metadata-1.json", nil))
+
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, "13", rec.Header().Get(echo.HeaderContentLength))
+			assert.Equal(t, "application/json", rec.Header().Get(echo.HeaderContentType))
+		})
+	}
+
+	// The gzip middleware drops Content-Length from any response to a client
+	// that accepts gzip, HEAD included. The engine sends no Accept-Encoding.
+	for _, tc := range []struct {
+		method   string
+		encoding string
+	}{
+		{http.MethodHead, ""},
+		{http.MethodGet, "gzip"},
+	} {
+		t.Run(tc.method+" accepting gzip", func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/metadata/metadata-1.json", nil)
+			req.Header.Set(echo.HeaderAcceptEncoding, "gzip")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.Empty(t, rec.Header().Get(echo.HeaderContentLength))
+			assert.Equal(t, tc.encoding, rec.Header().Get(echo.HeaderContentEncoding))
 		})
 	}
 }

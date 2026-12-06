@@ -3512,7 +3512,6 @@ __metadata:
     "@phosphor-icons/react": "npm:2.1.10"
     "@react-three/drei": "npm:10.7.9"
     "@react-three/fiber": "npm:9.8.2"
-    "@reearth/sentinel": "npm:0.2.0"
     "@storybook/addon-links": "npm:10.6.9"
     "@storybook/addon-onboarding": "npm:10.6.9"
     "@storybook/react-vite": "npm:10.6.9"
@@ -3556,6 +3555,7 @@ __metadata:
     eslint-plugin-import: "npm:2.32.0"
     eslint-plugin-react-hooks: "npm:7.1.1"
     eslint-plugin-storybook: "npm:10.6.9"
+    fake-indexeddb: "npm:6.2.8"
     file-saver: "npm:2.0.5"
     fzstd: "npm:0.1.1"
     graphql: "npm:17.1.0"
@@ -3575,6 +3575,7 @@ __metadata:
     perfect-cursors: "npm:1.0.5"
     postprocessing: "npm:6.39.6"
     prettier: "npm:3.10.1"
+    proj4: "npm:2.23.0"
     quill: "npm:2.0.3"
     react: "npm:19.3.1"
     react-datepicker: "npm:9.1.0"
@@ -3605,16 +3606,6 @@ __metadata:
     yjs: "npm:13.6.33"
   languageName: unknown
   linkType: soft
-
-"@reearth/sentinel@npm:0.2.0":
-  version: 0.2.0
-  resolution: "@reearth/sentinel@npm:0.2.0"
-  dependencies:
-    idb: "npm:^8.0.0"
-    jose: "npm:^5.0.0"
-  checksum: 10c0/3064eed7ad43e3c28add4afad5165b40a7ab5b039dcdfae01263724bccf0509abd2b11e2fe5139846991295f1de1d65aa598f775e8cb5bff9fc6dfb788f33817
-  languageName: node
-  linkType: hard
 
 "@repeaterjs/repeater@npm:^3.1.0":
   version: 3.1.0
@@ -7276,13 +7267,13 @@ __metadata:
   linkType: hard
 
 "cross-spawn@npm:^7.0.1, cross-spawn@npm:^7.0.6":
-  version: 7.0.6
-  resolution: "cross-spawn@npm:7.0.6"
+  version: 7.1.2
+  resolution: "cross-spawn@npm:7.1.2"
   dependencies:
     path-key: "npm:^3.1.0"
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
-  checksum: 10c0/053ea8b2135caff68a9e81470e845613e374e7309a47731e81639de3eaeb90c3d01af0e0b44d2ab9d50b43467223b88567dfeb3262db942dc063b9976718ffc1
+  checksum: 10c0/cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
   languageName: node
   linkType: hard
 
@@ -9184,6 +9175,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fake-indexeddb@npm:6.2.8":
+  version: 6.2.8
+  resolution: "fake-indexeddb@npm:6.2.8"
+  checksum: 10c0/69a85018a3a714e81ae88d9294ab54ed73f83a23dd28b926d41dabf892a939dd029207e8f2dca1238ed5ebde75f1971a7a8ab14f773d5fad396923e117b6e8fe
+  languageName: node
+  linkType: hard
+
 "fast-deep-equal@npm:^3.1.1, fast-deep-equal@npm:^3.1.3":
   version: 3.1.3
   resolution: "fast-deep-equal@npm:3.1.3"
@@ -10101,13 +10099,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"idb@npm:^8.0.0":
-  version: 8.0.3
-  resolution: "idb@npm:8.0.3"
-  checksum: 10c0/421cd9a3281b7564528857031cc33fd9e95753f8191e483054cb25d1ceea7303a0d1462f4f69f5b41606f0f066156999e067478abf2460dfcf9cab80dae2a2b2
-  languageName: node
-  linkType: hard
-
 "ieee754@npm:^1.2.1":
   version: 1.2.1
   resolution: "ieee754@npm:1.2.1"
@@ -10759,13 +10750,6 @@ __metadata:
   bin:
     jiti: lib/jiti-cli.mjs
   checksum: 10c0/1b1e2310a490dce1aeea3da5f5dfe18273516c20ce48be2e98eb8ea452d5f3dcc8fd0cfd6d28b4052a24c5dbab6e3089b2d7e79f0bce7915b10d750929563c42
-  languageName: node
-  linkType: hard
-
-"jose@npm:^5.0.0":
-  version: 5.10.0
-  resolution: "jose@npm:5.10.0"
-  checksum: 10c0/e20d9fc58d7e402f2e5f04e824b8897d5579aae60e64cb88ebdea1395311c24537bf4892f7de413fab1acf11e922797fb1b42269bc8fc65089a3749265ccb7b0
   languageName: node
   linkType: hard
 
@@ -11676,6 +11660,13 @@ __metadata:
   version: 1.1.1
   resolution: "meshoptimizer@npm:1.1.1"
   checksum: 10c0/aacd816cbe206e49f16c88ed8b13deafec40cdb8b844080b6d614b4d945dfc7242d5dccfbc1269375a5d4dce2f354261c107d3ce6e564961bd9a220e4616dafb
+  languageName: node
+  linkType: hard
+
+"mgrs@npm:1.0.0":
+  version: 1.0.0
+  resolution: "mgrs@npm:1.0.0"
+  checksum: 10c0/a360853be5a3b4f4734dbf0a193851c08039ccb6077362ab0f890cccd170ef88b59585129757da9fea4d7a313d7dc3ee88f37f594fc1ae3e4e8efc5353144d77
   languageName: node
   linkType: hard
 
@@ -13039,6 +13030,21 @@ __metadata:
   version: 2.0.1
   resolution: "process-nextick-args@npm:2.0.1"
   checksum: 10c0/bec089239487833d46b59d80327a1605e1c5287eaad770a291add7f45fda1bb5e28b38e0e061add0a1d0ee0984788ce74fa394d345eed1c420cacf392c554367
+  languageName: node
+  linkType: hard
+
+"proj4@npm:2.23.0":
+  version: 2.23.0
+  resolution: "proj4@npm:2.23.0"
+  dependencies:
+    mgrs: "npm:1.0.0"
+    wkt-parser: "npm:^1.9.0"
+  peerDependencies:
+    geotiff: "*"
+  peerDependenciesMeta:
+    geotiff:
+      optional: true
+  checksum: 10c0/f7fef6991efcd6f1562691cd5bef261d4e641414a1dc8c3e2c65c7ac4e8a315916376ea563fae929e511bbf4d1f51a73ee4da781c62412d2137924e07836556f
   languageName: node
   linkType: hard
 
@@ -16012,6 +16018,13 @@ __metadata:
   bin:
     why-is-node-running: cli.js
   checksum: 10c0/e3f82673aac2c0a330fdbcf4b282ecdf7e9c773fa82fb4217db5b8b3d374cbb51e708d928f5b17999bc65bc1a5a90fad0f6bd794641bd15fdd525949ccee5e39
+  languageName: node
+  linkType: hard
+
+"wkt-parser@npm:^1.9.0":
+  version: 1.9.0
+  resolution: "wkt-parser@npm:1.9.0"
+  checksum: 10c0/5e82ec2f72e5978b3cb15ed3c4d798e401d142b0a810a970e996bf196c348e97099ca3a97a5523531003ff094a0d5b00cb99941a4c098535816ee200c54a41f0
   languageName: node
   linkType: hard
 

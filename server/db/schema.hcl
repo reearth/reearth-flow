@@ -532,6 +532,11 @@ table "jobs" {
     type = timestamptz
     null = true
   }
+  // The engine workflow file the job ran; null for jobs from before it was recorded.
+  column "workflow_url" {
+    type = text
+    null = true
+  }
 
   primary_key {
     columns = [column.id]
@@ -882,6 +887,108 @@ table "auth_requests" {
   }
 }
 
+// Durable node diagnostics: streamed rows from the subscriber plus terminal rows from the job-complete merge.
+table "node_diagnostics" {
+  schema = schema.public
+
+  column "id" {
+    type    = text
+    comment = "deterministic, so Pub/Sub redeliveries and repeated terminal merges upsert"
+  }
+  column "job_id" {
+    type = text
+  }
+  column "workflow_id" {
+    type = text
+  }
+  column "node_id" {
+    type    = text
+    null    = true
+    comment = "NULL for job-level diagnostics"
+  }
+  column "ts" {
+    type = timestamptz
+  }
+  column "schema" {
+    type    = text
+    comment = "job-complete.v1 marks a terminal row"
+  }
+  column "code" {
+    type = text
+  }
+  column "category" {
+    type = text
+  }
+  column "severity" {
+    type = text
+  }
+  column "message" {
+    type    = bytea
+    comment = "bytea so a U+0000 from feature data round-trips"
+  }
+  column "effective_disposition" {
+    type = text
+    null = true
+  }
+  column "action_type" {
+    type = text
+    null = true
+  }
+  column "feature_id" {
+    type = text
+    null = true
+  }
+  column "help" {
+    type = text
+    null = true
+  }
+  column "source_span_offset" {
+    type = bigint
+    null = true
+  }
+  column "source_span_length" {
+    type = bigint
+    null = true
+  }
+  column "aggregated_count" {
+    type = bigint
+    null = true
+  }
+  column "aggregated_sample_feature_ids" {
+    type = sql("text[]")
+    null = true
+  }
+
+  primary_key {
+    columns = [column.id]
+  }
+
+  index "node_diagnostics_job_id_node_id_ts_idx" {
+    columns = [column.job_id, column.node_id, column.ts]
+  }
+  index "node_diagnostics_job_id_ts_idx" {
+    columns = [column.job_id, column.ts]
+  }
+}
+
+table "job_diagnostic_summaries" {
+  schema = schema.public
+
+  column "job_id" {
+    type = text
+  }
+  column "ts" {
+    type = timestamptz
+  }
+  column "dropped_event_count" {
+    type = bigint
+  }
+
+  primary_key {
+    columns = [column.job_id]
+  }
+}
+
 // Transient job live data for REEARTH_FLOW_LIVE_BACKEND=postgres, standing in for Redis.
 // UNLOGGED: expires within 24h via the subscriber's janitor and is never system-of-record.
 
@@ -931,6 +1038,10 @@ table "job_logs" {
   // The reader's hot path: one job's logs in a time window, in time order.
   index "job_logs_job_id_ts_idx" {
     columns = [column.job_id, column.ts]
+  }
+  // Live subscriptions page through one job's logs in insertion order.
+  index "job_logs_job_id_id_idx" {
+    columns = [column.job_id, column.id]
   }
   // The janitor's retention sweep.
   index "job_logs_created_at_idx" {
@@ -991,6 +1102,9 @@ table "job_user_facing_logs" {
   }
   index "job_user_facing_logs_job_id_ts_idx" {
     columns = [column.job_id, column.ts]
+  }
+  index "job_user_facing_logs_job_id_id_idx" {
+    columns = [column.job_id, column.id]
   }
   index "job_user_facing_logs_created_at_idx" {
     columns = [column.created_at]
@@ -1054,5 +1168,35 @@ table "job_complete_events" {
 
   index "job_complete_events_created_at_idx" {
     columns = [column.created_at]
+  }
+}
+
+// Intermediate-data view renders in progress, one row per view, shared by every API instance.
+// A row is deleted when its render ends; one left by a stopped server is replaced once it expires.
+table "view_render_claims" {
+  schema = schema.public
+
+  column "job_id" {
+    type = text
+  }
+  column "file_id" {
+    type = text
+  }
+  column "view_key" {
+    type = text
+  }
+  column "holder" {
+    type    = text
+    comment = "random per render; only the holder releases the claim"
+  }
+  column "started_at" {
+    type = timestamptz
+  }
+  column "expires_at" {
+    type = timestamptz
+  }
+
+  primary_key {
+    columns = [column.job_id, column.file_id, column.view_key]
   }
 }

@@ -1,0 +1,30 @@
+name: Fetch the PLATEAU test data
+description: |
+  Fetches the private engine/testing/plateau-tests submodule with a GitHub App
+  token, so the test steps never see the token. Run after `setup-engine-ci`.
+
+inputs:
+  client-id:
+    description: The organization's GitHub App Client ID or App ID (`vars.GH_APP_ID`).
+    required: true
+  private-key:
+    description: The GitHub App's private key (`secrets.GH_APP_PRIVATE_KEY`).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      id: token
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: reearth
+        repositories: reearth-flow-plateau-tests
+        permission-contents: read
+    - name: fetch-plateau-tests
+      shell: bash
+      working-directory: engine
+      env:
+        PLATEAU_TESTS_TOKEN: ${{ steps.token.outputs.token }}
+      run: cargo make fetch-plateau-tests

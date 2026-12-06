@@ -57,6 +57,7 @@ type Job struct {
 	workerLogsURL     string
 	userFacingLogsURL string
 	metadataURL       string
+	workflowURL       string
 	status            Status
 	mode              Mode
 	outputURLs        []string
@@ -162,6 +163,12 @@ func (j *Job) UserFacingLogsURL() string {
 
 func (j *Job) MetadataURL() string {
 	return j.metadataURL
+}
+
+// WorkflowURL is where the engine workflow the job ran is stored. It is empty
+// for jobs from before it was recorded.
+func (j *Job) WorkflowURL() string {
+	return j.workflowURL
 }
 
 // Mode returns the dispatch mode. Existing jobs persisted before the Mode field
@@ -285,6 +292,10 @@ func (j *Job) SetUserFacingLogsURL(userFacingLogsURL string) {
 
 func (j *Job) SetMetadataURL(metadataURL string) {
 	j.metadataURL = metadataURL
+}
+
+func (j *Job) SetWorkflowURL(workflowURL string) {
+	j.workflowURL = workflowURL
 }
 
 func (j *Job) SetMode(mode Mode) {

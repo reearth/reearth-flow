@@ -13,11 +13,28 @@ FROM job_logs
 WHERE job_id = ANY(@job_ids::text[]) AND ts >= @since AND ts <= @until
 ORDER BY job_id, ts, id;
 
+-- Live subscriptions read in insertion order from an id cursor. Rows younger
+-- than 5s are left for the next read, so a lower id that commits late is not skipped.
+
+-- name: ListJobLogsAfter :many
+SELECT id, node_id, ts, level, message
+FROM job_logs
+WHERE job_id = @job_id AND id > @after_id AND created_at < now() - interval '5 seconds'
+ORDER BY id
+LIMIT @max_rows;
+
 -- name: ListJobUserFacingLogs :many
 SELECT job_id, node_id, node_name, ts, level, message, metadata
 FROM job_user_facing_logs
 WHERE job_id = @job_id AND ts >= @since AND ts <= @until
 ORDER BY ts, id;
+
+-- name: ListJobUserFacingLogsAfter :many
+SELECT id, node_id, node_name, ts, level, message, metadata
+FROM job_user_facing_logs
+WHERE job_id = @job_id AND id > @after_id AND created_at < now() - interval '5 seconds'
+ORDER BY id
+LIMIT @max_rows;
 
 -- Diagnostics are returned newest first, matching the LPUSH'd Redis lists.
 

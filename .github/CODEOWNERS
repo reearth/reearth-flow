@@ -1,8 +1,8 @@
 *                     @reearth/flow-admin
 /engine/              @n4to4 @asrcpq @shunski
 /ui/                  @billcookie
-/server/              @pyshx
-/server/api/          @pyshx
-/server/subscriber/   @pyshx
-/server/websocket-go/ @bnimit
+/server/              @pyshx @jasonkarel
+/server/api/          @pyshx @jasonkarel
+/server/subscriber/   @pyshx @jasonkarel
+/server/websocket-go/ @bnimit @jasonkarel
 /go.work*             @pyshx

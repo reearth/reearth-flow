@@ -98,7 +98,7 @@ func jobIDListStrings(ids id.JobIDList) []string {
 }
 
 // jobColumns lists gen.Job's columns in order, so a column added later does not break this code's positional scans.
-const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until"
+const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url"
 
 var jobOrderByColumns = map[string]string{
 	"startedAt":   "started_at",
@@ -246,6 +246,31 @@ func (r *Job) FindByProject(ctx context.Context, pid id.ProjectID) ([]*job.Job, 
 	rows, err := pgxx.List(ctx, db,
 		"SELECT "+jobColumns+" FROM jobs WHERE project_id = $1 AND debug = true AND mode <> 'preview-schema'",
 		[]any{pid.String()},
+		pgx.RowToStructByPos[gen.Job])
+	if err != nil {
+		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	js := make([]*job.Job, 0, len(rows))
+	for _, row := range rows {
+		j, err := jobFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if r.f.CanRead(j.Workspace()) {
+			js = append(js, j)
+		}
+	}
+	return js, nil
+}
+
+func (r *Job) FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	rows, err := pgxx.List(ctx, r.c.DB(ctx),
+		"SELECT "+jobColumns+" FROM ("+
+			"SELECT DISTINCT ON (run_by) "+jobColumns+" FROM jobs"+
+			" WHERE project_id = $1 AND debug = true AND mode <> 'preview-schema' AND started_at >= $2"+
+			" ORDER BY run_by, started_at DESC, id DESC"+
+			") latest ORDER BY started_at DESC LIMIT $3",
+		[]any{pid.String(), since, limit},
 		pgx.RowToStructByPos[gen.Job])
 	if err != nil {
 		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
@@ -428,6 +453,9 @@ func jobToParams(j *job.Job) (gen.UpsertJobParams, error) {
 	p.NotificationUrl = j.NotificationURL()
 	p.NotifiedAt = j.NotifiedAt()
 	p.ArtifactsPending = j.ArtifactsPending()
+	if u := j.WorkflowURL(); u != "" {
+		p.WorkflowUrl = &u
+	}
 	return p, nil
 }
 
@@ -456,6 +484,9 @@ func jobFromRow(row gen.Job) (*job.Job, error) {
 		NotificationURL(row.NotificationUrl).
 		NotifiedAt(row.NotifiedAt).
 		ArtifactsPending(row.ArtifactsPending)
+	if row.WorkflowUrl != nil {
+		b = b.WorkflowURL(*row.WorkflowUrl)
+	}
 
 	if row.DeploymentID != nil {
 		did, err := id.DeploymentIDFrom(*row.DeploymentID)

@@ -1,6 +1,6 @@
 import { createLazyFileRoute, useParams } from "@tanstack/react-router";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { Button, FlowLogo, LoadingSplashscreen } from "@flow/components";
@@ -21,10 +21,14 @@ import {
   DEFAULT_ENTRY_GRAPH_ID,
   GLOBAL_HOT_KEYS,
 } from "@flow/global-constants";
-import { useFullscreen, useJobSubscriptionsSetup } from "@flow/hooks";
+import {
+  useFullscreen,
+  useJobStatusSync,
+  useJobSubscriptionsSetup,
+} from "@flow/hooks";
 import { useAuth } from "@flow/lib/auth";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRuns } from "@flow/lib/indexedDB";
 import useYjsSetup from "@flow/lib/yjs/useYjsSetup";
 import { useCurrentProject } from "@flow/stores";
 
@@ -90,16 +94,16 @@ const EditorComponent = () => {
   });
 
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
+  const { ownRun, activeJobId } = useDebugRuns(currentProject?.id);
 
-  const currentDebugJobId = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id)
-        ?.jobId,
-    [debugRunState, currentProject],
+  useJobSubscriptionsSetup(accessToken, activeJobId, currentProject?.id);
+  // The user's own run keeps its status current while another run is shown,
+  // since collaborators see that status.
+  useJobStatusSync(
+    accessToken,
+    ownRun?.jobId !== activeJobId ? ownRun?.jobId : undefined,
+    currentProject?.id,
   );
-
-  useJobSubscriptionsSetup(accessToken, currentDebugJobId, currentProject?.id);
 
   const {
     yWorkflows,

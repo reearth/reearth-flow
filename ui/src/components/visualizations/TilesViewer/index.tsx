@@ -270,20 +270,23 @@ const TilesViewer: React.FC<Props> = ({
 
       // Every basemap is added beneath the data, and only the chosen one is
       // shown: one added later would be drawn over the data.
-      const basemapLayers = basemaps.map((candidate) => {
-        const source = created.addSource({
-          type: "raster-tile",
-          url: candidate.url,
-          maxZoom: candidate.maxZoom,
-        });
+      const basemapLayers = basemaps.flatMap((candidate) => {
         const isShown = (id?: BasemapId) =>
           candidate.id === (id ?? basemaps[0]?.id);
-        const layer = created.addLayer({
-          type: "raster",
-          source,
-          raster: { show: isShown(basemapRef.current) },
+        return candidate.imagery.map(({ url, minZoom, maxZoom }) => {
+          const source = created.addSource({
+            type: "raster-tile",
+            url,
+            minZoom,
+            maxZoom,
+          });
+          const layer = created.addLayer({
+            type: "raster",
+            source,
+            raster: { show: isShown(basemapRef.current) },
+          });
+          return { layer, source, isShown };
         });
-        return { layer, source, isShown };
       });
       showBasemapRef.current = (id) => {
         for (const { layer, source, isShown } of basemapLayers) {

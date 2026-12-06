@@ -6,6 +6,7 @@ export const mockWorkspaces: WorkspaceFragment[] = [
     name: "Personal Workspace",
     alias: "personal",
     personal: true,
+    metadata: { photoURL: null },
     members: [
       {
         userId: "user-1",
@@ -19,6 +20,7 @@ export const mockWorkspaces: WorkspaceFragment[] = [
     name: "Development Team",
     alias: "development-team",
     personal: false,
+    metadata: { photoURL: null },
     members: [
       {
         userId: "user-1",
@@ -42,6 +44,7 @@ export const mockWorkspaces: WorkspaceFragment[] = [
     name: "Analytics Project",
     alias: "analytics-project",
     personal: false,
+    metadata: { photoURL: null },
     members: [
       {
         userId: "user-4",
@@ -65,6 +68,7 @@ export const mockWorkspaces: WorkspaceFragment[] = [
     name: "Design Studio",
     alias: "design-studio",
     personal: false,
+    metadata: { photoURL: null },
     members: [
       {
         userId: "user-3",
@@ -83,6 +87,7 @@ export const mockWorkspaces: WorkspaceFragment[] = [
     name: "Restricted Team",
     alias: "restricted-team",
     personal: false,
+    metadata: { photoURL: null },
     members: [
       {
         userId: "user-1",

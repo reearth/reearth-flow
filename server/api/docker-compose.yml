@@ -6,11 +6,13 @@ services:
       dockerfile: server/api/Dockerfile
     environment:
       REEARTH_FLOW_DB: mongodb://reearth-flow-mongo
+      REEARTH_FLOW_DB_PG: postgres://reearth:reearth@reearth-flow-postgres:5432/reearth-flow?sslmode=disable
       PORT: 8080
     ports:
       - "8080:8080"
     depends_on:
       - reearth-flow-mongo
+      - reearth-flow-postgres
     volumes:
       - ./data:/app/data
 

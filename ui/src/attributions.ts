@@ -25,4 +25,14 @@ export const attributions = [
     description: "Map data in the basemap and terrain",
     url: "https://www.openstreetmap.org/copyright",
   },
+  {
+    name: "EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017) - CC BY 4.0",
+    description: "Satellite imagery for rendered intermediate data",
+    url: "https://cloudless.eox.at",
+  },
+  {
+    name: "地理院タイル (GSI Tiles)",
+    description: "Aerial photos of Japan for rendered intermediate data",
+    url: "https://maps.gsi.go.jp/development/ichiran.html",
+  },
 ];

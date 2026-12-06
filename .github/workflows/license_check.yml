@@ -109,6 +109,6 @@ jobs:
             ${{ runner.os }}-yarn-
       - name: Install
         run: yarn install --immutable
-      - uses: reearth/actions/license-checker/npm@ecb4231198dc0992c3f69c333ee9748ec50ee8a4
+      - uses: reearth/actions/license-checker/npm@8511a755c72ca34993728b98a7140765aef1a4d9
         with:
           subdirectory: ui

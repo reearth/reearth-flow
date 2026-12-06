@@ -282,6 +282,11 @@ func TestJob_CountRunningByWorkspace(t *testing.T) {
 	repotest.JobCountRunning(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
 }
 
+func TestJob_FindRecentDebugByProject(t *testing.T) {
+	t.Parallel()
+	repotest.JobFindRecentDebugByProject(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
+}
+
 func TestJob_SaveIfRunningBelow(t *testing.T) {
 	repotest.JobSaveIfRunningBelow(t, postgres.NewJob(pgxx.NewClient(pgtest.Connect(t)(t))))
 }
@@ -305,6 +310,14 @@ func TestJob_RunBy(t *testing.T) {
 	t.Parallel()
 	connect := pgtest.Connect(t)
 	repotest.JobRunBy(t, func(t *testing.T) repo.Job {
+		return postgres.NewJob(pgxx.NewClient(connect(t)))
+	})
+}
+
+func TestJob_WorkflowURL(t *testing.T) {
+	t.Parallel()
+	connect := pgtest.Connect(t)
+	repotest.JobWorkflowURL(t, func(t *testing.T) repo.Job {
 		return postgres.NewJob(pgxx.NewClient(connect(t)))
 	})
 }

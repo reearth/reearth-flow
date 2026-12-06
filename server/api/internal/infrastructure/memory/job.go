@@ -303,11 +303,46 @@ func (r *Job) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job
 		if debug := j.Debug(); debug == nil || !*debug {
 			continue
 		}
-		// Exclude preview-schema jobs from run history (mirrors mongo.FindByProject).
+		// Exclude preview-schema jobs from run history (mirrors postgres.Job.FindByProject).
 		if j.Mode() == job.ModePreviewSchema {
 			continue
 		}
 		result = append(result, j)
+	}
+	return result, nil
+}
+
+func (r *Job) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+	all, err := r.FindByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*job.Job, 0, len(all))
+	for _, j := range all {
+		if !j.StartedAt().Before(since) && r.f.CanRead(j.Workspace()) {
+			result = append(result, j)
+		}
+	}
+	sort.SliceStable(result, func(a, b int) bool {
+		return result[a].StartedAt().After(result[b].StartedAt())
+	})
+	// Newest first, so the first run seen for each user is their latest.
+	seen := make(map[string]struct{}, len(result))
+	latest := result[:0]
+	for _, j := range result {
+		by := ""
+		if uid := j.RunBy(); uid != nil {
+			by = uid.String()
+		}
+		if _, ok := seen[by]; ok {
+			continue
+		}
+		seen[by] = struct{}{}
+		latest = append(latest, j)
+	}
+	result = latest
+	if len(result) > limit {
+		result = result[:limit]
 	}
 	return result, nil
 }

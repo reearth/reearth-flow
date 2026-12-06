@@ -29,6 +29,7 @@ type Container struct {
 	Transaction     usecasex.Transactor
 	Trigger         Trigger
 	User            accountrepo.User // TODO: Remove this once the replace user management is complete.
+	ViewRenderClaim ViewRenderClaim
 	Workflow        Workflow
 	Workspace       accountrepo.Workspace // TODO: Remove this once the replace user management is complete.
 }
@@ -67,6 +68,7 @@ func (c *Container) Filtered(workspace WorkspaceFilter) *Container {
 		Transaction:     c.Transaction,
 		Trigger:         c.Trigger,
 		User:            c.User,
+		ViewRenderClaim: c.ViewRenderClaim,
 		Workflow:        c.Workflow,
 		Workspace:       c.Workspace,
 	}

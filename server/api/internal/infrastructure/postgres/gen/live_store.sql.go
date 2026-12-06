@@ -132,6 +132,57 @@ func (q *Queries) ListJobLogs(ctx context.Context, arg ListJobLogsParams) ([]Lis
 	return items, nil
 }
 
+const listJobLogsAfter = `-- name: ListJobLogsAfter :many
+
+SELECT id, node_id, ts, level, message
+FROM job_logs
+WHERE job_id = $1 AND id > $2 AND created_at < now() - interval '5 seconds'
+ORDER BY id
+LIMIT $3
+`
+
+type ListJobLogsAfterParams struct {
+	JobID   string
+	AfterID int64
+	MaxRows int32
+}
+
+type ListJobLogsAfterRow struct {
+	ID      int64
+	NodeID  *string
+	Ts      time.Time
+	Level   string
+	Message []byte
+}
+
+// Live subscriptions read in insertion order from an id cursor. Rows younger
+// than 5s are left for the next read, so a lower id that commits late is not skipped.
+func (q *Queries) ListJobLogsAfter(ctx context.Context, arg ListJobLogsAfterParams) ([]ListJobLogsAfterRow, error) {
+	rows, err := q.db.Query(ctx, listJobLogsAfter, arg.JobID, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJobLogsAfterRow
+	for rows.Next() {
+		var i ListJobLogsAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.Ts,
+			&i.Level,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobLogsByJobIDs = `-- name: ListJobLogsByJobIDs :many
 SELECT job_id, node_id, ts, level, message
 FROM job_logs
@@ -213,6 +264,58 @@ func (q *Queries) ListJobUserFacingLogs(ctx context.Context, arg ListJobUserFaci
 		var i ListJobUserFacingLogsRow
 		if err := rows.Scan(
 			&i.JobID,
+			&i.NodeID,
+			&i.NodeName,
+			&i.Ts,
+			&i.Level,
+			&i.Message,
+			&i.Metadata,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobUserFacingLogsAfter = `-- name: ListJobUserFacingLogsAfter :many
+SELECT id, node_id, node_name, ts, level, message, metadata
+FROM job_user_facing_logs
+WHERE job_id = $1 AND id > $2 AND created_at < now() - interval '5 seconds'
+ORDER BY id
+LIMIT $3
+`
+
+type ListJobUserFacingLogsAfterParams struct {
+	JobID   string
+	AfterID int64
+	MaxRows int32
+}
+
+type ListJobUserFacingLogsAfterRow struct {
+	ID       int64
+	NodeID   *string
+	NodeName *string
+	Ts       time.Time
+	Level    string
+	Message  []byte
+	Metadata []byte
+}
+
+func (q *Queries) ListJobUserFacingLogsAfter(ctx context.Context, arg ListJobUserFacingLogsAfterParams) ([]ListJobUserFacingLogsAfterRow, error) {
+	rows, err := q.db.Query(ctx, listJobUserFacingLogsAfter, arg.JobID, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJobUserFacingLogsAfterRow
+	for rows.Next() {
+		var i ListJobUserFacingLogsAfterRow
+		if err := rows.Scan(
+			&i.ID,
 			&i.NodeID,
 			&i.NodeName,
 			&i.Ts,

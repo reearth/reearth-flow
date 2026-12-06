@@ -11,6 +11,11 @@ func TestJob_CountRunningByWorkspace(t *testing.T) {
 	repotest.JobCountRunning(t, NewJob())
 }
 
+func TestJob_FindRecentDebugByProject(t *testing.T) {
+	t.Parallel()
+	repotest.JobFindRecentDebugByProject(t, NewJob())
+}
+
 func TestJob_SaveIfRunningBelow(t *testing.T) {
 	repotest.JobSaveIfRunningBelow(t, NewJob())
 }
@@ -28,6 +33,11 @@ func TestJob_TriggerAndOrigin(t *testing.T) {
 func TestJob_RunBy(t *testing.T) {
 	t.Parallel()
 	repotest.JobRunBy(t, func(*testing.T) repo.Job { return NewJob() })
+}
+
+func TestJob_WorkflowURL(t *testing.T) {
+	t.Parallel()
+	repotest.JobWorkflowURL(t, func(*testing.T) repo.Job { return NewJob() })
 }
 
 func TestJob_SaveIfNotTerminal(t *testing.T) {

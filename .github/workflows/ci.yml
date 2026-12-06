@@ -102,6 +102,8 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.engine == 'true'
     uses: ./.github/workflows/ci_engine.yml
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
   ci-policies:
     needs: prepare
     if: needs.prepare.outputs.policies == 'true'
@@ -300,7 +302,7 @@ jobs:
         uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
         with:
           egress-policy: audit
-      - uses: reearth/actions/prepare-build@c6793ef5c58aaf8de8d8327b7e2f0852c096f775
+      - uses: reearth/actions/prepare-build@8511a755c72ca34993728b98a7140765aef1a4d9
         id: prepare
 
   build-ui-pr:
@@ -315,7 +317,7 @@ jobs:
         uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
         with:
           egress-policy: audit
-      - uses: reearth/actions/build-docker-image@f9ec7fd6b26255566358e46c0764b367a6d063fb
+      - uses: reearth/actions/build-docker-image@8511a755c72ca34993728b98a7140765aef1a4d9
         with:
           image: ghcr.io/reearth/reearth-flow/reearth-flow-web
           context: ui
@@ -347,7 +349,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: reearth/actions/deploy-cloud-run-with-tag@f11fdfe98bfdcd44a697577ba0ae2d4f56a45ea5 # main
+      - uses: reearth/actions/deploy-cloud-run-with-tag@8511a755c72ca34993728b98a7140765aef1a4d9 # main
         id: deploy
         with:
           image: ghcr.io/reearth/reearth-flow/reearth-flow-web:${{ needs.prepare-info-pr.outputs.sha_short }}
