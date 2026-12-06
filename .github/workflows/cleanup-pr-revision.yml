@@ -15,7 +15,7 @@ jobs:
         with:
           egress-policy: audit
       - name: Remove Cloud Run Tag
-        uses: reearth/actions/remove-cloud-run-tag@f11fdfe98bfdcd44a697577ba0ae2d4f56a45ea5
+        uses: reearth/actions/remove-cloud-run-tag@8511a755c72ca34993728b98a7140765aef1a4d9
         with:
           region: ${{ secrets.GC_REGION }}
           service: reearth-flow-web
