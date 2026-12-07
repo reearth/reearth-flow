@@ -628,3 +628,28 @@ func TestJob_Reconcile_RecordsAndSendsTheFailureReason(t *testing.T) {
 		assert.Empty(t, n.sent[0].FailureReason)
 	})
 }
+
+func TestFailureReasonOf(t *testing.T) {
+	t.Parallel()
+
+	t.Run("removes NUL from the message", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "bad\x00 geometry"}}}
+
+		assert.Equal(t, "bad geometry", failureReasonOf(ev))
+	})
+
+	t.Run("skips a message that is only NUL", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "\x00"}, {Message: "second"}}}
+
+		assert.Equal(t, "second", failureReasonOf(ev))
+	})
+
+	t.Run("falls back when no message is left", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "\x00 "}}}
+
+		assert.Equal(t, failureReasonStopped, failureReasonOf(ev))
+	})
+}

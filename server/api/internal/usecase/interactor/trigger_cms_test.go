@@ -2,10 +2,14 @@ package interactor
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/pkg/deployment"
@@ -83,6 +87,53 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		assert.Equal(t, job.StatusFailed, j.Status())
 		require.NotNil(t, j.FailureReason())
 		assert.Equal(t, failureReasonNotStarted, *j.FailureReason())
+	})
+
+	t.Run("sends the webhook of a run Batch refuses", func(t *testing.T) {
+		t.Parallel()
+		f := newParamFixture(t)
+		tr := f.cmsTrigger(t, f.deployment(t), true)
+		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+		bodies := make(chan map[string]any, 2)
+		hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			bodies <- b
+		}))
+		t.Cleanup(hook.Close)
+		url := hook.URL
+
+		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{
+			TriggerID:       tr.ID(),
+			Origin:          cmsOrigin(),
+			NotificationURL: &url,
+		})
+
+		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+		require.Len(t, bodies, 1)
+		b := <-bodies
+		assert.Equal(t, f.recordedJob(t).ID().String(), b["runId"])
+		assert.Equal(t, "failed", b["status"])
+		assert.Equal(t, failureReasonNotStarted, b["failureReason"])
+		assert.NotNil(t, f.recordedJob(t).NotifiedAt())
+	})
+
+	t.Run("refuses a deployment in another workspace", func(t *testing.T) {
+		t.Parallel()
+		f := newParamFixture(t)
+		other := deployment.New().NewID().Workspace(accountsid.NewWorkspaceID()).
+			WorkflowURL("https://example.com/other.yml").Version("v1").MustBuild()
+		require.NoError(t, f.repo.Deployment.Save(f.ctx, other))
+		tr := f.cmsTrigger(t, other, true)
+		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+
+		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{TriggerID: tr.ID(), Origin: cmsOrigin()})
+
+		assert.ErrorIs(t, err, interfaces.ErrDeploymentNotInWorkspace)
+		assert.Empty(t, f.batch.submitted)
+		jobs, _, err := f.repo.Job.FindByWorkspace(f.ctx, f.ws, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, jobs)
 	})
 
 	t.Run("refuses a trigger that is not a CMS trigger", func(t *testing.T) {

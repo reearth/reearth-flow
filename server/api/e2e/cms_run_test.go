@@ -164,9 +164,13 @@ func TestCMSRun(t *testing.T) {
 	})
 
 	t.Run("a run Batch refuses is failed with a reason", func(t *testing.T) {
+		refused := &webhookReceiver{}
+		refusedSrv := httptest.NewServer(refused)
+		t.Cleanup(refusedSrv.Close)
 		c := start(&cmsBatch{refuse: true})
+		url := refusedSrv.URL + "/cms"
 
-		_, err := run(c, writer, nil)
+		_, err := run(c, writer, &url)
 
 		require.Error(t, err)
 		var jobID string
@@ -175,5 +179,34 @@ func TestCMSRun(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, flowv1.JobStatus_JOB_STATUS_FAILED, got.GetJob().GetStatus())
 		assert.Equal(t, "The run could not be started.", got.GetJob().GetFailureReason())
+		require.Equal(t, 1, refused.count())
+		refused.mu.Lock()
+		defer refused.mu.Unlock()
+		assert.Equal(t, jobID, refused.bodies[0]["runId"])
+		assert.Equal(t, "failed", refused.bodies[0]["status"])
+		assert.Equal(t, "The run could not be started.", refused.bodies[0]["failureReason"])
+	})
+
+	t.Run("a NUL in the failed node's message is dropped", func(t *testing.T) {
+		b := &cmsBatch{status: gateway.JobStatusRunning}
+		c := start(b)
+
+		res, err := run(c, writer, nil)
+
+		require.NoError(t, err)
+		jid := res.GetJob().GetId()
+		ev, _ := json.Marshal(gateway.JobCompleteEvent{
+			Timestamp: time.Now().UTC(), JobID: jid, WorkflowID: uuid.NewString(), Result: "failed",
+			FailedNodes: []gateway.WireDiagnostic{{Code: "QC001", Severity: "error", Message: "bad\x00 geometry"}},
+		})
+		_, err = pool.Exec(ctx, `INSERT INTO job_complete_events (job_id, data) VALUES ($1, $2)`, jid, string(ev))
+		require.NoError(t, err)
+		b.set(gateway.JobStatusFailed)
+
+		got, err := c.GetJob(as(writer), &flowv1.GetJobRequest{JobId: jid})
+
+		require.NoError(t, err)
+		assert.Equal(t, flowv1.JobStatus_JOB_STATUS_FAILED, got.GetJob().GetStatus())
+		assert.Equal(t, "bad geometry", got.GetJob().GetFailureReason())
 	})
 }

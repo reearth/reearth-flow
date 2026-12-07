@@ -41,6 +41,15 @@ type workflowFile struct {
 	workflows map[string]string
 }
 
+// No job has logs.
+func (workflowFile) CheckJobLogExists(context.Context, string) (bool, error) { return false, nil }
+func (workflowFile) CheckJobWorkerLogExists(context.Context, string) (bool, error) {
+	return false, nil
+}
+func (workflowFile) CheckJobUserFacingLogExists(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func (f workflowFile) ReadWorkflow(_ context.Context, name string) (io.ReadCloser, int64, error) {
 	w, ok := f.workflows[name]
 	if !ok {

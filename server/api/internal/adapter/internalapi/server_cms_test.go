@@ -235,6 +235,7 @@ func TestRunTrigger_Errors(t *testing.T) {
 		want codes.Code
 	}{
 		{name: "not a CMS trigger", err: interfaces.ErrTriggerNotCMS, want: codes.FailedPrecondition},
+		{name: "deployment in another workspace", err: interfaces.ErrDeploymentNotInWorkspace, want: codes.FailedPrecondition},
 		{name: "turned off", err: interfaces.ErrTriggerDisabled, want: codes.FailedPrecondition},
 		{name: "plan's runs used up", err: &interfaces.UsageLimitError{Err: interfaces.ErrDeploymentRunsPerDayLimit}, want: codes.ResourceExhausted},
 		{name: "bad value", err: fmt.Errorf("%w: port", interfaces.ErrInvalidVariableValue), want: codes.InvalidArgument},

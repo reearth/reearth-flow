@@ -495,12 +495,9 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 		return nil, interfaces.ErrTriggerDisabled
 	}
 
-	d, err := i.deploymentRepo.FindByID(ctx, t.Deployment())
+	d, err := i.ensureDeploymentInWorkspace(ctx, t.Deployment(), t.Workspace())
 	if err != nil {
 		return nil, err
-	}
-	if d == nil {
-		return nil, rerror.ErrNotFound
 	}
 
 	projectParams := projectParametersToMap(parameter.NewParameterList(d.Parameters()))
@@ -582,6 +579,10 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] CMS job submission failed: %v\n", err)
 		failJob(ctx, i.jobRepo, j)
+		// Reconcile sends the failed job's webhook through the usual claim.
+		if _, err := i.job.Reconcile(context.WithoutCancel(ctx), j.ID()); err != nil {
+			log.Errorfc(ctx, "[Trigger] could not reconcile refused CMS job %s: %v", j.ID(), err)
+		}
 		return nil, interfaces.ErrJobCreationFailed
 	}
 

@@ -223,7 +223,8 @@ const (
 func failureReasonOf(event *gateway.JobCompleteEvent) string {
 	if event != nil {
 		for _, d := range event.FailedNodes {
-			if m := strings.TrimSpace(d.Message); m != "" {
+			// Postgres text cannot hold NUL.
+			if m := strings.TrimSpace(strings.ReplaceAll(d.Message, "\x00", "")); m != "" {
 				return m
 			}
 		}
