@@ -5363,8 +5363,7 @@ dependencies = [
 [[package]]
 name = "opendal-service-http"
 version = "0.59.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86fcb1bc533926c94a0b59fef011127736db19812fa0630280a4bde1a3cfaf6a"
+source = "git+https://github.com/apache/opendal?rev=0610f20a794c63d4b5c41105ff90671100cdc62e#0610f20a794c63d4b5c41105ff90671100cdc62e"
 dependencies = [
  "http 1.5.0",
  "log",
@@ -6618,7 +6617,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-log"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "once_cell",
  "serde",
@@ -6633,7 +6632,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-plateau-processor"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "approx",
  "bytes",
@@ -6671,7 +6670,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-processor"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "Inflector",
  "approx",
@@ -6722,7 +6721,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-python-processor"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "indexmap 2.14.2",
  "once_cell",
@@ -6740,7 +6739,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-sink"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -6793,7 +6792,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-source"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-trait",
  "async_zip",
@@ -6839,7 +6838,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-atlas"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "image 0.25.10",
  "reearth-flow-common",
@@ -6851,7 +6850,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-cli"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "clap",
  "colored",
@@ -6886,7 +6885,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-common"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "approx",
  "async-recursion",
@@ -6927,7 +6926,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-eval-expr"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "chrono",
  "reearth-flow-common",
@@ -6939,7 +6938,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-examples"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-trait",
  "bytes",
@@ -6968,7 +6967,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-geometry"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "approx",
  "bvh",
@@ -6997,7 +6996,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-gltf"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "ahash",
  "base64 0.23.1",
@@ -7026,7 +7025,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-macros"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7035,7 +7034,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runner"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-trait",
  "bytes",
@@ -7059,7 +7058,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runtime"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -7091,7 +7090,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sevenz"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "bit-set",
  "byteorder",
@@ -7105,7 +7104,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sql"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "futures-util",
  "once_cell",
@@ -7115,7 +7114,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-state"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "bytes",
  "futures",
@@ -7132,7 +7131,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-storage"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "bytes",
  "chrono",
@@ -7151,7 +7150,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-telemetry"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "once_cell",
  "opentelemetry",
@@ -7164,7 +7163,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-tests"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-trait",
  "bytes",
@@ -7199,7 +7198,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-types"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "ahash",
  "bytes",
@@ -7233,7 +7232,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-worker"
-version = "0.0.409"
+version = "0.0.410"
 dependencies = [
  "async-trait",
  "backon",

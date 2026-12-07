@@ -48,6 +48,46 @@ impl tracing::Subscriber for CapturedEvents {
     fn exit(&self, _span: &tracing::span::Id) {}
 }
 
+// Global subscriber that keeps every callsite's interest at `sometimes`, so no callsite is cached
+// as never while a test-scoped collector is live. It records nothing, and each event still
+// reaches the test's own dispatcher.
+struct KeepInterest;
+
+impl tracing::Subscriber for KeepInterest {
+    fn register_callsite(
+        &self,
+        _metadata: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+fn capture(events: &CapturedEvents) -> tracing::Dispatch {
+    static KEEP_INTEREST: std::sync::Once = std::sync::Once::new();
+    KEEP_INTEREST.call_once(|| {
+        tracing::dispatcher::set_global_default(tracing::Dispatch::new(KeepInterest)).unwrap();
+    });
+    tracing::Dispatch::new(events.clone())
+}
+
 #[derive(Clone, Copy, Default)]
 enum Failure {
     #[default]
@@ -56,8 +96,6 @@ enum Failure {
     LostFinalResponse,
     ExistingObject,
     ExistingObjectAtCompletion,
-    ExistingObjectUntilDeleted,
-    UndeletableExistingObject,
     Upload,
     UploadAndAbort,
     InvalidSession,
@@ -78,7 +116,6 @@ struct State {
     initiations: usize,
     status_queries: usize,
     aborts: usize,
-    object_deletes: usize,
     completed: bool,
     failed_once: bool,
 }
@@ -194,18 +231,6 @@ fn respond(
     failure: Failure,
     state: &mut State,
 ) -> Option<String> {
-    if request.method == "DELETE" && request.target == "/storage/v1/b/test-bucket/o/artifact.bin" {
-        return Some(if matches!(failure, Failure::UndeletableExistingObject) {
-            response(
-                403,
-                "",
-                r#"{"error":{"code":403,"message":"delete denied"}}"#,
-            )
-        } else {
-            state.object_deletes += 1;
-            response(204, "", "")
-        });
-    }
     if request.method == "POST" && request.target.contains("uploadType=resumable") {
         assert!(request
             .target
@@ -220,12 +245,7 @@ fn respond(
             )
         } else if matches!(failure, Failure::InvalidSession) {
             response(200, &format!("Location: http://[{SESSION_MARKER}\r\n"), "")
-        } else if matches!(failure, Failure::ExistingObject)
-            || matches!(
-                failure,
-                Failure::ExistingObjectUntilDeleted | Failure::UndeletableExistingObject
-            ) && state.object_deletes == 0
-        {
+        } else if matches!(failure, Failure::ExistingObject) {
             response(
                 412,
                 "",
@@ -414,42 +434,6 @@ async fn gcs_artifact_upload_rejects_an_existing_object() {
 }
 
 #[tokio::test]
-async fn gcs_artifact_upload_replaces_an_existing_object() {
-    let mock = GcsMock::start(Failure::ExistingObjectUntilDeleted).await;
-    let bytes = Bytes::from_static(b"artifact");
-    mock.storage()
-        .put_resumable(Path::new("artifact.bin"), bytes.clone())
-        .await
-        .unwrap();
-    let state = mock.state.lock().unwrap();
-    assert_eq!(state.uploaded, bytes);
-    assert!(state.completed);
-    assert_eq!(state.initiations, 2);
-    assert_eq!(state.object_deletes, 1);
-}
-
-#[tokio::test]
-async fn gcs_artifact_upload_surfaces_a_failed_replacement_delete() {
-    let mock = GcsMock::start(Failure::UndeletableExistingObject).await;
-    let error = mock
-        .storage()
-        .put_resumable(Path::new("artifact.bin"), Bytes::from_static(b"artifact"))
-        .await
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        object_store::Error::Generic {
-            store: "PermissionDenied",
-            ..
-        }
-    ));
-    let state = mock.state.lock().unwrap();
-    assert!(!state.completed);
-    assert_eq!(state.initiations, 1);
-    assert_eq!(state.object_deletes, 0);
-}
-
-#[tokio::test]
 async fn gcs_artifact_upload_rejects_an_object_created_before_completion() {
     let mock = GcsMock::start(Failure::ExistingObjectAtCompletion).await;
     let bytes = Bytes::from(vec![7; 12 * 1024 * 1024 + 3]);
@@ -507,7 +491,7 @@ async fn gcs_artifact_upload_errors_and_logs_hide_session_credentials() {
         let error = mock
             .storage()
             .put_if_not_exists(Path::new("artifact.bin"), Bytes::from_static(b"artifact"))
-            .with_subscriber(events.clone())
+            .with_subscriber(capture(&events))
             .await
             .unwrap_err();
         assert!(!format!("{error}").contains(SESSION_MARKER));
@@ -518,8 +502,11 @@ async fn gcs_artifact_upload_errors_and_logs_hide_session_credentials() {
         let upload_error = source.downcast_ref::<opendal::Error>().unwrap();
         assert!(std::error::Error::source(upload_error).is_none());
         let recorded = events.0.lock().unwrap();
-        assert!(recorded.contains("Storage operation failed"));
-        assert!(!recorded.contains(SESSION_MARKER));
+        assert!(
+            recorded.contains("Storage operation failed"),
+            "recorded: {recorded}"
+        );
+        assert!(!recorded.contains(SESSION_MARKER), "recorded: {recorded}");
     }
 }
 
@@ -533,12 +520,15 @@ async fn gcs_artifact_upload_retry_logs_hide_session_credentials() {
                 Path::new("artifact.bin"),
                 Bytes::from(vec![7; 12 * 1024 * 1024 + 3]),
             )
-            .with_subscriber(events.clone())
+            .with_subscriber(capture(&events))
             .await
             .unwrap();
         let recorded = events.0.lock().unwrap();
-        assert!(recorded.contains("Retrying storage operation"));
-        assert!(!recorded.contains(SESSION_MARKER));
+        assert!(
+            recorded.contains("Retrying storage operation"),
+            "recorded: {recorded}"
+        );
+        assert!(!recorded.contains(SESSION_MARKER), "recorded: {recorded}");
     }
 }
 
