@@ -38,8 +38,7 @@ type cancelServer struct {
 func newCancelServer(t *testing.T) *cancelServer {
 	t.Helper()
 	accounts, host := newFakeAccounts(t)
-	client := newAccountsClient(host)
-	checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
+	checker := permission.NewChecker(newAccountsClient(host), nil, rbac.ServiceName)
 	jobs, triggers := memory.NewJob(), memory.NewTrigger()
 	uc := interfaces.Container{
 		Job: interactor.NewJob(&repo.Container{Job: jobs, Trigger: triggers}, &gateway.Container{}, checker),

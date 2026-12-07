@@ -80,7 +80,7 @@ func Start(debug bool, version string) {
 	accountGQLClient := newAccountsClient(conf.AccountsApiHost)
 
 	// PermissionChecker
-	permissionChecker := permission.NewChecker(accountGQLClient.CerbosRepo, accountGQLClient.WorkspaceRepo, rbac.ServiceName)
+	permissionChecker := permission.NewChecker(accountGQLClient, nil, rbac.ServiceName)
 
 	serverCfg := &ServerConfig{
 		Config:            conf,

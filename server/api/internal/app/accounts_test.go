@@ -24,16 +24,18 @@ type accountsCall struct {
 }
 
 // fakeAccounts stands in for the accounts GraphQL API and records the root
-// field and Authorization header of every request it receives.
+// field and Authorization header of every request it receives. Its one
+// workspace has member as owner, and member is who a user token belongs to.
 type fakeAccounts struct {
-	calls []accountsCall
-	mu    sync.Mutex
-	wsID  accountsid.WorkspaceID
+	calls  []accountsCall
+	mu     sync.Mutex
+	wsID   accountsid.WorkspaceID
+	member accountsid.UserID
 }
 
 func newFakeAccounts(t *testing.T) (*fakeAccounts, string) {
 	t.Helper()
-	f := &fakeAccounts{wsID: accountsid.NewWorkspaceID()}
+	f := &fakeAccounts{wsID: accountsid.NewWorkspaceID(), member: accountsid.NewUserID()}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	return f, srv.URL
@@ -45,7 +47,8 @@ func (f *fakeAccounts) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	workspace := fmt.Sprintf(`{"id":%q,"name":"acme","alias":"acme","members":[],"personal":false}`, f.wsID.String())
+	members := fmt.Sprintf(`[{"__typename":"WorkspaceUserMember","userId":%q,"role":"owner","user":{"id":%q,"name":"m","email":"m@example.com"}}]`, f.member.String(), f.member.String())
+	workspace := fmt.Sprintf(`{"id":%q,"name":"acme","alias":"acme","members":%s,"personal":false}`, f.wsID.String(), members)
 	var field, data string
 	switch {
 	case strings.Contains(body.Query, "findByIDs("):
@@ -54,8 +57,12 @@ func (f *fakeAccounts) serve(w http.ResponseWriter, r *http.Request) {
 		field, data = "findByID", `{"findByID":`+workspace+`}`
 	case strings.Contains(body.Query, "findByAlias("):
 		field, data = "findByAlias", `{"findByAlias":`+workspace+`}`
+	case strings.Contains(body.Query, "findByUser("):
+		field, data = "findByUser", `{"findByUser":[`+workspace+`]}`
 	case strings.Contains(body.Query, "checkPermission("):
 		field, data = "checkPermission", `{"checkPermission":{"allowed":true}}`
+	case strings.Contains(body.Query, "me{") || strings.Contains(body.Query, "me {"):
+		field, data = "me", fmt.Sprintf(`{"me":{"id":%q,"name":"m","alias":"m","email":"m@example.com","myWorkspaceId":%q,"auths":[]}}`, f.member.String(), f.wsID.String())
 	default:
 		field, data = body.Query, `null`
 	}
@@ -79,47 +86,30 @@ func signedIn(ctx context.Context) context.Context {
 }
 
 func TestAccountsClient_PermissionCheck(t *testing.T) {
-	t.Run("signed in, asks accounts with the user's token", func(t *testing.T) {
+	t.Run("signed in, asks accounts with the user's token for the user's own workspaces", func(t *testing.T) {
 		accounts, host := newFakeAccounts(t)
-		client := newAccountsClient(host)
-		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
+		checker := permission.NewChecker(newAccountsClient(host), nil, rbac.ServiceName)
 
 		allowed, err := checker.CheckPermission(signedIn(context.Background()), rbac.ResourceTrigger, rbac.ActionCreate, accounts.wsID)
 
 		require.NoError(t, err)
 		assert.True(t, allowed)
 		assert.Equal(t, []accountsCall{
-			{field: "findByID", authorization: "Bearer user-token"},
+			{field: "me", authorization: "Bearer user-token"},
+			{field: "findByUser", authorization: "Bearer user-token"},
 			{field: "checkPermission", authorization: "Bearer user-token"},
 		}, accounts.received())
 	})
 
 	t.Run("without a token, denies and sends accounts nothing", func(t *testing.T) {
 		accounts, host := newFakeAccounts(t)
-		client := newAccountsClient(host)
-		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
+		checker := permission.NewChecker(newAccountsClient(host), nil, rbac.ServiceName)
 
 		allowed, err := checker.CheckPermission(context.Background(), rbac.ResourceTrigger, rbac.ActionCreate, accounts.wsID)
 
 		assert.Error(t, err)
 		assert.False(t, allowed)
 		assert.Empty(t, accounts.received())
-	})
-
-	t.Run("without a token, a workspace a signed-in check already resolved still sends accounts nothing", func(t *testing.T) {
-		accounts, host := newFakeAccounts(t)
-		client := newAccountsClient(host)
-		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
-
-		_, err := checker.CheckPermission(signedIn(context.Background()), rbac.ResourceTrigger, rbac.ActionCreate, accounts.wsID)
-		require.NoError(t, err)
-		before := len(accounts.received())
-
-		allowed, err := checker.CheckPermission(context.Background(), rbac.ResourceJob, rbac.ActionAny, accounts.wsID)
-
-		assert.Error(t, err)
-		assert.False(t, allowed)
-		assert.Len(t, accounts.received(), before)
 	})
 }
 
