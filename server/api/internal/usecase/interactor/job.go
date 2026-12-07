@@ -185,13 +185,10 @@ func (i *Job) CancelWithTriggerToken(ctx context.Context, p interfaces.CancelWit
 	}
 
 	target, err := i.jobRepo.FindByID(ctx, p.JobID)
-	if err != nil {
+	if err != nil && !errors.Is(err, rerror.ErrNotFound) {
 		return nil, err
 	}
-	if target == nil {
-		return nil, rerror.ErrNotFound
-	}
-	if target.Deployment() == nil || *target.Deployment() != t.Deployment() {
+	if target == nil || target.Deployment() == nil || *target.Deployment() != t.Deployment() {
 		return nil, interfaces.ErrJobNotInTriggerDeployment
 	}
 	return i.Cancel(adapter.AttachActingUser(ctx, authority), p.JobID)

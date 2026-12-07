@@ -15,7 +15,6 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
-	"github.com/reearth/reearthx/rerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,7 +163,7 @@ func TestJob_CancelWithTriggerToken(t *testing.T) {
 		assert.Empty(t, f.checker.calls)
 	})
 
-	t.Run("an unknown job is not found", func(t *testing.T) {
+	t.Run("an unknown job answers like a job of another deployment", func(t *testing.T) {
 		t.Parallel()
 		f := newCancelFixture(t, true)
 		p := f.param()
@@ -172,7 +171,7 @@ func TestJob_CancelWithTriggerToken(t *testing.T) {
 
 		_, err := f.cancel(p)
 
-		assert.ErrorIs(t, err, rerror.ErrNotFound)
+		assert.ErrorIs(t, err, interfaces.ErrJobNotInTriggerDeployment)
 		assert.Empty(t, f.checker.calls)
 	})
 
