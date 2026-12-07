@@ -414,7 +414,7 @@ async fn gcs_artifact_upload_recovers_a_lost_final_response() {
 }
 
 #[tokio::test]
-async fn gcs_artifact_upload_rejects_an_existing_object() {
+async fn gcs_artifact_upload_reports_an_existing_object() {
     let mock = GcsMock::start(Failure::ExistingObject).await;
     let error = mock
         .storage()
@@ -422,11 +422,8 @@ async fn gcs_artifact_upload_rejects_an_existing_object() {
         .await
         .unwrap_err();
     assert!(matches!(
-        error,
-        object_store::Error::Generic {
-            store: "ConditionNotMatch",
-            ..
-        }
+        &error,
+        object_store::Error::AlreadyExists { path, .. } if path == "artifact.bin"
     ));
     let state = mock.state.lock().unwrap();
     assert!(state.uploaded.is_empty());
@@ -436,7 +433,7 @@ async fn gcs_artifact_upload_rejects_an_existing_object() {
 }
 
 #[tokio::test]
-async fn gcs_artifact_upload_rejects_an_object_created_before_completion() {
+async fn gcs_artifact_upload_reports_an_object_created_before_completion() {
     let mock = GcsMock::start(Failure::ExistingObjectAtCompletion).await;
     let bytes = Bytes::from(vec![7; 12 * 1024 * 1024 + 3]);
     let error = mock
@@ -445,11 +442,8 @@ async fn gcs_artifact_upload_rejects_an_object_created_before_completion() {
         .await
         .unwrap_err();
     assert!(matches!(
-        error,
-        object_store::Error::Generic {
-            store: "ConditionNotMatch",
-            ..
-        }
+        &error,
+        object_store::Error::AlreadyExists { path, .. } if path == "artifact.bin"
     ));
     let state = mock.state.lock().unwrap();
     assert!(!state.completed);

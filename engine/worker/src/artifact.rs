@@ -113,8 +113,16 @@ pub(crate) async fn upload_artifact(
                         root_storage.put(path.as_path(), bytes).await
                     }
                 };
-                result.map_err(Error::failed_to_upload_artifact)?;
-                Ok(())
+                match result {
+                    Err(object_store::Error::AlreadyExists { .. }) => {
+                        info!(
+                            "Artifact at {:?} was already uploaded by an earlier attempt",
+                            location
+                        );
+                        Ok(())
+                    }
+                    result => result.map_err(Error::failed_to_upload_artifact),
+                }
             }
         })
         .collect::<Vec<_>>();

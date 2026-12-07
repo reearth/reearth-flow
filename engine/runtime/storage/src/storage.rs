@@ -73,7 +73,13 @@ impl Storage {
         let map_upload_error = |err: opendal::Error| {
             let error = opendal::Error::new(err.kind(), "Artifact upload failed")
                 .with_temporary(err.is_temporary());
-            format_object_store_error(error, p)
+            match error.kind() {
+                opendal::ErrorKind::ConditionNotMatch => object_store::Error::AlreadyExists {
+                    path: p.to_string(),
+                    source: Box::new(error),
+                },
+                _ => format_object_store_error(error, p),
+            }
         };
         let mut writer = self
             .inner
