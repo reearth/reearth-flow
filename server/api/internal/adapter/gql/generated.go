@@ -4817,7 +4817,7 @@ extend type Query {
     pagination: PageBasedPagination!
   ): JobConnection!
   job(id: ID!): Job
-  "Each user's latest debug run on the project from the last 24 hours, newest first and at most 10."
+  "Each user's latest debug run on the project, however old, newest first and at most 10."
   recentDebugRuns(projectId: ID!): [Job!]!
 }
 

@@ -350,8 +350,7 @@ func (i *Job) FindRecentDebugRuns(ctx context.Context, pid id.ProjectID) ([]*job
 		return nil, err
 	}
 
-	since := i.clock().Add(-interfaces.RecentDebugRunWindow)
-	return i.jobRepo.FindRecentDebugByProject(ctx, pid, since, interfaces.RecentDebugRunLimit)
+	return i.jobRepo.FindRecentDebugByProject(ctx, pid, interfaces.RecentDebugRunLimit)
 }
 
 func (i *Job) FindWorkflow(ctx context.Context, jid id.JobID) (map[string]any, error) {
