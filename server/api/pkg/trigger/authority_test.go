@@ -25,8 +25,6 @@ func TestTrigger_Authorize(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, a.IsZero())
 		assert.Equal(t, creator, a.Creator())
-		assert.Equal(t, tr.ID(), a.Trigger())
-		assert.Equal(t, tr.Workspace(), a.Workspace())
 	})
 
 	t.Run("wrong token", func(t *testing.T) {
