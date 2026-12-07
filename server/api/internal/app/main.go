@@ -78,9 +78,20 @@ func Start(debug bool, version string) {
 	}
 
 	accountGQLClient := newAccountsClient(conf.AccountsApiHost)
+	serviceCaller, err := conf.AccountsServiceCaller()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	var actingClient *gqlclient.Client
+	if serviceCaller != nil {
+		if actingClient, err = newActingAccountsClient(conf.AccountsApiHost, *serviceCaller); err != nil {
+			log.Fatalf("accounts service caller: %v", err)
+		}
+		log.Infof("accounts: acting for trigger creators with client %s", serviceCaller.ClientID)
+	}
 
 	// PermissionChecker
-	permissionChecker := permission.NewChecker(accountGQLClient, nil, rbac.ServiceName)
+	permissionChecker := permission.NewChecker(accountGQLClient, actingClient, rbac.ServiceName)
 
 	serverCfg := &ServerConfig{
 		Config:            conf,

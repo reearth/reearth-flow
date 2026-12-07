@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v4"
+	"github.com/reearth/reearth-accounts/server/pkg/gqlclient"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/fs"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/permission"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
@@ -22,6 +24,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearthx/rerror"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,15 +36,25 @@ type cancelServer struct {
 	triggers *memory.Trigger
 }
 
-// newCancelServer serves the cancel route with the real job usecase and the
-// real permission checker, talking to a fake accounts API.
-func newCancelServer(t *testing.T) *cancelServer {
+type acceptingBatch struct {
+	gateway.Batch
+}
+
+func (acceptingBatch) CancelJob(context.Context, string) error { return nil }
+
+func newCancelServer(t *testing.T, withActingClient bool) *cancelServer {
 	t.Helper()
 	accounts, host := newFakeAccounts(t)
-	checker := permission.NewChecker(newAccountsClient(host), nil, rbac.ServiceName)
+	var acting *gqlclient.Client
+	if withActingClient {
+		acting, _ = newTestActingClient(t, host)
+	}
+	checker := permission.NewChecker(newAccountsClient(host), acting, rbac.ServiceName)
+	files, err := fs.NewFile(afero.NewMemMapFs(), "", "")
+	require.NoError(t, err)
 	jobs, triggers := memory.NewJob(), memory.NewTrigger()
 	uc := interfaces.Container{
-		Job: interactor.NewJob(&repo.Container{Job: jobs, Trigger: triggers}, &gateway.Container{}, checker),
+		Job: interactor.NewJob(&repo.Container{Job: jobs, Trigger: triggers}, &gateway.Container{Batch: acceptingBatch{}, File: files}, checker),
 	}
 	e := echo.New()
 	e.Use(UsecaseMiddleware(&uc))
@@ -74,7 +87,7 @@ func (s *cancelServer) cancel(jobID id.JobID, triggerID id.TriggerID, token stri
 
 func TestCancelJob(t *testing.T) {
 	t.Run("a wrong token: 401 and accounts is never asked", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		tr, _, j := s.apiTrigger(t, &creator)
 
@@ -86,7 +99,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("an unknown trigger answers exactly as a wrong token", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		_, token, j := s.apiTrigger(t, &creator)
 
@@ -98,7 +111,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("a trigger with no creator: 403 and accounts is never asked", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		tr, token, j := s.apiTrigger(t, nil)
 
 		rec := s.cancel(j.ID(), tr.ID(), token)
@@ -108,7 +121,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("a valid token with a creator: 403, since no accounts client can act for the creator", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		tr, token, j := s.apiTrigger(t, &creator)
 
@@ -121,8 +134,42 @@ func TestCancelJob(t *testing.T) {
 		assert.Equal(t, job.StatusRunning, stored.Status())
 	})
 
+	t.Run("with an acting client, a valid token cancels as the creator", func(t *testing.T) {
+		s := newCancelServer(t, true)
+		creator := s.accounts.owner
+		tr, token, j := s.apiTrigger(t, &creator)
+
+		rec := s.cancel(j.ID(), tr.ID(), token)
+
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		stored, err := s.jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		assert.Equal(t, job.StatusCancelled, stored.Status())
+		actAs := "user:" + creator.String()
+		assert.Equal(t, []accountsCall{
+			{field: "findByUser", authorization: "Bearer " + clientToken, actAs: actAs},
+			{field: "checkPermission", authorization: "Bearer " + clientToken, actAs: actAs},
+		}, s.accounts.received())
+	})
+
+	t.Run("with an acting client, a creator outside the job's workspace is refused", func(t *testing.T) {
+		s := newCancelServer(t, true)
+		outsider := accountsid.NewUserID()
+		tr, token, j := s.apiTrigger(t, &outsider)
+
+		rec := s.cancel(j.ID(), tr.ID(), token)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		stored, err := s.jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		assert.Equal(t, job.StatusRunning, stored.Status())
+		for _, call := range s.accounts.received() {
+			assert.NotEqual(t, "checkPermission", call.field, "a creator not in the workspace is denied before any permission check")
+		}
+	})
+
 	t.Run("a job of another deployment: 401", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		tr, token, _ := s.apiTrigger(t, &creator)
 		_, _, other := s.apiTrigger(t, &creator)
@@ -134,7 +181,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("an unknown job: 404", func(t *testing.T) {
-		s := newCancelServer(t)
+		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		tr, token, _ := s.apiTrigger(t, &creator)
 
