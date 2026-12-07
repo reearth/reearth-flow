@@ -26,7 +26,7 @@ use reearth_flow_runtime::{
     forwarder::ProcessorChannelForwarder,
     node::{Port, Processor, ProcessorFactory, DEFAULT_PORT},
 };
-use reearth_flow_types::{Expr, GeometryValue};
+use reearth_flow_types::{crs::epsg_for_horizontal_transform, Expr, GeometryValue};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -456,9 +456,8 @@ impl Processor for HorizontalReprojector {
         })?;
         let target_epsg = target_epsg as EpsgCode;
 
-        // Get or create the projection in thread-local cache
-        let from_crs = format!("EPSG:{source_epsg}");
-        let to_crs = format!("EPSG:{target_epsg}");
+        let from_crs = format!("EPSG:{}", epsg_for_horizontal_transform(source_epsg));
+        let to_crs = format!("EPSG:{}", epsg_for_horizontal_transform(target_epsg));
         get_or_create_proj(&from_crs, &to_crs)?;
 
         match &geometry.value {
@@ -511,5 +510,45 @@ impl Processor for HorizontalReprojector {
 
     fn name(&self) -> &str {
         "HorizontalReprojector"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use reearth_flow_runtime::forwarder::NoopChannelForwarder;
+    use reearth_flow_types::{Feature, Geometry};
+
+    use super::*;
+    use crate::tests::utils::create_default_execute_context;
+
+    // Sendai station, in zone X (EPSG:6678).
+    const LON: f64 = 140.8825;
+    const LAT: f64 = 38.2592;
+
+    fn reproject(source_epsg: EpsgCode) -> Point3D<f64> {
+        let feature = Feature::from(Geometry {
+            epsg: Some(source_epsg),
+            value: GeometryValue::FlowGeometry3D(Geometry3D::Point(Point3D::new(LON, LAT, 10.0))),
+        });
+        let ctx = create_default_execute_context(&feature);
+        let mut reprojector = HorizontalReprojector {
+            global_params: None,
+            source_epsg_ast: None,
+            target_epsg_ast: ctx.expr_engine.compile("6678").unwrap(),
+        };
+        let noop = NoopChannelForwarder::default();
+        let fw = ProcessorChannelForwarder::Noop(noop.clone());
+        reprojector.process(ctx, &fw).unwrap();
+        let features = noop.send_features.lock().unwrap();
+        assert_eq!(features[0].geometry.epsg, Some(6678));
+        match &features[0].geometry.value {
+            GeometryValue::FlowGeometry3D(Geometry3D::Point(p)) => *p,
+            other => panic!("unexpected geometry {other:?}"),
+        }
+    }
+
+    #[test]
+    fn jgd2024_height_input_is_reprojected_like_jgd2011() {
+        assert_eq!(reproject(11318), reproject(6697));
     }
 }

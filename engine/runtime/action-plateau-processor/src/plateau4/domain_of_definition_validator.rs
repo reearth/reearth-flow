@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use fastxml::transform::{EditableNode, StreamTransformer};
 use nusamai_citygml::GML31_NS;
+use nusamai_projection::crs::*;
 use once_cell::sync::Lazy;
 use reearth_flow_common::uri::Uri;
 use reearth_flow_runtime::{
@@ -21,36 +22,47 @@ use reearth_flow_storage::storage::Storage;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use reearth_flow_types::{Attribute, AttributeValue, Attributes, Expr, Feature};
+use reearth_flow_types::{
+    crs::{EPSG_JGD2011_JPRECT_JGD2011_HEIGHT, EPSG_JGD2024_JPRECT_JGD2024_HEIGHT},
+    Attribute, AttributeValue, Attributes, Expr, Feature,
+};
 use schemars::JsonSchema;
 use serde_json::{Number, Value};
 
 use super::errors::PlateauProcessorError;
 
-static VALID_SRS_NAME_6697: &str = "http://www.opengis.net/def/crs/EPSG/0/6697";
-static VALID_SRS_NAME_6668: &str = "http://www.opengis.net/def/crs/EPSG/0/6668";
-
 static GML_ID_GROUP_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^[a-z]+_[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$").unwrap());
 static GML_LINK_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(.+\.gml)#(.+)").unwrap());
 
-static VALID_SRS_NAME_FOR_UNF: Lazy<Vec<&'static str>> = Lazy::new(|| {
-    vec![
-        "http://www.opengis.net/def/crs/EPSG/0/10162",
-        "http://www.opengis.net/def/crs/EPSG/0/10163",
-        "http://www.opengis.net/def/crs/EPSG/0/10164",
-        "http://www.opengis.net/def/crs/EPSG/0/10165",
-        "http://www.opengis.net/def/crs/EPSG/0/10166",
-        "http://www.opengis.net/def/crs/EPSG/0/10167",
-        "http://www.opengis.net/def/crs/EPSG/0/10168",
-        "http://www.opengis.net/def/crs/EPSG/0/10169",
-        "http://www.opengis.net/def/crs/EPSG/0/10170",
-        "http://www.opengis.net/def/crs/EPSG/0/10171",
-        "http://www.opengis.net/def/crs/EPSG/0/10172",
-        "http://www.opengis.net/def/crs/EPSG/0/10173",
-        "http://www.opengis.net/def/crs/EPSG/0/10174",
+fn epsg_uri(code: EpsgCode) -> String {
+    format!("http://www.opengis.net/def/crs/EPSG/0/{code}")
+}
+
+static VALID_SRS_NAMES: Lazy<Vec<String>> = Lazy::new(|| {
+    [
+        EPSG_JGD2011_GEOGRAPHIC_3D,
+        EPSG_JGD2011_GEOGRAPHIC_2D,
+        EPSG_JGD2024_GEOGRAPHIC_3D,
     ]
+    .into_iter()
+    .map(epsg_uri)
+    .collect()
 });
+
+/// Underground facilities may use plane rectangular coordinates with JGD2011 or JGD2024 heights.
+static VALID_SRS_NAMES_FOR_UNF: Lazy<Vec<String>> = Lazy::new(|| {
+    EPSG_JGD2011_JPRECT_JGD2011_HEIGHT
+        .into_iter()
+        .chain(EPSG_JGD2024_JPRECT_JGD2024_HEIGHT)
+        .map(epsg_uri)
+        .collect()
+});
+
+fn is_correct_srs_name(srs_name: &str, package: &str) -> bool {
+    VALID_SRS_NAMES.iter().any(|name| name == srs_name)
+        || (package == "unf" && VALID_SRS_NAMES_FOR_UNF.iter().any(|name| name == srs_name))
+}
 
 static DUPLICATE_GML_ID_STATS_PORT: Lazy<Port> = Lazy::new(|| Port::new("duplicateGmlIdStats"));
 
@@ -729,12 +741,7 @@ fn process_feature(
     );
     result_feature.insert(
         "isCorrectSrsName",
-        AttributeValue::Bool(
-            envelope.srs_name == VALID_SRS_NAME_6697
-                || envelope.srs_name == VALID_SRS_NAME_6668
-                || (package == "unf"
-                    && VALID_SRS_NAME_FOR_UNF.contains(&envelope.srs_name.as_str())),
-        ),
+        AttributeValue::Bool(is_correct_srs_name(&envelope.srs_name, package)),
     );
     result_feature.insert(
         "correctExtents",
@@ -1831,6 +1838,22 @@ mod tests {
     use std::fs;
     use std::io::Write;
     use tempfile::TempDir;
+
+    #[test]
+    fn srs_name_accepts_jgd2011_and_jgd2024_heights() {
+        let uri = |code: &str| format!("http://www.opengis.net/def/crs/EPSG/0/{code}");
+        for code in ["6697", "6668", "11318"] {
+            assert!(is_correct_srs_name(&uri(code), "bldg"), "{code}");
+        }
+        for code in ["10162", "10174", "11319", "11333", "11445"] {
+            assert!(is_correct_srs_name(&uri(code), "unf"), "{code}");
+            assert!(!is_correct_srs_name(&uri(code), "bldg"), "{code}");
+        }
+        for code in ["4326", "10175", "11331", "06697"] {
+            assert!(!is_correct_srs_name(&uri(code), "unf"), "{code}");
+        }
+        assert!(!is_correct_srs_name("", "bldg"));
+    }
 
     fn create_gml_file(file_path: &str, gml_id: &str) -> std::io::Result<()> {
         let gml_content = format!(
