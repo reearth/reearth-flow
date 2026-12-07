@@ -312,14 +312,14 @@ func (r *Job) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job
 	return result, nil
 }
 
-func (r *Job) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+func (r *Job) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, limit int) ([]*job.Job, error) {
 	all, err := r.FindByProject(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	result := make([]*job.Job, 0, len(all))
 	for _, j := range all {
-		if !j.StartedAt().Before(since) && r.f.CanRead(j.Workspace()) {
+		if r.f.CanRead(j.Workspace()) {
 			result = append(result, j)
 		}
 	}

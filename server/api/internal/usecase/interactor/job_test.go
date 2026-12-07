@@ -102,7 +102,7 @@ func (m *mockCheckStatusJobRepo) FindByProject(ctx context.Context, projectID id
 	return nil, nil
 }
 
-func (m *mockCheckStatusJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+func (m *mockCheckStatusJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, limit int) ([]*job.Job, error) {
 	return nil, nil
 }
 
