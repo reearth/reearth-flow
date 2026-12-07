@@ -263,14 +263,14 @@ func (r *Job) FindByProject(ctx context.Context, pid id.ProjectID) ([]*job.Job, 
 	return js, nil
 }
 
-func (r *Job) FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+func (r *Job) FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, limit int) ([]*job.Job, error) {
 	rows, err := pgxx.List(ctx, r.c.DB(ctx),
 		"SELECT "+jobColumns+" FROM ("+
 			"SELECT DISTINCT ON (run_by) "+jobColumns+" FROM jobs"+
-			" WHERE project_id = $1 AND debug = true AND mode <> 'preview-schema' AND started_at >= $2"+
+			" WHERE project_id = $1 AND debug = true AND mode <> 'preview-schema'"+
 			" ORDER BY run_by, started_at DESC, id DESC"+
-			") latest ORDER BY started_at DESC LIMIT $3",
-		[]any{pid.String(), since, limit},
+			") latest ORDER BY started_at DESC LIMIT $2",
+		[]any{pid.String(), limit},
 		pgx.RowToStructByPos[gen.Job])
 	if err != nil {
 		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))

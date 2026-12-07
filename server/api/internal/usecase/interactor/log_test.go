@@ -87,7 +87,7 @@ func (m *mockJobRepo) FindByProject(ctx context.Context, projectID id.ProjectID)
 	return []*job.Job{m.job}, m.err
 }
 
-func (m *mockJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, since time.Time, limit int) ([]*job.Job, error) {
+func (m *mockJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, limit int) ([]*job.Job, error) {
 	return nil, nil
 }
 

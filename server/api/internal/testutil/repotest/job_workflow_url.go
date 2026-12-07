@@ -41,7 +41,7 @@ func JobWorkflowURL(t *testing.T, newRepo func(*testing.T) repo.Job) {
 			Status(job.StatusCompleted).StartedAt(time.Now()).WorkflowURL(u).MustBuild()
 		require.NoError(t, r.Save(ctx, j))
 
-		got, err := r.FindRecentDebugByProject(ctx, pid, time.Now().Add(-time.Hour), 10)
+		got, err := r.FindRecentDebugByProject(ctx, pid, 10)
 
 		require.NoError(t, err)
 		require.Len(t, got, 1)
