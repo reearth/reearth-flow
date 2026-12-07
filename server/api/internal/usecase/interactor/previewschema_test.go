@@ -177,6 +177,9 @@ func (j *previewFakeJob) StartMonitoring(context.Context, *job.Job) error {
 	return nil
 }
 func (j *previewFakeJob) Cancel(context.Context, id.JobID) (*job.Job, error) { panic("unused") }
+func (j *previewFakeJob) CancelWithTriggerToken(context.Context, interfaces.CancelWithTriggerTokenParam) (*job.Job, error) {
+	panic("unused")
+}
 func (j *previewFakeJob) Fetch(context.Context, []id.JobID) ([]*job.Job, error) {
 	panic("unused")
 }

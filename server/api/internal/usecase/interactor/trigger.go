@@ -132,6 +132,7 @@ func (i *Trigger) Create(ctx context.Context, param interfaces.CreateTriggerPara
 			Description(param.Description).
 			EventSource(param.EventSource).
 			Enabled(param.Enabled).
+			CreatedBy(callerID(ctx)).
 			CreatedAt(time.Now()).
 			UpdatedAt(time.Now())
 

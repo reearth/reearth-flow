@@ -8,6 +8,7 @@ import (
 	"time"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
@@ -17,6 +18,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
+	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearthx/log"
 	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
@@ -27,6 +29,7 @@ var _ interfaces.Job = &Job{}
 type Job struct {
 	jobRepo             repo.Job
 	projectRepo         repo.Project
+	triggerRepo         repo.Trigger
 	nodeDiagnosticsRepo repo.NodeDiagnostics
 	transaction         usecasex.Transactor
 	file                gateway.File
@@ -63,6 +66,7 @@ func NewJob(
 	return &Job{
 		jobRepo:             r.Job,
 		projectRepo:         r.Project,
+		triggerRepo:         r.Trigger,
 		nodeDiagnosticsRepo: r.NodeDiagnostics,
 		transaction:         r.Transaction,
 		file:                gr.File,
@@ -160,6 +164,37 @@ func (i *Job) Cancel(ctx context.Context, jobID id.JobID) (*job.Job, error) {
 		return nil, fmt.Errorf("%w: current status is %s", interfaces.ErrJobNotCancellable, got.Status())
 	}
 	return got, nil
+}
+
+// CancelWithTriggerToken verifies the token before any permission check, so a
+// caller without it learns nothing about the trigger or the job.
+func (i *Job) CancelWithTriggerToken(ctx context.Context, p interfaces.CancelWithTriggerTokenParam) (*job.Job, error) {
+	t, err := i.triggerRepo.FindByID(ctx, p.TriggerID)
+	if errors.Is(err, rerror.ErrNotFound) {
+		return nil, interfaces.ErrInvalidTriggerToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	authority, err := t.Authorize(p.Token)
+	if errors.Is(err, trigger.ErrInvalidToken) {
+		return nil, interfaces.ErrInvalidTriggerToken
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	target, err := i.jobRepo.FindByID(ctx, p.JobID)
+	if err != nil {
+		return nil, err
+	}
+	if target == nil {
+		return nil, rerror.ErrNotFound
+	}
+	if target.Deployment() == nil || *target.Deployment() != t.Deployment() {
+		return nil, interfaces.ErrJobNotInTriggerDeployment
+	}
+	return i.Cancel(adapter.AttachActingUser(ctx, authority), p.JobID)
 }
 
 const cloudRunInfraFailureGrace = 30 * time.Second

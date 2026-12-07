@@ -16,6 +16,8 @@ import (
 // ErrJobNotCancellable refuses to cancel a job that has already finished.
 var ErrJobNotCancellable error = errors.New("job cannot be cancelled")
 
+var ErrJobNotInTriggerDeployment error = errors.New("job does not belong to this trigger's deployment")
+
 // ErrJobAlreadyRunning refuses a run on a workspace that already has as many
 // pending or running jobs as its plan allows.
 var ErrJobAlreadyRunning error = errors.New("this workspace already has as many jobs running as its plan allows")
@@ -63,8 +65,17 @@ const (
 	RecentDebugRunLimit  = 10
 )
 
+type CancelWithTriggerTokenParam struct {
+	Token     string
+	JobID     id.JobID
+	TriggerID id.TriggerID
+}
+
 type Job interface {
 	Cancel(context.Context, id.JobID) (*job.Job, error)
+	// CancelWithTriggerToken cancels a job of the trigger's deployment for a
+	// caller holding the trigger's token, acting for the trigger's creator.
+	CancelWithTriggerToken(context.Context, CancelWithTriggerTokenParam) (*job.Job, error)
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
 	FindByID(context.Context, id.JobID) (*job.Job, error)
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *PaginationParam, *string) ([]*job.Job, *PageBasedInfo, error)

@@ -13,6 +13,10 @@ import (
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-accounts/server/pkg/workspace"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/auth"
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
+	"github.com/reearth/reearth-flow/api/pkg/id"
+	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,4 +168,46 @@ func TestChecker_SignedInCheckIsNotRefusedByAConcurrentAnonymousCheck(t *testing
 		require.NoError(t, signedInErr)
 		assert.True(t, signedInAllowed)
 	})
+}
+
+type countingCerbosRepo struct {
+	calls int32
+}
+
+func (f *countingCerbosRepo) CheckPermission(context.Context, cerbos.CheckPermissionParam) (*cerbos.CheckPermissionResult, error) {
+	atomic.AddInt32(&f.calls, 1)
+	return &cerbos.CheckPermissionResult{Allowed: true}, nil
+}
+
+func actingAuthority(t *testing.T, workspaceID accountsid.WorkspaceID) trigger.Authority {
+	t.Helper()
+	creator := accountsid.NewUserID()
+	tr := trigger.New().NewID().Workspace(workspaceID).Deployment(id.NewDeploymentID()).
+		Description("d").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&creator).MustBuild()
+	a, err := tr.Authorize(tr.GenerateAuthToken())
+	require.NoError(t, err)
+	return a
+}
+
+func TestChecker_ActingUserWithoutSession_IsRefusedWithoutCallingAccounts(t *testing.T) {
+	ws := workspace.New().NewID().Alias("acme").MustBuild()
+	cer := &countingCerbosRepo{}
+	workspaces := &countingWorkspaceRepo{ws: ws}
+	c := NewChecker(cer, workspaces, "flow")
+	ctx := adapter.AttachActingUser(context.Background(), actingAuthority(t, ws.ID()))
+
+	allowed, err := c.CheckPermission(ctx, "job", "any", ws.ID())
+
+	assert.ErrorIs(t, err, gateway.ErrNoPrincipal)
+	assert.False(t, allowed)
+	assert.Zero(t, atomic.LoadInt32(&cer.calls), "no permission check is sent to accounts")
+	assert.Zero(t, atomic.LoadInt32(&workspaces.calls), "no workspace is read from accounts")
+}
+
+func TestChecker_AnonymousWithoutActingUser_KeepsNoUserTokenError(t *testing.T) {
+	c := NewChecker(&countingCerbosRepo{}, &countingWorkspaceRepo{}, "flow")
+
+	_, err := c.CheckPermission(context.Background(), "job", "any")
+
+	assert.ErrorIs(t, err, auth.ErrNoUserToken)
 }

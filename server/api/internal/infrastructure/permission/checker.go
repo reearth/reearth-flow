@@ -6,6 +6,7 @@ import (
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
 	gqlworkspace "github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/auth"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 )
@@ -31,6 +32,10 @@ func (c *checker) CheckPermission(ctx context.Context, resource string, action s
 	// below is shared by concurrent callers, so a caller without a token must
 	// not start or join it.
 	if !auth.HasUserToken(ctx) {
+		if _, acting := adapter.ActingUser(ctx); acting {
+			// This checker has no accounts client that can act for a user.
+			return false, gateway.ErrNoPrincipal
+		}
 		return false, auth.ErrNoUserToken
 	}
 
