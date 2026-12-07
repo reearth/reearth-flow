@@ -99,6 +99,22 @@ export function isSnapshotDifferent(
   return false;
 }
 
+// The target an edge had when the snapshot was taken, if the snapshot has it.
+function snapshotEdgeTarget(
+  snapshot: GraphSnapshot,
+  workflowId: string,
+  edgeId: string,
+): string | undefined {
+  const prefix = `${edgeId}:`;
+  const sig = snapshot.edgeSignatures[workflowId]?.find((s) =>
+    s.startsWith(prefix),
+  );
+  if (!sig) return undefined;
+  const rest = sig.slice(prefix.length);
+  const arrowIdx = rest.indexOf("→");
+  return arrowIdx !== -1 ? rest.slice(arrowIdx + 1) || undefined : undefined;
+}
+
 // Builds adjacency from a stored snapshot — used specifically for deleted nodes,
 // where we need the OLD graph topology to find what was downstream of them.
 function buildAdjacencyFromSnapshot(
@@ -439,15 +455,14 @@ export default function useGraphStaleness({
       // If the graph is back to the exact run-time state, clear staleness.
       const currentSnapshot = captureSnapshot(yWorkflows);
       if (!isSnapshotDifferent(job.graphSnapshot, currentSnapshot)) {
-        if (job.isRunStale) {
-          patchRun(updateDebugJobRef.current, job.jobId, () => ({
-            isRunStale: false,
-            staleNodeIds: [],
-          }));
-        }
+        patchRun(updateDebugJobRef.current, job.jobId, () => ({
+          isRunStale: false,
+          staleNodeIds: [],
+        }));
         return;
       }
 
+      const runSnapshot = job.graphSnapshot;
       const changedParamNodeIds = new Set<string>();
       const deletedNodeIds = new Set<string>();
       const changedEdgeTargets = new Set<string>();
@@ -477,23 +492,15 @@ export default function useGraphStaleness({
             YEdgesMap | undefined;
 
           event.changes.keys.forEach((change, edgeId) => {
-            if (change.action === "delete") {
-              const oldEdge = change.oldValue as Y.Map<any> | undefined;
-              const target = (
-                oldEdge?.get("target") as Y.Text | undefined
-              )?.toString();
-              if (target) changedEdgeTargets.add(target);
-            } else if (change.action === "add") {
-              const target = (
-                yEdges?.get(edgeId)?.get("target") as Y.Text | undefined
-              )?.toString();
-              if (target) changedEdgeTargets.add(target);
-            } else if (change.action === "update") {
-              const oldEdge = change.oldValue as Y.Map<any> | undefined;
-              const oldTarget = (
-                oldEdge?.get("target") as Y.Text | undefined
-              )?.toString();
+            if (change.action === "delete" || change.action === "update") {
+              const oldTarget = snapshotEdgeTarget(
+                runSnapshot,
+                workflowId,
+                edgeId,
+              );
               if (oldTarget) changedEdgeTargets.add(oldTarget);
+            }
+            if (change.action === "add" || change.action === "update") {
               const newTarget = (
                 yEdges?.get(edgeId)?.get("target") as Y.Text | undefined
               )?.toString();
