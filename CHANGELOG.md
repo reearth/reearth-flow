@@ -2,6 +2,80 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.1.0-beta.1 - 2026-12-07
+
+### Server
+
+#### 🚀 Features
+
+- Run view renders in the background and let a second request join them ([#2840](https://github.com/reearth/reearth-flow/pull/2840)) [`7aee12`](https://github.com/reearth/reearth-flow/commit/7aee12)
+- Move node diagnostics to Postgres and remove Flow&[#39](https://github.com/reearth/reearth-flow/pull/39);s MongoDB code ([#2784](https://github.com/reearth/reearth-flow/pull/2784)) [`9b45b7`](https://github.com/reearth/reearth-flow/commit/9b45b7)
+
+#### 🔧 Bug Fixes
+
+- Send Content-Length on file downloads ([#2852](https://github.com/reearth/reearth-flow/pull/2852)) [`7bf139`](https://github.com/reearth/reearth-flow/commit/7bf139)
+- Deliver every live log to job subscribers ([#2839](https://github.com/reearth/reearth-flow/pull/2839)) [`fc325e`](https://github.com/reearth/reearth-flow/commit/fc325e)
+- Keep a job&[#39](https://github.com/reearth/reearth-flow/pull/39);s monitoring loop alive across resubscribes ([#2832](https://github.com/reearth/reearth-flow/pull/2832)) [`c11a98`](https://github.com/reearth/reearth-flow/commit/c11a98)
+
+### Misc
+
+#### Miscellaneous Tasks
+
+- Update module google.golang.org&#x2F;grpc to v1.83.1 [security] ([#2802](https://github.com/reearth/reearth-flow/pull/2802)) [`cbfbaa`](https://github.com/reearth/reearth-flow/commit/cbfbaa)
+- Share Claude Code settings, skills and up-to-date agent docs ([#2822](https://github.com/reearth/reearth-flow/pull/2822)) [`4673be`](https://github.com/reearth/reearth-flow/commit/4673be)
+
+#### 
+
+- Update CODEOWNERS [`0d318a`](https://github.com/reearth/reearth-flow/commit/0d318a)
+
+### engine
+
+#### ⚡️ Performance
+
+- Upload rendered view files concurrently ([#2843](https://github.com/reearth/reearth-flow/pull/2843)) [`6e817b`](https://github.com/reearth/reearth-flow/commit/6e817b)
+
+#### 🧪 Testing
+
+- Restore the PLATEAU tests in CI ([#2848](https://github.com/reearth/reearth-flow/pull/2848)) [`8f0ca3`](https://github.com/reearth/reearth-flow/commit/8f0ca3)
+- Skip tile output tests whose test data was removed ([#2845](https://github.com/reearth/reearth-flow/pull/2845)) [`8548b6`](https://github.com/reearth/reearth-flow/commit/8548b6)
+
+### server, ui
+
+#### 🚀 Features
+
+- Measure opened debug runs against the workflow they ran ([#2847](https://github.com/reearth/reearth-flow/pull/2847)) [`f00122`](https://github.com/reearth/reearth-flow/commit/f00122)
+- Count workflow variable changes as project edits ([#2833](https://github.com/reearth/reearth-flow/pull/2833)) [`249d5f`](https://github.com/reearth/reearth-flow/commit/249d5f)
+- Switch between debug runs without losing your own ([#2842](https://github.com/reearth/reearth-flow/pull/2842)) [`30ab56`](https://github.com/reearth/reearth-flow/commit/30ab56)
+- Add workspace pictures&#x2F;avatars to flow ([#2830](https://github.com/reearth/reearth-flow/pull/2830)) [`5108e8`](https://github.com/reearth/reearth-flow/commit/5108e8)
+
+#### 🔧 Bug Fixes
+
+- List each person&[#39](https://github.com/reearth/reearth-flow/pull/39);s latest debug run however old ([#2860](https://github.com/reearth/reearth-flow/pull/2860)) [`d2036c`](https://github.com/reearth/reearth-flow/commit/d2036c)
+- List each person&[#39](https://github.com/reearth/reearth-flow/pull/39);s latest debug run under a playlist icon ([#2844](https://github.com/reearth/reearth-flow/pull/2844)) [`f2bd7c`](https://github.com/reearth/reearth-flow/commit/f2bd7c)
+
+### ui
+
+#### 🚀 Features
+
+- Match the view map to the theme and use credited satellite imagery ([#2856](https://github.com/reearth/reearth-flow/pull/2856)) [`bff369`](https://github.com/reearth/reearth-flow/commit/bff369)
+- Show render time only on slow view renders ([#2853](https://github.com/reearth/reearth-flow/pull/2853)) [`77041b`](https://github.com/reearth/reearth-flow/commit/77041b)
+
+#### 🔧 Bug Fixes
+
+- Fly Zoom to where the map draws a row ([#2849](https://github.com/reearth/reearth-flow/pull/2849)) [`58d4a5`](https://github.com/reearth/reearth-flow/commit/58d4a5)
+- Keep each project&[#39](https://github.com/reearth/reearth-flow/pull/39);s debug run in its own IndexedDB record ([#2831](https://github.com/reearth/reearth-flow/pull/2831)) [`a68530`](https://github.com/reearth/reearth-flow/commit/a68530)
+
+### 
+
+#### Miscellaneous Tasks
+
+- Update module google.golang.org&#x2F;grpc to v1.83.1 [security] ([#2802](https://github.com/reearth/reearth-flow/pull/2802)) [`cbfbaa`](https://github.com/reearth/reearth-flow/commit/cbfbaa)
+- Share Claude Code settings, skills and up-to-date agent docs ([#2822](https://github.com/reearth/reearth-flow/pull/2822)) [`4673be`](https://github.com/reearth/reearth-flow/commit/4673be)
+
+#### 
+
+- Update CODEOWNERS [`0d318a`](https://github.com/reearth/reearth-flow/commit/0d318a)
+
 ## 0.1.0-alpha.39 - 2026-12-02
 
 ### Server
