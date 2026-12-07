@@ -19,6 +19,8 @@ func TestConfig_Print_MasksCredentials(t *testing.T) {
 	c.CMS_Token = "cmstoken"
 	c.Redis_URL = "redis://:redispass@10.0.0.1:6379"
 	c.AssetBaseURL = "http://localhost:8080/assets"
+	keyPEM := rsaKeyPEM(t, 2048)
+	c.AccountsApiClientKey = keyPEM
 
 	out := c.Print()
 
@@ -28,6 +30,11 @@ func TestConfig_Print_MasksCredentials(t *testing.T) {
 	} {
 		if strings.Contains(out, leaked) {
 			t.Errorf("Print leaked %q", leaked)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(keyPEM), "\n") {
+		if strings.Contains(out, line) {
+			t.Errorf("Print leaked a line of the accounts client key: %q", line)
 		}
 	}
 	if !strings.Contains(out, "http://localhost:8080/assets") {
