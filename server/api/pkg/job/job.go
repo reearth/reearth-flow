@@ -44,6 +44,7 @@ type Job struct {
 	completedAt       *time.Time
 	notifiedAt        *time.Time
 	notificationURL   *string
+	failureReason     *string
 	scheduledRun      *ScheduledRun
 	trigger           *id.TriggerID
 	origin            *Origin
@@ -328,6 +329,18 @@ func (j *Job) SetNotificationURL(url *string) {
 		url = nil
 	}
 	j.notificationURL = url
+}
+
+// FailureReason says why a failed job failed, in words for its user, or nil.
+func (j *Job) FailureReason() *string {
+	return j.failureReason
+}
+
+func (j *Job) SetFailureReason(reason *string) {
+	if reason != nil && *reason == "" {
+		reason = nil
+	}
+	j.failureReason = reason
 }
 
 // NotifiedAt is when the completion webhook was delivered, or nil.

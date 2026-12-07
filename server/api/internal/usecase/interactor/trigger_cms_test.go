@@ -58,6 +58,31 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		assert.Equal(t, tr.ID(), *j.Trigger())
 		want := cmsOrigin()
 		assert.Equal(t, &want, j.Origin())
+		assert.Nil(t, j.NotificationURL())
+	})
+
+	t.Run("stores the notification URL on the job", func(t *testing.T) {
+		t.Parallel()
+		f := newParamFixture(t)
+		d := f.deployment(t)
+		tr := f.cmsTrigger(t, d, true)
+		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+		url := "https://cms.example.com/hooks/flow"
+
+		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{
+			TriggerID:       tr.ID(),
+			Origin:          cmsOrigin(),
+			NotificationURL: &url,
+		})
+
+		// The fixture's batch refuses every job, after the job is saved.
+		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+		j := f.recordedJob(t)
+		require.NotNil(t, j.NotificationURL())
+		assert.Equal(t, url, *j.NotificationURL())
+		assert.Equal(t, job.StatusFailed, j.Status())
+		require.NotNil(t, j.FailureReason())
+		assert.Equal(t, failureReasonNotStarted, *j.FailureReason())
 	})
 
 	t.Run("refuses a trigger that is not a CMS trigger", func(t *testing.T) {
@@ -125,7 +150,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{TriggerID: tr.ID(), Origin: cmsOrigin()})
 
 		assert.ErrorIs(t, err, interfaces.ErrOperationDenied)
-		assert.Equal(t, []string{rbac.ResourceJob + ":" + rbac.ActionCreate}, asked)
+		assert.Equal(t, []string{rbac.ResourceJob + ":" + rbac.ActionAny}, asked)
 		assert.Empty(t, f.batch.submitted)
 	})
 }

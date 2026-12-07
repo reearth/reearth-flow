@@ -485,7 +485,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	if t == nil {
 		return nil, rerror.ErrNotFound
 	}
-	if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceJob, rbac.ActionCreate, t.Workspace()); err != nil {
+	if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceJob, rbac.ActionAny, t.Workspace()); err != nil {
 		return nil, err
 	}
 	if t.EventSource() != trigger.EventSourceTypeCMS {
@@ -564,6 +564,8 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 		j.SetMetadataURL(metadataURL.String())
 	}
 	j.SetParameters(runParameters(d.Parameters(), finalVarMap, d.Project()))
+	// Stored on the job so any instance can send the webhook.
+	j.SetNotificationURL(p.NotificationURL)
 
 	t.SetLastTriggered(time.Now())
 	if err := i.saveTriggeredJob(ctx, admission, j, t); err != nil {

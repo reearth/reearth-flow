@@ -537,6 +537,11 @@ table "jobs" {
     type = text
     null = true
   }
+  // Why the job failed, in words for its user; null unless it failed.
+  column "failure_reason" {
+    type = text
+    null = true
+  }
 
   primary_key {
     columns = [column.id]
