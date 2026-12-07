@@ -254,6 +254,7 @@ type Trigger struct {
 	LastRefusedAt         *time.Time
 	LastRefusalCode       *string
 	LastRefusalRetryUntil *time.Time
+	CreatedBy             *string
 }
 
 type ViewRenderClaim struct {

@@ -249,6 +249,7 @@ func triggerToParams(t *trigger.Trigger) (gen.UpsertTriggerParams, error) {
 		Variables:    vars,
 		CreatedAt:    t.CreatedAt(),
 		UpdatedAt:    t.UpdatedAt(),
+		CreatedBy:    t.CreatedBy().StringRef(),
 	}
 	if ti := t.TimeInterval(); ti != nil {
 		s := string(*ti)
@@ -295,7 +296,8 @@ func triggerFromRow(row gen.Trigger) (*trigger.Trigger, error) {
 		EventSource(trigger.EventSourceType(row.EventSource)).
 		Enabled(row.Enabled).
 		CreatedAt(row.CreatedAt).
-		UpdatedAt(row.UpdatedAt)
+		UpdatedAt(row.UpdatedAt).
+		CreatedBy(accountsid.UserIDFromRef(row.CreatedBy))
 
 	if row.TimeInterval != nil {
 		b = b.TimeInterval(trigger.TimeInterval(*row.TimeInterval))

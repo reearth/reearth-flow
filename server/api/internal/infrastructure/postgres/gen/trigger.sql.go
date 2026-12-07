@@ -31,7 +31,7 @@ func (q *Queries) DeleteTrigger(ctx context.Context, id string) error {
 }
 
 const getTrigger = `-- name: GetTrigger :one
-SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until FROM triggers WHERE id = $1
+SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until, created_by FROM triggers WHERE id = $1
 `
 
 func (q *Queries) GetTrigger(ctx context.Context, id string) (Trigger, error) {
@@ -54,12 +54,13 @@ func (q *Queries) GetTrigger(ctx context.Context, id string) (Trigger, error) {
 		&i.LastRefusedAt,
 		&i.LastRefusalCode,
 		&i.LastRefusalRetryUntil,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const listTriggersByDeployment = `-- name: ListTriggersByDeployment :many
-SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until FROM triggers WHERE deployment_id = $1
+SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until, created_by FROM triggers WHERE deployment_id = $1
 `
 
 func (q *Queries) ListTriggersByDeployment(ctx context.Context, deploymentID string) ([]Trigger, error) {
@@ -88,6 +89,7 @@ func (q *Queries) ListTriggersByDeployment(ctx context.Context, deploymentID str
 			&i.LastRefusedAt,
 			&i.LastRefusalCode,
 			&i.LastRefusalRetryUntil,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -100,7 +102,7 @@ func (q *Queries) ListTriggersByDeployment(ctx context.Context, deploymentID str
 }
 
 const listTriggersByIDs = `-- name: ListTriggersByIDs :many
-SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until FROM triggers WHERE id = ANY($1::text[])
+SELECT id, workspace_id, deployment_id, description, event_source, time_interval, enabled, last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, last_refused_at, last_refusal_code, last_refusal_retry_until, created_by FROM triggers WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) ListTriggersByIDs(ctx context.Context, dollar_1 []string) ([]Trigger, error) {
@@ -129,6 +131,7 @@ func (q *Queries) ListTriggersByIDs(ctx context.Context, dollar_1 []string) ([]T
 			&i.LastRefusedAt,
 			&i.LastRefusalCode,
 			&i.LastRefusalRetryUntil,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -197,8 +200,9 @@ INSERT INTO triggers (
   id, workspace_id, deployment_id, description, event_source,
   time_interval, auth_token_hash, auth_token_hint, enabled, last_triggered,
   variables, created_at, updated_at,
-  last_refused_at, last_refusal_code, last_refusal_retry_until
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+  last_refused_at, last_refusal_code, last_refusal_retry_until,
+  created_by
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 ON CONFLICT (id) DO UPDATE SET
   workspace_id   = EXCLUDED.workspace_id,
   deployment_id  = EXCLUDED.deployment_id,
@@ -234,8 +238,10 @@ type UpsertTriggerParams struct {
 	LastRefusedAt         *time.Time
 	LastRefusalCode       *string
 	LastRefusalRetryUntil *time.Time
+	CreatedBy             *string
 }
 
+// created_by is written once, at insert, so a save never changes who the token acts for.
 func (q *Queries) UpsertTrigger(ctx context.Context, arg UpsertTriggerParams) error {
 	_, err := q.db.Exec(ctx, upsertTrigger,
 		arg.ID,
@@ -254,6 +260,7 @@ func (q *Queries) UpsertTrigger(ctx context.Context, arg UpsertTriggerParams) er
 		arg.LastRefusedAt,
 		arg.LastRefusalCode,
 		arg.LastRefusalRetryUntil,
+		arg.CreatedBy,
 	)
 	return err
 }

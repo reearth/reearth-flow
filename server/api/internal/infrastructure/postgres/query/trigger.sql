@@ -15,8 +15,10 @@ INSERT INTO triggers (
   id, workspace_id, deployment_id, description, event_source,
   time_interval, auth_token_hash, auth_token_hint, enabled, last_triggered,
   variables, created_at, updated_at,
-  last_refused_at, last_refusal_code, last_refusal_retry_until
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+  last_refused_at, last_refusal_code, last_refusal_retry_until,
+  created_by
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+-- created_by is written once, at insert, so a save never changes who the token acts for.
 ON CONFLICT (id) DO UPDATE SET
   workspace_id   = EXCLUDED.workspace_id,
   deployment_id  = EXCLUDED.deployment_id,
