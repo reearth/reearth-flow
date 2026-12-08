@@ -43,6 +43,21 @@ describe("ProjectFormFields", () => {
     expect(alias).toHaveValue("my-alias");
   });
 
+  it("counts the alias's characters and flags one that is too long", () => {
+    render(<Harness />);
+    const alias = screen.getByLabelText("Alias");
+    expect(screen.getByText("0 / 32")).toBeInTheDocument();
+
+    fireEvent.change(alias, { target: { value: "roads" } });
+    expect(screen.getByText("5 / 32")).not.toHaveClass("text-destructive");
+    expect(alias).not.toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(alias, { target: { value: "a".repeat(33) } });
+    expect(alias).toHaveValue("a".repeat(33));
+    expect(screen.getByText("33 / 32")).toHaveClass("text-destructive");
+    expect(alias).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("picks a visibility from anywhere on its card", () => {
     render(<Harness />);
     const publicRadio = screen.getByRole("radio", { name: /^Public/ });
