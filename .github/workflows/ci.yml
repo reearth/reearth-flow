@@ -28,10 +28,10 @@ jobs:
       websocket_go: ${{ steps.websocket_go.outputs.any_changed }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@v4.3.1
         with:
           fetch-depth: 0
       - name: changed files for api
@@ -133,7 +133,7 @@ jobs:
     if: "!failure()"
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
       - run: echo OK
@@ -150,11 +150,11 @@ jobs:
       sha_short: ${{ steps.info.outputs.sha_short || 'blank' }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        uses: actions/checkout@v4.3.1
       - name: Fetch tags
         run: git fetch --prune --unshallow --tags
       - name: Get info
@@ -299,7 +299,7 @@ jobs:
       name: ${{ steps.prepare.outputs.name }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
       - uses: reearth/actions/prepare-build@8511a755c72ca34993728b98a7140765aef1a4d9
@@ -314,7 +314,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
       - uses: reearth/actions/build-docker-image@8511a755c72ca34993728b98a7140765aef1a4d9
@@ -340,11 +340,11 @@ jobs:
       pull-requests: write
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@fe104658747b27e96e4f7e80cd0a94068e53901d # v2.16.1
+        uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        uses: docker/login-action@v3.4.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
