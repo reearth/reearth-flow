@@ -91,7 +91,8 @@ const ProjectFormFields: React.FC<Props> = ({ form, projectId }) => {
               placeholder={projectId ? undefined : t("my-project")}
               value={values.alias}
               aria-invalid={aliasInvalid}
-              aria-describedby="project-alias-count"
+              aria-required={!projectId}
+              aria-describedby="project-alias-count project-alias-hint"
               className={cn("pr-16", aliasInvalid && "border-destructive")}
               autoComplete="off"
               spellCheck={false}
@@ -269,7 +270,11 @@ const AliasHint: React.FC<{ status: AliasStatus; projectId?: string }> = ({
       break;
   }
 
-  return <p className="min-h-4 text-xs">{content}</p>;
+  return (
+    <p id="project-alias-hint" className="min-h-4 text-xs">
+      {content}
+    </p>
+  );
 };
 
 export { ProjectFormFields };

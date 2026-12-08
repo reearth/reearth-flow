@@ -58,6 +58,15 @@ describe("ProjectFormFields", () => {
     expect(alias).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("marks the alias required and describes it by its count and hint", () => {
+    render(<Harness />);
+    const alias = screen.getByLabelText("Alias");
+    expect(alias).toHaveAttribute("aria-required", "true");
+    expect(alias).toHaveAccessibleDescription(
+      /^0 \/ 32 Required\. Filled in from the project name/,
+    );
+  });
+
   it("picks a visibility from anywhere on its card", () => {
     render(<Harness />);
     const publicRadio = screen.getByRole("radio", { name: /^Public/ });
