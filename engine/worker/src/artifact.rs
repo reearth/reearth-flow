@@ -1,9 +1,14 @@
-use std::{path::MAIN_SEPARATOR, str::FromStr, sync::Arc};
+use std::{
+    path::{Path, MAIN_SEPARATOR},
+    str::FromStr,
+    sync::Arc,
+};
 
 use reearth_flow_common::{
     dir,
     uri::{Protocol, Uri},
 };
+use reearth_flow_runtime::feature_store::is_feature_writer_disabled;
 use reearth_flow_storage::resolve::StorageResolver;
 use tokio::sync::Semaphore;
 use tracing::info;
@@ -22,23 +27,17 @@ pub(crate) async fn upload_artifact(
         })?;
     let remote_artifact_root_path = Uri::from_str(metadata.artifact_base_url.as_str())
         .map_err(Error::failed_to_upload_artifact)?;
+    // temp-artifacts is only needed by incremental runs, which require the feature store.
+    let skip_temp_artifacts = is_feature_writer_disabled();
+    if skip_temp_artifacts {
+        info!("Feature writer is disabled; skipping upload of temp-artifacts");
+    }
     let uris = WalkDir::new(local_artifact_root_path.clone())
         .into_iter()
         .filter_map(Result::ok)
         .filter(|e| {
             e.path().is_file()
-                && !e
-                    .path()
-                    .starts_with(local_artifact_root_path.join("assets"))
-                && !e
-                    .path()
-                    .starts_with(local_artifact_root_path.join("previous-artifacts"))
-                && !e
-                    .path()
-                    .starts_with(local_artifact_root_path.join("previous-temp-artifacts"))
-                && !e
-                    .path()
-                    .starts_with(local_artifact_root_path.join("previous-feature-store"))
+                && should_upload(e.path(), &local_artifact_root_path, skip_temp_artifacts)
         })
         .filter_map(|entry| entry.path().as_os_str().to_str().map(String::from))
         .map(|entry| Uri::from_str(entry.as_str()))
@@ -106,6 +105,23 @@ pub(crate) async fn upload_artifact(
     Ok(())
 }
 
+const EXCLUDED_SUBDIRS: &[&str] = &[
+    "assets",
+    "previous-artifacts",
+    "previous-temp-artifacts",
+    "previous-feature-store",
+];
+
+fn should_upload(path: &Path, job_root: &Path, skip_temp_artifacts: bool) -> bool {
+    if EXCLUDED_SUBDIRS
+        .iter()
+        .any(|subdir| path.starts_with(job_root.join(subdir)))
+    {
+        return false;
+    }
+    !(skip_temp_artifacts && path.starts_with(job_root.join("temp-artifacts")))
+}
+
 /// Builds the remote artifact job root URI (e.g., GCS) for the given job.
 pub(crate) fn artifact_job_root_uri(
     metadata: &Metadata,
@@ -127,4 +143,19 @@ pub(crate) fn artifact_job_subdir_root_uri(
     job_root
         .join(subdir)
         .map_err(Error::failed_to_upload_artifact)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_should_upload() {
+        let root = Path::new("/jobs/job-1");
+        let temp = root.join("temp-artifacts/x/a.gml");
+        assert!(should_upload(&root.join("artifacts/out.zip"), root, true));
+        assert!(!should_upload(&root.join("assets/in.zip"), root, false));
+        assert!(should_upload(&temp, root, false));
+        assert!(!should_upload(&temp, root, true));
+    }
 }
