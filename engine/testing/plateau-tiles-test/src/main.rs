@@ -509,7 +509,16 @@ fn main() {
         let test_name = if input.ends_with("profile.toml") {
             let profile_path = fs::canonicalize(PathBuf::from(input)).unwrap();
             let test_dir = profile_path.parent().unwrap();
-            let relative = test_dir.strip_prefix(&testcases_dir).unwrap();
+            // The canonical path of a PLATEAU case lies in the plateau-tests submodule, which
+            // `testcases_dir` links to; any other case lies in `testcases_dir` itself.
+            let roots = [
+                testcases_dir.join("../../plateau-tests/testing/data/testcases"),
+                testcases_dir.clone(),
+            ];
+            let relative = roots
+                .iter()
+                .find_map(|root| test_dir.strip_prefix(fs::canonicalize(root).ok()?).ok())
+                .unwrap_or_else(|| panic!("{input} is not a testcase under {roots:?}"));
             relative.to_string_lossy().to_string()
         } else {
             input.to_string()
