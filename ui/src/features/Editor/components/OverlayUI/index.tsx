@@ -103,7 +103,8 @@ type OverlayUIProps = {
   ) => Promise<void>;
   onDebugRunStop: () => Promise<void>;
   onResetDebugRunWorkflowVariables: () => void;
-  onDebugRunJoin?: (jobId: string, userName: string) => Promise<void>;
+  onDebugRunOpen?: (jobId: string, userName?: string) => Promise<void>;
+  onDebugRunShow?: (jobId: string | undefined) => Promise<void>;
   onProjectSnapshotSave: () => Promise<void>;
   onProjectLockChange: (lock: boolean) => void;
   onSpotlightUserSelect: (clientId: number) => void;
@@ -161,7 +162,8 @@ const OverlayUI: React.FC<OverlayUIProps> = ({
   onDebugRunStartToSelectedNode,
   onDebugRunStop,
   onResetDebugRunWorkflowVariables,
-  onDebugRunJoin,
+  onDebugRunOpen,
+  onDebugRunShow,
   onProjectSnapshotSave,
   onProjectLockChange,
   onSpotlightUserSelect,
@@ -262,7 +264,8 @@ const OverlayUI: React.FC<OverlayUIProps> = ({
               selectedNodeIds={selectedNodeIds}
               edges={edges}
               isSaving={isSaving}
-              onDebugRunJoin={onDebugRunJoin}
+              onDebugRunOpen={onDebugRunOpen}
+              onDebugRunShow={onDebugRunShow}
               onDebugRunStart={onDebugRunStart}
               onDebugRunStartFromSelectedNode={onDebugRunStartFromSelectedNode}
               onDebugRunStartToSelectedNode={onDebugRunStartToSelectedNode}

@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strconv"
 
 	"github.com/labstack/echo/v4"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
@@ -34,9 +35,9 @@ func serveFiles(
 		return
 	}
 
-	fileHandler := func(handler func(echo.Context) (io.Reader, string, error)) echo.HandlerFunc {
+	fileHandler := func(handler func(echo.Context) (io.Reader, int64, string, error)) echo.HandlerFunc {
 		return func(ctx echo.Context) error {
-			reader, filename, err := handler(ctx)
+			reader, size, filename, err := handler(ctx)
 			if err != nil {
 				return err
 			}
@@ -58,9 +59,13 @@ func serveFiles(
 				}
 			}
 
-			// For HEAD requests, just set headers without streaming body
-			if ctx.Request().Method == "HEAD" {
-				ctx.Response().Header().Set("Content-Type", ct)
+			// HEAD carries the same headers as GET (RFC 9110 section 9.3.2).
+			if size >= 0 {
+				ctx.Response().Header().Set(echo.HeaderContentLength, strconv.FormatInt(size, 10))
+			}
+
+			if ctx.Request().Method == http.MethodHead {
+				ctx.Response().Header().Set(echo.HeaderContentType, ct)
 				return ctx.NoContent(http.StatusOK)
 			}
 
@@ -73,34 +78,34 @@ func serveFiles(
 	// A wildcard, because feature-view paths are nested
 	// (`<job>/feature-view/<file>/<key>/tileset.json`).
 	group.Match([]string{"GET", "HEAD"}, "/artifacts/*",
-		fileHandler(func(ctx echo.Context) (io.Reader, string, error) {
+		fileHandler(func(ctx echo.Context) (io.Reader, int64, string, error) {
 			filename := ctx.Param("*")
-			r, err := repo.ReadArtifact(ctx.Request().Context(), filename)
-			return r, filename, err
+			r, size, err := repo.ReadArtifact(ctx.Request().Context(), filename)
+			return r, size, filename, err
 		}),
 	)
 
 	group.Match([]string{"GET", "HEAD"}, "/assets/:filename",
-		fileHandler(func(ctx echo.Context) (io.Reader, string, error) {
+		fileHandler(func(ctx echo.Context) (io.Reader, int64, string, error) {
 			filename := ctx.Param("filename")
-			r, err := repo.ReadAsset(ctx.Request().Context(), filename)
-			return r, filename, err
+			r, size, err := repo.ReadAsset(ctx.Request().Context(), filename)
+			return r, size, filename, err
 		}),
 	)
 
 	group.Match([]string{"GET", "HEAD"}, "/workflows/:filename",
-		fileHandler(func(ctx echo.Context) (io.Reader, string, error) {
+		fileHandler(func(ctx echo.Context) (io.Reader, int64, string, error) {
 			filename := ctx.Param("filename")
-			r, err := repo.ReadWorkflow(ctx.Request().Context(), filename)
-			return r, filename, err
+			r, size, err := repo.ReadWorkflow(ctx.Request().Context(), filename)
+			return r, size, filename, err
 		}),
 	)
 
 	group.Match([]string{"GET", "HEAD"}, "/metadata/:filename",
-		fileHandler(func(ctx echo.Context) (io.Reader, string, error) {
+		fileHandler(func(ctx echo.Context) (io.Reader, int64, string, error) {
 			filename := ctx.Param("filename")
-			r, err := repo.ReadMetadata(ctx.Request().Context(), filename)
-			return r, filename, err
+			r, size, err := repo.ReadMetadata(ctx.Request().Context(), filename)
+			return r, size, filename, err
 		}),
 	)
 }

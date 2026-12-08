@@ -11,6 +11,7 @@ import (
 type Querier interface {
 	// Takes the webhook delivery unless it was sent or another claim is still live.
 	ClaimJobNotification(ctx context.Context, arg ClaimJobNotificationParams) (int64, error)
+	ClaimViewRender(ctx context.Context, arg ClaimViewRenderParams) (string, error)
 	CountEnabledTriggersByWorkspace(ctx context.Context, workspaceID string) (int64, error)
 	CountProjectsByWorkspace(ctx context.Context, workspaceID string) (int64, error)
 	CountPublicProjectsByWorkspace(ctx context.Context, workspaceID string) (int64, error)
@@ -30,6 +31,7 @@ type Querier interface {
 	DeleteTrigger(ctx context.Context, id string) error
 	DeleteWorkerConfig(ctx context.Context, id string) error
 	DeleteWorkflow(ctx context.Context, id string) error
+	FindLiveViewRender(ctx context.Context, arg FindLiveViewRenderParams) (FindLiveViewRenderRow, error)
 	GetAsset(ctx context.Context, id string) (Asset, error)
 	GetAssetUpload(ctx context.Context, uuid string) (AssetUpload, error)
 	GetConfig(ctx context.Context) (GetConfigRow, error)
@@ -55,8 +57,12 @@ type Querier interface {
 	// Transient job live data (REEARTH_FLOW_LIVE_BACKEND=postgres). Written by the
 	// subscriber, read here; see the unlogged section of db/schema.hcl.
 	ListJobLogs(ctx context.Context, arg ListJobLogsParams) ([]ListJobLogsRow, error)
+	// Live subscriptions read in insertion order from an id cursor. Rows younger
+	// than 5s are left for the next read, so a lower id that commits late is not skipped.
+	ListJobLogsAfter(ctx context.Context, arg ListJobLogsAfterParams) ([]ListJobLogsAfterRow, error)
 	ListJobLogsByJobIDs(ctx context.Context, arg ListJobLogsByJobIDsParams) ([]ListJobLogsByJobIDsRow, error)
 	ListJobUserFacingLogs(ctx context.Context, arg ListJobUserFacingLogsParams) ([]ListJobUserFacingLogsRow, error)
+	ListJobUserFacingLogsAfter(ctx context.Context, arg ListJobUserFacingLogsAfterParams) ([]ListJobUserFacingLogsAfterRow, error)
 	ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, error)
 	// Diagnostics are returned newest first, matching the LPUSH'd Redis lists.
 	ListNodeDiagnostics(ctx context.Context, arg ListNodeDiagnosticsParams) ([][]byte, error)
@@ -74,6 +80,7 @@ type Querier interface {
 	ListWorkerConfigsByIDs(ctx context.Context, dollar_1 []string) ([]WorkerConfig, error)
 	// The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 	MarkJobNotified(ctx context.Context, arg MarkJobNotifiedParams) error
+	ReleaseViewRender(ctx context.Context, arg ReleaseViewRenderParams) error
 	// UpsertJob unless the stored status (computed Status() at last save) is terminal; 0 rows = lost.
 	SaveJobIfNotTerminal(ctx context.Context, arg SaveJobIfNotTerminalParams) (int64, error)
 	UpdateTriggerLastRefusal(ctx context.Context, arg UpdateTriggerLastRefusalParams) error

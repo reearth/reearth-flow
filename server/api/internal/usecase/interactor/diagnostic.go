@@ -45,7 +45,7 @@ func (i *NodeDiagnostics) readArtifactDiagnostics(ctx context.Context, jobID id.
 	if i.file == nil {
 		return nil
 	}
-	rc, err := i.file.ReadArtifact(ctx, jobID.String()+"/diagnostics.json")
+	rc, _, err := i.file.ReadArtifact(ctx, jobID.String()+"/diagnostics.json")
 	if err != nil || rc == nil {
 		if err != nil && !errors.Is(err, rerror.ErrNotFound) {
 			log.Warnfc(ctx, "diagnostic: failed to read diagnostics artifact: %v", err)

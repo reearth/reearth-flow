@@ -102,6 +102,10 @@ func (m *mockCheckStatusJobRepo) FindByProject(ctx context.Context, projectID id
 	return nil, nil
 }
 
+func (m *mockCheckStatusJobRepo) FindRecentDebugByProject(ctx context.Context, projectID id.ProjectID, limit int) ([]*job.Job, error) {
+	return nil, nil
+}
+
 func (m *mockCheckStatusJobRepo) Save(ctx context.Context, j *job.Job) error {
 	m.saveCalls++
 	m.job = j
@@ -155,8 +159,8 @@ func (m *mockCheckStatusJobRepo) RemoveByProject(ctx context.Context, projectID 
 
 type mockCheckStatusFile struct{}
 
-func (m *mockCheckStatusFile) ReadAsset(context.Context, string) (io.ReadCloser, error) {
-	return nil, nil
+func (m *mockCheckStatusFile) ReadAsset(context.Context, string) (io.ReadCloser, int64, error) {
+	return nil, 0, nil
 }
 func (m *mockCheckStatusFile) ReadActions(context.Context, string) (io.ReadCloser, error) {
 	return nil, nil
@@ -165,22 +169,22 @@ func (m *mockCheckStatusFile) UploadAsset(context.Context, *file.File) (*url.URL
 	return nil, 0, nil
 }
 func (m *mockCheckStatusFile) DeleteAsset(context.Context, *url.URL) error { return nil }
-func (m *mockCheckStatusFile) ReadWorkflow(context.Context, string) (io.ReadCloser, error) {
-	return nil, nil
+func (m *mockCheckStatusFile) ReadWorkflow(context.Context, string) (io.ReadCloser, int64, error) {
+	return nil, 0, nil
 }
 func (m *mockCheckStatusFile) UploadWorkflow(context.Context, *file.File) (*url.URL, error) {
 	return nil, nil
 }
 func (m *mockCheckStatusFile) RemoveWorkflow(context.Context, *url.URL) error { return nil }
-func (m *mockCheckStatusFile) ReadMetadata(context.Context, string) (io.ReadCloser, error) {
-	return nil, nil
+func (m *mockCheckStatusFile) ReadMetadata(context.Context, string) (io.ReadCloser, int64, error) {
+	return nil, 0, nil
 }
 func (m *mockCheckStatusFile) UploadMetadata(context.Context, string, []string) (*url.URL, error) {
 	return nil, nil
 }
 func (m *mockCheckStatusFile) RemoveMetadata(context.Context, *url.URL) error { return nil }
-func (m *mockCheckStatusFile) ReadArtifact(context.Context, string) (io.ReadCloser, error) {
-	return nil, nil
+func (m *mockCheckStatusFile) ReadArtifact(context.Context, string) (io.ReadCloser, int64, error) {
+	return nil, 0, nil
 }
 func (m *mockCheckStatusFile) ListJobArtifacts(context.Context, string) ([]string, error) {
 	return nil, nil
@@ -465,4 +469,12 @@ func TestJob_RunCloudRunWorker_ReportsARunNotStarted(t *testing.T) {
 
 		assert.False(t, run(t, errors.New("connection reset")))
 	})
+}
+
+func (m *mockCheckStatusRedis) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*pkglog.Log, string, error) {
+	return nil, cursor, nil
+}
+
+func (m *mockCheckStatusRedis) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
 }

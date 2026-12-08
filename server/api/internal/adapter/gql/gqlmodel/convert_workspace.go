@@ -3,6 +3,7 @@ package gqlmodel
 import (
 	"github.com/reearth/reearth-accounts/server/pkg/role"
 	accountsworkspace "github.com/reearth/reearth-accounts/server/pkg/workspace"
+	"github.com/samber/lo"
 )
 
 func ToWorkspace(t *accountsworkspace.Workspace) *Workspace {
@@ -30,6 +31,9 @@ func ToWorkspace(t *accountsworkspace.Workspace) *Workspace {
 		Name:     t.Name(),
 		Personal: t.IsPersonal(),
 		Members:  members,
+		Metadata: &WorkspaceMetadata{
+			PhotoURL: lo.EmptyableToPtr(t.Metadata().PhotoURL()),
+		},
 	}
 }
 

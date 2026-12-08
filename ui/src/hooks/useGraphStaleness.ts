@@ -1,33 +1,19 @@
 import { useEffect, useMemo, useRef } from "react";
 import type * as Y from "yjs";
 
-import { useDebugRunJob } from "@flow/lib/indexedDB";
+import { useJob } from "@flow/lib/gql/job";
+import { useDebugRunJob, useDebugRuns } from "@flow/lib/indexedDB";
+import { rebuildWorkflow } from "@flow/lib/yjs/conversions";
 import type { YEdgesMap, YNodesMap, YWorkflow } from "@flow/lib/yjs/types";
 import type { GraphSnapshot, JobState } from "@flow/stores";
 import { useCurrentProject } from "@flow/stores";
+import { sortedJsonStringify } from "@flow/utils/sortedJsonStringify";
 
-// Yjs Y.Map doesn't guarantee key insertion order, so we sort keys before
-// stringifying to ensure identical param objects always produce the same hash.
-function sortedJsonStringify(obj: unknown): string {
-  return JSON.stringify(obj, (_, value) => {
-    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      return Object.keys(value as object)
-        .sort()
-        .reduce(
-          (sorted: Record<string, unknown>, key) => {
-            sorted[key] = (value as Record<string, unknown>)[key];
-            return sorted;
-          },
-          {} as Record<string, unknown>,
-        );
-    }
-    return value;
-  });
-}
+import { runBaseline } from "./runBaseline";
 
 // Records the full graph state at a point in time — node param hashes,
 // topology (node/edge sets), and subworkflow boundary bridges.
-function captureSnapshot(yWorkflows: Y.Map<YWorkflow>): GraphSnapshot {
+export function captureSnapshot(yWorkflows: Y.Map<YWorkflow>): GraphSnapshot {
   const nodeHashes: GraphSnapshot["nodeHashes"] = {};
   const nodeIds: GraphSnapshot["nodeIds"] = {};
   const edgeSignatures: GraphSnapshot["edgeSignatures"] = {};
@@ -88,7 +74,10 @@ function captureSnapshot(yWorkflows: Y.Map<YWorkflow>): GraphSnapshot {
 
 // Short-circuits on first difference found — workflow set, node set,
 // edge topology, then individual node param hashes.
-function isSnapshotDifferent(a: GraphSnapshot, b: GraphSnapshot): boolean {
+export function isSnapshotDifferent(
+  a: GraphSnapshot,
+  b: GraphSnapshot,
+): boolean {
   const aWfIds = Object.keys(a.nodeIds).sort();
   const bWfIds = Object.keys(b.nodeIds).sort();
   if (JSON.stringify(aWfIds) !== JSON.stringify(bWfIds)) return true;
@@ -206,10 +195,9 @@ function bfsDownstream(
   return visited;
 }
 
-// Full snapshot diff used exclusively by the undo/redo handler.
-// Undo/redo doesn't produce granular Yjs events, so we compare the stored
-// run snapshot against the current state to recompute stale nodes from scratch.
-function computeStaleNodesFromDiff(
+// Recomputes stale nodes from scratch by comparing a run's snapshot with the
+// current state, for when there are no granular Yjs events to go on.
+export function computeStaleNodesFromDiff(
   snapshot: GraphSnapshot,
   current: GraphSnapshot,
   yWorkflows: Y.Map<YWorkflow>,
@@ -314,10 +302,25 @@ export default function useGraphStaleness({
 }) {
   const [currentProject] = useCurrentProject();
   const { debugJob, updateDebugJob } = useDebugRunJob(currentProject?.id);
+  const { ownRun } = useDebugRuns(currentProject?.id);
+
+  // A run this browser didn't start is measured from the workflow it ran,
+  // which has to be fetched before anything can be marked.
+  const awaitingBaseline =
+    !!debugJob && debugJob.jobId !== ownRun?.jobId && !debugJob.baseline;
+  const { useGetJobWorkflow } = useJob();
+  const { workflow, isError } = useGetJobWorkflow(
+    debugJob?.jobId,
+    awaitingBaseline,
+  );
+  // A workflow that can't be read, after the query's retries, is handled as
+  // one the server doesn't have.
+  const runWorkflow = isError ? null : workflow;
 
   const debugJobRef = useRef<JobState | undefined>(undefined);
   const updateDebugJobRef = useRef(updateDebugJob);
   const undoManagerRef = useRef(undoManager);
+  const awaitingBaselineRef = useRef(awaitingBaseline);
   // Cached so we don't rebuild the adjacency map on every param-only change event.
   // Invalidated whenever topology changes (edge/node add or delete) or on undo/redo.
   const adjacencyRef = useRef<Map<string, Set<string>> | null>(null);
@@ -328,9 +331,15 @@ export default function useGraphStaleness({
     debugJobRef.current = debugJob;
     updateDebugJobRef.current = updateDebugJob;
     undoManagerRef.current = undoManager;
+    awaitingBaselineRef.current = awaitingBaseline;
   });
 
   const prevJobIdRef = useRef<string | undefined>(undefined);
+  // The canvas when a run started elsewhere was opened, to fall back on if
+  // its workflow can't be read.
+  const openedSnapshotRef = useRef<
+    { jobId: string; snapshot: GraphSnapshot } | undefined
+  >(undefined);
 
   useEffect(() => {
     const jobId = debugJob?.jobId;
@@ -342,6 +351,13 @@ export default function useGraphStaleness({
 
     if (jobId === prevJobIdRef.current) return;
     prevJobIdRef.current = jobId;
+    if (awaitingBaselineRef.current) {
+      openedSnapshotRef.current = {
+        jobId,
+        snapshot: captureSnapshot(yWorkflows),
+      };
+      return;
+    }
 
     const existingSnapshot = debugJobRef.current?.graphSnapshot;
     const currentSnapshot = captureSnapshot(yWorkflows);
@@ -376,6 +392,33 @@ export default function useGraphStaleness({
     }));
   }, [debugJob?.jobId, yWorkflows]);
 
+  // Measures a run started elsewhere once its workflow arrives. With none to
+  // read, it is measured from the canvas as it was when the run was opened.
+  useEffect(() => {
+    const jobId = debugJob?.jobId;
+    if (!jobId || !awaitingBaseline || runWorkflow === undefined) return;
+
+    const currentSnapshot = captureSnapshot(yWorkflows);
+    const snapshot = runWorkflow
+      ? runBaseline(
+          runWorkflow,
+          currentSnapshot,
+          Array.from(yWorkflows.values()).map(rebuildWorkflow),
+        )
+      : openedSnapshotRef.current?.jobId === jobId
+        ? openedSnapshotRef.current.snapshot
+        : currentSnapshot;
+    const isRunStale = isSnapshotDifferent(snapshot, currentSnapshot);
+    patchRun(updateDebugJobRef.current, jobId, () => ({
+      baseline: runWorkflow ? "run" : "unavailable",
+      graphSnapshot: snapshot,
+      isRunStale,
+      staleNodeIds: isRunStale
+        ? computeStaleNodesFromDiff(snapshot, currentSnapshot, yWorkflows)
+        : [],
+    }));
+  }, [debugJob?.jobId, awaitingBaseline, runWorkflow, yWorkflows]);
+
   // Main staleness detector — listens to all Yjs graph changes via observeDeep.
   // On each relevant change, BFS downstream from the affected nodes and
   // accumulates into staleNodeIds.
@@ -384,7 +427,8 @@ export default function useGraphStaleness({
 
     const handleGraphChange = (events: Y.YEvent<any>[]) => {
       const job = debugJobRef.current;
-      if (!job?.jobId || !job.graphSnapshot) return;
+      if (!job?.jobId || !job.graphSnapshot || awaitingBaselineRef.current)
+        return;
 
       // Skip changes that originated from undo/redo — handled separately below.
       const um = undoManagerRef.current;
@@ -508,7 +552,8 @@ export default function useGraphStaleness({
 
     const handleUndoRedo = () => {
       const job = debugJobRef.current;
-      if (!job?.jobId || !job.graphSnapshot) return;
+      if (!job?.jobId || !job.graphSnapshot || awaitingBaselineRef.current)
+        return;
 
       adjacencyRef.current = null;
 
@@ -536,9 +581,10 @@ export default function useGraphStaleness({
     return () => undoManager.off("stack-item-popped", handleUndoRedo);
   }, [undoManager, yWorkflows]);
 
-  const staleIdsKey = debugJob?.isRunStale
-    ? (debugJob.staleNodeIds ?? []).slice().sort().join("\0")
-    : "";
+  const staleIdsKey =
+    !awaitingBaseline && debugJob?.isRunStale
+      ? (debugJob.staleNodeIds ?? []).slice().sort().join("\0")
+      : "";
 
   const staleNodeIds = useMemo(
     () =>

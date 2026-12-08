@@ -21,10 +21,14 @@ import {
   DEFAULT_ENTRY_GRAPH_ID,
   GLOBAL_HOT_KEYS,
 } from "@flow/global-constants";
-import { useFullscreen, useJobSubscriptionsSetup } from "@flow/hooks";
+import {
+  useFullscreen,
+  useJobStatusSync,
+  useJobSubscriptionsSetup,
+} from "@flow/hooks";
 import { useAuth } from "@flow/lib/auth";
 import { useT } from "@flow/lib/i18n";
-import { useDebugRunJob } from "@flow/lib/indexedDB";
+import { useDebugRuns } from "@flow/lib/indexedDB";
 import useYjsSetup from "@flow/lib/yjs/useYjsSetup";
 import { useCurrentProject } from "@flow/stores";
 
@@ -90,10 +94,16 @@ const EditorComponent = () => {
   });
 
   const [currentProject] = useCurrentProject();
-  const { debugJob } = useDebugRunJob(currentProject?.id);
-  const currentDebugJobId = debugJob?.jobId;
+  const { ownRun, activeJobId } = useDebugRuns(currentProject?.id);
 
-  useJobSubscriptionsSetup(accessToken, currentDebugJobId, currentProject?.id);
+  useJobSubscriptionsSetup(accessToken, activeJobId, currentProject?.id);
+  // The user's own run keeps its status current while another run is shown,
+  // since collaborators see that status.
+  useJobStatusSync(
+    accessToken,
+    ownRun?.jobId !== activeJobId ? ownRun?.jobId : undefined,
+    currentProject?.id,
+  );
 
   const {
     yWorkflows,

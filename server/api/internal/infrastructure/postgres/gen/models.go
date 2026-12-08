@@ -107,6 +107,7 @@ type Job struct {
 	NotifiedAt         *time.Time
 	ArtifactsPending   bool
 	NotifyClaimedUntil *time.Time
+	WorkflowUrl        *string
 }
 
 type JobCompleteEvent struct {
@@ -254,6 +255,16 @@ type Trigger struct {
 	LastRefusedAt         *time.Time
 	LastRefusalCode       *string
 	LastRefusalRetryUntil *time.Time
+}
+
+type ViewRenderClaim struct {
+	JobID   string
+	FileID  string
+	ViewKey string
+	// random per render; only the holder releases the claim
+	Holder    string
+	StartedAt time.Time
+	ExpiresAt time.Time
 }
 
 type WorkerConfig struct {
