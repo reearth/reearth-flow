@@ -80,6 +80,14 @@ impl DagExecutor {
         event_handlers: Vec<Arc<dyn EventHandler>>,
         executor_id: uuid::Uuid,
     ) -> Result<DagExecutorJoinHandle, ExecutionError> {
+        tracing::info!(
+            "Feature writer: {}",
+            if crate::feature_store::is_feature_writer_disabled() {
+                "disabled"
+            } else {
+                "enabled"
+            }
+        );
         // Construct execution dag.
         let mut execution_dag = ExecutionDag::new(
             self.builder_dag,

@@ -18,6 +18,10 @@ static FEATURE_WRITER_DISABLE: Lazy<bool> = Lazy::new(|| {
         .unwrap_or(false)
 });
 
+pub fn is_feature_writer_disabled() -> bool {
+    *FEATURE_WRITER_DISABLE
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FeatureWriterKey(pub(crate) Port, pub(crate) Port);
 
