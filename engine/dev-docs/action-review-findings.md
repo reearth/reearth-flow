@@ -2484,7 +2484,8 @@ audited `CityGML Writer` under a new name, with the same parameters, output and 
 `CityGML 3 Writer` writes CityGML 3.0 over the same sink, with the version fixed by the action
 rather than a parameter; it is refused at build without new-geometry. `CityGML Writer` stays
 registered and writes CityGML 2.0 exactly as `CityGML 2 Writer` does, so saved workflows keep
-running, and it leaves the palette as `CityGML Reader` did.
+running, and it leaves the palette as `CityGML Reader` did. The CityGML 3 Writer's 3.0 path was
+reviewed engine-side in #2872's review rounds, which is what counts it as audited.
 
 **Bucket arithmetic.** The palette loses `CityGML Writer` and gains the two version writers, so
 exposed and audited rises from 89 to 90 and the palette from 114 to 115 (Output 13 to 14). No

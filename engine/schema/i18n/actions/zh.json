@@ -1204,7 +1204,7 @@
     },
     {
       "name": "CityGML 3 Writer",
-      "description": "将要素写入一个或多个CityGML 3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:storeysAboveGround）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，不带前缀的属性以及ADE Schemas中未列出的ADE（如uro:）的属性不会写出。此预览版不写出外观、点云和地形，并对每一项发出警告；若顶层对象本身或嵌套在其中的对象的类、直接属性、几何属性、外部引用或地址属于CityGML 2.0内容，则不写出整个顶层对象并发出警告；其他嵌套的2.0内容尚无法检测，因此请先转换2.0数据，例如使用citygml-tools upgrade。",
+      "description": "将要素写入CityGML 3.0文件或包含这些文件的zip压缩包，带前缀的属性写为CityGML属性，嵌套对象写在其父对象之下。此预览版不写出外观、点云和地形，也不写出类、属性、几何、外部引用或地址（包括嵌套对象的）属于CityGML 2.0内容的顶层对象，并对每一项发出警告；其他嵌套的2.0内容尚无法检测，因此请先转换2.0数据，例如使用citygml-tools upgrade。",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",

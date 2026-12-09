@@ -1145,7 +1145,7 @@ impl CityGmlWriterFactory {
 /// the CityGML Writer.
 const CITYGML_2_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
 
-const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:storeysAboveGround in schema order and nested city objects such as boundary surfaces under their parents, leaving out attributes without a prefix and properties of an ADE such as uro: that ADE Schemas does not list. This preview leaves out appearances, point clouds and terrain with a warning each, and a whole top-level object with a warning when its class, a direct property, a geometry property, an external reference or an address, or that of an object nested in it, is CityGML 2.0 content, while other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.";
+const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry, external references or address, or a nested object's, are CityGML 2.0 content, each with a warning; other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.";
 
 const LEGACY_WRITER_DESCRIPTION: &str = "Writes features to CityGML 2.0 files, or to a zip archive of them, the same as the CityGML 2 Writer; new workflows should use the CityGML 2 Writer or the CityGML 3 Writer.";
 
@@ -1723,6 +1723,7 @@ fn build_lod_mask(
     }
 }
 
+// Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
 /// # CityGmlWriter Parameters
 ///
 /// Configuration for writing features to CityGML 2.0 files.
@@ -1740,6 +1741,7 @@ pub struct CityGmlWriterParam {
     /// Whether to indent the output for readability. Defaults to true.
     #[serde(default = "default_pretty_print")]
     pub pretty_print: Option<bool>,
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
     /// # LOD Filter
     /// Levels of detail to write, each from 0 to 4, such as [0, 1, 2]. Every level is written when this is empty or left out.
     #[serde(default)]
@@ -1753,6 +1755,7 @@ pub struct CityGmlWriterParam {
     /// Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name.
     #[serde(default)]
     pub attribute_keys: Option<AttributeKeys>,
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
     /// # ADE Schemas
     /// Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericCityObject`, and the objects nested in it as top-level objects.
     #[serde(default)]
@@ -1764,6 +1767,7 @@ pub struct CityGmlWriterParam {
 #[derive(Serialize, Deserialize, Debug, Clone, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdeSchema {
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
     /// # Prefix
     /// Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix.
     pub prefix: String,
