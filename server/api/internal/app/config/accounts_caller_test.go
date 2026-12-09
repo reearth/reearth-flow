@@ -26,6 +26,7 @@ func callerConfig(t *testing.T) *Config {
 		AccountsApiAudience:  "https://accounts.example/",
 		AccountsApiClientID:  "flow-api",
 		AccountsApiTokenURL:  "https://idp.example/oauth/token",
+		AccountsApiHost:      "https://accounts.example",
 		AccountsApiClientKey: rsaKeyPEM(t, 2048),
 	}
 }
@@ -75,6 +76,21 @@ func TestAccountsServiceCaller_TokenURLMustBeHTTPSOutsideDev(t *testing.T) {
 	c.Dev = true
 	_, err := c.AccountsServiceCaller()
 	assert.NoError(t, err, "dev may use a local http token endpoint")
+}
+
+func TestAccountsServiceCaller_AccountsHostMustBeHTTPSOutsideDev(t *testing.T) {
+	t.Parallel()
+
+	c := callerConfig(t)
+	c.AccountsApiHost = "http://accounts.example"
+	_, err := c.AccountsServiceCaller()
+	assert.ErrorContains(t, err, "REEARTH_ACCOUNTS_API_HOST")
+
+	c = callerConfig(t)
+	c.AccountsApiHost = "http://localhost:8090"
+	c.Dev = true
+	_, err = c.AccountsServiceCaller()
+	assert.NoError(t, err, "dev may call a local http accounts API")
 }
 
 func TestAccountsServiceCaller_RejectsAnUnusableKeyWithoutEchoingIt(t *testing.T) {

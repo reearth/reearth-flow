@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -36,7 +35,10 @@ func (c *Config) AccountsServiceCaller() (*servicetoken.Config, error) {
 		return nil, fmt.Errorf("accounts service caller: set all four REEARTH_ACCOUNTS_API_* client variables or none; missing %s", strings.Join(missing, ", "))
 	}
 
-	if err := checkTokenURL(c.AccountsApiTokenURL, c.Dev); err != nil {
+	if err := checkHTTPS("REEARTH_ACCOUNTS_API_TOKEN_URL", c.AccountsApiTokenURL, c.Dev); err != nil {
+		return nil, err
+	}
+	if err := checkHTTPS("REEARTH_ACCOUNTS_API_HOST", c.AccountsApiHost, c.Dev); err != nil {
 		return nil, err
 	}
 	key, err := servicetoken.ParsePrivateKeyPEM([]byte(c.AccountsApiClientKey))
@@ -51,15 +53,10 @@ func (c *Config) AccountsServiceCaller() (*servicetoken.Config, error) {
 	}, nil
 }
 
-var errTokenURL = errors.New("accounts service caller: REEARTH_ACCOUNTS_API_TOKEN_URL must be an absolute https URL (http is allowed only in dev)")
-
-func checkTokenURL(raw string, dev bool) error {
+func checkHTTPS(name, raw string, dev bool) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return errTokenURL
-	}
-	if u.Scheme == "https" || (dev && u.Scheme == "http") {
+	if err == nil && u.Host != "" && (u.Scheme == "https" || (dev && u.Scheme == "http")) {
 		return nil
 	}
-	return errTokenURL
+	return fmt.Errorf("accounts service caller: %s must be an absolute https URL (http is allowed only in dev)", name)
 }
