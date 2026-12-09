@@ -41,7 +41,7 @@ mod tests {
         }
         assert_eq!(
             ErrorCode::ALL.len(),
-            85,
+            86,
             "update this count when adding registry codes"
         );
     }

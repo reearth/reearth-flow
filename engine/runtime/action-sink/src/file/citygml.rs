@@ -9,6 +9,8 @@ pub mod placement;
 pub mod properties;
 /// Writing one `gml:Polygon` once and referencing it everywhere else.
 pub mod shared;
+/// Telling CityGML 2.0 content apart, which a 3.0 write leaves out.
+mod v2_content;
 /// The tables that differ between CityGML versions.
 mod version;
 pub mod writer;
@@ -69,6 +71,7 @@ use model::{
 };
 use placement::Placed;
 use properties::{Skip, XmlProperty};
+use v2_content::V2Names;
 use writer::CityGmlXmlWriter;
 
 /// Whether `code` says why a feature was not written, so it is reported even
@@ -262,8 +265,19 @@ pub fn write_citygml_documents(
     // reported once each after every document is written.
     let mut not_yet_written_in_3_0: BTreeSet<usize> = BTreeSet::new();
     let writes_appearance = writer::writes_appearance(prefixes);
+    // A 3.0 write leaves out every tree holding CityGML 2.0 content. A feature
+    // is marked by its own class and property names, before an unresolved class
+    // becomes the generic one.
+    let v2_names = match prefixes.version() {
+        CityGmlVersion::V2 => None,
+        CityGmlVersion::V3 => Some(V2Names::new()?),
+    };
+    let mut marked = vec![false; features.len()];
 
     for (source, feature) in features.iter().enumerate() {
+        if let Some(names) = &v2_names {
+            marked[source] = holds_2_0_names(names, feature, keys, &excluded);
+        }
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
         if prefixes.version() == CityGmlVersion::V3
             && object
@@ -332,7 +346,16 @@ pub fn write_citygml_documents(
     }
 
     let unplaced: Vec<bool> = document_of.iter().map(Option::is_none).collect();
-    let joined = hierarchy::join(objects, schema, prefixes, &unplaced);
+    let mut joined = hierarchy::join(objects, schema, prefixes, &unplaced);
+    // Taken out before anything else looks at them, so a tree left out as 2.0
+    // content is reported as that and nothing else.
+    let mut left_out_2_0: Vec<TopLevel> = Vec::new();
+    if let Some(names) = &v2_names {
+        let top = std::mem::take(&mut joined.top);
+        (left_out_2_0, joined.top) = top
+            .into_iter()
+            .partition(|tree| names.tree_holds_2_0_content(&tree.object, &marked));
+    }
     // Terrain that cannot be written is rejected here, before the gate below
     // decides which trees have geometry and whether there is a document.
     #[cfg(feature = "new-geometry")]
@@ -359,12 +382,33 @@ pub fn write_citygml_documents(
         written[tree.object.source] = true;
         trees.push(tree);
     }
+    // The features only a tree left out as 2.0 content holds, which report
+    // nothing else.
+    let mut only_2_0 = vec![false; features.len()];
+    for tree in &left_out_2_0 {
+        for &source in &tree.roots {
+            only_2_0[source] = true;
+        }
+        for_each_object(&tree.object, &mut |object| only_2_0[object.source] = true);
+    }
+    for (only, written) in only_2_0.iter_mut().zip(&written) {
+        *only &= !written;
+    }
+    not_yet_written_in_3_0.retain(|&source| !only_2_0[source]);
 
     if let Some(diagnostics) = diagnostics {
         for (source, code) in joined.reports {
             feature_codes[source].insert(code);
         }
+        let roots_2_0: BTreeSet<usize> =
+            left_out_2_0.iter().map(|tree| tree.object.source).collect();
+        for source in roots_2_0 {
+            diagnostics.report_warn(ErrorCode::CitygmlV2ContentInV3, Some(features[source].id));
+        }
         for (source, (feature, codes)) in features.iter().zip(feature_codes).enumerate() {
+            if only_2_0[source] {
+                continue;
+            }
             // A feature left out whole as a copy is reported as that, and
             // nothing else: what it holds is written with the first copy. One
             // that only lost a nested copy is still reported when it is not
@@ -392,29 +436,49 @@ pub fn write_citygml_documents(
         }
     }
 
+    // A tree left out as 2.0 content still reaches its document, so the
+    // document is written without it exactly when it would be written with it.
+    let left_out_2_0: Vec<TopLevel> = left_out_2_0
+        .into_iter()
+        .filter(|tree| tree.orphan || tree.object.has_geometry())
+        .collect();
     // Each tree goes to the document its owner was given: a top-level
     // feature's tree with the features joined into it, and an orphan with the
     // tree its feature was joined into, however deep.
     let owner = hierarchy::owners(
         trees
             .iter()
+            .chain(&left_out_2_0)
             .map(|tree| (tree.object.source, tree.roots.as_slice())),
         features.len(),
     );
     let mut documents: Vec<Vec<TopLevel>> = destinations.iter().map(|_| Vec::new()).collect();
+    let mut receives = vec![false; destinations.len()];
     let mut reported = vec![false; features.len()];
-    for tree in trees {
-        let root = owner[tree.object.source];
+    let mut place = |source: usize| -> Result<Option<usize>, SinkError> {
+        let root = owner[source];
         match document_of[root] {
-            Some(document) => documents[document].push(tree),
-            None if !reported[root] => {
-                reported[root] = true;
-                events.unplaced(root)?;
+            Some(document) => {
+                receives[document] = true;
+                Ok(Some(document))
             }
-            None => {}
+            None => {
+                if !reported[root] {
+                    reported[root] = true;
+                    events.unplaced(root)?;
+                }
+                Ok(None)
+            }
+        }
+    };
+    for tree in trees {
+        if let Some(document) = place(tree.object.source)? {
+            documents[document].push(tree);
         }
     }
-    let receives: Vec<bool> = documents.iter().map(|trees| !trees.is_empty()).collect();
+    for tree in &left_out_2_0 {
+        place(tree.object.source)?;
+    }
     events.assigned(&receives)?;
 
     // Indexed by feature, which is each object's source.
@@ -440,7 +504,7 @@ pub fn write_citygml_documents(
     for (document, (destination, trees)) in destinations.iter().zip(documents).enumerate() {
         // Every feature given this document was filtered out, held nothing
         // writable or was joined into another document's tree: no document.
-        if trees.is_empty() {
+        if !receives[document] {
             events.done(document)?;
             continue;
         }
@@ -613,14 +677,7 @@ fn place_properties(
     codes: &mut HashSet<ErrorCode>,
 ) -> FeatureProperties {
     let no_attributes = Attributes::new();
-    let source = match &keys.city_gml_attributes {
-        None => feature.attributes.as_ref(),
-        // A configured map that is missing, or is not a map, holds no properties.
-        Some(key) => match feature.get(key) {
-            Some(AttributeValue::Map(map)) => map,
-            _ => &no_attributes,
-        },
-    };
+    let source = own_properties(feature, keys).unwrap_or(&no_attributes);
     let converted = properties::from_attributes(source, excluded, prefixes, &|prefix, local| {
         placement::is_geometry_property(schema, prefixes, &class.element, prefix, local)
     });
@@ -698,6 +755,47 @@ fn place_properties(
         referenced,
         data_owners,
         code_spaces: converted.code_spaces,
+    }
+}
+
+/// The map `feature` keeps its CityGML properties in. A configured map that is
+/// missing, or is not a map, holds none.
+fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a Attributes> {
+    match &keys.city_gml_attributes {
+        None => Some(feature.attributes.as_ref()),
+        Some(key) => match feature.get(key) {
+            Some(AttributeValue::Map(map)) => Some(map),
+            _ => None,
+        },
+    }
+}
+
+/// Whether `feature`'s class, or one of its own property names, is one only
+/// CityGML 2.0 has.
+fn holds_2_0_names(
+    names: &V2Names,
+    feature: &Feature,
+    keys: &ResolvedKeys,
+    excluded: &HashSet<&str>,
+) -> bool {
+    let class = feature
+        .get(keys.feature_type.as_str())
+        .and_then(|value| value.as_string());
+    let properties = own_properties(feature, keys)
+        .into_iter()
+        .flat_map(|attributes| attributes.keys())
+        .map(|key| key.as_str())
+        .filter(|key| !excluded.contains(key));
+    !names
+        .names_only_in_2_0(class.as_deref(), properties)
+        .is_empty()
+}
+
+/// Call `f` on `object` and every object nested in it, parents first.
+fn for_each_object(object: &ObjectNode, f: &mut impl FnMut(&ObjectNode)) {
+    f(object);
+    for nested in &object.children {
+        for_each_object(&nested.object, f);
     }
 }
 
@@ -4696,24 +4794,37 @@ mod hierarchy_tests {
 
     #[test]
     fn a_group_under_3_0_writes_no_group_markup() {
-        // The group fixture from a_group_listed_before_its_building_leaves_the_room_in_the_building.
-        let gml = format!(
-            r##"{header}<grp:CityObjectGroup gml:id="g1"><gml:name>floor</gml:name>
-<grp:groupMember xlink:href="#r1"/>
+        // The 3.0 shape of the group fixture from
+        // a_group_listed_before_its_building_leaves_the_room_in_the_building.
+        let surface = |property: &str, z: u32| {
+            format!(
+                "<core:{property}><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
+                 <gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList>\
+                 </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:{property}>"
+            )
+        };
+        let gml = citygml3(&format!(
+            r##"<core:cityObjectMember><grp:CityObjectGroup gml:id="g1"><gml:name>floor</gml:name>
+<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>
 <grp:parent xlink:href="#b1"/>
 </grp:CityObjectGroup></core:cityObjectMember>
 <core:cityObjectMember><bldg:Building gml:id="b1">{own}
-<bldg:interiorRoom><bldg:Room gml:id="r1"><bldg:function>office</bldg:function>{room}</bldg:Room></bldg:interiorRoom>
-</bldg:Building>{FOOTER}"##,
-            header = header_with_groups(),
+<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1"><bldg:function>office</bldg:function>{room}</bldg:BuildingRoom></bldg:buildingRoom>
+</bldg:Building></core:cityObjectMember>"##,
             own = surface("lod2MultiSurface", 0),
-            room = surface("lod4MultiSurface", 1),
+            room = surface("lod3MultiSurface", 1),
+        ))
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/3.0" xmlns:gml="#,
         );
-        let features = read(&[("group.gml", &gml)], &[], true, None);
+        let features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
 
-        let (xml, _) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
 
         assert!(!xml.contains("grp:"), "{xml}");
+        assert!(xml.contains(r#"<bldg:Building gml:id="b1">"#), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
     }
 
     #[test]
@@ -4722,6 +4833,100 @@ mod hierarchy_tests {
 
         assert!(xml.contains("<app:appearanceMember>"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+    }
+
+    const SHARED_GEOMETRY: &str =
+        include_str!("../../../../testing/data/testcases/citygml_writer/shared_geometry/input.gml");
+
+    /// A CityGML 2.0 building whose only geometry is an LOD 0 roof edge.
+    const ROOF_EDGE_ONLY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml" xmlns:core="http://www.opengis.net/citygml/2.0" xmlns:bldg="http://www.opengis.net/citygml/building/2.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><bldg:Building gml:id="re1"><bldg:lod0RoofEdge><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></bldg:lod0RoofEdge></bldg:Building></core:cityObjectMember>
+</core:CityModel>
+"#;
+
+    /// The id of the one feature nested in no other.
+    fn root_id(features: &[Feature]) -> String {
+        let roots: Vec<String> = features
+            .iter()
+            .filter(|feature| {
+                feature
+                    .get(reearth_flow_types::CITYGML_PARENT_GML_ID_KEY)
+                    .is_none()
+            })
+            .map(|feature| feature.id.to_string())
+            .collect();
+        assert_eq!(roots.len(), 1, "{roots:?}");
+        roots.into_iter().next().unwrap()
+    }
+
+    /// One LOD 0 triangle with no class and one unprefixed attribute, as a
+    /// workflow authors it.
+    fn authored_polygon() -> Feature {
+        use super::converter::tests::fixture::{crs, feature, member_attrs, triangle};
+        use reearth_flow_types::AttributeValue;
+
+        let mut polygon = feature(vec![(
+            member_attrs(Some(0), None),
+            triangle(crs(6697), 0.0),
+        )]);
+        polygon.insert("height", AttributeValue::Number(12.into()));
+        polygon
+    }
+
+    #[test]
+    fn a_2_0_building_under_3_0_is_left_out_whole_and_warns() {
+        let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
+        let root = root_id(&features);
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("bldg:") && !xml.contains("con:"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [root]
+        );
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+    }
+
+    #[test]
+    fn a_3_0_object_beside_a_2_0_one_is_still_written() {
+        let mut features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
+        features.extend(one_lod2_building());
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+    }
+
+    #[test]
+    fn a_2_0_roof_edge_alone_marks_the_building() {
+        let features = read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None);
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("lod0MultiSurface"), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+    }
+
+    #[test]
+    fn an_authored_feature_with_no_class_is_not_2_0_content() {
+        let (xml, diagnostics) = write(vec![authored_polygon()], json!({"citygmlVersion": "3.0"}));
+
+        assert!(xml.contains("<gen:GenericOccupiedSpace"), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
+    }
+
+    #[test]
+    fn under_2_0_the_same_building_is_written_and_nothing_is_reported() {
+        let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
+
+        let (xml, diagnostics) = write(features, json!({}));
+
+        assert!(xml.contains("<bldg:Building "), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
     }
 
     /// The ids of the features `code` was reported for.

@@ -163,6 +163,13 @@ message = "left content out of a CityGML 3.0 document because this writer does n
 help = "CityGML 3.0 output is a preview: appearances, point clouds and terrain are not written in 3.0 yet, so they were skipped and the rest of the feature written. Choose CityGML 2.0 to keep them."
 
 [[codes]]
+code = "citygml.v2_content_in_v3"
+category = "schema"
+default_disposition = "warn_drop"
+message = "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content"
+help = "The CityGML Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade or FME, or choose CityGML 2.0 output."
+
+[[codes]]
 code = "citygml.invalid_output_path"
 category = "config"
 default_disposition = "fatal"
