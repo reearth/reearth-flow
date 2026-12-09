@@ -184,6 +184,42 @@ func toTriggerVariables(params []*parameter.Parameter, vars []variable.Variable)
 	return res
 }
 
+// toProjectVariables lists a project's variables in canvas order. A value the
+// usecase withheld stays unset.
+func toProjectVariables(params *parameter.ParameterList) []*flowv1.ProjectVariable {
+	if params == nil {
+		return []*flowv1.ProjectVariable{}
+	}
+	sorted := make([]*parameter.Parameter, 0, params.Len())
+	for _, p := range *params {
+		if p != nil {
+			sorted = append(sorted, p)
+		}
+	}
+	slices.SortStableFunc(sorted, func(a, b *parameter.Parameter) int { return a.Index() - b.Index() })
+
+	res := make([]*flowv1.ProjectVariable, 0, len(sorted))
+	for _, p := range sorted {
+		v := &flowv1.ProjectVariable{
+			Id:       p.ID().String(),
+			Name:     p.Name(),
+			Type:     toVariableType(p.Type()),
+			Required: p.Required(),
+			Public:   p.Public(),
+		}
+		if def := p.DefaultValue(); def != nil {
+			if pv, err := structpb.NewValue(normalizeForStruct(def)); err == nil {
+				v.DefaultValue = pv
+			}
+		}
+		if p.Type() == parameter.TypeChoice {
+			v.Choices = choicesOf(p.Config())
+		}
+		res = append(res, v)
+	}
+	return res
+}
+
 // normalizeForStruct converts typed slices and maps into types structpb accepts.
 func normalizeForStruct(v any) any {
 	switch x := v.(type) {

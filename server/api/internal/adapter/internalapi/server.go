@@ -233,6 +233,18 @@ func (s *Server) SetProjectStar(ctx context.Context, req *flowv1.SetProjectStarR
 	return &flowv1.SetProjectStarResponse{Project: toProject(ctx, updated)}, nil
 }
 
+func (s *Server) ListProjectVariables(ctx context.Context, req *flowv1.ListProjectVariablesRequest) (*flowv1.ListProjectVariablesResponse, error) {
+	p, err := findProject(ctx, req.GetProject())
+	if err != nil {
+		return nil, err
+	}
+	params, err := adapter.Usecases(ctx).Parameter.FetchViewableByProject(ctx, p.ID())
+	if err != nil {
+		return nil, toStatus(ctx, err)
+	}
+	return &flowv1.ListProjectVariablesResponse{Variables: toProjectVariables(params)}, nil
+}
+
 // findProject returns the project the caller may see, and NOT_FOUND for one
 // they may not, before any other check runs. Every project RPC goes through
 // it, so none of them reveals whether a hidden project exists.

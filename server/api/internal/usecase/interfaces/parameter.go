@@ -52,6 +52,10 @@ type Parameter interface {
 	Fetch(context.Context, id.ParameterIDList) (*parameter.ParameterList, error)
 	FetchByProject(context.Context, id.ProjectID) (*parameter.ParameterList, error)
 	FetchByProjects(context.Context, []id.ProjectID) (map[id.ProjectID]*parameter.ParameterList, error)
+	// FetchViewableByProject returns a project's variables to anyone who may
+	// see the project, withholding the values of a public project's private
+	// variables. A project the caller may not see is rerror.ErrNotFound.
+	FetchViewableByProject(context.Context, id.ProjectID) (*parameter.ParameterList, error)
 	RemoveParameter(context.Context, id.ParameterID) (id.ParameterID, error)
 	RemoveParameters(context.Context, id.ParameterIDList) (id.ParameterIDList, error)
 	UpdateParameterOrder(context.Context, UpdateParameterOrderParam) (*parameter.ParameterList, error)
