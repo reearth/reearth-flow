@@ -17,8 +17,8 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+      - uses: actions/checkout@v4.3.1
+      - uses: dtolnay/rust-toolchain@1.99
         with:
           components: clippy, rustfmt
       - name: Install Protocol Buffers Compiler
@@ -34,7 +34,7 @@ jobs:
           workspaces: server/websocket
           shared-key: "websocket-ci"
       - name: Install required tools
-        uses: taiki-e/install-action@74e87cbfa15a59692b158178d8905a61bf6fca95 # v2.75.20
+        uses: taiki-e/install-action@v2.75.20
         with:
           tool: taplo-cli,cargo-make
       - name: Check
