@@ -144,11 +144,20 @@ impl Glb {
     }
 
     /// The material's base color, with its texture decoded once per GLB image.
+    /// Only opaque materials are supported.
     fn material(
         &self,
         material: &gltf::Material,
         images: &mut HashMap<usize, Arc<RgbaImage>>,
     ) -> Result<Material, String> {
+        if material.alpha_mode() != gltf::material::AlphaMode::Opaque {
+            return Err(format!(
+                "{:?}: material {:?} has alpha mode {:?}; only OPAQUE is supported",
+                self.path,
+                material.index(),
+                material.alpha_mode()
+            ));
+        }
         let pbr = material.pbr_metallic_roughness();
         let texture = match pbr.base_color_texture() {
             None => None,
