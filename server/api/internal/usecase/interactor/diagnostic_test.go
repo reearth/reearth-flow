@@ -558,13 +558,13 @@ type artifactFileMock struct {
 	readCalls int
 }
 
-func (m *artifactFileMock) ReadArtifact(ctx context.Context, name string) (io.ReadCloser, error) {
+func (m *artifactFileMock) ReadArtifact(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	m.readCalls++
 	m.lastName = name
 	if m.payload == nil {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
-	return io.NopCloser(bytes.NewReader(m.payload)), nil
+	return io.NopCloser(bytes.NewReader(m.payload)), int64(len(m.payload)), nil
 }
 
 func TestNodeDiagnostics_ArtifactFallback(t *testing.T) {
@@ -636,4 +636,12 @@ func TestNodeDiagnostics_ArtifactFallback(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Empty(t, got)
 	})
+}
+
+func (m *mockDiagnosticsRedis) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*log.Log, string, error) {
+	return nil, cursor, nil
+}
+
+func (m *mockDiagnosticsRedis) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
 }

@@ -25,6 +25,10 @@ type JobCompleteEvent struct {
 type LiveStore interface {
 	GetLogs(ctx context.Context, since time.Time, until time.Time, jobID id.JobID) ([]*log.Log, error)
 	GetUserFacingLogs(ctx context.Context, since time.Time, until time.Time, jobID id.JobID) ([]*userfacinglog.UserFacingLog, error)
+	// ReadLogsAfter and ReadUserFacingLogsAfter return a job's entries stored after cursor, in storage order,
+	// and the cursor to pass next. "" reads from the start; the cursor is opaque to callers.
+	ReadLogsAfter(ctx context.Context, jobID id.JobID, cursor string) ([]*log.Log, string, error)
+	ReadUserFacingLogsAfter(ctx context.Context, jobID id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error)
 	GetJobCompleteEvent(ctx context.Context, jobID id.JobID) (*JobCompleteEvent, error)
 	DeleteJobCompleteEvent(ctx context.Context, jobID id.JobID) error
 	// Both return (nil, nil) for a missing key rather than an error.

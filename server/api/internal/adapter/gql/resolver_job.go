@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/reearth/reearth-flow/api/internal/adapter/gql/gqlmodel"
+	"github.com/reearth/reearth-flow/api/pkg/id"
 )
 
 type jobResolver struct{ *Resolver }
@@ -42,4 +43,16 @@ func (r *jobResolver) DroppedEventCount(ctx context.Context, obj *gqlmodel.Job) 
 
 func (r *jobResolver) NodeDiagnostics(ctx context.Context, obj *gqlmodel.Job, nodeID string) ([]*gqlmodel.Diagnostic, error) {
 	return loaders(ctx).Diagnostic.GetNodeDiagnostics(ctx, obj.ID, nodeID)
+}
+
+func (r *jobResolver) Workflow(ctx context.Context, obj *gqlmodel.Job) (gqlmodel.JSON, error) {
+	jid, err := id.JobIDFrom(string(obj.ID))
+	if err != nil {
+		return nil, err
+	}
+	wf, err := usecases(ctx).Job.FindWorkflow(ctx, jid)
+	if err != nil || wf == nil {
+		return nil, err
+	}
+	return gqlmodel.JSON(wf), nil
 }
