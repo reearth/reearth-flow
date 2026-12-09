@@ -810,7 +810,7 @@
   "We recommend selecting a license to define how others can use your work and ensure your rights as the creator are protected. You can also create a custom license later from Edit Details.": "",
   "Couldn't load that license template. Please try again.": "",
   "Describe this project. Markdown is supported.": "",
-  "Filled in from the project name. If left empty, the default alias, p- followed by the project ID, is used.": "",
+  "Required. Filled in from the project name: 5 to 32 letters, numbers, hyphens (-) or underscores (_).": "",
   "5 to 32 letters, numbers, hyphens (-) or underscores (_), unique in this workspace. The default is {{alias}}.": "",
   "Checking availability...": "",
   "Available": "",
