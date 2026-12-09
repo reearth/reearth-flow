@@ -27,8 +27,8 @@ export type ProjectFormValues = {
 };
 
 export type AliasStatus =
-  // Creating with no alias: the server assigns p-<project ID>.
-  | { kind: "default" }
+  // Creating with no alias yet: one must be entered before submitting.
+  | { kind: "required" }
   | { kind: "unchanged" }
   | { kind: "invalid"; message: string }
   | { kind: "checking" }
@@ -52,7 +52,7 @@ const initialValues = (project?: Project): ProjectFormValues => ({
 /**
  * The alias a new project's name suggests: each space becomes a dash and
  * anything an alias cannot hold is dropped. Empty when what is left is not a
- * usable alias, so the server's default applies instead.
+ * usable alias, so the user has to enter one.
  */
 export const aliasFromName = (name: string): string => {
   const alias = name
@@ -201,7 +201,7 @@ export default ({
   );
 
   const aliasStatus: AliasStatus = (() => {
-    if (!project && alias === "") return { kind: "default" };
+    if (!project && alias === "") return { kind: "required" };
     if (!aliasChanged) return { kind: "unchanged" };
     if (localAliasError) return { kind: "invalid", message: localAliasError };
     if (!shouldCheckAlias) return { kind: "checking" };
@@ -211,9 +211,7 @@ export default ({
   })();
 
   const aliasReady =
-    aliasStatus.kind === "default" ||
-    aliasStatus.kind === "unchanged" ||
-    aliasStatus.kind === "available";
+    aliasStatus.kind === "unchanged" || aliasStatus.kind === "available";
 
   // Visibility
 
@@ -241,8 +239,7 @@ export default ({
     workspaceId: createIn,
     name: values.name,
     description: values.description,
-    // Left out, the server assigns the default alias.
-    alias: alias || undefined,
+    alias,
     visibility: toGqlProjectVisibility(values.visibility),
     readme: values.readme || undefined,
     license: values.license || undefined,

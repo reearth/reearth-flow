@@ -75,6 +75,14 @@ workflows:
         - 'golangci/golangci-lint-action@v8.0.0'
         - 'step-security/harden-runner@v2.16.1'
         - 'step-security/harden-runner@v2.21.1'
+    '.github/workflows/ci_engine.yml':
+        - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
+        - 'actions/checkout@v4.3.1'
+        - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+        - 'dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8'
+        - 'step-security/harden-runner@v2.16.1'
+        - 'swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32'
+        - 'taiki-e/install-action@74e87cbfa15a59692b158178d8905a61bf6fca95'
     '.github/workflows/ci_policies.yml':
         - 'actions/checkout@v4.3.1'
         - 'actions/setup-go@v5.6.0'
@@ -143,6 +151,11 @@ dependencies:
         commit: 'sha1-16499b5e05bf2e26879000db0c1d13f7e13fa3af'
         owner_id: 55226457
         repo_id: 208060770
+    'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae':
+        ref: 'v5.0.5'
+        commit: 'sha1-27d5ce7f107fe9357f9df03efb73ab90386fccae'
+        owner_id: 44036562
+        repo_id: 215566462
     'actions/cache@v4.3.0':
         ref: 'v4.3.0'
         commit: 'sha1-0057852bfaa89a56745cba8c7296529d2fc39830'
@@ -163,6 +176,11 @@ dependencies:
         commit: 'sha1-08c6903cd8c0fde910a37f88322edcfb5dd907a8'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc':
+        ref: 'v3.4.0'
+        commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+        owner_id: 44036562
+        repo_id: 642580244
     'actions/create-github-app-token@v3.4.0':
         ref: 'v3.4.0'
         commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
@@ -273,6 +291,11 @@ dependencies:
         commit: 'sha1-c7c53464625b32c7a7e944ae62b3e17d2b600130'
         owner_id: 5429470
         repo_id: 288487894
+    'dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8':
+        ref: '1.99'
+        commit: 'sha1-263313d2989f864a2b8613f97277288638e7d8f8'
+        owner_id: 1940490
+        repo_id: 260749683
     'golangci/golangci-lint-action@v8.0.0':
         ref: 'v8.0.0'
         commit: 'sha1-4afd733a84b1f43292c63897423277bb7f4313a9'
@@ -357,6 +380,16 @@ dependencies:
         commit: 'sha1-e14015d583714f6e62063499dc959a02595150a1'
         owner_id: 88700172
         repo_id: 422287306
+    'swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32':
+        ref: 'master'
+        commit: 'sha1-e18b497796c12c097a38f9edb9d0641fb99eee32'
+        owner_id: 580492
+        repo_id: 298565987
+    'taiki-e/install-action@74e87cbfa15a59692b158178d8905a61bf6fca95':
+        ref: 'v2.75.20'
+        commit: 'sha1-74e87cbfa15a59692b158178d8905a61bf6fca95'
+        owner_id: 43724913
+        repo_id: 442947557
     'toshimaru/auto-author-assign@v2.1.0':
         ref: 'v2.1.0'
         commit: 'sha1-ebd30f10fb56e46eb0759a14951f36991426fed0'
