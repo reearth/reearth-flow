@@ -45,7 +45,8 @@ var baseActions = map[string]bool{
 	"SQL Reader":          true,
 	// Output
 	"Cesium 3D Tiles Writer": true,
-	"CityGML Writer":         true,
+	"CityGML 2 Writer":       true,
+	"CityGML 3 Writer":       true,
 	"CSV Writer":             true,
 	"CZML Writer":            true,
 	"Echo Sink":              true,
