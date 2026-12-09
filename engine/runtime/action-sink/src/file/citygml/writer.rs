@@ -256,7 +256,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     ///
     /// `appearances` is indexed by [`ObjectNode::source`]: an object's
     /// surfaces resolve against its own source's palettes, and each source
-    /// gets its own `app:appearanceMember`, in the order its objects are
+    /// gets its own appearance member, in the order its objects are
     /// first met.
     pub fn write_object_tree(
         &mut self,
@@ -315,7 +315,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         self.shared = SharedSurfaces::default();
 
-        // Appearance is written at CityModel level, as `app:appearanceMember`.
+        // Appearance is written at CityModel level, in an appearance member.
         for (source, surfaces) in tree.surfaces {
             if surfaces.is_empty() {
                 continue;
@@ -661,7 +661,8 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     }
 
     /// One shell of a solid: `wrapper` (`gml:exterior` or `gml:interior`)
-    /// around the `gml:CompositeSurface` of the shell's faces.
+    /// around the element holding its faces, `gml:CompositeSurface` in
+    /// CityGML 2.0 and `gml:Shell` in 3.0.
     fn write_shell(
         &mut self,
         wrapper: &str,
@@ -670,11 +671,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         site: Site,
         surface_appearances: &mut Vec<SurfaceAppearance>,
     ) -> Result<(), SinkError> {
+        let shell = self.prefixes.profile().shell;
         self.writer
             .write_event(Event::Start(BytesStart::new(wrapper)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
-            .write_event(Event::Start(BytesStart::new("gml:CompositeSurface")))
+            .write_event(Event::Start(BytesStart::new(shell)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         for surface in surfaces {
@@ -682,7 +684,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         }
 
         self.writer
-            .write_event(Event::End(BytesEnd::new("gml:CompositeSurface")))
+            .write_event(Event::End(BytesEnd::new(shell)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
             .write_event(Event::End(BytesEnd::new(wrapper)))
@@ -759,6 +761,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     /// its exterior ring alone, closed. A patch has no `gml:id`, so no triangle
     /// takes part in sharing or appearance, and the surface itself carries no id.
     fn write_triangulated_surface(&mut self, triangles: &GmlTriangles) -> Result<(), SinkError> {
+        let patches = self.prefixes.profile().triangle_patches;
         let mut surface = BytesStart::new("gml:TriangulatedSurface");
         surface.push_attribute(("srsName", self.srs_name.as_str()));
         surface.push_attribute(("srsDimension", "3"));
@@ -766,7 +769,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::Start(surface))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
-            .write_event(Event::Start(BytesStart::new("gml:trianglePatches")))
+            .write_event(Event::Start(BytesStart::new(patches)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         for [a, b, c] in triangles.corners() {
@@ -786,7 +789,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         }
 
         self.writer
-            .write_event(Event::End(BytesEnd::new("gml:trianglePatches")))
+            .write_event(Event::End(BytesEnd::new(patches)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
             .write_event(Event::End(BytesEnd::new("gml:TriangulatedSurface")))
@@ -1160,13 +1163,14 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
     pub fn flush_appearances(&mut self) -> Result<(), SinkError> {
         let pending = std::mem::take(&mut self.pending_appearances);
+        let member = self.prefixes.profile().appearance_member;
         for (bundle, surfaces) in &pending {
             self.writer
-                .write_event(Event::Start(BytesStart::new("app:appearanceMember")))
+                .write_event(Event::Start(BytesStart::new(member)))
                 .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
             self.write_appearance(bundle, surfaces)?;
             self.writer
-                .write_event(Event::End(BytesEnd::new("app:appearanceMember")))
+                .write_event(Event::End(BytesEnd::new(member)))
                 .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         }
         Ok(())
@@ -1681,7 +1685,7 @@ mod tests {
 
     const SRS: &str = "http://www.opengis.net/def/crs/EPSG/0/6697";
 
-    use reearth_flow_citygml::schema::SchemaSet;
+    use reearth_flow_citygml::schema::{CityGmlVersion, SchemaSet};
 
     use super::super::classes;
 
@@ -1856,16 +1860,19 @@ mod tests {
     /// XML. Separate from `write_entry` because cardinality only shows up with
     /// more than one entry in hand.
     fn write_entries(entries: Vec<GeometryEntry>) -> String {
+        write_entries_as(CityGmlVersion::V2, entries)
+    }
+
+    /// [`write_entries`] against the core schemas of `version`.
+    fn write_entries_as(version: CityGmlVersion, entries: Vec<GeometryEntry>) -> String {
+        let schema = SchemaSet::core_of(version).unwrap();
+        let prefixes = Prefixes::for_version(version);
+        let building = classes::resolve("bldg:Building", &prefixes, schema).unwrap();
         let mut buf = Vec::new();
         let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
-        w.write_city_object(
-            &class("bldg:Building"),
-            entries,
-            Vec::new(),
-            Some("obj-001"),
-            None,
-        )
-        .unwrap();
+        w.set_schema(schema, prefixes);
+        w.write_city_object(&building, entries, Vec::new(), Some("obj-001"), None)
+            .unwrap();
         w.flush_appearances().unwrap();
         String::from_utf8(buf).unwrap()
     }
@@ -1995,6 +2002,90 @@ mod tests {
             2,
             "neither solid may be discarded:\n{xml}"
         );
+    }
+
+    /// GML 3.2 bounds a solid with `gml:Shell`; `gml:CompositeSurface` is
+    /// GML 3.1.1's shell and not allowed there.
+    #[test]
+    fn a_3_0_solid_shell_is_a_gml_shell() {
+        let solid = GmlSolid {
+            id: None,
+            exterior: vec![plain_surface(triangle())],
+            interiors: vec![vec![plain_surface(offset_triangle())]],
+        };
+        let xml = write_entries_as(
+            CityGmlVersion::V3,
+            vec![GeometryEntry {
+                lod: 2,
+                property: Some("lod2Solid".to_string()),
+                owner: Default::default(),
+                element: GmlElement::Solid(solid),
+            }],
+        );
+        assert!(
+            xml.contains("<core:lod2Solid><gml:Solid"),
+            "the solid is written: {xml}"
+        );
+        assert!(
+            xml.contains("<gml:exterior><gml:Shell><gml:surfaceMember>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<gml:interior><gml:Shell><gml:surfaceMember>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("CompositeSurface"), "{xml}");
+    }
+
+    /// GML 3.2 holds a triangulated surface's triangles in `gml:patches`.
+    #[test]
+    fn a_3_0_tin_uses_gml_patches() {
+        let version = CityGmlVersion::V3;
+        let mut buf = Vec::new();
+        let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
+        w.set_schema(
+            SchemaSet::core_of(version).unwrap(),
+            Prefixes::for_version(version),
+        );
+        w.write_triangulated_surface(&tris(&[0.0, 1.0])).unwrap();
+        let xml = String::from_utf8(buf).unwrap();
+        assert!(
+            xml.contains("<gml:TriangulatedSurface srsName=")
+                && xml.contains("<gml:patches><gml:Triangle>"),
+            "{xml}"
+        );
+        assert!(xml.contains("</gml:Triangle></gml:patches>"), "{xml}");
+        assert!(!xml.contains("trianglePatches"), "{xml}");
+    }
+
+    /// In 3.0 a city model holds its appearances in `core:appearanceMember`.
+    #[test]
+    fn a_3_0_appearance_member_is_a_core_property() {
+        let version = CityGmlVersion::V3;
+        let mut buf = Vec::new();
+        let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
+        w.set_schema(
+            SchemaSet::core_of(version).unwrap(),
+            Prefixes::for_version(version),
+        );
+        let appearance = AppearanceBundle {
+            theme: None,
+            materials: vec![X3DMaterial::default()],
+            textures: vec![],
+        };
+        let painted = SurfaceAppearance {
+            surface_id: "poly_1".to_owned(),
+            material_idx: Some(0),
+            texture_idx: None,
+            uv_exterior: vec![],
+            uv_interiors: vec![],
+        };
+        w.pending_appearances.push((appearance, vec![painted]));
+        w.flush_appearances().unwrap();
+        let xml = String::from_utf8(buf).unwrap();
+        assert!(xml.starts_with("<core:appearanceMember>"), "{xml}");
+        assert!(xml.ends_with("</core:appearanceMember>"), "{xml}");
+        assert!(!xml.contains("app:appearanceMember"), "{xml}");
     }
 
     /// Minted ids are numbered per prefix, so a city object and the polygons

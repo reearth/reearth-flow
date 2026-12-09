@@ -3988,6 +3988,17 @@ mod hierarchy_tests {
         hoist: bool,
         attributes_key: Option<&str>,
     ) -> Vec<Feature> {
+        read_as(CityGmlVersion::V2, files, tags, hoist, attributes_key)
+    }
+
+    /// [`read`] with the reader for CityGML `version`.
+    fn read_as(
+        version: CityGmlVersion,
+        files: &[(&str, &str)],
+        tags: &[&str],
+        hoist: bool,
+        attributes_key: Option<&str>,
+    ) -> Vec<Feature> {
         let hoist_attributes: Vec<String> = if hoist {
             ["gml:id", "xlink:href", "xml:lang", "name"]
                 .map(String::from)
@@ -3996,7 +4007,7 @@ mod hierarchy_tests {
             Vec::new()
         };
         let tags: HashSet<String> = tags.iter().map(|tag| tag.to_string()).collect();
-        let mut parser = Parser::with_extract_tags(CityGmlVersion::V2, tags.clone());
+        let mut parser = Parser::with_extract_tags(version, tags.clone());
         for (name, content) in files {
             let url = Url::parse(&format!("file:///data/{name}")).unwrap();
             parser.parse(content.as_bytes(), &url).unwrap();
@@ -4360,6 +4371,109 @@ mod hierarchy_tests {
             reported_for(&diagnostics, ErrorCode::CitygmlGeometryNotWritten),
             vec![id]
         );
+    }
+
+    /// One `bldg:Building` with an LOD 2 solid and nothing a 3.0 write
+    /// leaves out.
+    pub(super) fn one_lod2_building() -> Vec<Feature> {
+        use super::converter::tests::fixture::{crs, feature, member_attrs, solid};
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = feature(vec![(member_attrs(Some(2), None), solid(crs(6697), 0))]);
+        building.insert(
+            reearth_flow_types::CITYGML_FEATURE_TYPE_KEY,
+            AttributeValue::String("bldg:Building".into()),
+        );
+        building.insert(
+            reearth_flow_types::CITYGML_GML_ID_KEY,
+            AttributeValue::String("lod2_building".into()),
+        );
+        vec![building]
+    }
+
+    /// A 3.0 building whose LOD 2 solid has a face its building part holds as
+    /// an LOD 2 polygon, read as one feature. Surfaces are shared only within
+    /// one feature, which is how a read building arrives.
+    fn two_buildings_sharing_a_polygon() -> Vec<Feature> {
+        let face = "<gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
+             <gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList>\
+             </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>";
+        let solid = format!(
+            "<core:lod2Solid><gml:Solid><gml:exterior><gml:Shell>{face}</gml:Shell></gml:exterior></gml:Solid></core:lod2Solid>"
+        );
+        let polygon = format!(
+            "<core:lod2MultiSurface><gml:MultiSurface>{face}</gml:MultiSurface></core:lod2MultiSurface>"
+        );
+        let gml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:bldg="http://www.opengis.net/citygml/building/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><bldg:Building gml:id="b1">{solid}
+<bldg:buildingPart><bldg:BuildingPart gml:id="p1">{polygon}</bldg:BuildingPart></bldg:buildingPart>
+</bldg:Building></core:cityObjectMember>
+</core:CityModel>
+"#
+        );
+        read_as(CityGmlVersion::V3, &[("shared.gml", &gml)], &[], true, None)
+    }
+
+    /// Every `xlink:href` value in `xml`, in document order.
+    fn hrefs(xml: &str) -> Vec<&str> {
+        xml.split("xlink:href=\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect()
+    }
+
+    #[test]
+    fn a_3_0_document_declares_the_3_0_namespaces() {
+        let (xml, _) = write(one_lod2_building(), json!({"citygmlVersion": "3.0"}));
+        assert!(
+            xml.contains(r#"<core:CityModel xmlns:core="http://www.opengis.net/citygml/3.0""#),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(r#"xmlns:gml="http://www.opengis.net/gml/3.2""#),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("http://schemas.opengis.net/citygml/3.0/core.xsd"),
+            "{xml}"
+        );
+        assert!(xml.contains("<core:lod2Solid>"), "{xml}");
+        assert!(xml.contains("<gml:exterior><gml:Shell>"), "{xml}");
+        assert!(!xml.contains("/citygml/2.0"), "{xml}");
+        assert!(!xml.contains("gml/3.1.1"), "{xml}");
+        assert!(!xml.contains("CompositeSurface"), "{xml}");
+    }
+
+    #[test]
+    fn two_3_0_objects_sharing_a_polygon_leave_no_dangling_href() {
+        let (xml, diagnostics) = write(
+            two_buildings_sharing_a_polygon(),
+            json!({"citygmlVersion": "3.0"}),
+        );
+        assert!(
+            inside(&xml, r#"<bldg:Building gml:id="b1""#, "</bldg:Building>")
+                .contains(r#"<bldg:BuildingPart gml:id="p1">"#),
+            "the part is nested in its building: {xml}"
+        );
+        assert!(
+            !hrefs(&xml).is_empty(),
+            "the shared polygon is referenced: {xml}"
+        );
+        assert!(
+            inside(&xml, "<core:lod2Solid>", "</core:lod2Solid>")
+                .contains(r#"<gml:exterior><gml:Shell><gml:surfaceMember xlink:href="#),
+            "the solid's face is the reference: {xml}"
+        );
+        for href in hrefs(&xml) {
+            assert!(
+                xml.contains(&format!(r#"gml:id="{}""#, href.trim_start_matches('#'))),
+                "{href} dangles in {xml}"
+            );
+        }
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     /// The ids of the features `code` was reported for.

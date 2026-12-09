@@ -23,6 +23,12 @@ pub(super) struct Profile {
     /// Local name of the implicit-geometry property type in `core`.
     pub implicit_property_type: &'static str,
     pub max_lod: u8,
+    /// The element a solid's `gml:exterior` or `gml:interior` holds its faces in.
+    pub shell: &'static str,
+    /// The element a `gml:TriangulatedSurface` holds its triangles in.
+    pub triangle_patches: &'static str,
+    /// The `core:CityModel` property each appearance is written in.
+    pub appearance_member: &'static str,
 }
 
 pub(super) fn profile(version: CityGmlVersion) -> &'static Profile {
@@ -96,6 +102,9 @@ static V2: Profile = Profile {
     generic_class: "GenericCityObject",
     implicit_property_type: "ImplicitRepresentationPropertyType",
     max_lod: 4,
+    shell: "gml:CompositeSurface",
+    triangle_patches: "gml:trianglePatches",
+    appearance_member: "app:appearanceMember",
 };
 
 static V3: Profile = Profile {
@@ -180,6 +189,9 @@ static V3: Profile = Profile {
     generic_class: "GenericOccupiedSpace",
     implicit_property_type: "ImplicitGeometryPropertyType",
     max_lod: 3,
+    shell: "gml:Shell",
+    triangle_patches: "gml:patches",
+    appearance_member: "core:appearanceMember",
 };
 
 #[cfg(test)]
