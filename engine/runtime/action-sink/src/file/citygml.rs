@@ -34,9 +34,10 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use bytes::Bytes;
+pub use reearth_flow_citygml::schema::CityGmlVersion;
 #[cfg(feature = "new-geometry")]
 use reearth_flow_citygml::schema::QName;
-use reearth_flow_citygml::schema::{AdeSource, CityGmlVersion, SchemaSet};
+use reearth_flow_citygml::schema::{AdeSource, SchemaSet};
 use reearth_flow_common::uri::Uri;
 use reearth_flow_diagnostics::{Diagnostic, DiagnosticDraft, ErrorCode};
 use reearth_flow_runtime::diagnostics::NodeDiagnosticsHandle;
@@ -82,7 +83,7 @@ fn explains_not_written(code: ErrorCode) -> bool {
     )
 }
 
-/// Write `features` as CityGML 2.0 to `output`, with their CityGML properties,
+/// Write `features` as CityGML to `output`, with their CityGML properties,
 /// staging the texture images and codelists the document references alongside.
 ///
 /// Shared by the `CityGmlWriter` sink and the `Feature Writer` processor.
@@ -93,8 +94,9 @@ fn explains_not_written(code: ErrorCode) -> bool {
 ///
 /// Classes resolve against `schema` through `prefixes`, and properties are
 /// built and placed through the same two; `ade_locations` pairs
-/// each ADE namespace with the location the output declares for it. A writer
-/// with no ADEs passes `SchemaSet::core()`, `Prefixes::citygml2()` and none.
+/// each ADE namespace with the location the output declares for it. The version
+/// written is `prefixes`', and a writer with no ADEs passes [`core_schema`] of it,
+/// [`Prefixes::for_version`] and none.
 #[allow(clippy::too_many_arguments)]
 pub fn write_citygml_to_storage(
     output: &Uri,
@@ -223,6 +225,7 @@ pub fn write_citygml_documents(
     ade_locations: &[(String, String)],
 ) -> Result<(), SinkError> {
     debug_assert_eq!(document_of.len(), features.len());
+    debug_assert_eq!(schema.version(), prefixes.version());
     if features.is_empty() {
         return Ok(());
     }
@@ -785,10 +788,13 @@ fn load_codelist(
     Ok((filename, bytes))
 }
 
-/// The embedded CityGML 2.0 schemas, which a write with no ADEs resolves against.
-pub fn core_schema() -> Result<&'static SchemaSet, SinkError> {
-    SchemaSet::core().map_err(|e| {
-        SinkError::CityGmlWriter(format!("the CityGML 2.0 schemas failed to load: {e}"))
+/// The embedded schemas of `version`, which a write with no ADEs resolves against.
+pub fn core_schema(version: CityGmlVersion) -> Result<&'static SchemaSet, SinkError> {
+    SchemaSet::core_of(version).map_err(|e| {
+        SinkError::CityGmlWriter(format!(
+            "the CityGML {} schemas failed to load: {e}",
+            version.as_str()
+        ))
     })
 }
 
@@ -1011,8 +1017,17 @@ impl SinkFactory for CityGmlWriterFactory {
             .into());
         };
 
+        let version = params.citygml_version;
+        #[cfg(not(feature = "new-geometry"))]
+        if version == CityGmlVersion::V3 {
+            return Err(SinkError::CityGmlWriterFactory(
+                "CityGML 3.0 output needs the new-geometry engine; set citygmlVersion to \"2.0\""
+                    .to_string(),
+            )
+            .into());
+        }
         let lod_mask =
-            build_lod_mask(&params.lod_filter).map_err(SinkError::CityGmlWriterFactory)?;
+            build_lod_mask(&params.lod_filter, version).map_err(SinkError::CityGmlWriterFactory)?;
         let keys = params
             .attribute_keys
             .clone()
@@ -1020,7 +1035,8 @@ impl SinkFactory for CityGmlWriterFactory {
             .resolve()
             .map_err(SinkError::CityGmlWriterFactory)?;
         let ade_schemas = params.ade_schemas.clone().unwrap_or_default();
-        let ade = bind_ade_schemas(&ade_schemas, &ctx).map_err(SinkError::CityGmlWriterFactory)?;
+        let ade = bind_ade_schemas(&ade_schemas, &ctx, version)
+            .map_err(SinkError::CityGmlWriterFactory)?;
         let output = params.output.compile().map_err(|e| {
             SinkError::CityGmlWriterFactory(format!("Failed to compile Output File: {e}"))
         })?;
@@ -1040,7 +1056,7 @@ impl SinkFactory for CityGmlWriterFactory {
             None
         } else {
             Some(Arc::new(
-                load_ade_schemas_off_runtime(&ade, &ctx.storage_resolver)
+                load_ade_schemas_off_runtime(&ade, &ctx.storage_resolver, version)
                     .map_err(SinkError::CityGmlWriterFactory)?,
             ))
         };
@@ -1050,6 +1066,7 @@ impl SinkFactory for CityGmlWriterFactory {
                 path_in_archive,
                 epsg_code: params.epsg_code,
                 pretty_print: params.pretty_print,
+                citygml_version: version,
                 ade,
             },
             schema,
@@ -1255,7 +1272,11 @@ fn sandbox_relative(sandbox_root: &Uri, uri: &Uri) -> Option<String> {
 }
 
 /// Evaluate each entry's `schemaLocation`, check the entries and normalize them.
-fn bind_ade_schemas(entries: &[AdeSchema], ctx: &NodeContext) -> Result<Vec<AdeBinding>, String> {
+fn bind_ade_schemas(
+    entries: &[AdeSchema],
+    ctx: &NodeContext,
+    version: CityGmlVersion,
+) -> Result<Vec<AdeBinding>, String> {
     let locations = entries
         .iter()
         .enumerate()
@@ -1268,7 +1289,7 @@ fn bind_ade_schemas(entries: &[AdeSchema], ctx: &NodeContext) -> Result<Vec<AdeB
                 .map_err(|e| format!("Failed to evaluate `adeSchemas[{i}].schemaLocation`: {e}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    validate_ade_schemas(entries, &locations)?;
+    validate_ade_schemas(entries, &locations, version)?;
     Ok(entries
         .iter()
         .zip(&locations)
@@ -1290,9 +1311,13 @@ fn is_remote_scheme(scheme: &str) -> bool {
 ///
 /// `schemaLocation` must be an absolute URL, so a relative path never resolves
 /// against whatever directory the worker happens to run in, and its scheme must
-/// be one of [`ADE_SCHEMA_SCHEMES`].
-fn validate_ade_schemas(entries: &[AdeSchema], locations: &[String]) -> Result<(), String> {
-    let built_in = Prefixes::citygml2();
+/// be one of [`ADE_SCHEMA_SCHEMES`]. Its prefix must not be one `version` binds.
+fn validate_ade_schemas(
+    entries: &[AdeSchema],
+    locations: &[String],
+    version: CityGmlVersion,
+) -> Result<(), String> {
+    let built_in = Prefixes::for_version(version);
     let mut prefixes: HashSet<&str> = HashSet::new();
     let mut namespaces: HashSet<&str> = HashSet::new();
     for (i, (entry, schema_location)) in entries.iter().zip(locations).enumerate() {
@@ -1431,10 +1456,13 @@ fn parent_key(_feature: &Feature, _keys: &ResolvedKeys) -> Option<String> {
     None
 }
 
-/// The mask a `lodFilter` selects. A level above the CityGML 2.0 maximum is
-/// refused: the mask is a `u8`, so shifting by 8 or more would select some other level.
-fn build_lod_mask(lod_filter: &Option<Vec<u8>>) -> Result<LodMask, String> {
-    let profile = version::profile(CityGmlVersion::V2);
+/// The mask a `lodFilter` selects. A level above `version`'s maximum is refused,
+/// which also keeps a shift of 8 or more from wrapping the `u8` mask onto another level.
+fn build_lod_mask(
+    lod_filter: &Option<Vec<u8>>,
+    version: CityGmlVersion,
+) -> Result<LodMask, String> {
+    let profile = version::profile(version);
     match lod_filter {
         Some(lods) if !lods.is_empty() => {
             let mut mask = LodMask::default();
@@ -1463,6 +1491,10 @@ pub struct CityGmlWriterParam {
     /// # Output File
     /// Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `"bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.
     pub output: Code,
+    /// # CityGML Version
+    /// The CityGML version to write: `2.0`, the default, or `3.0`, which needs the new-geometry engine.
+    #[serde(default)]
+    pub citygml_version: CityGmlVersion,
     /// # Path in Archive
     /// Only used when Output File ends in `.zip`: where the CityGML file goes inside the archive, as a path from its top with `/` between folders, given as text or an expression over workflow variables and feature attributes, such as `"udx/bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh. Defaults to the archive's own name with `.gml`, at the top of the archive.
     #[serde(default)]
@@ -1571,20 +1603,22 @@ fn storage_uri(location: &str) -> Result<Uri, String> {
 fn load_ade_schemas_off_runtime(
     ade: &[AdeBinding],
     storage_resolver: &Arc<StorageResolver>,
+    version: CityGmlVersion,
 ) -> Result<SchemaSet, String> {
     std::thread::scope(|scope| {
         scope
-            .spawn(|| load_ade_schemas(ade, storage_resolver))
+            .spawn(|| load_ade_schemas(ade, storage_resolver, version))
             .join()
             .unwrap_or_else(|_| Err("adeSchemas: reading the schemas panicked".to_string()))
     })
 }
 
-/// The core CityGML 2.0 schemas plus each ADE's, read through Flow storage,
+/// The core schemas of `version` plus each ADE's, read through Flow storage,
 /// or over the network for an http or https location.
 fn load_ade_schemas(
     ade: &[AdeBinding],
     storage_resolver: &Arc<StorageResolver>,
+    version: CityGmlVersion,
 ) -> Result<SchemaSet, String> {
     let sources: Vec<AdeSource> = ade
         .iter()
@@ -1617,8 +1651,7 @@ fn load_ade_schemas(
             .map(|bytes| bytes.to_vec())
             .map_err(|e| e.to_string())
     };
-    SchemaSet::with_ade_from(CityGmlVersion::V2, &sources, &read)
-        .map_err(|e| format!("adeSchemas: {e}"))
+    SchemaSet::with_ade_from(version, &sources, &read).map_err(|e| format!("adeSchemas: {e}"))
 }
 
 #[derive(Debug, Clone)]
@@ -1627,6 +1660,7 @@ struct CityGmlWriterCompiledParam {
     path_in_archive: Option<CompiledCode>,
     epsg_code: Option<u32>,
     pretty_print: Option<bool>,
+    citygml_version: CityGmlVersion,
     ade: Vec<AdeBinding>,
 }
 
@@ -1765,9 +1799,10 @@ impl Sink for CityGmlWriterSink {
 
         // The core set is loaded once per process; a set with ADEs, when the
         // writer was built.
+        let version = self.params.citygml_version;
         let schema: &SchemaSet = match &self.schema {
             Some(schema) => schema,
-            None => core_schema()?,
+            None => core_schema(version)?,
         };
         let bindings: Vec<(String, String)> = self
             .params
@@ -1775,7 +1810,7 @@ impl Sink for CityGmlWriterSink {
             .iter()
             .map(|binding| (binding.prefix.clone(), binding.namespace.clone()))
             .collect();
-        let prefixes = Prefixes::with_ade(&bindings);
+        let prefixes = Prefixes::with_ade_for(version, &bindings);
         let ade_locations: Vec<(String, String)> = self
             .params
             .ade
@@ -1947,7 +1982,7 @@ mod diagnostics_tests {
             false,
             &storage_resolver,
             Some(&handle),
-            core_schema().unwrap(),
+            core_schema(CityGmlVersion::V2).unwrap(),
             &Prefixes::citygml2(),
             &[],
         )
@@ -2021,7 +2056,7 @@ mod diagnostics_tests {
             false,
             &storage_resolver,
             Some(&handle),
-            core_schema().unwrap(),
+            core_schema(CityGmlVersion::V2).unwrap(),
             &Prefixes::citygml2(),
             &[],
         )
@@ -2335,16 +2370,18 @@ mod sandbox_tests {
 mod attribute_keys_tests {
     use std::collections::HashMap;
 
+    use reearth_flow_runtime::errors::BoxedError;
     use reearth_flow_runtime::event::EventHub;
     use reearth_flow_runtime::executor_operation::NodeContext;
-    use reearth_flow_runtime::node::SinkFactory;
+    use reearth_flow_runtime::node::{Sink, SinkFactory};
     use reearth_flow_types::{AttributeValue, Feature};
     use serde_json::{Value, json};
 
     use super::attribute_keys::{AttributeKeys, ResolvedKeys};
     use super::classes::{CityClass, Prefixes};
     use super::{
-        CityGmlVersion, CityGmlWriterFactory, ClassResolver, SchemaSet, city_object_identity,
+        CityGmlVersion, CityGmlWriterFactory, CityGmlWriterParam, ClassResolver, SchemaSet,
+        build_lod_mask, city_object_identity,
     };
 
     fn resolved(json: Value) -> ResolvedKeys {
@@ -2425,23 +2462,21 @@ mod attribute_keys_tests {
     }
 
     fn build_with(parameters: Vec<(&str, Value)>) -> Result<(), String> {
-        let mut with: HashMap<String, Value> = [(
-            "output".to_string(),
-            json!({"type": "string", "value": "out.gml"}),
-        )]
-        .into();
+        let mut with = json!({"output": {"type": "string", "value": "out.gml"}});
         for (name, value) in parameters {
-            with.insert(name.to_string(), value);
+            with[name] = value;
         }
-        CityGmlWriterFactory
-            .build(
-                NodeContext::default(),
-                EventHub::new(10),
-                "CityGML Writer".to_string(),
-                Some(with),
-            )
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        build_sink(with).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    fn build_sink(with: Value) -> Result<Box<dyn Sink>, BoxedError> {
+        let with: HashMap<String, Value> = serde_json::from_value(with).unwrap();
+        CityGmlWriterFactory.build(
+            NodeContext::default(),
+            EventHub::new(10),
+            "CityGML Writer".to_string(),
+            Some(with),
+        )
     }
 
     #[test]
@@ -2452,6 +2487,53 @@ mod attribute_keys_tests {
             assert!(err.contains(&format!("`lodFilter` holds {lod}")), "{err}");
         }
         assert!(build_with(vec![("lodFilter", json!([0, 4]))]).is_ok());
+        assert_eq!(
+            build_lod_mask(&Some(vec![5]), CityGmlVersion::V2).unwrap_err(),
+            "`lodFilter` holds 5; CityGML 2.0 levels of detail run from 0 to 4"
+        );
+    }
+
+    #[test]
+    fn citygml_version_defaults_to_2_0_and_reads_3_0() {
+        let output = json!({"type": "string", "value": "out.gml"});
+        let p: CityGmlWriterParam = serde_json::from_value(json!({"output": output})).unwrap();
+        assert_eq!(p.citygml_version, CityGmlVersion::V2);
+        let p: CityGmlWriterParam =
+            serde_json::from_value(json!({"output": output, "citygmlVersion": "3.0"})).unwrap();
+        assert_eq!(p.citygml_version, CityGmlVersion::V3);
+    }
+
+    #[test]
+    fn lod_4_is_refused_under_3_0_only() {
+        assert!(build_lod_mask(&Some(vec![4]), CityGmlVersion::V2).is_ok());
+        let error = build_lod_mask(&Some(vec![4]), CityGmlVersion::V3).unwrap_err();
+        assert_eq!(
+            error,
+            "`lodFilter` holds 4; CityGML 3.0 levels of detail run from 0 to 3"
+        );
+    }
+
+    #[cfg(not(feature = "new-geometry"))]
+    #[test]
+    fn citygml_3_0_is_refused_without_new_geometry() {
+        let error = build_sink(json!({
+            "output": {"type": "string", "value": "out.gml"},
+            "citygmlVersion": "3.0",
+        }))
+        .err()
+        .unwrap();
+        assert!(
+            error
+                .to_string()
+                .contains("CityGML 3.0 output needs the new-geometry engine"),
+            "{error}"
+        );
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn citygml_3_0_builds_with_new_geometry() {
+        build_with(vec![("citygmlVersion", json!("3.0"))]).unwrap();
     }
 
     #[test]
@@ -2493,7 +2575,7 @@ mod attributes_tests {
 
     use super::attribute_keys::{AttributeKeys, ResolvedKeys};
     use super::classes::Prefixes;
-    use super::{SchemaSet, core_schema, write_citygml_to_storage};
+    use super::{CityGmlVersion, SchemaSet, core_schema, write_citygml_to_storage};
 
     fn attributes(value: Value) -> Attributes {
         match AttributeValue::from(value) {
@@ -2646,7 +2728,7 @@ mod attributes_tests {
                 feature,
                 keys,
                 diagnostics,
-                core_schema().unwrap(),
+                core_schema(CityGmlVersion::V2).unwrap(),
                 &Prefixes::citygml2(),
             )
         }
@@ -3328,7 +3410,7 @@ mod ade_schemas_tests {
     use serde_json::{Value, json};
     use tempfile::tempdir;
 
-    use super::CityGmlWriterFactory;
+    use super::{CityGmlVersion, CityGmlWriterFactory};
 
     const URO: &str = "https://www.geospatial.jp/iur/uro/3.1";
 
@@ -3583,7 +3665,23 @@ mod ade_schemas_tests {
     fn an_https_schema_location_is_accepted() {
         let location = "https://www.geospatial.jp/iur/schemas/uro/3.1/urbanObject.xsd";
         let entry: super::AdeSchema = serde_json::from_value(entry("uro", URO, location)).unwrap();
-        super::validate_ade_schemas(&[entry], &[location.to_string()]).unwrap();
+        super::validate_ade_schemas(&[entry], &[location.to_string()], CityGmlVersion::V2).unwrap();
+    }
+
+    fn ade_entry(prefix: &str, namespace: &str) -> super::AdeSchema {
+        serde_json::from_value(entry(prefix, namespace, "https://example.com/x.xsd")).unwrap()
+    }
+
+    #[test]
+    fn an_ade_prefix_reserved_only_in_3_0_is_refused_under_3_0() {
+        // `con` is a built-in prefix in 3.0 and free in 2.0.
+        let entry = ade_entry("con", "urn:x");
+        let locations = ["https://example.com/x.xsd".to_string()];
+        super::validate_ade_schemas(std::slice::from_ref(&entry), &locations, CityGmlVersion::V2)
+            .unwrap();
+        let error =
+            super::validate_ade_schemas(&[entry], &locations, CityGmlVersion::V3).unwrap_err();
+        assert!(error.contains("`adeSchemas[0].prefix`"), "{error}");
     }
 
     /// The fetch goes through the egress guard, which refuses a loopback
@@ -4233,6 +4331,34 @@ mod hierarchy_tests {
         assert_eq!(
             reported(&diagnostics, ErrorCode::CitygmlNestedObjectNotWritten),
             1
+        );
+    }
+
+    #[test]
+    fn lod4_geometry_under_3_0_is_reported_not_written() {
+        use super::converter::tests::fixture::{crs, feature, member_attrs, solid, triangle};
+        use reearth_flow_types::AttributeValue;
+
+        // No member names a source property, so each is placed by its LOD alone.
+        let mut building = feature(vec![
+            (member_attrs(Some(2), None), solid(crs(6697), 0)),
+            (member_attrs(Some(4), None), triangle(crs(6697), 0.0)),
+        ]);
+        building.insert(
+            "__citygml_feature_type",
+            AttributeValue::String("bldg:Building".into()),
+        );
+        building.insert("__citygml_gml_id", AttributeValue::String("b1".into()));
+        let id = building.id.to_string();
+
+        let (xml, diagnostics) = write(vec![building], json!({"citygmlVersion": "3.0"}));
+
+        assert!(xml.contains("<core:lod2Solid>"), "{xml}");
+        assert!(!xml.contains("lod4"), "{xml}");
+        assert!(!xml.contains("lod3"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlGeometryNotWritten),
+            vec![id]
         );
     }
 
