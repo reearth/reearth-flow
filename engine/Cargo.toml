@@ -277,6 +277,5 @@ uuid = { version = "1.29.0", features = [
 wait-timeout = "0.2"
 walkdir = "2.5.0"
 wkt = "0.14.0"
-yaml-include = "0.8.1"
 zip = "9.0.5"
 zstd = "0.14.3"

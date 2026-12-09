@@ -25,7 +25,6 @@ reearth-flow-geometry.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["chrono"] }
 uuid.workspace = true
-yaml-include.workspace = true
 walkdir.workspace = true
 zip.workspace = true
 tinymvt.workspace = true

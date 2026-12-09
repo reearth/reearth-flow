@@ -5955,7 +5955,6 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "walkdir",
- "yaml-include",
  "zip 9.1.2",
 ]
 
@@ -6962,7 +6961,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
- "yaml-include",
 ]
 
 [[package]]
@@ -8224,19 +8222,6 @@ name = "serde_yaml"
 version = "0.9.34+deprecated"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
-dependencies = [
- "indexmap 2.14.2",
- "itoa 1.0.18",
- "ryu",
- "serde",
- "unsafe-libyaml",
-]
-
-[[package]]
-name = "serde_yaml_ng"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b4db627b98b36d4203a7b458cf3573730f2bb591b28871d916dfa9efabfd41f"
 dependencies = [
  "indexmap 2.14.2",
  "itoa 1.0.18",
@@ -11080,7 +11065,6 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "walkdir",
- "yaml-include",
  "zip 9.1.2",
 ]
 
@@ -11170,18 +11154,6 @@ name = "y4m"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
-
-[[package]]
-name = "yaml-include"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc3b8265013a8a3ee825aa272c45540bab80fec0536295a316afdc17764c129a"
-dependencies = [
- "anyhow",
- "base64 0.21.7",
- "clap",
- "serde_yaml_ng",
-]
 
 [[package]]
 name = "yansi"
