@@ -28,7 +28,7 @@ mod appearance_next;
 #[cfg(feature = "new-geometry")]
 mod relief;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::BufWriter;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -64,7 +64,8 @@ use hierarchy::{
     build_feature_objects,
 };
 use model::{
-    AppearanceBundle, BoundingEnvelope, ConvertedCityObject, ObjectNode, TextureRef, TextureSource,
+    AppearanceBundle, BoundingEnvelope, ConvertedCityObject, ObjectNode, POINT_CLOUD_OMISSION,
+    TextureRef, TextureSource,
 };
 use placement::Placed;
 use properties::{Skip, XmlProperty};
@@ -257,9 +258,21 @@ pub fn write_citygml_documents(
     let mut stageable: Vec<Vec<String>> = Vec::with_capacity(features.len());
     let mut classes = ClassResolver::new(prefixes, schema);
     let mut containment = ContainmentProperties::default();
+    // The features that lost content a CityGML 3.0 document does not hold yet,
+    // reported once each after every document is written.
+    let mut not_yet_written_in_3_0: BTreeSet<usize> = BTreeSet::new();
+    let writes_appearance = writer::writes_appearance(prefixes);
 
     for (source, feature) in features.iter().enumerate() {
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
+        if prefixes.version() == CityGmlVersion::V3
+            && object
+                .omissions
+                .iter()
+                .any(|omission| omission.geometry == POINT_CLOUD_OMISSION)
+        {
+            not_yet_written_in_3_0.insert(source);
+        }
 
         if !object.omissions.is_empty() {
             let omitted = object
@@ -459,9 +472,12 @@ pub fn write_citygml_documents(
                 }
             }
             crs = crs.and(object.crs);
-            for texture in &object.textures {
-                if texture_keys.insert(texture.key.clone()) {
-                    textures.push(texture.clone());
+            // A document without appearance references no image, so none is staged.
+            if writes_appearance {
+                for texture in &object.textures {
+                    if texture_keys.insert(texture.key.clone()) {
+                        textures.push(texture.clone());
+                    }
                 }
             }
         }
@@ -512,6 +528,7 @@ pub fn write_citygml_documents(
                 for (source, dropped) in outcome.tin_appearance_dropped {
                     *tin_appearance_dropped.entry(source).or_default() += dropped;
                 }
+                not_yet_written_in_3_0.extend(outcome.not_yet_written_in_3_0.into_keys());
             }
 
             xml_writer.write_footer()?;
@@ -549,6 +566,12 @@ pub fn write_citygml_documents(
 
         destination.write_document(Bytes::from(xml_buffer), storage_resolver)?;
         events.done(document)?;
+    }
+
+    if let Some(diagnostics) = diagnostics {
+        for source in not_yet_written_in_3_0 {
+            diagnostics.report_warn(ErrorCode::CitygmlV3NotYetWritten, Some(features[source].id));
+        }
     }
 
     Ok(())
@@ -3999,6 +4022,27 @@ mod hierarchy_tests {
         hoist: bool,
         attributes_key: Option<&str>,
     ) -> Vec<Feature> {
+        let files: Vec<(Url, &str)> = files
+            .iter()
+            .map(|(name, content)| {
+                (
+                    Url::parse(&format!("file:///data/{name}")).unwrap(),
+                    *content,
+                )
+            })
+            .collect();
+        read_urls(version, &files, tags, hoist, attributes_key)
+    }
+
+    /// [`read_as`] with each file at its own URL, so the references it makes
+    /// resolve against where it really is.
+    fn read_urls(
+        version: CityGmlVersion,
+        files: &[(Url, &str)],
+        tags: &[&str],
+        hoist: bool,
+        attributes_key: Option<&str>,
+    ) -> Vec<Feature> {
         let hoist_attributes: Vec<String> = if hoist {
             ["gml:id", "xlink:href", "xml:lang", "name"]
                 .map(String::from)
@@ -4008,9 +4052,8 @@ mod hierarchy_tests {
         };
         let tags: HashSet<String> = tags.iter().map(|tag| tag.to_string()).collect();
         let mut parser = Parser::with_extract_tags(version, tags.clone());
-        for (name, content) in files {
-            let url = Url::parse(&format!("file:///data/{name}")).unwrap();
-            parser.parse(content.as_bytes(), &url).unwrap();
+        for (url, content) in files {
+            parser.parse(content.as_bytes(), url).unwrap();
         }
         build_features(
             parser,
@@ -4474,6 +4517,190 @@ mod hierarchy_tests {
             );
         }
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// A CityGML 3.0 document holding `members`, with the namespaces they use.
+    fn citygml3(members: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:bldg="http://www.opengis.net/citygml/building/3.0" xmlns:app="http://www.opengis.net/citygml/appearance/3.0" xmlns:dem="http://www.opengis.net/citygml/relief/3.0" xmlns:pcl="http://www.opengis.net/citygml/pointcloud/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 10</gml:upperCorner></gml:Envelope></gml:boundedBy>
+{members}
+</core:CityModel>
+"#
+        )
+    }
+
+    /// A 3.0 building whose one LOD 2 wall is painted by a texture whose image,
+    /// `wall.png`, does not exist beside the document.
+    fn textured_3_0_building() -> String {
+        citygml3(
+            r##"<core:cityObjectMember><bldg:Building gml:id="b1"><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-1"><gml:exterior><gml:LinearRing gml:id="wall-ring-1"><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>
+<core:appearanceMember><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:ParameterizedTexture><app:imageURI>wall.png</app:imageURI><app:textureParameterization><app:TextureAssociation><app:target>#wall-poly-1</app:target><app:textureParameterization><app:TexCoordList><app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates><app:ring>#wall-ring-1</app:ring></app:TexCoordList></app:textureParameterization></app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture></app:surfaceData></app:Appearance></core:appearanceMember>"##,
+        )
+    }
+
+    /// A 3.0 `dem:TINRelief` at `dem:lod` 1 holding one triangle.
+    fn terrain_3_0() -> String {
+        citygml3(&format!(
+            r#"<core:cityObjectMember><dem:TINRelief gml:id="t1"><dem:lod>1</dem:lod><dem:tin><gml:TriangulatedSurface><gml:patches><gml:Triangle><gml:exterior><gml:LinearRing><gml:posList>{TRIANGLE}</gml:posList></gml:LinearRing></gml:exterior></gml:Triangle></gml:patches></gml:TriangulatedSurface></dem:tin></dem:TINRelief></core:cityObjectMember>"#
+        ))
+    }
+
+    /// A 3.0 building with an LOD 1 tetrahedron and a `core:pointCloud` naming a
+    /// point file, read as CityGML 3 Reader leaves it: a point cloud geometry
+    /// and the property kept in the attributes.
+    fn building_with_point_file() -> Vec<Feature> {
+        let face = |pos: &str| {
+            format!(
+                "<gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>{pos}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>"
+            )
+        };
+        let faces = [
+            "35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0",
+            "35.0 135.0 0 35.001 135.0 0 35.0 135.0 10 35.0 135.0 0",
+            "35.001 135.0 0 35.0 135.001 0 35.0 135.0 10 35.001 135.0 0",
+            "35.0 135.001 0 35.0 135.0 0 35.0 135.0 10 35.0 135.001 0",
+        ]
+        .map(face)
+        .concat();
+        let gml = citygml3(&format!(
+            r#"<core:cityObjectMember><bldg:Building gml:id="b1"><core:lod1Solid><gml:Solid><gml:exterior><gml:Shell>{faces}</gml:Shell></gml:exterior></gml:Solid></core:lod1Solid><core:pointCloud><pcl:PointCloud gml:id="pc1"><pcl:mimeType>application/vnd.las</pcl:mimeType><pcl:pointFile>./b1_pointcloud/b1.las</pcl:pointFile></pcl:PointCloud></core:pointCloud></bldg:Building></core:cityObjectMember>"#
+        ));
+        read_as(CityGmlVersion::V3, &[("pcl.gml", &gml)], &[], true, None)
+    }
+
+    /// The textured case's CityGML 2.0 input, read where it lies so its image
+    /// resolves.
+    fn textured_2_0_case() -> Vec<Feature> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testing/data/testcases/citygml_writer/textured/input.gml")
+            .canonicalize()
+            .unwrap();
+        let gml = std::fs::read_to_string(&path).unwrap();
+        let url = Url::from_file_path(&path).unwrap();
+        read_urls(CityGmlVersion::V2, &[(url, gml.as_str())], &[], true, None)
+    }
+
+    /// The image is never staged either: it is absent, and staging it would
+    /// fail the write.
+    #[test]
+    fn a_textured_building_under_3_0_writes_no_appearance_and_warns() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("textured.gml", &textured_3_0_building())],
+            &[],
+            true,
+            None,
+        );
+        assert_eq!(features.len(), 1);
+        let building = features[0].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("app:"), "{xml}");
+        assert!(!xml.contains("appearanceMember"), "{xml}");
+        assert!(!xml.contains("wall-ring-1"), "{xml}");
+        assert!(
+            xml.contains("<core:lod2"),
+            "geometry is still written: {xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
+            [building]
+        );
+    }
+
+    #[test]
+    fn terrain_under_3_0_is_not_written_and_warns() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("terrain.gml", &terrain_3_0())],
+            &[],
+            true,
+            None,
+        );
+        let terrain_id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("dem:"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
+            [terrain_id]
+        );
+    }
+
+    #[test]
+    fn terrain_beside_a_building_under_3_0_leaves_the_building() {
+        let mut features = read_as(
+            CityGmlVersion::V3,
+            &[("terrain.gml", &terrain_3_0())],
+            &[],
+            true,
+            None,
+        );
+        let terrain_id = features[0].id.to_string();
+        features.extend(one_lod2_building());
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("dem:"), "{xml}");
+        assert_eq!(xml.matches("<core:cityObjectMember>").count(), 1, "{xml}");
+        assert!(xml.contains("<core:lod2Solid>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
+            [terrain_id]
+        );
+    }
+
+    #[test]
+    fn a_point_cloud_under_3_0_is_not_written_and_warns() {
+        let features = building_with_point_file();
+        assert_eq!(features.len(), 1);
+        let building = features[0].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(
+            !xml.contains("pointCloud") && !xml.contains("pcl:"),
+            "{xml}"
+        );
+        assert!(xml.contains("<core:lod1Solid>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
+            [building]
+        );
+    }
+
+    #[test]
+    fn a_group_under_3_0_writes_no_group_markup() {
+        // The group fixture from a_group_listed_before_its_building_leaves_the_room_in_the_building.
+        let gml = format!(
+            r##"{header}<grp:CityObjectGroup gml:id="g1"><gml:name>floor</gml:name>
+<grp:groupMember xlink:href="#r1"/>
+<grp:parent xlink:href="#b1"/>
+</grp:CityObjectGroup></core:cityObjectMember>
+<core:cityObjectMember><bldg:Building gml:id="b1">{own}
+<bldg:interiorRoom><bldg:Room gml:id="r1"><bldg:function>office</bldg:function>{room}</bldg:Room></bldg:interiorRoom>
+</bldg:Building>{FOOTER}"##,
+            header = header_with_groups(),
+            own = surface("lod2MultiSurface", 0),
+            room = surface("lod4MultiSurface", 1),
+        );
+        let features = read(&[("group.gml", &gml)], &[], true, None);
+
+        let (xml, _) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("grp:"), "{xml}");
+    }
+
+    #[test]
+    fn the_same_textured_building_under_2_0_is_unchanged() {
+        let (xml, diagnostics) = write(textured_2_0_case(), json!({}));
+
+        assert!(xml.contains("<app:appearanceMember>"), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
     }
 
     /// The ids of the features `code` was reported for.

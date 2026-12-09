@@ -297,6 +297,9 @@ impl TextureSource {
     }
 }
 
+/// The [`GeometryOmission::geometry`] of a point cloud.
+pub const POINT_CLOUD_OMISSION: &str = "PointCloud";
+
 /// One kind of geometry a conversion left out, aggregated per feature so a
 /// collection of a thousand points is reported once.
 #[derive(Debug, Clone, PartialEq, Eq)]

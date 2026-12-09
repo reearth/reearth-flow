@@ -156,6 +156,13 @@ message = "wrote terrain without its appearance"
 help = "This writer does not texture terrain: the triangles are written and their materials and textures are left out."
 
 [[codes]]
+code = "citygml.v3_not_yet_written"
+category = "schema"
+default_disposition = "warn_drop"
+message = "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet"
+help = "CityGML 3.0 output is a preview: appearances, point clouds and terrain are not written in 3.0 yet, so they were skipped and the rest of the feature written. Choose CityGML 2.0 to keep them."
+
+[[codes]]
 code = "citygml.invalid_output_path"
 category = "config"
 default_disposition = "fatal"

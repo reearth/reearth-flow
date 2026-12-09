@@ -74,7 +74,7 @@ use super::appearance_next::{
 use super::attribute_keys::ResolvedKeys;
 use super::model::{
     BoundingEnvelope, ConvertedCityObject, EntryOwner, GeometryEntry, GeometryOmission, GmlElement,
-    GmlSolid, GmlSurface, GmlTriangles,
+    GmlSolid, GmlSurface, GmlTriangles, POINT_CLOUD_OMISSION,
 };
 use super::writer::is_ncname;
 use crate::errors::SinkError;
@@ -629,7 +629,7 @@ impl Conversion {
                 out.push(Piece::Solid(solid));
             }
             Euclidean3DGeometry::Point(_) => self.omit("Point", POINT_REASON),
-            Euclidean3DGeometry::PointCloud(_) => self.omit("PointCloud", POINT_REASON),
+            Euclidean3DGeometry::PointCloud(_) => self.omit(POINT_CLOUD_OMISSION, POINT_REASON),
             Euclidean3DGeometry::Csg(_) => self.omit(
                 "Csg",
                 "a boolean tree has no CityGML counterpart until it is evaluated, which the \

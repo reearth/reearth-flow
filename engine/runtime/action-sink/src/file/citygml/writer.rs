@@ -3,7 +3,7 @@ use std::io::Write;
 
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
-use reearth_flow_citygml::schema::{ClassModel, QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet};
 use reearth_flow_types::material::X3DMaterial;
 
 // The seam is geometry-neutral and shared; only the `posList` formatter is
@@ -49,6 +49,10 @@ pub struct WriteOutcome {
     /// it because a `gml:Triangle` patch cannot be a texture target, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub tin_appearance_dropped: BTreeMap<usize, usize>,
+    /// Appearances, terrain objects and `core:pointCloud` properties left out
+    /// of a CityGML 3.0 document, which this writer does not write in 3.0 yet,
+    /// per [`ObjectNode::source`]. A source with none has no entry.
+    pub not_yet_written_in_3_0: BTreeMap<usize, usize>,
 }
 
 /// The state one [`CityGmlXmlWriter::write_object_tree`] call threads through
@@ -137,6 +141,20 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     pub fn set_schema(&mut self, schema: &'a SchemaSet, prefixes: Prefixes) {
         self.schema = Some(schema);
         self.prefixes = prefixes;
+    }
+
+    /// Whether the version written carries appearance; CityGML 3.0 output does
+    /// not yet.
+    fn writes_appearance(&self) -> bool {
+        writes_appearance(&self.prefixes)
+    }
+
+    /// Whether an object of `class` is left out, with everything nested in it,
+    /// because this writer does not write it in CityGML 3.0 yet: terrain, whose
+    /// `dem:tin` has no 3.0 writer.
+    fn not_written_in_3_0(&self, class: &CityClass) -> bool {
+        self.prefixes.version() == CityGmlVersion::V3
+            && class.element.namespace == self.prefixes.profile().relief
     }
 
     fn generate_gml_id(&mut self, prefix: &str) -> String {
@@ -283,6 +301,11 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             outcome: WriteOutcome::default(),
         };
 
+        if self.not_written_in_3_0(&object.class) {
+            record_left_out(&object, &mut tree.outcome.not_yet_written_in_3_0);
+            return Ok(tree.outcome);
+        }
+
         // Geometry is settled for the whole tree before anything is written,
         // so the shared-geometry plan sees exactly the surfaces that reach the
         // document: one dropped by the LOD1 shell rule must not become the
@@ -341,11 +364,32 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             class,
             gml_id,
             geometries,
-            properties,
-            children: nested,
+            mut properties,
+            children: mut nested,
             source,
             ..
         } = object;
+
+        if self.prefixes.version() == CityGmlVersion::V3 {
+            let point_cloud = QName::new(self.prefixes.profile().core, "pointCloud");
+            let before = properties.len();
+            properties.retain(|placed| placed.property.qname(&self.prefixes) != point_cloud);
+            let left_out = before - properties.len();
+            if left_out > 0 {
+                *tree
+                    .outcome
+                    .not_yet_written_in_3_0
+                    .entry(source)
+                    .or_insert(0) += left_out;
+            }
+            nested.retain(|child| {
+                let keep = !self.not_written_in_3_0(&child.object.class);
+                if !keep {
+                    record_left_out(&child.object, &mut tree.outcome.not_yet_written_in_3_0);
+                }
+                keep
+            });
+        }
 
         // CityGML declares each class's properties as an `xs:sequence`, so
         // arrival order is not good enough: geometry, attribute properties and
@@ -435,12 +479,20 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         // Registered before anything inside is written, so a parent's source
         // comes before its children's.
         let surfaces_at = tree.surfaces_of(source);
-        let need_appearance = tree
+        let has_appearance = tree
             .appearances
             .get(source)
             .copied()
             .flatten()
             .is_some_and(|a| a.has_content());
+        let need_appearance = has_appearance && self.writes_appearance();
+        if has_appearance && !need_appearance {
+            *tree
+                .outcome
+                .not_yet_written_in_3_0
+                .entry(source)
+                .or_insert(0) += 1;
+        }
 
         let model = tree.schema.class_for_element(&class.element);
 
@@ -858,7 +910,8 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         // Exterior ring — gets a gml:id when texture is present
-        let ext_ring_id = if surface.texture_idx.is_some() {
+        let textured = surface.texture_idx.is_some() && self.writes_appearance();
+        let ext_ring_id = if textured {
             poly_id.as_ref().map(|id| format!("{id}_e"))
         } else {
             None
@@ -873,7 +926,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         // Interior rings
         for (n, interior) in surface.interiors.iter().enumerate() {
-            let int_ring_id = if surface.texture_idx.is_some() {
+            let int_ring_id = if textured {
                 poly_id.as_ref().map(|id| format!("{id}_i{n}"))
             } else {
                 None
@@ -896,6 +949,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         // Record appearance info using the generated ID
         if let Some(id) = poly_id
+            && self.writes_appearance()
             && (surface.material_idx.is_some() || surface.texture_idx.is_some())
         {
             surface_appearances.push(SurfaceAppearance {
@@ -1182,6 +1236,20 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::End(BytesEnd::new("core:CityModel")))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         Ok(())
+    }
+}
+
+/// Whether a document in `prefixes`' version carries appearance; CityGML 3.0
+/// output does not yet.
+pub(super) fn writes_appearance(prefixes: &Prefixes) -> bool {
+    prefixes.version() == CityGmlVersion::V2
+}
+
+/// Count `object` and every object nested in it against its own source.
+fn record_left_out(object: &ObjectNode, left_out: &mut BTreeMap<usize, usize>) {
+    *left_out.entry(object.source).or_insert(0) += 1;
+    for child in &object.children {
+        record_left_out(&child.object, left_out);
     }
 }
 
