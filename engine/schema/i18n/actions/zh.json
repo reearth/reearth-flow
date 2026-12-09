@@ -1061,6 +1061,98 @@
       }
     },
     {
+      "name": "CityGML 2 Writer",
+      "description": "将要素写入一个或多个CityGML 2.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
+      "parameterI18n": {
+        "": {
+          "title": "CityGmlWriterParam",
+          "description": "将要素写入CityGML 2.0文件的配置。"
+        },
+        "adeSchemas": {
+          "title": "ADE Schemas",
+          "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericCityObject`，嵌套在其中的对象写为顶层对象。"
+        },
+        "attributeKeys": {
+          "title": "Attribute Keys",
+          "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
+        },
+        "epsgCode": {
+          "title": "EPSG Code",
+          "description": "几何没有自身坐标参考系时要声明的EPSG代码。否则使用几何的坐标参考系，此处指定不同的代码会报错，因为写入器不进行重投影。"
+        },
+        "lodFilter": {
+          "title": "LOD Filter",
+          "description": "要写出的细节层次，每个取值0到4，例如[0, 1, 2]。为空或省略时写出所有层次。"
+        },
+        "output": {
+          "title": "Output File",
+          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其纹理和代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
+        },
+        "pathInArchive": {
+          "title": "压缩包内路径",
+          "description": "仅在Output File以`.zip`结尾时使用：CityGML文件在压缩包内的位置，为从压缩包顶层开始、以`/`分隔文件夹的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`。默认使用压缩包自身的名称加`.gml`，置于压缩包的顶层。"
+        },
+        "prettyPrint": {
+          "title": "Pretty Print",
+          "description": "Whether to format output with indentation (default: true)"
+        }
+      },
+      "definitionI18n": {
+        "AdeSchema": {
+          "declaredLocation": {
+            "title": "Declared Location",
+            "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`."
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`."
+          },
+          "prefix": {
+            "title": "Prefix",
+            "description": "ADE的前缀，如`uro`。不能重复使用CityGML 2.0的前缀。"
+          },
+          "schemaLocation": {
+            "title": "Schema Location",
+            "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow."
+          }
+        },
+        "AttributeKeys": {
+          "cityGmlAttributes": {
+            "title": "CityGML Attributes",
+            "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default."
+          },
+          "featureType": {
+            "title": "Feature Type",
+            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为CityGML 2.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericCityObject`并报告。默认值为`__citygml_feature_type`。"
+          },
+          "gmlId": {
+            "title": "gml:id",
+            "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`."
+          },
+          "gmlPropertyName": {
+            "title": "Geometry Property Name",
+            "description": "Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`."
+          },
+          "lod": {
+            "title": "LOD",
+            "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`."
+          },
+          "ownerFeatureType": {
+            "title": "Owner Feature Type",
+            "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`."
+          },
+          "ownerGmlId": {
+            "title": "所属对象 gml:id",
+            "description": "几何成员属性，保存拥有该部分几何的对象的 gml:id。嵌套对象仅按 gml:id 匹配：几何写入要素属性中具有该 gml:id 的嵌套对象；当值为要素自身的 gml:id 时，写入要素本身。所属对象没有 gml:id，或其 gml:id 与任何对象都不匹配的几何，写入要素并报告为 `citygml.nested_data_not_matched`。默认为 `__citygml_geometry_gml_id`。"
+          },
+          "parentGmlId": {
+            "title": "父对象 gml:id",
+            "description": "要素属性，保存该要素所嵌套的对象（另一个要素，或其中的嵌套对象）的 gml:id，按 gml:id 匹配。找不到父对象或父对象无法容纳该要素时，将其作为顶层对象写出并报告。默认为 `__citygml_parent_gml_id`。"
+          }
+        }
+      }
+    },
+    {
       "name": "CityGML 3 Reader",
       "description": "将CityGML 3.0文件读取为3D城市模型，解析每个文档内的gml:id引用",
       "parameterI18n": {
@@ -1111,46 +1203,20 @@
       }
     },
     {
-      "name": "CityGML Reader",
-      "description": "从CityGML文件读取3D城市模型",
-      "parameterI18n": {
-        "": {
-          "title": "CityGmlReader Parameters",
-          "description": "Configuration for reading CityGML files as 3D city models."
-        },
-        "dataset": {
-          "title": "File Path",
-          "description": "Expression that returns the path to the input file, either a literal path or a variable reference."
-        },
-        "flatten": {
-          "title": "Flatten Feature Tree",
-          "description": "When enabled, extracts nested child city objects as separate features, each tagged with `parentId` and `parentType` attributes. Defaults to false."
-        },
-        "inline": {
-          "title": "Inline Content",
-          "description": "Expression that returns the file content as text instead of reading from a file path"
-        }
-      }
-    },
-    {
-      "name": "CityGML Writer",
-      "description": "将要素写入一个或多个CityGML 2.0或3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface（仅限CityGML 2.0）。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
+      "name": "CityGML 3 Writer",
+      "description": "将要素写入一个或多个CityGML 3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:storeysAboveGround）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，不带前缀的属性以及ADE Schemas中未列出的ADE（如uro:）的属性不会写出。此预览版不写出外观、点云和地形，并对每一项发出警告；若顶层对象本身或嵌套在其中的对象的类、直接属性、几何属性、外部引用或地址属于CityGML 2.0内容，则不写出整个顶层对象并发出警告；其他嵌套的2.0内容尚无法检测，因此请先转换2.0数据，例如使用citygml-tools upgrade。",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
-          "description": "将要素写入CityGML 2.0或3.0文件的配置。"
+          "description": "将要素写入CityGML 3.0文件的配置。"
         },
         "adeSchemas": {
           "title": "ADE Schemas",
-          "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为通用类（CityGML 2.0中为`gen:GenericCityObject`，3.0中为`gen:GenericOccupiedSpace`），嵌套在其中的对象写为顶层对象。每个ADE必须基于所写出的CityGML版本。"
+          "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericOccupiedSpace`，嵌套在其中的对象写为顶层对象。每个ADE必须基于CityGML 3.0。"
         },
         "attributeKeys": {
           "title": "Attribute Keys",
           "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
-        },
-        "citygmlVersion": {
-          "title": "CityGML版本",
-          "description": "要写出的CityGML版本。默认值`2.0`以GML 3.1几何写出CityGML 2.0；`3.0`以GML 3.2几何写出CityGML 3.0，需要new-geometry引擎。`3.0`为预览版：不写出外观、点云和地形，并对每一项发出警告。要素不会在版本之间转换：在`3.0`下，若顶层对象本身或嵌套在其中的任何对象的类、直接属性、几何属性、外部引用或地址属于CityGML 2.0内容，则不写出整个顶层对象并发出警告。嵌套在属性值内部的其他CityGML 2.0内容尚无法检测，可能导致输出不符合模式，因此请先转换2.0数据，例如使用citygml-tools upgrade。"
         },
         "epsgCode": {
           "title": "EPSG Code",
@@ -1158,7 +1224,7 @@
         },
         "lodFilter": {
           "title": "LOD Filter",
-          "description": "要写出的细节层次，例如[0, 1, 2]：CityGML 2.0每个取值0到4，3.0每个取值0到3。为空或省略时写出所有层次，但`3.0`不写出LOD 4几何并发出警告。"
+          "description": "要写出的细节层次，每个取值0到3，例如[0, 1, 2]。为空或省略时写出所有层次，CityGML 3.0中没有的LOD 4几何不写出并发出警告。"
         },
         "output": {
           "title": "Output File",
@@ -1185,7 +1251,7 @@
           },
           "prefix": {
             "title": "Prefix",
-            "description": "ADE的前缀，如`uro`。不能重复使用所写出CityGML版本的前缀，如`bldg`。"
+            "description": "ADE的前缀，如`uro`。不能重复使用CityGML 3.0的前缀。"
           },
           "schemaLocation": {
             "title": "Schema Location",
@@ -1199,7 +1265,121 @@
           },
           "featureType": {
             "title": "Feature Type",
-            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为类名（如`Building`），后者与所写出CityGML版本的类进行不区分大小写的匹配。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为通用类（CityGML 2.0中为`gen:GenericCityObject`，3.0中为`gen:GenericOccupiedSpace`）并报告。默认值为`__citygml_feature_type`。"
+            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为CityGML 3.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericOccupiedSpace`并报告。默认值为`__citygml_feature_type`。"
+          },
+          "gmlId": {
+            "title": "gml:id",
+            "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`."
+          },
+          "gmlPropertyName": {
+            "title": "Geometry Property Name",
+            "description": "Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`."
+          },
+          "lod": {
+            "title": "LOD",
+            "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`."
+          },
+          "ownerFeatureType": {
+            "title": "Owner Feature Type",
+            "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`."
+          },
+          "ownerGmlId": {
+            "title": "所属对象 gml:id",
+            "description": "几何成员属性，保存拥有该部分几何的对象的 gml:id。嵌套对象仅按 gml:id 匹配：几何写入要素属性中具有该 gml:id 的嵌套对象；当值为要素自身的 gml:id 时，写入要素本身。所属对象没有 gml:id，或其 gml:id 与任何对象都不匹配的几何，写入要素并报告为 `citygml.nested_data_not_matched`。默认为 `__citygml_geometry_gml_id`。"
+          },
+          "parentGmlId": {
+            "title": "父对象 gml:id",
+            "description": "要素属性，保存该要素所嵌套的对象（另一个要素，或其中的嵌套对象）的 gml:id，按 gml:id 匹配。找不到父对象或父对象无法容纳该要素时，将其作为顶层对象写出并报告。默认为 `__citygml_parent_gml_id`。"
+          }
+        }
+      }
+    },
+    {
+      "name": "CityGML Reader",
+      "description": "从CityGML文件读取3D城市模型",
+      "parameterI18n": {
+        "": {
+          "title": "CityGmlReader Parameters",
+          "description": "Configuration for reading CityGML files as 3D city models."
+        },
+        "dataset": {
+          "title": "File Path",
+          "description": "Expression that returns the path to the input file, either a literal path or a variable reference."
+        },
+        "flatten": {
+          "title": "Flatten Feature Tree",
+          "description": "When enabled, extracts nested child city objects as separate features, each tagged with `parentId` and `parentType` attributes. Defaults to false."
+        },
+        "inline": {
+          "title": "Inline Content",
+          "description": "Expression that returns the file content as text instead of reading from a file path"
+        }
+      }
+    },
+    {
+      "name": "CityGML Writer",
+      "description": "将要素写入CityGML 2.0文件或包含这些文件的zip压缩包，与CityGML 2 Writer相同；新的工作流应使用CityGML 2 Writer或CityGML 3 Writer。",
+      "parameterI18n": {
+        "": {
+          "title": "CityGmlWriterParam",
+          "description": "将要素写入CityGML 2.0文件的配置。"
+        },
+        "adeSchemas": {
+          "title": "ADE Schemas",
+          "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericCityObject`，嵌套在其中的对象写为顶层对象。"
+        },
+        "attributeKeys": {
+          "title": "Attribute Keys",
+          "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
+        },
+        "epsgCode": {
+          "title": "EPSG Code",
+          "description": "几何没有自身坐标参考系时要声明的EPSG代码。否则使用几何的坐标参考系，此处指定不同的代码会报错，因为写入器不进行重投影。"
+        },
+        "lodFilter": {
+          "title": "LOD Filter",
+          "description": "要写出的细节层次，每个取值0到4，例如[0, 1, 2]。为空或省略时写出所有层次。"
+        },
+        "output": {
+          "title": "Output File",
+          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其纹理和代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
+        },
+        "pathInArchive": {
+          "title": "压缩包内路径",
+          "description": "仅在Output File以`.zip`结尾时使用：CityGML文件在压缩包内的位置，为从压缩包顶层开始、以`/`分隔文件夹的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`。默认使用压缩包自身的名称加`.gml`，置于压缩包的顶层。"
+        },
+        "prettyPrint": {
+          "title": "Pretty Print",
+          "description": "Whether to format output with indentation (default: true)"
+        }
+      },
+      "definitionI18n": {
+        "AdeSchema": {
+          "declaredLocation": {
+            "title": "Declared Location",
+            "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`."
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`."
+          },
+          "prefix": {
+            "title": "Prefix",
+            "description": "ADE的前缀，如`uro`。不能重复使用CityGML 2.0的前缀。"
+          },
+          "schemaLocation": {
+            "title": "Schema Location",
+            "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow."
+          }
+        },
+        "AttributeKeys": {
+          "cityGmlAttributes": {
+            "title": "CityGML Attributes",
+            "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default."
+          },
+          "featureType": {
+            "title": "Feature Type",
+            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为CityGML 2.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericCityObject`并报告。默认值为`__citygml_feature_type`。"
           },
           "gmlId": {
             "title": "gml:id",

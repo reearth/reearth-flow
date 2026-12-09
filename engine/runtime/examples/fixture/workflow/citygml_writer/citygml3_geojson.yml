@@ -8,7 +8,7 @@
 #
 # New-geometry only: CityGML 3.0 output and attribute-read LODs need it.
 id: 5d3c8a71-2f4e-4b96-a0c8-7e1f9b2d4a63
-name: "CityGML Writer authoring CityGML 3.0"
+name: "CityGML 3 Writer authoring CityGML 3.0"
 entryGraphId: 9a4e1c27-6b8d-4f30-b5a2-3c7d0e8f1b94
 with:
   geojsonPath:
@@ -28,12 +28,11 @@ graphs:
       - id: 7e2a9d41-8c3b-4f57-a1e6-0d5b4c9f2a38
         name: CityGmlWriter
         type: action
-        action: CityGML Writer
+        action: CityGML 3 Writer
         with:
           output:
             type: string
             value: expected_output.gml
-          citygmlVersion: "3.0"
           prettyPrint: true
           attributeKeys:
             featureType: kind

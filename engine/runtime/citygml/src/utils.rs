@@ -108,24 +108,9 @@ pub(super) const CITYGML_NS_20_ID: NsId = 4;
 pub(super) const CITYGML_NS_30_ID: NsId = 5;
 
 /// A CityGML edition: the one a `Parser` expects, or the one a schema set models.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
-)]
-#[schemars(description = "A CityGML version: `2.0` or `3.0`.")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CityGmlVersion {
-    #[default]
-    #[serde(rename = "2.0")]
     V2,
-    #[serde(rename = "3.0")]
     V3,
 }
 
@@ -134,6 +119,14 @@ impl CityGmlVersion {
         match self {
             CityGmlVersion::V2 => "2.0",
             CityGmlVersion::V3 => "3.0",
+        }
+    }
+
+    /// The major version alone, as in "CityGML 3".
+    pub fn major(self) -> u8 {
+        match self {
+            CityGmlVersion::V2 => 2,
+            CityGmlVersion::V3 => 3,
         }
     }
 

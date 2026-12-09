@@ -1110,20 +1110,109 @@ fn unique_staged_name(desired: &str, taken: &HashSet<String>) -> String {
         .expect("an unbounded counter always yields a free name")
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct CityGmlWriterFactory;
+/// The CityGML writer actions, one sink over the version each one writes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CityGmlWriterFactory {
+    /// "CityGML Writer", which writes CityGML 2.0 like the CityGML 2 Writer so
+    /// that saved workflows keep running.
+    #[default]
+    Legacy,
+    /// "CityGML 2 Writer".
+    V2,
+    /// "CityGML 3 Writer", which needs the new-geometry engine.
+    V3,
+}
+
+impl CityGmlWriterFactory {
+    /// The CityGML version this writer writes.
+    pub fn version(self) -> CityGmlVersion {
+        match self {
+            Self::Legacy | Self::V2 => CityGmlVersion::V2,
+            Self::V3 => CityGmlVersion::V3,
+        }
+    }
+
+    fn action_name(self) -> &'static str {
+        match self {
+            Self::Legacy => "CityGML Writer",
+            Self::V2 => "CityGML 2 Writer",
+            Self::V3 => "CityGML 3 Writer",
+        }
+    }
+}
+
+/// The action descriptions of the CityGML 2 Writer, the CityGML 3 Writer and
+/// the CityGML Writer.
+const CITYGML_2_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
+
+const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:storeysAboveGround in schema order and nested city objects such as boundary surfaces under their parents, leaving out attributes without a prefix and properties of an ADE such as uro: that ADE Schemas does not list. This preview leaves out appearances, point clouds and terrain with a warning each, and a whole top-level object with a warning when its class, a direct property, a geometry property, an external reference or an address, or that of an object nested in it, is CityGML 2.0 content, while other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.";
+
+const LEGACY_WRITER_DESCRIPTION: &str = "Writes features to CityGML 2.0 files, or to a zip archive of them, the same as the CityGML 2 Writer; new workflows should use the CityGML 2 Writer or the CityGML 3 Writer.";
+
+/// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
+/// parameter schema, whose own docs describe CityGML 2.0.
+const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 5] = [
+    (
+        "/description",
+        "Configuration for writing features to CityGML 3.0 files.",
+    ),
+    (
+        "/properties/lodFilter/description",
+        "Levels of detail to write, each from 0 to 3, such as [0, 1, 2]. Every level is written when this is empty or left out, and LOD 4 geometry, which CityGML 3.0 does not have, is left out with a warning.",
+    ),
+    (
+        "/properties/adeSchemas/description",
+        "Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects. Each ADE must be built on CityGML 3.0.",
+    ),
+    (
+        "/definitions/AttributeKeys/properties/featureType/description",
+        "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 3.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericOccupiedSpace` and reported. Defaults to `__citygml_feature_type`.",
+    ),
+    (
+        "/definitions/AdeSchema/properties/prefix/description",
+        "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 3.0 prefix.",
+    ),
+];
+
+/// The parameter schema of a writer of `version`: the docs of
+/// [`CityGmlWriterParam`] for 2.0, or those of [`CITYGML_3_PARAMETER_DOCS`]
+/// and the 3.0 LOD range for 3.0.
+fn writer_parameter_schema(version: CityGmlVersion) -> schemars::schema::RootSchema {
+    let schema = schemars::schema_for!(CityGmlWriterParam);
+    if version == CityGmlVersion::V2 {
+        return schema;
+    }
+    let mut value = serde_json::to_value(&schema).expect("a parameter schema serializes");
+    let mut set = |pointer: &str, to: Value| {
+        *value
+            .pointer_mut(pointer)
+            .unwrap_or_else(|| panic!("the parameter schema has no `{pointer}`")) = to;
+    };
+    for (pointer, text) in CITYGML_3_PARAMETER_DOCS {
+        set(pointer, Value::from(text));
+    }
+    set(
+        "/properties/lodFilter/items/maximum",
+        Value::from(f64::from(version::profile(version).max_lod)),
+    );
+    serde_json::from_value(value).expect("a patched parameter schema still deserializes")
+}
 
 impl SinkFactory for CityGmlWriterFactory {
     fn name(&self) -> &str {
-        "CityGML Writer"
+        self.action_name()
     }
 
     fn description(&self) -> &str {
-        "Writes features to one or more CityGML 2.0 or 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle, in CityGML 2.0 only. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL."
+        match self {
+            Self::Legacy => LEGACY_WRITER_DESCRIPTION,
+            Self::V2 => CITYGML_2_WRITER_DESCRIPTION,
+            Self::V3 => CITYGML_3_WRITER_DESCRIPTION,
+        }
     }
 
     fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
-        Some(schemars::schema_for!(CityGmlWriterParam))
+        Some(writer_parameter_schema(self.version()))
     }
 
     fn categories(&self) -> &[&'static str] {
@@ -1167,11 +1256,11 @@ impl SinkFactory for CityGmlWriterFactory {
             .into());
         };
 
-        let version = params.citygml_version;
+        let version = self.version();
         #[cfg(not(feature = "new-geometry"))]
         if version == CityGmlVersion::V3 {
             return Err(SinkError::CityGmlWriterFactory(
-                "CityGML 3.0 output needs the new-geometry engine; set citygmlVersion to \"2.0\""
+                "the CityGML 3 Writer needs the new-geometry engine; use the CityGML 2 Writer to write CityGML 2.0"
                     .to_string(),
             )
             .into());
@@ -1216,9 +1305,10 @@ impl SinkFactory for CityGmlWriterFactory {
                 path_in_archive,
                 epsg_code: params.epsg_code,
                 pretty_print: params.pretty_print,
-                citygml_version: version,
                 ade,
             },
+            name: self.action_name(),
+            version,
             schema,
             lod_mask,
             keys,
@@ -1635,17 +1725,13 @@ fn build_lod_mask(
 
 /// # CityGmlWriter Parameters
 ///
-/// Configuration for writing features to CityGML 2.0 or 3.0 files.
+/// Configuration for writing features to CityGML 2.0 files.
 #[derive(Serialize, Deserialize, Debug, Clone, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CityGmlWriterParam {
     /// # Output File
     /// Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `"bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.
     pub output: Code,
-    /// # CityGML Version
-    /// The CityGML version to write. `2.0`, the default, writes CityGML 2.0 with GML 3.1 geometry; `3.0` writes CityGML 3.0 with GML 3.2 geometry and needs the new-geometry engine. `3.0` is a preview: it leaves out appearances, point clouds and terrain, with a warning for each. Features are not converted between versions: under `3.0`, a top-level object is left out whole, with a warning, when its class, a direct property, a geometry property, an external reference or an address of it or of anything nested in it is CityGML 2.0 content. Other CityGML 2.0 content nested inside property values is not detected yet and can make the output schema-invalid, so convert 2.0 data first, for example with citygml-tools upgrade.
-    #[serde(default)]
-    pub citygml_version: CityGmlVersion,
     /// # Path in Archive
     /// Only used when Output File ends in `.zip`: where the CityGML file goes inside the archive, as a path from its top with `/` between folders, given as text or an expression over workflow variables and feature attributes, such as `"udx/bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh. Defaults to the archive's own name with `.gml`, at the top of the archive.
     #[serde(default)]
@@ -1655,7 +1741,7 @@ pub struct CityGmlWriterParam {
     #[serde(default = "default_pretty_print")]
     pub pretty_print: Option<bool>,
     /// # LOD Filter
-    /// Levels of detail to write, such as [0, 1, 2]: each from 0 to 4 for CityGML 2.0, or from 0 to 3 for 3.0. Every level is written when this is empty or left out, except that `3.0` leaves out LOD 4 geometry with a warning.
+    /// Levels of detail to write, each from 0 to 4, such as [0, 1, 2]. Every level is written when this is empty or left out.
     #[serde(default)]
     #[schemars(inner(range(max = 4)))]
     pub lod_filter: Option<Vec<u8>>,
@@ -1668,7 +1754,7 @@ pub struct CityGmlWriterParam {
     #[serde(default)]
     pub attribute_keys: Option<AttributeKeys>,
     /// # ADE Schemas
-    /// Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as the generic class, `gen:GenericCityObject` in CityGML 2.0 or `gen:GenericOccupiedSpace` in 3.0, and the objects nested in it as top-level objects. Each ADE must be built on the CityGML version written.
+    /// Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericCityObject`, and the objects nested in it as top-level objects.
     #[serde(default)]
     pub ade_schemas: Option<Vec<AdeSchema>>,
 }
@@ -1679,7 +1765,7 @@ pub struct CityGmlWriterParam {
 #[serde(rename_all = "camelCase")]
 pub struct AdeSchema {
     /// # Prefix
-    /// Prefix for the ADE, such as `uro`. It cannot reuse a prefix of the CityGML version written, such as `bldg`.
+    /// Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix.
     pub prefix: String,
     /// # Namespace
     /// The ADE's namespace, as declared by its XSD's `targetNamespace`.
@@ -1811,7 +1897,6 @@ struct CityGmlWriterCompiledParam {
     path_in_archive: Option<CompiledCode>,
     epsg_code: Option<u32>,
     pretty_print: Option<bool>,
-    citygml_version: CityGmlVersion,
     ade: Vec<AdeBinding>,
 }
 
@@ -1826,6 +1911,10 @@ struct DocumentKey {
 #[derive(Debug, Clone)]
 struct CityGmlWriterSink {
     params: CityGmlWriterCompiledParam,
+    /// The action that built this sink.
+    name: &'static str,
+    /// The CityGML version written, fixed by the action.
+    version: CityGmlVersion,
     /// The core set plus the ADEs, or `None` for the core set alone.
     schema: Option<Arc<SchemaSet>>,
     lod_mask: LodMask,
@@ -1871,7 +1960,7 @@ impl CityGmlWriterSink {
 
 impl Sink for CityGmlWriterSink {
     fn name(&self) -> &str {
-        "CityGML Writer"
+        self.name
     }
 
     /// Buffering only, with the document the feature's paths give it; the
@@ -1950,7 +2039,7 @@ impl Sink for CityGmlWriterSink {
 
         // The core set is loaded once per process; a set with ADEs, when the
         // writer was built.
-        let version = self.params.citygml_version;
+        let version = self.version;
         let schema: &SchemaSet = match &self.schema {
             Some(schema) => schema,
             None => core_schema(version)?,
@@ -2531,8 +2620,8 @@ mod attribute_keys_tests {
     use super::attribute_keys::{AttributeKeys, ResolvedKeys};
     use super::classes::{CityClass, Prefixes};
     use super::{
-        CityGmlVersion, CityGmlWriterFactory, CityGmlWriterParam, ClassResolver, SchemaSet,
-        build_lod_mask, city_object_identity,
+        CityGmlVersion, CityGmlWriterFactory, ClassResolver, SchemaSet, build_lod_mask,
+        city_object_identity,
     };
 
     fn resolved(json: Value) -> ResolvedKeys {
@@ -2613,19 +2702,28 @@ mod attribute_keys_tests {
     }
 
     fn build_with(parameters: Vec<(&str, Value)>) -> Result<(), String> {
+        build_with_as(CityGmlWriterFactory::Legacy, parameters)
+    }
+
+    fn build_with_as(
+        factory: CityGmlWriterFactory,
+        parameters: Vec<(&str, Value)>,
+    ) -> Result<(), String> {
         let mut with = json!({"output": {"type": "string", "value": "out.gml"}});
         for (name, value) in parameters {
             with[name] = value;
         }
-        build_sink(with).map(|_| ()).map_err(|e| e.to_string())
+        build_sink(factory, with)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
-    fn build_sink(with: Value) -> Result<Box<dyn Sink>, BoxedError> {
+    fn build_sink(factory: CityGmlWriterFactory, with: Value) -> Result<Box<dyn Sink>, BoxedError> {
         let with: HashMap<String, Value> = serde_json::from_value(with).unwrap();
-        CityGmlWriterFactory.build(
+        factory.build(
             NodeContext::default(),
             EventHub::new(10),
-            "CityGML Writer".to_string(),
+            factory.name().to_string(),
             Some(with),
         )
     }
@@ -2645,13 +2743,42 @@ mod attribute_keys_tests {
     }
 
     #[test]
-    fn citygml_version_defaults_to_2_0_and_reads_3_0() {
-        let output = json!({"type": "string", "value": "out.gml"});
-        let p: CityGmlWriterParam = serde_json::from_value(json!({"output": output})).unwrap();
-        assert_eq!(p.citygml_version, CityGmlVersion::V2);
-        let p: CityGmlWriterParam =
-            serde_json::from_value(json!({"output": output, "citygmlVersion": "3.0"})).unwrap();
-        assert_eq!(p.citygml_version, CityGmlVersion::V3);
+    fn each_writer_is_named_for_its_action_and_writes_its_version() {
+        let writers = [
+            (
+                CityGmlWriterFactory::Legacy,
+                "CityGML Writer",
+                CityGmlVersion::V2,
+            ),
+            (
+                CityGmlWriterFactory::V2,
+                "CityGML 2 Writer",
+                CityGmlVersion::V2,
+            ),
+            (
+                CityGmlWriterFactory::V3,
+                "CityGML 3 Writer",
+                CityGmlVersion::V3,
+            ),
+        ];
+        for (factory, name, version) in writers {
+            assert_eq!(factory.name(), name);
+            assert_eq!(factory.version(), version);
+        }
+        assert_eq!(
+            CityGmlWriterFactory::default(),
+            CityGmlWriterFactory::Legacy
+        );
+    }
+
+    #[test]
+    fn the_registry_holds_all_three_writers() {
+        for name in ["CityGML Writer", "CityGML 2 Writer", "CityGML 3 Writer"] {
+            assert!(
+                crate::mapping::ACTION_FACTORY_MAPPINGS.contains_key(name),
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -2664,27 +2791,98 @@ mod attribute_keys_tests {
         );
     }
 
-    #[cfg(not(feature = "new-geometry"))]
     #[test]
-    fn citygml_3_0_is_refused_without_new_geometry() {
-        let error = build_sink(json!({
-            "output": {"type": "string", "value": "out.gml"},
-            "citygmlVersion": "3.0",
-        }))
-        .err()
-        .unwrap();
-        assert!(
-            error
-                .to_string()
-                .contains("CityGML 3.0 output needs the new-geometry engine"),
-            "{error}"
-        );
+    fn the_2_writer_accepts_lod_4() {
+        build_with_as(CityGmlWriterFactory::V2, vec![("lodFilter", json!([4]))]).unwrap();
     }
 
     #[cfg(feature = "new-geometry")]
     #[test]
-    fn citygml_3_0_builds_with_new_geometry() {
-        build_with(vec![("citygmlVersion", json!("3.0"))]).unwrap();
+    fn the_3_writer_refuses_lod_4() {
+        let error =
+            build_with_as(CityGmlWriterFactory::V3, vec![("lodFilter", json!([4]))]).unwrap_err();
+        assert!(
+            error.contains("`lodFilter` holds 4; CityGML 3.0 levels of detail run from 0 to 3"),
+            "{error}"
+        );
+        build_with_as(CityGmlWriterFactory::V3, vec![("lodFilter", json!([0, 3]))]).unwrap();
+    }
+
+    #[cfg(not(feature = "new-geometry"))]
+    #[test]
+    fn the_3_writer_is_refused_without_new_geometry() {
+        let error = build_with_as(CityGmlWriterFactory::V3, vec![]).unwrap_err();
+        assert!(
+            error.contains("the CityGML 3 Writer needs the new-geometry engine"),
+            "{error}"
+        );
+        assert!(error.contains("use the CityGML 2 Writer"), "{error}");
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn the_3_writer_builds_with_new_geometry() {
+        build_with_as(CityGmlWriterFactory::V3, vec![]).unwrap();
+    }
+
+    fn schema_of(factory: CityGmlWriterFactory) -> Value {
+        serde_json::to_value(factory.parameter_schema().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn no_writer_schema_holds_a_citygml_version() {
+        for factory in [
+            CityGmlWriterFactory::Legacy,
+            CityGmlWriterFactory::V2,
+            CityGmlWriterFactory::V3,
+        ] {
+            let schema = schema_of(factory);
+            assert!(schema.pointer("/properties/citygmlVersion").is_none());
+            assert!(schema.pointer("/definitions/CityGmlVersion").is_none());
+            assert!(!schema.to_string().contains("citygmlVersion"));
+        }
+    }
+
+    #[test]
+    fn the_legacy_writer_schema_is_the_2_writer_schema() {
+        assert_eq!(
+            schema_of(CityGmlWriterFactory::Legacy),
+            schema_of(CityGmlWriterFactory::V2)
+        );
+    }
+
+    #[test]
+    fn each_writer_schema_gives_its_own_lod_range() {
+        let lod_filter = |factory| {
+            let schema = schema_of(factory);
+            (
+                schema["properties"]["lodFilter"]["items"]["maximum"].clone(),
+                schema["properties"]["lodFilter"]["description"]
+                    .as_str()
+                    .unwrap()
+                    .to_string(),
+            )
+        };
+        let (maximum, doc) = lod_filter(CityGmlWriterFactory::V2);
+        assert_eq!(maximum, json!(4.0));
+        assert!(
+            doc.contains("each from 0 to 4") && !doc.contains("3.0"),
+            "{doc}"
+        );
+        let (maximum, doc) = lod_filter(CityGmlWriterFactory::V3);
+        assert_eq!(maximum, json!(3.0));
+        assert!(
+            doc.contains("each from 0 to 3") && !doc.contains("2.0"),
+            "{doc}"
+        );
+    }
+
+    #[test]
+    fn the_3_writer_schema_names_no_citygml_2_0_class_or_version() {
+        let schema = schema_of(CityGmlWriterFactory::V3).to_string();
+        assert!(!schema.contains("2.0"), "{schema}");
+        assert!(!schema.contains("GenericCityObject"), "{schema}");
+        assert!(schema.contains("GenericOccupiedSpace"), "{schema}");
     }
 
     #[test]
@@ -3638,7 +3836,7 @@ mod ade_schemas_tests {
     }
 
     fn build(ade_schemas: Value) -> Result<(), String> {
-        CityGmlWriterFactory
+        CityGmlWriterFactory::Legacy
             .build(
                 NodeContext::default(),
                 EventHub::new(10),
@@ -3683,11 +3881,21 @@ mod ade_schemas_tests {
         with: HashMap<String, Value>,
         features: Vec<Feature>,
     ) -> Result<(), String> {
-        let mut sink = CityGmlWriterFactory
+        run_as(CityGmlWriterFactory::Legacy, ctx, with, features)
+    }
+
+    /// [`run_with`] through the writer `factory` builds.
+    pub(super) fn run_as(
+        factory: CityGmlWriterFactory,
+        ctx: &NodeContext,
+        with: HashMap<String, Value>,
+        features: Vec<Feature>,
+    ) -> Result<(), String> {
+        let mut sink = factory
             .build(
                 ctx.clone(),
                 EventHub::new(10),
-                "CityGML Writer".to_string(),
+                factory.name().to_string(),
                 Some(with),
             )
             .map_err(|e| e.to_string())?;
@@ -3739,6 +3947,43 @@ mod ade_schemas_tests {
             Arc::new(reearth_flow_diagnostics::DispositionPolicy::default()),
             true,
         ))
+    }
+
+    /// The bytes written and the codes reported, with their counts, when the
+    /// writer `factory` builds writes `features` with `ade_schemas`.
+    fn output_of(
+        factory: CityGmlWriterFactory,
+        ade_schemas: Option<Value>,
+        features: Vec<Feature>,
+    ) -> (Vec<u8>, Vec<(ErrorCode, u64)>) {
+        let tmp = tempdir().unwrap();
+        let handle = diagnostics();
+        let ctx = context(tmp.path(), Some(handle.clone()));
+        run_as(factory, &ctx, params(ade_schemas), features).unwrap();
+        let reported = handle
+            .inner
+            .drain_summaries()
+            .into_iter()
+            .map(|summary| {
+                let count = summary.aggregated.as_ref().map_or(1, |info| info.count);
+                (summary.code, count)
+            })
+            .collect();
+        (std::fs::read(tmp.path().join("out.gml")).unwrap(), reported)
+    }
+
+    #[test]
+    fn the_2_writer_writes_the_same_bytes_as_the_citygml_writer() {
+        for ade_schemas in [None, Some(json!([entry("uro", URO, &iur_location())]))] {
+            let legacy = output_of(
+                CityGmlWriterFactory::Legacy,
+                ade_schemas.clone(),
+                vec![writable()],
+            );
+            let v2 = output_of(CityGmlWriterFactory::V2, ade_schemas, vec![writable()]);
+            assert!(!legacy.0.is_empty());
+            assert_eq!(legacy, v2);
+        }
     }
 
     /// The PLATEAU fixture's i-UR 3.1 schema, as a `file://` URL.
@@ -4097,7 +4342,8 @@ mod hierarchy_tests {
     use tempfile::tempdir;
     use url::Url;
 
-    use super::ade_schemas_tests::{context, diagnostics, run_with};
+    use super::CityGmlWriterFactory;
+    use super::ade_schemas_tests::{context, diagnostics, run_as, run_with};
 
     const HEADER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <core:CityModel xmlns:gml="http://www.opengis.net/gml" xmlns:core="http://www.opengis.net/citygml/2.0" xmlns:bldg="http://www.opengis.net/citygml/building/2.0">
@@ -4196,6 +4442,20 @@ mod hierarchy_tests {
     /// Write `features` with the writer's `params`, unindented, and return the
     /// document and what was reported.
     fn write(features: Vec<Feature>, params: Value) -> (String, Vec<Diagnostic>) {
+        write_as(CityGmlWriterFactory::Legacy, features, params)
+    }
+
+    /// [`write`] through the CityGML 3 Writer.
+    fn write3(features: Vec<Feature>, params: Value) -> (String, Vec<Diagnostic>) {
+        write_as(CityGmlWriterFactory::V3, features, params)
+    }
+
+    /// [`write`] through the writer `factory` builds.
+    fn write_as(
+        factory: CityGmlWriterFactory,
+        features: Vec<Feature>,
+        params: Value,
+    ) -> (String, Vec<Diagnostic>) {
         let tmp = tempdir().unwrap();
         let handle = diagnostics();
         let ctx = context(tmp.path(), Some(handle.clone()));
@@ -4209,7 +4469,7 @@ mod hierarchy_tests {
         if let Value::Object(params) = params {
             with.extend(params);
         }
-        run_with(&ctx, with, features).unwrap();
+        run_as(factory, &ctx, with, features).unwrap();
         let xml = std::fs::read_to_string(tmp.path().join("out.gml")).unwrap();
         (xml, handle.inner.drain_summaries())
     }
@@ -4533,7 +4793,7 @@ mod hierarchy_tests {
         building.insert("__citygml_gml_id", AttributeValue::String("b1".into()));
         let id = building.id.to_string();
 
-        let (xml, diagnostics) = write(vec![building], json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(vec![building], json!({}));
 
         assert!(xml.contains("<core:lod2Solid>"), "{xml}");
         assert!(!xml.contains("lod4"), "{xml}");
@@ -4597,7 +4857,7 @@ mod hierarchy_tests {
 
     #[test]
     fn a_3_0_document_declares_the_3_0_namespaces() {
-        let (xml, _) = write(one_lod2_building(), json!({"citygmlVersion": "3.0"}));
+        let (xml, _) = write3(one_lod2_building(), json!({}));
         assert!(
             xml.contains(r#"<core:CityModel xmlns:core="http://www.opengis.net/citygml/3.0""#),
             "{xml}"
@@ -4619,10 +4879,7 @@ mod hierarchy_tests {
 
     #[test]
     fn two_3_0_objects_sharing_a_polygon_leave_no_dangling_href() {
-        let (xml, diagnostics) = write(
-            building_with_part_sharing_a_polygon(),
-            json!({"citygmlVersion": "3.0"}),
-        );
+        let (xml, diagnostics) = write3(building_with_part_sharing_a_polygon(), json!({}));
         assert!(
             inside(&xml, r#"<bldg:Building gml:id="b1""#, "</bldg:Building>")
                 .contains(r#"<bldg:BuildingPart gml:id="p1">"#),
@@ -4709,6 +4966,32 @@ mod hierarchy_tests {
         read_urls(CityGmlVersion::V2, &[(url, gml.as_str())], &[], true, None)
     }
 
+    #[test]
+    fn the_2_writer_writes_what_the_citygml_writer_writes() {
+        let inputs = [
+            read(&[("b.gml", &building())], &[], true, None),
+            textured_2_0_case(),
+        ];
+        for features in inputs {
+            let legacy = write(features.clone(), json!({}));
+            let v2 = write_as(CityGmlWriterFactory::V2, features, json!({}));
+            assert!(legacy.0.contains("/citygml/2.0"), "{}", legacy.0);
+            assert_eq!(legacy.0, v2.0);
+            assert_eq!(counted_codes(&legacy.1), counted_codes(&v2.1));
+        }
+    }
+
+    /// Each reported code with how many features it was reported for.
+    fn counted_codes(diagnostics: &[Diagnostic]) -> Vec<(ErrorCode, u64)> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| {
+                let count = diagnostic.aggregated.as_ref().map_or(1, |info| info.count);
+                (diagnostic.code, count)
+            })
+            .collect()
+    }
+
     /// The image is never staged either: it is absent, and staging it would
     /// fail the write.
     #[test]
@@ -4723,7 +5006,7 @@ mod hierarchy_tests {
         assert_eq!(features.len(), 1);
         let building = features[0].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("app:"), "{xml}");
         assert!(!xml.contains("appearanceMember"), "{xml}");
@@ -4749,7 +5032,7 @@ mod hierarchy_tests {
         );
         let terrain_id = features[0].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("dem:"), "{xml}");
         assert_eq!(
@@ -4770,7 +5053,7 @@ mod hierarchy_tests {
         let terrain_id = features[0].id.to_string();
         features.extend(one_lod2_building());
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("dem:"), "{xml}");
         assert_eq!(xml.matches("<core:cityObjectMember>").count(), 1, "{xml}");
@@ -4790,7 +5073,7 @@ mod hierarchy_tests {
         assert_eq!(features.len(), 1);
         let building = features[0].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         let body = inside(&xml, r#"<bldg:Building gml:id="b1""#, "</bldg:Building>");
         assert!(!xml.contains("app:"), "{xml}");
@@ -4808,7 +5091,7 @@ mod hierarchy_tests {
         assert_eq!(features.len(), 1);
         let building = features[0].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(
             !xml.contains("pointCloud") && !xml.contains("pcl:"),
@@ -4849,7 +5132,7 @@ mod hierarchy_tests {
         );
         let features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("grp:"), "{xml}");
         assert!(xml.contains(r#"<bldg:Building gml:id="b1">"#), "{xml}");
@@ -4909,7 +5192,7 @@ mod hierarchy_tests {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
         let root = root_id(&features);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("bldg:") && !xml.contains("con:"), "{xml}");
         assert_eq!(
@@ -4927,7 +5210,7 @@ mod hierarchy_tests {
         let mut features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
         features.extend(one_lod2_building());
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
@@ -4937,7 +5220,7 @@ mod hierarchy_tests {
     fn a_2_0_roof_edge_alone_marks_the_building() {
         let features = read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("lod0MultiSurface"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
@@ -4957,7 +5240,7 @@ mod hierarchy_tests {
         features.extend(read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None));
         let roof_edge = features[1].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
         assert!(!xml.contains(r#"gml:id="re1""#), "{xml}");
@@ -4969,7 +5252,7 @@ mod hierarchy_tests {
 
     #[test]
     fn an_authored_feature_with_no_class_is_not_2_0_content() {
-        let (xml, diagnostics) = write(vec![authored_polygon()], json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(vec![authored_polygon()], json!({}));
 
         assert!(xml.contains("<gen:GenericOccupiedSpace"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
@@ -5032,7 +5315,7 @@ mod hierarchy_tests {
         let features = read(&[("nested.gml", &gml)], &[], true, None);
         let root = root_id(&features);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("bldg:") && !xml.contains("xAL"), "{xml}");
         assert_eq!(
@@ -5050,7 +5333,7 @@ mod hierarchy_tests {
         let gml = nested_2_0(&[NESTED_EXTERNAL_REFERENCE]);
         let features = read(&[("reference.gml", &gml)], &[], true, None);
 
-        let (xml, diagnostics) = write(features.clone(), json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features.clone(), json!({}));
         assert!(!xml.contains("bldg:Building"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
 
@@ -5067,7 +5350,7 @@ mod hierarchy_tests {
         let gml = nested_2_0(&[NESTED_ADDRESS]);
         let features = read(&[("address.gml", &gml)], &[], true, None);
 
-        let (xml, diagnostics) = write(features.clone(), json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features.clone(), json!({}));
         assert!(!xml.contains("bldg:Building"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
 
@@ -5090,7 +5373,7 @@ mod hierarchy_tests {
         );
         let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(
             xml.contains("<core:creationDate>2020-01-01T00:00:00</core:creationDate>"),
@@ -5113,7 +5396,7 @@ mod hierarchy_tests {
         let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
         let id = features[0].id.to_string();
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(xml.contains(r#"<bldg:Building gml:id="b3">"#), "{xml}");
         assert!(!xml.contains("creationDate"), "{xml}");
@@ -5139,7 +5422,7 @@ mod hierarchy_tests {
         );
         let id = building[0].id.to_string();
 
-        let (xml, diagnostics) = write(building.clone(), json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(building.clone(), json!({}));
         assert!(!xml.contains("creationDate"), "{xml}");
         assert!(
             xml.contains("<core:terminationDate>2030-01-01T00:00:00Z</core:terminationDate>"),
@@ -5166,10 +5449,8 @@ mod hierarchy_tests {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
         let root = root_id(&features);
 
-        let (xml, diagnostics) = write(
-            features,
-            json!({"citygmlVersion": "3.0", "attributeKeys": {"featureType": "kind"}}),
-        );
+        let (xml, diagnostics) =
+            write3(features, json!({"attributeKeys": {"featureType": "kind"}}));
 
         assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
         assert_eq!(
@@ -5198,7 +5479,7 @@ mod hierarchy_tests {
         let features = read(&[("orphan.gml", &gml)], &[], true, None);
         let root = root_id(&features);
 
-        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+        let (xml, diagnostics) = write3(features, json!({}));
 
         assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
         assert_eq!(
@@ -6953,7 +7234,7 @@ mod archive_tests {
         with: HashMap<String, Value>,
         features: Vec<Feature>,
     ) -> (Vec<BoxedError>, Result<(), BoxedError>) {
-        let mut sink = CityGmlWriterFactory
+        let mut sink = CityGmlWriterFactory::Legacy
             .build(
                 ctx.clone(),
                 EventHub::new(10),
@@ -7250,7 +7531,7 @@ mod archive_tests {
     /// Build the writer in a job whose output folder is sandboxed.
     fn build(with: HashMap<String, Value>) -> Result<(), String> {
         let job = Job::new();
-        CityGmlWriterFactory
+        CityGmlWriterFactory::Legacy
             .build(
                 job.ctx.clone(),
                 EventHub::new(10),

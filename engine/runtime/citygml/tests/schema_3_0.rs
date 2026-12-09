@@ -193,10 +193,9 @@ fn the_2_0_core_is_unchanged() {
 }
 
 #[test]
-fn the_version_serializes_as_its_number() {
-    assert_eq!(serde_json::to_value(CityGmlVersion::V3).unwrap(), "3.0");
-    assert_eq!(
-        serde_json::from_value::<CityGmlVersion>("2.0".into()).unwrap(),
-        CityGmlVersion::V2
-    );
+fn the_version_names_its_number() {
+    assert_eq!(CityGmlVersion::V2.as_str(), "2.0");
+    assert_eq!(CityGmlVersion::V3.as_str(), "3.0");
+    assert_eq!(CityGmlVersion::V2.major(), 2);
+    assert_eq!(CityGmlVersion::V3.major(), 3);
 }

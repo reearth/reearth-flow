@@ -11,7 +11,7 @@
 #
 # New-geometry only: CityGML 3.0 output needs it.
 id: 4f9e2b63-7a1c-4d85-b3e0-6c8d1a5f7e29
-name: "CityGML Writer leaving CityGML 2.0 content out of CityGML 3.0"
+name: "CityGML 3 Writer leaving CityGML 2.0 content out of CityGML 3.0"
 entryGraphId: 8c1d5f37-2e9a-4b64-a7c3-0f6e4b2d9a81
 with:
   geojsonPath:
@@ -71,12 +71,11 @@ graphs:
       - id: 0e8c4a73-6d2b-4f19-b5e7-3a9d1c6f8b42
         name: CityGmlWriter
         type: action
-        action: CityGML Writer
+        action: CityGML 3 Writer
         with:
           output:
             type: string
             value: expected_output.gml
-          citygmlVersion: "3.0"
           prettyPrint: true
           attributeKeys:
             lod: lod

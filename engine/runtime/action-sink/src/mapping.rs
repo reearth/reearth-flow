@@ -23,7 +23,9 @@ use crate::file::shapefile_next::ShapefileWriterFactory;
 pub static ACTION_FACTORY_MAPPINGS: Lazy<HashMap<String, NodeKind>> = Lazy::new(|| {
     let factories: Vec<Box<dyn SinkFactory>> = vec![
         Box::<Cesium3DTilesSinkFactory>::default(),
-        Box::<CityGmlWriterFactory>::default(),
+        Box::new(CityGmlWriterFactory::Legacy),
+        Box::new(CityGmlWriterFactory::V2),
+        Box::new(CityGmlWriterFactory::V3),
         Box::<CsvWriterFactory>::default(),
         Box::<EchoSinkFactory>::default(),
         Box::<ExcelWriterFactory>::default(),

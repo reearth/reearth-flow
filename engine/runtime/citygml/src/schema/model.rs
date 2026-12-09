@@ -1379,7 +1379,7 @@ mod tests {
         );
         assert!(err.to_string().contains("CityGML 3.0"), "{err}");
         assert!(
-            err.to_string().ends_with("or set citygmlVersion to 3.0"),
+            err.to_string().ends_with("or use the CityGML 3 Writer"),
             "{err}"
         );
     }
@@ -1398,7 +1398,7 @@ mod tests {
         );
         assert!(err.to_string().contains("CityGML 2.0"), "{err}");
         assert!(
-            err.to_string().ends_with("or set citygmlVersion to 2.0"),
+            err.to_string().ends_with("or use the CityGML 2 Writer"),
             "{err}"
         );
     }
