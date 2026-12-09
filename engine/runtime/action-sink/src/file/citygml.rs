@@ -4655,6 +4655,27 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn a_nested_core_appearance_under_3_0_is_not_written_and_warns() {
+        let gml = citygml3(
+            r##"<core:cityObjectMember><bldg:Building gml:id="b1"><core:appearance><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:X3DMaterial><app:diffuseColor>0.5 0.5 0.5</app:diffuseColor><app:target>#wall-poly-1</app:target></app:X3DMaterial></app:surfaceData></app:Appearance></core:appearance><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-1"><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>"##,
+        );
+        let features = read_as(CityGmlVersion::V3, &[("nested.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 1);
+        let building = features[0].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        let body = inside(&xml, r#"<bldg:Building gml:id="b1""#, "</bldg:Building>");
+        assert!(!xml.contains("app:"), "{xml}");
+        assert!(!body.contains("appearance"), "{xml}");
+        assert!(body.contains("<core:lod2MultiSurface>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
+            [building]
+        );
+    }
+
+    #[test]
     fn a_point_cloud_under_3_0_is_not_written_and_warns() {
         let features = building_with_point_file();
         assert_eq!(features.len(), 1);

@@ -371,9 +371,14 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         } = object;
 
         if self.prefixes.version() == CityGmlVersion::V3 {
-            let point_cloud = QName::new(self.prefixes.profile().core, "pointCloud");
+            let core = self.prefixes.profile().core;
+            let left_out_names = [
+                QName::new(core, "pointCloud"),
+                QName::new(core, "appearance"),
+            ];
             let before = properties.len();
-            properties.retain(|placed| placed.property.qname(&self.prefixes) != point_cloud);
+            properties
+                .retain(|placed| !left_out_names.contains(&placed.property.qname(&self.prefixes)));
             let left_out = before - properties.len();
             if left_out > 0 {
                 *tree
