@@ -31,9 +31,8 @@ func NewJobHandler() *JobHandler {
 // @Param        request  body      job.CancelRequest  true  "Cancel request with triggerId and optional authToken"
 // @Success      200      {object}  job.CancelResponse "Cancellation response with runID, deploymentID, and status"
 // @Failure      400      {object}  object             "Invalid request"
-// @Failure      401      {object}  object             "Missing or invalid authentication token, or the job does not belong to the trigger's deployment"
+// @Failure      401      {object}  object             "Missing or invalid authentication token, or no such job in the trigger's deployment"
 // @Failure      403      {object}  object             "The trigger's creator is unknown or may not cancel the job"
-// @Failure      404      {object}  object             "Job not found"
 // @Failure      409      {object}  object             "Job has already finished"
 // @Failure      500      {object}  object             "Internal server error"
 // @Router       /api/jobs/{jobId}/cancel [post]

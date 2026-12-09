@@ -180,14 +180,14 @@ func TestCancelJob(t *testing.T) {
 		assert.Empty(t, s.accounts.received())
 	})
 
-	t.Run("an unknown job: 404", func(t *testing.T) {
+	t.Run("an unknown job: 401, as for a job of another deployment", func(t *testing.T) {
 		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()
 		tr, token, _ := s.apiTrigger(t, &creator)
 
 		rec := s.cancel(id.NewJobID(), tr.ID(), token)
 
-		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 		assert.Empty(t, s.accounts.received())
 	})
 }

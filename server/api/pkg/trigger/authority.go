@@ -9,9 +9,7 @@ var (
 
 // Authority is proof that a caller presented a trigger's token.
 type Authority struct {
-	trigger   ID
-	workspace WorkspaceID
-	creator   UserID
+	creator UserID
 }
 
 // Authorize checks token against the trigger's and returns the authority to
@@ -23,15 +21,7 @@ func (t *Trigger) Authorize(token string) (Authority, error) {
 	if t.createdBy == nil {
 		return Authority{}, ErrNoCreator
 	}
-	return Authority{trigger: t.id, workspace: t.workspaceId, creator: *t.createdBy}, nil
-}
-
-func (a Authority) Trigger() ID {
-	return a.trigger
-}
-
-func (a Authority) Workspace() WorkspaceID {
-	return a.workspace
+	return Authority{creator: *t.createdBy}, nil
 }
 
 func (a Authority) Creator() UserID {
