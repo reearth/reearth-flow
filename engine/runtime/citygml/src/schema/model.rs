@@ -1378,6 +1378,10 @@ mod tests {
             "{err}"
         );
         assert!(err.to_string().contains("CityGML 3.0"), "{err}");
+        assert!(
+            err.to_string().ends_with("or set citygmlVersion to 3.0"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -1393,6 +1397,10 @@ mod tests {
             "{err}"
         );
         assert!(err.to_string().contains("CityGML 2.0"), "{err}");
+        assert!(
+            err.to_string().ends_with("or set citygmlVersion to 2.0"),
+            "{err}"
+        );
     }
 
     #[test]

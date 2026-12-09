@@ -11,9 +11,11 @@ pub enum SchemaError {
     #[error("{from}: cannot find the schema it imports from `{location}`")]
     MissingImport { from: String, location: String },
     #[error(
-        "{file} is built on CityGML {}, so it cannot extend CityGML {}",
+        "{file} is built on CityGML {}, so it cannot extend CityGML {}; list the ADE's CityGML {} schema, or set citygmlVersion to {}",
         needs.as_str(),
-        version.as_str()
+        version.as_str(),
+        version.as_str(),
+        needs.as_str()
     )]
     OtherCityGmlVersion {
         file: String,
