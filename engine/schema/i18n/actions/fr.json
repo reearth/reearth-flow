@@ -1134,7 +1134,7 @@
     },
     {
       "name": "CityGML Writer",
-      "description": "Écrit les entités dans un ou plusieurs fichiers CityGML 2.0 ou 3.0, ou dans une archive zip qui les contient, avec les attributs nommés comme des propriétés CityGML, telles que bldg:measuredHeight, dans l'ordre du schéma, les objets urbains imbriqués, tels que les surfaces limites, sous leurs parents, et le terrain dem:TINRelief comme gml:TriangulatedSurface lorsque toutes ses faces sont des triangles. Les attributs sans préfixe ne sont pas écrits, les propriétés d'une ADE telle que uro: seulement lorsque ADE Schemas la liste, et une liste de codes qui ne peut pas être copiée à côté du fichier conserve son URL d'origine.",
+      "description": "Écrit les entités dans un ou plusieurs fichiers CityGML 2.0 ou 3.0, ou dans une archive zip qui les contient, avec les attributs nommés comme des propriétés CityGML, telles que bldg:measuredHeight, dans l'ordre du schéma, les objets urbains imbriqués, tels que les surfaces limites, sous leurs parents, et le terrain dem:TINRelief comme gml:TriangulatedSurface lorsque toutes ses faces sont des triangles, en CityGML 2.0 uniquement. Les attributs sans préfixe ne sont pas écrits, les propriétés d'une ADE telle que uro: seulement lorsque ADE Schemas la liste, et une liste de codes qui ne peut pas être copiée à côté du fichier conserve son URL d'origine.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
@@ -1150,7 +1150,7 @@
         },
         "citygmlVersion": {
           "title": "Version CityGML",
-          "description": "Version de CityGML à écrire. `2.0`, la valeur par défaut, écrit du CityGML 2.0 avec une géométrie GML 3.1 ; `3.0` écrit du CityGML 3.0 avec une géométrie GML 3.2 et nécessite le moteur new-geometry. `3.0` est une préversion : elle écrit du CityGML 3.0 valide, mais omet les apparences, les nuages de points et le terrain, avec un avertissement pour chacun, jusqu'à ce qu'elle soit complète. Les entités ne sont pas converties d'une version à l'autre : avec `3.0`, un objet de premier niveau est entièrement omis, avec un avertissement, lorsque lui-même ou un objet qui y est imbriqué porte du contenu CityGML 2.0 ; convertissez donc d'abord les données 2.0, par exemple avec citygml-tools upgrade."
+          "description": "Version de CityGML à écrire. `2.0`, la valeur par défaut, écrit du CityGML 2.0 avec une géométrie GML 3.1 ; `3.0` écrit du CityGML 3.0 avec une géométrie GML 3.2 et nécessite le moteur new-geometry. `3.0` est une préversion : elle omet les apparences, les nuages de points et le terrain, avec un avertissement pour chacun. Les entités ne sont pas converties d'une version à l'autre : avec `3.0`, un objet de premier niveau est entièrement omis, avec un avertissement, lorsque sa classe, une propriété directe, une propriété de géométrie, une référence externe ou une adresse de cet objet ou d'un objet qui y est imbriqué relève de CityGML 2.0. Les autres contenus CityGML 2.0 imbriqués dans les valeurs des propriétés ne sont pas encore détectés et peuvent rendre la sortie non conforme au schéma ; convertissez donc d'abord les données 2.0, par exemple avec citygml-tools upgrade."
         },
         "epsgCode": {
           "title": "EPSG Code",

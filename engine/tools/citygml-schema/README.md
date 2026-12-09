@@ -16,7 +16,7 @@ to validate, and it also keeps CI off the network.
 - `known-invalid.txt` lists cases that do not validate yet.
 - A case that writes an ADE holds its own `validation.xsd` beside its golden,
   importing the same modules plus the ADE's XSD by relative path, and the gate
-  uses it in place of `citygml-2.0.xsd`.
+  uses it in place of whichever driver below it would otherwise pick.
 
 The gate picks one driver per case: the case's own `validation.xsd` if it ships one,
 else `citygml-3.0.xsd` when the document declares the 3.0 core namespace

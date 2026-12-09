@@ -1134,7 +1134,7 @@
     },
     {
       "name": "CityGML Writer",
-      "description": "将要素写入一个或多个CityGML 2.0或3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
+      "description": "将要素写入一个或多个CityGML 2.0或3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface（仅限CityGML 2.0）。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
@@ -1150,7 +1150,7 @@
         },
         "citygmlVersion": {
           "title": "CityGML版本",
-          "description": "要写出的CityGML版本。默认值`2.0`以GML 3.1几何写出CityGML 2.0；`3.0`以GML 3.2几何写出CityGML 3.0，需要new-geometry引擎。`3.0`为预览版：写出有效的CityGML 3.0，但在完成之前不写出外观、点云和地形，并对每一项发出警告。要素不会在版本之间转换：在`3.0`下，若顶层对象本身或嵌套在其中的任何对象带有CityGML 2.0内容，则不写出整个顶层对象并发出警告，因此请先转换2.0数据，例如使用citygml-tools upgrade。"
+          "description": "要写出的CityGML版本。默认值`2.0`以GML 3.1几何写出CityGML 2.0；`3.0`以GML 3.2几何写出CityGML 3.0，需要new-geometry引擎。`3.0`为预览版：不写出外观、点云和地形，并对每一项发出警告。要素不会在版本之间转换：在`3.0`下，若顶层对象本身或嵌套在其中的任何对象的类、直接属性、几何属性、外部引用或地址属于CityGML 2.0内容，则不写出整个顶层对象并发出警告。嵌套在属性值内部的其他CityGML 2.0内容尚无法检测，可能导致输出不符合模式，因此请先转换2.0数据，例如使用citygml-tools upgrade。"
         },
         "epsgCode": {
           "title": "EPSG Code",

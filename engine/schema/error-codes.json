@@ -24,14 +24,14 @@
     "code": "citygml.attribute_not_placed",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "left out an attribute that could not be written as a CityGML 2.0 property",
-    "help": "Give the attribute a CityGML 2.0 property name of the feature's class as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value."
+    "message": "left out an attribute that could not be written as a property in the CityGML version written",
+    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate and core:terminationDate, such as 2020-01-01T00:00:00, so a date alone is left out there."
   },
   {
     "code": "citygml.attribute_over_limit",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "left out values beyond the number the CityGML 2.0 schema allows",
+    "message": "left out values beyond the number the schema of the CityGML version written allows",
     "help": "The property allows fewer values than the attribute holds; most allow one. Keep only the values to write."
   },
   {
@@ -116,7 +116,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "wrote a nested city object as a top-level object because its parent's class has no property for it",
-    "help": "CityGML 2.0 nests each class only under certain parents, such as a window under a wall surface's bldg:opening, not under the building. Check the parent key and the owner's feature type."
+    "help": "Each CityGML version nests a class only under certain parents, such as a window under a wall surface, not directly under the building. Check the parent key and the owner's feature type."
   },
   {
     "code": "citygml.parent_cycle",
@@ -171,8 +171,8 @@
     "code": "citygml.unknown_feature_type",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "wrote a feature as gen:GenericCityObject because its feature type names no CityGML class",
-    "help": "Give the feature type as a class's qualified name, such as bldg:Building or uro:UndergroundBuilding, or a CityGML 2.0 class name alone, such as Building. A name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
+    "message": "wrote a feature as the generic class because its feature type names no CityGML class",
+    "help": "The generic class is gen:GenericCityObject in CityGML 2.0 and gen:GenericOccupiedSpace in 3.0. Give the feature type as a class's qualified name, such as bldg:Building or uro:UndergroundBuilding, or a class name alone from the CityGML version written, such as Building. A name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
   },
   {
     "code": "citygml.v2_content_in_v3",

@@ -165,7 +165,8 @@ pub fn srs_name(
                 ));
             }
         },
-        // Unreachable: the shell returns early when nothing was emitted.
+        // No written object has coordinates, as when every tree was left out of
+        // a CityGML 3.0 document.
         CrsCoverage::NoCoordinates => epsg_code.unwrap_or(DEFAULT_EPSG),
     };
     Ok(format!("http://www.opengis.net/def/crs/EPSG/0/{code}"))

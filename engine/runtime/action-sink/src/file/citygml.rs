@@ -267,8 +267,8 @@ pub fn write_citygml_documents(
     let mut not_yet_written_in_3_0: BTreeSet<usize> = BTreeSet::new();
     let writes_appearance = writer::writes_appearance(prefixes);
     // A 3.0 write leaves out every tree holding CityGML 2.0 content. A feature
-    // is marked by its own class and property names, before an unresolved class
-    // becomes the generic one.
+    // is marked by its own class, property names and values, before an
+    // unresolved class becomes the generic one.
     let v2_names = match prefixes.version() {
         CityGmlVersion::V2 => None,
         CityGmlVersion::V3 => Some(V2Names::new()?),
@@ -456,8 +456,8 @@ pub fn write_citygml_documents(
         }
     }
 
-    // A tree left out as 2.0 content still reaches its document, so the
-    // document is written without it exactly when it would be written with it.
+    // A tree left out as 2.0 content still reaches its document, so a document
+    // only such trees reach is still written, without them.
     let left_out_2_0: Vec<TopLevel> = left_out_2_0
         .into_iter()
         .filter(|tree| tree.orphan || tree.object.has_geometry())
@@ -1119,7 +1119,7 @@ impl SinkFactory for CityGmlWriterFactory {
     }
 
     fn description(&self) -> &str {
-        "Writes features to one or more CityGML 2.0 or 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL."
+        "Writes features to one or more CityGML 2.0 or 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle, in CityGML 2.0 only. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL."
     }
 
     fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
@@ -1563,8 +1563,9 @@ fn validate_ade_schemas(
 }
 
 /// The CityGML class and the source `gml:id` a feature records under the
-/// configured keys. An unresolved or missing class becomes
-/// `gen:GenericCityObject`; a missing id is minted by the writer.
+/// configured keys. An unresolved or missing class becomes the generic class,
+/// `gen:GenericCityObject` in 2.0 or `gen:GenericOccupiedSpace` in 3.0; a
+/// missing id is minted by the writer.
 ///
 /// Only an unresolved value is reported, by adding its code to `codes`. A
 /// missing or non-text one claims no class, so the fallback is what was asked
@@ -1642,7 +1643,7 @@ pub struct CityGmlWriterParam {
     /// Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `"bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.
     pub output: Code,
     /// # CityGML Version
-    /// The CityGML version to write. `2.0`, the default, writes CityGML 2.0 with GML 3.1 geometry; `3.0` writes CityGML 3.0 with GML 3.2 geometry and needs the new-geometry engine. `3.0` is a preview: it writes valid CityGML 3.0 but leaves out appearances, point clouds and terrain, with a warning for each, until it is complete. Features are not converted between versions: under `3.0`, a top-level object is left out whole, with a warning, when it or anything nested in it carries CityGML 2.0 content, so convert 2.0 data first, for example with citygml-tools upgrade.
+    /// The CityGML version to write. `2.0`, the default, writes CityGML 2.0 with GML 3.1 geometry; `3.0` writes CityGML 3.0 with GML 3.2 geometry and needs the new-geometry engine. `3.0` is a preview: it leaves out appearances, point clouds and terrain, with a warning for each. Features are not converted between versions: under `3.0`, a top-level object is left out whole, with a warning, when its class, a direct property, a geometry property, an external reference or an address of it or of anything nested in it is CityGML 2.0 content. Other CityGML 2.0 content nested inside property values is not detected yet and can make the output schema-invalid, so convert 2.0 data first, for example with citygml-tools upgrade.
     #[serde(default)]
     pub citygml_version: CityGmlVersion,
     /// # Path in Archive
@@ -4561,10 +4562,9 @@ mod hierarchy_tests {
         vec![building]
     }
 
-    /// A 3.0 building whose LOD 2 solid has a face its building part holds as
-    /// an LOD 2 polygon, read as one feature. Surfaces are shared only within
-    /// one feature, which is how a read building arrives.
-    fn two_buildings_sharing_a_polygon() -> Vec<Feature> {
+    /// A 3.0 building and its building part, read as one feature, whose LOD 2
+    /// solid and LOD 2 surface share one polygon.
+    fn building_with_part_sharing_a_polygon() -> Vec<Feature> {
         let face = "<gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
              <gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList>\
              </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>";
@@ -4620,7 +4620,7 @@ mod hierarchy_tests {
     #[test]
     fn two_3_0_objects_sharing_a_polygon_leave_no_dangling_href() {
         let (xml, diagnostics) = write(
-            two_buildings_sharing_a_polygon(),
+            building_with_part_sharing_a_polygon(),
             json!({"citygmlVersion": "3.0"}),
         );
         assert!(
