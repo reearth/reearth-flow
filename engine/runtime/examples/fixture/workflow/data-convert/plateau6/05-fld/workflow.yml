@@ -434,6 +434,7 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
+          typeAttribute: __dm_feature_type
           inline: !include ../../../../config/plateau6_dm_flat_attributes.json
 
       - id: 2ed63dd6-42ff-4662-91d3-89925dda0c76

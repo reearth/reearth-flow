@@ -10,7 +10,8 @@ name: DmAttributeMapper
 #   extraction.
 # - DM feature: keeps its own lod0Geometry and takes the owner's attributes (tree, feature
 #   type, gml:id, parent), so it flows through the rest of the workflow as its owner does, as
-#   in plateau4. __dm is its own record; it is null on every other feature.
+#   in plateau4. __dm is its own record; it is null on every other feature. __dm_feature_type
+#   is the constant key of the DM attribute extraction table.
 #
 # A DM held by a non-extracted child of the owner (an installation rolled into its bridge)
 # has its "" inside that child's subtree, so it is not restored into the owner's tree; it
@@ -90,6 +91,7 @@ nodes:
                 for k in f { entry[k] = f[k]; }
               }
               entry["__dm"] = f.get("__city_gml_attributes", {});
+              entry["__dm_feature_type"] = "DmGeometricAttribute";
             } else {
               for k in f { entry[k] = f[k]; }
               id = f.get("__citygml_gml_id");

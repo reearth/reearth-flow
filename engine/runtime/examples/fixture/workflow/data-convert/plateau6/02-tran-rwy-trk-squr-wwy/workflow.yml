@@ -163,6 +163,7 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
+          typeAttribute: __dm_feature_type
           inline: !include ../../../../config/plateau6_dm_flat_attributes.json
 
       # like plateau4, the feature's full tree holds its ancestors' full trees (root first) under

@@ -1086,16 +1086,19 @@
     {
       "name": "Attribute Table Extractor",
       "type": "processor",
-      "description": "コピー元・コピー先パスの対応表に従い、ネストされたマップまたはリスト属性の間で値をコピーする。対応表は全地物に適用する1つのリストか、地物タイプ属性を指定した場合はその属性値をキーとするリストの集まりである。コピー元パスは`[]`、`[*]`、`[n]`などのステップでリストを明示的に扱う。コピー先パスのセグメントが2つ以上の場合、必要に応じてネストしたマップを作成する",
+      "description": "地物タイプ属性をキーとするコピー元・コピー先パスの対応表に従い、ネストされたマップまたはリスト属性の間で値をコピーする。コピー元パスは`[]`、`[*]`、`[n]`などのステップでリストを明示的に扱う。コピー先パスのセグメントが2つ以上の場合、必要に応じてネストしたマップを作成する",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "Attribute Table Extractor パラメータ",
         "description": "ネストされた属性値を移動するために使う移動元・移動先パスの対応表を設定する",
         "type": "object",
+        "required": [
+          "typeAttribute"
+        ],
         "properties": {
           "dataset": {
             "title": "データセットURI",
-            "description": "抽出テーブルファイルのパスまたはURI。形式はインラインテーブルと同じ。これかインラインテーブルのいずれかを指定する",
+            "description": "抽出テーブルを記述したJSONファイルのパスまたはURI。これかインラインテーブルのいずれかを指定する",
             "type": [
               "object",
               "null"
@@ -1120,51 +1123,25 @@
           },
           "inline": {
             "title": "インラインテーブル",
-            "description": "抽出テーブルを直接指定する。地物タイプ属性を指定しない場合は全地物に適用するルールのリスト。指定する場合は、その属性の値をキー、その値を持つ地物に適用するルールのリストを値とするオブジェクト。これかデータセットURIのいずれかを指定する",
-            "anyOf": [
-              {
-                "$ref": "#/definitions/ExtractTable"
-              },
-              {
-                "type": "null"
+            "description": "地物タイプをキーとする抽出テーブルを直接指定する。各キーはタイプ属性に現れる地物タイプ名で、その値はそのタイプの地物に適用するルールのリスト。これかデータセットURIのいずれかを指定する",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ExtractRule"
               }
-            ]
+            }
           },
           "typeAttribute": {
             "title": "地物タイプ属性",
-            "description": "その値によってテーブル内のどのルールリストを地物に適用するかを選ぶ属性。未指定の場合は1つのルールリストを全地物に適用する",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "その値によってテーブル内のどのルールセットを地物に適用するかを選ぶ属性。値がテーブルのどのキーにも一致しない地物は変更されずに通過する",
+            "type": "string"
           }
         },
         "definitions": {
-          "ExtractTable": {
-            "title": "Extraction Table",
-            "description": "Either one list of rules applied to every feature, or rule lists keyed by the value of the Feature Type Attribute.",
-            "anyOf": [
-              {
-                "title": "ルール",
-                "description": "全地物に適用する1つのルールのリスト。",
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/ExtractRule"
-                }
-              },
-              {
-                "title": "Rules by Feature Type",
-                "description": "Rule lists keyed by the value of the Feature Type Attribute.",
-                "type": "object",
-                "additionalProperties": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/definitions/ExtractRule"
-                  }
-                }
-              }
-            ]
-          },
           "ExtractRule": {
             "title": "Extraction Rule",
             "description": "Moves one value from a source path to a destination path.\n\nBoth paths are chains of attribute keys separated by **spaces**, not dots — the keys themselves are qualified XML names such as `bldg:measuredHeight`, which may contain colons and dots but never whitespace.",
