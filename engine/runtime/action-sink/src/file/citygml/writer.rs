@@ -26,8 +26,6 @@ use crate::errors::SinkError;
 /// models use.
 const FALLBACK_THEME: &str = "rgbTexture";
 
-const GML: &str = "http://www.opengis.net/gml";
-
 /// Collected per-surface appearance info, built while writing geometry.
 struct SurfaceAppearance {
     surface_id: String,
@@ -78,68 +76,14 @@ impl TreeWrite<'_, '_> {
     }
 }
 
-/// Shared with `classes`, which resolves feature types against these prefixes.
-pub(super) const CITYGML_2_NAMESPACES: &[(&str, &str)] = &[
-    ("xmlns:core", "http://www.opengis.net/citygml/2.0"),
-    ("xmlns:gml", "http://www.opengis.net/gml"),
-    ("xmlns:bldg", "http://www.opengis.net/citygml/building/2.0"),
-    (
-        "xmlns:tran",
-        "http://www.opengis.net/citygml/transportation/2.0",
-    ),
-    ("xmlns:brid", "http://www.opengis.net/citygml/bridge/2.0"),
-    ("xmlns:tun", "http://www.opengis.net/citygml/tunnel/2.0"),
-    ("xmlns:wtr", "http://www.opengis.net/citygml/waterbody/2.0"),
-    ("xmlns:luse", "http://www.opengis.net/citygml/landuse/2.0"),
-    ("xmlns:veg", "http://www.opengis.net/citygml/vegetation/2.0"),
-    (
-        "xmlns:frn",
-        "http://www.opengis.net/citygml/cityfurniture/2.0",
-    ),
-    ("xmlns:dem", "http://www.opengis.net/citygml/relief/2.0"),
-    ("xmlns:gen", "http://www.opengis.net/citygml/generics/2.0"),
-    ("xmlns:app", "http://www.opengis.net/citygml/appearance/2.0"),
-    ("xmlns:xlink", "http://www.w3.org/1999/xlink"),
-    ("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance"),
-];
-
-/// Paired namespace and schema URLs, in the `http://` spelling PLATEAU's own
-/// documents use. Lets the `XML Validator` action resolve our output.
-const CITYGML_2_SCHEMA_LOCATION: &str = concat!(
-    "http://www.opengis.net/gml http://schemas.opengis.net/gml/3.1.1/base/gml.xsd ",
-    "http://www.opengis.net/citygml/2.0 ",
-    "http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd ",
-    "http://www.opengis.net/citygml/building/2.0 ",
-    "http://schemas.opengis.net/citygml/building/2.0/building.xsd ",
-    "http://www.opengis.net/citygml/transportation/2.0 ",
-    "http://schemas.opengis.net/citygml/transportation/2.0/transportation.xsd ",
-    "http://www.opengis.net/citygml/bridge/2.0 ",
-    "http://schemas.opengis.net/citygml/bridge/2.0/bridge.xsd ",
-    "http://www.opengis.net/citygml/tunnel/2.0 ",
-    "http://schemas.opengis.net/citygml/tunnel/2.0/tunnel.xsd ",
-    "http://www.opengis.net/citygml/waterbody/2.0 ",
-    "http://schemas.opengis.net/citygml/waterbody/2.0/waterBody.xsd ",
-    "http://www.opengis.net/citygml/landuse/2.0 ",
-    "http://schemas.opengis.net/citygml/landuse/2.0/landUse.xsd ",
-    "http://www.opengis.net/citygml/vegetation/2.0 ",
-    "http://schemas.opengis.net/citygml/vegetation/2.0/vegetation.xsd ",
-    "http://www.opengis.net/citygml/cityfurniture/2.0 ",
-    "http://schemas.opengis.net/citygml/cityfurniture/2.0/cityFurniture.xsd ",
-    "http://www.opengis.net/citygml/relief/2.0 ",
-    "http://schemas.opengis.net/citygml/relief/2.0/relief.xsd ",
-    "http://www.opengis.net/citygml/generics/2.0 ",
-    "http://schemas.opengis.net/citygml/generics/2.0/generics.xsd ",
-    "http://www.opengis.net/citygml/appearance/2.0 ",
-    "http://schemas.opengis.net/citygml/appearance/2.0/appearance.xsd",
-);
-
 pub struct CityGmlXmlWriter<'a, W: Write> {
     writer: Writer<W>,
     srs_name: String,
-    /// The schemas classes are written against; `None` is the core CityGML 2.0
-    /// set.
+    /// The schemas classes are written against; `None` is the core set of
+    /// `prefixes`' CityGML version.
     schema: Option<&'a SchemaSet>,
-    /// Names the namespace each geometry property is declared in.
+    /// Names the namespace each geometry property is declared in, and the
+    /// CityGML version written.
     prefixes: Prefixes,
     /// One running count per prefix, so numbering a city object never shifts
     /// the `poly_N` ids beneath it.
@@ -230,14 +174,15 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), None)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
+        let profile = self.prefixes.profile();
         let mut city_model = BytesStart::new("core:CityModel");
-        for (prefix, uri) in CITYGML_2_NAMESPACES {
+        for (prefix, uri) in profile.namespaces {
             city_model.push_attribute((*prefix, *uri));
         }
         for (prefix, uri) in self.prefixes.ade() {
             city_model.push_attribute((format!("xmlns:{prefix}").as_str(), uri));
         }
-        let mut schema_location = CITYGML_2_SCHEMA_LOCATION.to_string();
+        let mut schema_location = profile.schema_location.to_string();
         for (namespace, location) in ade_locations {
             schema_location.push_str(&format!(" {namespace} {location}"));
         }
@@ -320,9 +265,15 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     ) -> Result<WriteOutcome, SinkError> {
         let schema = match self.schema {
             Some(schema) => schema,
-            None => SchemaSet::core().map_err(|e| {
-                SinkError::CityGmlWriter(format!("the CityGML 2.0 schemas failed to load: {e}"))
-            })?,
+            None => {
+                let version = self.prefixes.version();
+                SchemaSet::core_of(version).map_err(|e| {
+                    SinkError::CityGmlWriter(format!(
+                        "the CityGML {} schemas failed to load: {e}",
+                        version.as_str()
+                    ))
+                })?
+            }
         };
 
         let mut tree = TreeWrite {
@@ -1352,7 +1303,7 @@ fn settle_geometry(
     prefixes: &Prefixes,
 ) -> Result<SettledGeometry, SinkError> {
     let (mut settled, not_written) = settle_properties(entries, class, model, schema, prefixes);
-    let tin_appearance_dropped = triangulate_tin(&mut settled, class, schema)?;
+    let tin_appearance_dropped = triangulate_tin(&mut settled, class, schema, prefixes)?;
     let mut entries = merge_duplicate_properties(settled, class);
     let lod1_surfaces_dropped = enforce_lod1_shell(&mut entries, class, schema);
     Ok(SettledGeometry {
@@ -1382,8 +1333,9 @@ fn triangulate_tin(
     entries: &mut [GeometryEntry],
     class: &CityClass,
     schema: &SchemaSet,
+    prefixes: &Prefixes,
 ) -> Result<usize, SinkError> {
-    let tin = relief::tin_property(schema, class).map(|tin| tin.local);
+    let tin = relief::tin_property(schema, prefixes, class).map(|tin| tin.local);
     let mut dropped = 0;
     for entry in entries.iter_mut() {
         let on_tin = tin
@@ -1434,6 +1386,7 @@ fn triangulate_tin(
     _entries: &mut [GeometryEntry],
     _class: &CityClass,
     _schema: &SchemaSet,
+    _prefixes: &Prefixes,
 ) -> Result<usize, SinkError> {
     Ok(0)
 }
@@ -1487,13 +1440,14 @@ fn settle_properties(
     };
     let holds_multi_solid = |local: &str| {
         let property = property_qname(model, class, prefixes, local.to_string());
-        placement::property_type(schema, &class.element, &property)
-            .is_some_and(|ty| ty.namespace == GML && ty.local == "MultiSolidPropertyType")
+        placement::property_type(schema, &class.element, &property).is_some_and(|ty| {
+            ty.namespace == prefixes.profile().gml && ty.local == "MultiSolidPropertyType"
+        })
     };
     // The last resort: a relief class holds geometry only in `dem:tin`, so
     // terrain needs no property name and no LOD that matches.
     #[cfg(feature = "new-geometry")]
-    let tin = relief::tin_property(schema, class).map(|tin| tin.local);
+    let tin = relief::tin_property(schema, prefixes, class).map(|tin| tin.local);
     let mut settled = Vec::with_capacity(entries.len());
     let mut not_written = 0;
     for mut entry in entries {
@@ -1564,6 +1518,7 @@ fn merge_duplicate_properties(
 }
 
 /// The heads whose substitutes carry the LOD1 exclusive-shell rule.
+/// 2.0 only: 3.0 spaces declare no `lod1MultiSurface`, so the XSD already excludes the conflict.
 const EXCLUSIVE_LOD1_SHELL_HEADS: [(&str, &str); 3] = [
     (
         "http://www.opengis.net/citygml/building/2.0",
@@ -3057,6 +3012,7 @@ mod tests {
     fn nest(parent: &mut ObjectNode, property: &str, child: ObjectNode) {
         let (slot, declared) = super::super::hierarchy::containment_slot(
             SchemaSet::core().unwrap(),
+            &Prefixes::citygml2(),
             &parent.class.element,
             &child.class.element,
         )
@@ -3577,6 +3533,7 @@ mod tests {
             &mut entries,
             &class("dem:TINRelief"),
             SchemaSet::core().unwrap(),
+            &Prefixes::citygml2(),
         )
         .unwrap();
         let GmlElement::TriangulatedSurface { triangles } = &entries[0].element else {

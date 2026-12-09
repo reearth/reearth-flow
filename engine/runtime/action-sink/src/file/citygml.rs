@@ -9,6 +9,8 @@ pub mod placement;
 pub mod properties;
 /// Writing one `gml:Polygon` once and referencing it everywhere else.
 pub mod shared;
+/// The tables that differ between CityGML versions.
+mod version;
 pub mod writer;
 
 // One module name, two files, so no call site needs a `cfg`.
@@ -314,7 +316,7 @@ pub fn write_citygml_documents(
     }
 
     let unplaced: Vec<bool> = document_of.iter().map(Option::is_none).collect();
-    let joined = hierarchy::join(objects, schema, &unplaced);
+    let joined = hierarchy::join(objects, schema, prefixes, &unplaced);
     // Terrain that cannot be written is rejected here, before the gate below
     // decides which trees have geometry and whether there is a document.
     #[cfg(feature = "new-geometry")]
@@ -637,7 +639,7 @@ fn place_properties(
                 .map(|namespace| QName::new(namespace, blank.local.as_str()));
             matches!(
                 (parent, property),
-                (Some(parent), Some(property)) if containment.holds_objects(schema, &parent, &property)
+                (Some(parent), Some(property)) if containment.holds_objects(schema, prefixes, &parent, &property)
             )
         })
         .count();
@@ -1402,10 +1404,10 @@ fn city_object_identity(
         .get(keys.feature_type.as_str())
         .and_then(|value| value.as_string())
     {
-        None => CityClass::generic(),
+        None => classes.generic(),
         Some(value) => classes.class_of(&value).unwrap_or_else(|| {
             codes.insert(ErrorCode::CitygmlUnknownFeatureType);
-            CityClass::generic()
+            classes.generic()
         }),
     };
     let gml_id = feature
@@ -1429,19 +1431,19 @@ fn parent_key(_feature: &Feature, _keys: &ResolvedKeys) -> Option<String> {
     None
 }
 
-/// CityGML 2.0 defines LOD 0 to 4.
-const MAX_LOD: u8 = 4;
-
-/// The mask a `lodFilter` selects. A level above [`MAX_LOD`] is refused: the
-/// mask is a `u8`, so shifting by 8 or more would select some other level.
+/// The mask a `lodFilter` selects. A level above the CityGML 2.0 maximum is
+/// refused: the mask is a `u8`, so shifting by 8 or more would select some other level.
 fn build_lod_mask(lod_filter: &Option<Vec<u8>>) -> Result<LodMask, String> {
+    let profile = version::profile(CityGmlVersion::V2);
     match lod_filter {
         Some(lods) if !lods.is_empty() => {
             let mut mask = LodMask::default();
             for &lod in lods {
-                if lod > MAX_LOD {
+                if lod > profile.max_lod {
                     return Err(format!(
-                        "`lodFilter` holds {lod}; CityGML 2.0 levels of detail run from 0 to {MAX_LOD}"
+                        "`lodFilter` holds {lod}; CityGML {} levels of detail run from 0 to {}",
+                        profile.version.as_str(),
+                        profile.max_lod
                     ));
                 }
                 mask.add_lod(lod);
@@ -2341,7 +2343,9 @@ mod attribute_keys_tests {
 
     use super::attribute_keys::{AttributeKeys, ResolvedKeys};
     use super::classes::{CityClass, Prefixes};
-    use super::{CityGmlWriterFactory, ClassResolver, SchemaSet, city_object_identity};
+    use super::{
+        CityGmlVersion, CityGmlWriterFactory, ClassResolver, SchemaSet, city_object_identity,
+    };
 
     fn resolved(json: Value) -> ResolvedKeys {
         serde_json::from_value::<AttributeKeys>(json)
@@ -2407,7 +2411,7 @@ mod attribute_keys_tests {
     fn a_missing_feature_type_falls_back_to_a_generic_city_object() {
         let (city_type, gml_id) = identity(&feature_with(&[]), &ResolvedKeys::default());
 
-        assert_eq!(city_type, CityClass::generic());
+        assert_eq!(city_type, CityClass::generic(CityGmlVersion::V2));
         assert_eq!(gml_id, None);
     }
 

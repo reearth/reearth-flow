@@ -8,16 +8,12 @@
 //! element whose required child was left out for having no value: it is
 //! dropped and reported, rather than written invalid.
 
-use reearth_flow_citygml::schema::{MaxOccurs, QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, MaxOccurs, QName, SchemaSet};
 
 use super::classes::Prefixes;
 use super::properties::{Skip, XmlProperty, has_geometry_name};
 
-const CORE: &str = "http://www.opengis.net/citygml/2.0";
-const DEM: &str = "http://www.opengis.net/citygml/relief/2.0";
-const GML: &str = "http://www.opengis.net/gml";
-
-/// The GML 3.1.1 property types that hold a geometry.
+/// The GML property types that hold a geometry, named alike in GML 3.1.1 and 3.2.
 const GML_GEOMETRY_PROPERTY_TYPES: &[&str] = &[
     "GeometryPropertyType",
     "GeometricPrimitivePropertyType",
@@ -121,7 +117,8 @@ pub fn is_geometry_property(
     let Some(namespace) = prefixes.namespace(prefix) else {
         return true;
     };
-    property_type(schema, class_element, &QName::new(namespace, local)).is_none_or(is_geometry_type)
+    property_type(schema, class_element, &QName::new(namespace, local))
+        .is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
 
 /// The type `class_element` gives its property `property`, if the schema
@@ -150,13 +147,19 @@ pub fn property_type<'a>(
 
 /// Whether a property type holds a geometry: a GML geometry property, an
 /// implicit geometry, or a relief TIN.
-fn is_geometry_type(property_type: &QName) -> bool {
+/// The relief TIN arm is 2.0's alone: 3.0 types `dem:tin` anonymously.
+fn is_geometry_type(prefixes: &Prefixes, property_type: &QName) -> bool {
+    let profile = prefixes.profile();
     let local = property_type.local.as_str();
-    match property_type.namespace.as_str() {
-        GML => GML_GEOMETRY_PROPERTY_TYPES.contains(&local),
-        CORE => local == "ImplicitRepresentationPropertyType",
-        DEM => local == "tinPropertyType",
-        _ => false,
+    let namespace = property_type.namespace.as_str();
+    if namespace == profile.gml {
+        GML_GEOMETRY_PROPERTY_TYPES.contains(&local)
+    } else if namespace == profile.core {
+        local == profile.implicit_property_type
+    } else if namespace == profile.relief && profile.version == CityGmlVersion::V2 {
+        local == "tinPropertyType"
+    } else {
+        false
     }
 }
 
@@ -167,12 +170,14 @@ fn holds_city_object(schema: &SchemaSet, prefixes: &Prefixes, property: &XmlProp
     property
         .children
         .iter()
-        .any(|child| is_city_object(schema, &child.qname(prefixes)))
+        .any(|child| is_city_object(schema, prefixes, &child.qname(prefixes)))
 }
 
-/// Whether `element` is `core:_CityObject` or substitutes for it.
-pub(super) fn is_city_object(schema: &SchemaSet, element: &QName) -> bool {
-    let city_object = QName::new(CORE, "_CityObject");
+/// Whether `element` is the city-object head of `prefixes`' version, such as
+/// `core:_CityObject` in 2.0, or substitutes for it.
+pub(super) fn is_city_object(schema: &SchemaSet, prefixes: &Prefixes, element: &QName) -> bool {
+    let profile = prefixes.profile();
+    let city_object = QName::new(profile.core, profile.city_object_head);
     let mut current = element.clone();
     // A substitution chain is short; the bound only guards a cyclic schema.
     for _ in 0..32 {
@@ -547,7 +552,7 @@ mod tests {
         assert!(is_geometry(&building(), "bldg", "lod2Solid"));
         assert!(is_geometry(&building(), "bldg", "lod1TerrainIntersection"));
         assert!(is_geometry(&building(), "bldg", "lod0FootPrint"));
-        let tin_relief = QName::new(DEM, "TINRelief");
+        let tin_relief = QName::new("http://www.opengis.net/citygml/relief/2.0", "TINRelief");
         assert!(is_geometry(&tin_relief, "dem", "tin"));
         let furniture = QName::new(
             "http://www.opengis.net/citygml/cityfurniture/2.0",
