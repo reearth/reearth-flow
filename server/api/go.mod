@@ -30,7 +30,7 @@ require (
 	github.com/reearth/reearth-accounts/server v0.0.0-20261106140637-96d8201afdf7
 	github.com/reearth/reearth-flow/db v0.0.0-00010101000000-000000000000
 	github.com/reearth/reearth-proto v1.5.0
-	github.com/reearth/reearthx v0.0.0-20261207185802-b4db387b67a6
+	github.com/reearth/reearthx v0.0.0-20261209171053-e32fb9276ab7
 	github.com/samber/lo v1.52.0
 	github.com/spf13/afero v1.15.0
 	github.com/stretchr/testify v1.11.1
