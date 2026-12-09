@@ -110,8 +110,6 @@ graphs:
       # - within a category, sorted by codelist codes (river: description, adminType, scale; others: description)
       # - river sort key = description*10000 + adminType*100 + scale (adminType, scale are 1..2 in the standard)
       # - requires resolved codes, and a unique sort-code tuple per record within a category
-      # Set on the feature itself: a DmGeometricAttribute feature shares its owner's gml:id, so
-      # a gml:id join cannot tell them apart.
       - id: 32eed03e-18e6-497b-b588-1afb84492ee1
         name: DisasterRiskAttributeMapper
         type: action
