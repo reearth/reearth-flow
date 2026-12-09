@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use reearth_flow_citygml::schema::QName;
+use reearth_flow_citygml::schema::{CityGmlVersion, QName};
 use reearth_flow_diagnostics::ErrorCode;
 use reearth_flow_types::{AttributeValue, Attributes};
 
@@ -444,6 +444,10 @@ fn element(
             None => out.skipped.push(Skip::NotPlaced),
         }
     }
+    if !lifespan_date_fits(&property, prefixes) {
+        out.skipped.push(Skip::NotPlaced);
+        return None;
+    }
     if property.has_content() {
         return Some(property);
     }
@@ -451,6 +455,88 @@ fn element(
         out.skipped.push(Skip::EmptyValue);
     }
     None
+}
+
+/// Whether `property` is not a `core:creationDate` or `core:terminationDate`
+/// whose value CityGML 3.0 rejects. In 3.0 both are `xs:dateTime`, and the
+/// writer does not convert a date-only value.
+fn lifespan_date_fits(property: &XmlProperty, prefixes: &Prefixes) -> bool {
+    let lifespan = matches!(property.local.as_str(), "creationDate" | "terminationDate")
+        && prefixes.version() == CityGmlVersion::V3
+        && prefixes.namespace(&property.prefix) == prefixes.namespace("core");
+    match &property.text {
+        Some(text) if lifespan => is_xs_date_time(text),
+        _ => true,
+    }
+}
+
+/// Whether `text` is in the lexical space of `xs:dateTime`, such as
+/// `2020-01-01T00:00:00` or `2020-01-01T00:00:00+09:00`.
+fn is_xs_date_time(text: &str) -> bool {
+    fn digits(text: &str, count: usize) -> Option<u32> {
+        (text.len() == count && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| text.parse().ok())
+            .flatten()
+    }
+    // A time zone is `Z` or `±hh:mm` within 14:00.
+    let (body, zone_ok) = if let Some(body) = text.strip_suffix('Z') {
+        (body, true)
+    } else if text.len() > 6 && matches!(text.as_bytes()[text.len() - 6], b'+' | b'-') {
+        let (body, zone) = text.split_at(text.len() - 6);
+        let offset = zone[1..]
+            .split_once(':')
+            .and_then(|(hours, minutes)| Some((digits(hours, 2)?, digits(minutes, 2)?)));
+        let ok = offset.is_some_and(|(hours, minutes)| {
+            minutes < 60 && (hours < 14 || (hours == 14 && minutes == 0))
+        });
+        (body, ok)
+    } else {
+        (text, true)
+    };
+    let Some((date, time)) = body.split_once('T') else {
+        return false;
+    };
+    let (negative, date) = match date.strip_prefix('-') {
+        Some(date) => (true, date),
+        None => (false, date),
+    };
+    let mut parts = date.rsplitn(3, '-');
+    let (Some(day), Some(month), Some(year)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    // Four digits at least, and no leading zero beyond four.
+    let year_ok = year.len() >= 4
+        && year.bytes().all(|byte| byte.is_ascii_digit())
+        && (year.len() == 4 || !year.starts_with('0'));
+    let (Ok(year), Some(month), Some(day)) =
+        (year.parse::<i32>(), digits(month, 2), digits(day, 2))
+    else {
+        return false;
+    };
+    let year = if negative { -year } else { year };
+    let date_ok = year_ok && chrono::NaiveDate::from_ymd_opt(year, month, day).is_some();
+
+    let (clock, fraction) = match time.split_once('.') {
+        Some((clock, fraction)) => (clock, Some(fraction)),
+        None => (time, None),
+    };
+    let fraction_ok = fraction.is_none_or(|fraction| {
+        !fraction.is_empty() && fraction.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    let mut fields = clock.split(':');
+    let (Some(hour), Some(minute), Some(second), None) = (
+        fields.next().and_then(|hour| digits(hour, 2)),
+        fields.next().and_then(|minute| digits(minute, 2)),
+        fields.next().and_then(|second| digits(second, 2)),
+        fields.next(),
+    ) else {
+        return false;
+    };
+    let zero_fraction = fraction.is_none_or(|fraction| fraction.bytes().all(|byte| byte == b'0'));
+    let clock_ok = minute < 60
+        && second < 60
+        && (hour < 24 || (hour == 24 && minute == 0 && second == 0 && zero_fraction));
+    zone_ok && date_ok && fraction_ok && clock_ok
 }
 
 /// Sets the element's value, an empty string as none. Returns whether it was
@@ -588,6 +674,68 @@ mod tests {
             .iter()
             .map(|p| format!("{}:{}", p.prefix, p.local))
             .collect()
+    }
+
+    fn convert_3_0(value: serde_json::Value) -> Converted {
+        from_attributes(
+            &attrs(value),
+            &HashSet::new(),
+            &Prefixes::for_version(reearth_flow_citygml::schema::CityGmlVersion::V3),
+            &by_name,
+        )
+    }
+
+    #[test]
+    fn a_lifespan_date_without_a_time_is_left_out_under_3_0_only() {
+        let value = json!({
+            "core:creationDate": "2020-01-01",
+            "core:terminationDate": "2030-01-01T00:00:00",
+            "bldg:class": "2020-01-01"
+        });
+
+        let out = convert_3_0(value.clone());
+        assert_eq!(
+            names(&out.properties),
+            ["core:terminationDate", "bldg:class"]
+        );
+        assert_eq!(out.skipped, [Skip::NotPlaced]);
+
+        let out = convert(value);
+        assert_eq!(names(&out.properties).len(), 3);
+        assert!(out.skipped.is_empty());
+    }
+
+    #[test]
+    fn only_a_valid_xs_date_time_is_one() {
+        for valid in [
+            "2020-01-01T00:00:00",
+            "2020-01-01T23:59:59.125",
+            "2020-01-01T00:00:00Z",
+            "2020-01-01T00:00:00+09:00",
+            "2020-02-29T12:00:00-05:30",
+            "-0044-03-15T00:00:00",
+            "12020-01-01T00:00:00",
+            "2020-01-01T24:00:00",
+        ] {
+            assert!(is_xs_date_time(valid), "{valid}");
+        }
+        for invalid in [
+            "2020-01-01",
+            "2020-01-01 00:00:00",
+            "2020-1-01T00:00:00",
+            "2021-02-29T00:00:00",
+            "2020-01-01T24:00:01",
+            "2020-01-01T00:60:00",
+            "2020-01-01T0:00:00",
+            "2020-01-01T00:00:00.",
+            "2020-01-01T00:00:00+9:00",
+            "2020-01-01T00:00:00+15:00",
+            "020-01-01T00:00:00",
+            "02020-01-01T00:00:00",
+            "",
+        ] {
+            assert!(!is_xs_date_time(invalid), "{invalid}");
+        }
     }
 
     #[test]

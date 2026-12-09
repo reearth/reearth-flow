@@ -51,7 +51,8 @@ use reearth_flow_storage::resolve::StorageResolver;
 use reearth_flow_types::conversion::CrsCoverage;
 use reearth_flow_types::lod::LodMask;
 use reearth_flow_types::{
-    AttributeValue, Attributes, CITYGML_ROOT_GML_ID_KEY, Code, CompiledCode, Feature,
+    AttributeValue, Attributes, CITYGML_FEATURE_TYPE_KEY, CITYGML_ROOT_GML_ID_KEY, Code,
+    CompiledCode, Feature,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -276,7 +277,7 @@ pub fn write_citygml_documents(
 
     for (source, feature) in features.iter().enumerate() {
         if let Some(names) = &v2_names {
-            marked[source] = holds_2_0_names(names, feature, keys, &excluded);
+            marked[source] = holds_2_0_content(names, feature, keys, &excluded);
         }
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
         if prefixes.version() == CityGmlVersion::V3
@@ -355,6 +356,25 @@ pub fn write_citygml_documents(
         (left_out_2_0, joined.top) = top
             .into_iter()
             .partition(|tree| names.tree_holds_2_0_content(&tree.object, &marked));
+        // A tree of a feature a left-out tree holds, such as an orphan, is
+        // left out with it, so nothing of that feature is written.
+        loop {
+            let mut held = vec![false; features.len()];
+            for tree in &left_out_2_0 {
+                for &source in &tree.roots {
+                    held[source] = true;
+                }
+                for_each_object(&tree.object, &mut |object| held[object.source] = true);
+            }
+            let top = std::mem::take(&mut joined.top);
+            let (more, rest): (Vec<TopLevel>, Vec<TopLevel>) =
+                top.into_iter().partition(|tree| held[tree.object.source]);
+            joined.top = rest;
+            if more.is_empty() {
+                break;
+            }
+            left_out_2_0.extend(more);
+        }
     }
     // Terrain that cannot be written is rejected here, before the gate below
     // decides which trees have geometry and whether there is a document.
@@ -770,9 +790,13 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
     }
 }
 
-/// Whether `feature`'s class, or one of its own property names, is one only
-/// CityGML 2.0 has.
-fn holds_2_0_names(
+/// Whether `feature`'s class or one of its own property names is one only
+/// CityGML 2.0 has, or a property value holds a 2.0 external reference or
+/// xAL 2.0 address.
+///
+/// A feature without the configured feature-type key is checked by the class
+/// a CityGML reader recorded, if any, so naming another key cannot hide it.
+fn holds_2_0_content(
     names: &V2Names,
     feature: &Feature,
     keys: &ResolvedKeys,
@@ -780,15 +804,20 @@ fn holds_2_0_names(
 ) -> bool {
     let class = feature
         .get(keys.feature_type.as_str())
+        .or_else(|| feature.get(CITYGML_FEATURE_TYPE_KEY))
         .and_then(|value| value.as_string());
-    let properties = own_properties(feature, keys)
+    let properties: Vec<(&str, &AttributeValue)> = own_properties(feature, keys)
         .into_iter()
-        .flat_map(|attributes| attributes.keys())
-        .map(|key| key.as_str())
-        .filter(|key| !excluded.contains(key));
+        .flat_map(|attributes| attributes.iter())
+        .map(|(key, value)| (key.as_str(), value))
+        .filter(|(key, _)| !excluded.contains(key))
+        .collect();
     !names
-        .names_only_in_2_0(class.as_deref(), properties)
+        .names_only_in_2_0(class.as_deref(), properties.iter().map(|(key, _)| *key))
         .is_empty()
+        || properties
+            .iter()
+            .any(|(key, value)| names.value_holds_2_0_content(key, value))
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -4887,7 +4916,10 @@ mod hierarchy_tests {
             reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
             [root]
         );
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
     }
 
     #[test]
@@ -4909,6 +4941,10 @@ mod hierarchy_tests {
 
         assert!(!xml.contains("lod0MultiSurface"), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
     }
 
     #[test]
@@ -4927,6 +4963,231 @@ mod hierarchy_tests {
 
         assert!(xml.contains("<bldg:Building "), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
+    }
+
+    /// The codes reported, each once.
+    fn codes(diagnostics: &[Diagnostic]) -> HashSet<ErrorCode> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect()
+    }
+
+    const NESTED_CREATION_DATE: &str = "<core:creationDate>2020-01-01</core:creationDate>";
+    const NESTED_EXTERNAL_REFERENCE: &str = "<core:externalReference><core:informationSystem>http://example.org/</core:informationSystem><core:externalObject><core:name>abc</core:name></core:externalObject></core:externalReference>";
+    const NESTED_ADDRESS: &str = "<bldg:address><core:Address><core:xalAddress><xAL:AddressDetails><xAL:Country><xAL:CountryName>日本</xAL:CountryName></xAL:Country></xAL:AddressDetails></core:xalAddress></core:Address></bldg:address>";
+
+    /// A CityGML 2.0 building `b1` with an LOD 1 solid and `content` before it.
+    fn nested_2_0(content: &[&str]) -> String {
+        let solid = "<bldg:lod1Solid><gml:Solid><gml:exterior><gml:CompositeSurface>\
+            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
+            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.001 135.0 0 35.0 135.0 10 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
+            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.001 135.0 0 35.0 135.001 0 35.0 135.0 10 35.001 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
+            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.001 0 35.0 135.0 0 35.0 135.0 10 35.0 135.001 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
+            </gml:CompositeSurface></gml:exterior></gml:Solid></bldg:lod1Solid>";
+        let (before, after): (Vec<&str>, Vec<&str>) = content
+            .iter()
+            .partition(|part| !part.starts_with("<bldg:address>"));
+        format!(
+            "{header}<bldg:Building gml:id=\"b1\">{before}{solid}{after}</bldg:Building>{FOOTER}",
+            header = HEADER.replace(
+                "xmlns:gml=",
+                r#"xmlns:xAL="urn:oasis:names:tc:ciq:xsdschema:xAL:2.0" xmlns:gml="#
+            ),
+            before = before.concat(),
+            after = after.concat(),
+        )
+    }
+
+    /// A date-only creation date, a 2.0 external reference and an xAL 2.0
+    /// address, read by the CityGML 2 reader, wrote schema-invalid 3.0.
+    #[test]
+    fn a_2_0_building_with_nested_2_0_values_is_left_out_whole_under_3_0() {
+        let gml = nested_2_0(&[
+            NESTED_CREATION_DATE,
+            NESTED_EXTERNAL_REFERENCE,
+            NESTED_ADDRESS,
+        ]);
+        let features = read(&[("nested.gml", &gml)], &[], true, None);
+        let root = root_id(&features);
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("bldg:") && !xml.contains("xAL"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [root]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    #[test]
+    fn a_2_0_external_reference_alone_marks_the_building() {
+        let gml = nested_2_0(&[NESTED_EXTERNAL_REFERENCE]);
+        let features = read(&[("reference.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write(features.clone(), json!({"citygmlVersion": "3.0"}));
+        assert!(!xml.contains("bldg:Building"), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+
+        let (xml, diagnostics) = write(features, json!({}));
+        assert!(
+            xml.contains("<core:externalReference><core:informationSystem>"),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_xal_2_0_address_alone_marks_the_building() {
+        let gml = nested_2_0(&[NESTED_ADDRESS]);
+        let features = read(&[("address.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write(features.clone(), json!({"citygmlVersion": "3.0"}));
+        assert!(!xml.contains("bldg:Building"), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+
+        let (xml, diagnostics) = write(features, json!({}));
+        assert!(xml.contains("<xAL:AddressDetails "), "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// A 3.0 building `b3` with an LOD 2 surface and `content` before it.
+    fn building_3_0(content: &str) -> String {
+        citygml3(&format!(
+            r#"<core:cityObjectMember><bldg:Building gml:id="b3">{content}<core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>"#
+        ))
+    }
+
+    #[test]
+    fn a_3_0_external_reference_and_address_are_written_under_3_0() {
+        let gml = building_3_0(
+            r#"<core:creationDate>2020-01-01T00:00:00</core:creationDate><core:externalReference><core:ExternalReference><core:targetResource>http://example.org/abc</core:targetResource><core:informationSystem>http://example.org/</core:informationSystem></core:ExternalReference></core:externalReference><bldg:address><core:Address><core:xalAddress><xAL:Address xmlns:xAL="urn:oasis:names:tc:ciq:xal:3"><xAL:Country><xAL:NameElement>日本</xAL:NameElement></xAL:Country></xAL:Address></core:xalAddress></core:Address></bldg:address>"#,
+        );
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(
+            xml.contains("<core:creationDate>2020-01-01T00:00:00</core:creationDate>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<core:externalReference><core:ExternalReference><core:targetResource>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(r#"<xAL:Address xmlns:xAL="urn:oasis:names:tc:ciq:xal:3">"#),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_date_only_creation_date_read_from_3_0_is_left_out_and_reported() {
+        let gml = building_3_0("<core:creationDate>2020-01-01</core:creationDate>");
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+        let id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(xml.contains(r#"<bldg:Building gml:id="b3">"#), "{xml}");
+        assert!(!xml.contains("creationDate"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_authored_date_only_lifespan_is_left_out_of_3_0_but_not_2_0() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = one_lod2_building();
+        building[0].insert(
+            "core:creationDate",
+            AttributeValue::String("2020-01-01".into()),
+        );
+        building[0].insert(
+            "core:terminationDate",
+            AttributeValue::String("2030-01-01T00:00:00Z".into()),
+        );
+        let id = building[0].id.to_string();
+
+        let (xml, diagnostics) = write(building.clone(), json!({"citygmlVersion": "3.0"}));
+        assert!(!xml.contains("creationDate"), "{xml}");
+        assert!(
+            xml.contains("<core:terminationDate>2030-01-01T00:00:00Z</core:terminationDate>"),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+
+        let (xml, diagnostics) = write(building, json!({}));
+        assert!(
+            xml.contains("<core:creationDate>2020-01-01</core:creationDate>"),
+            "{xml}"
+        );
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            0
+        );
+    }
+
+    #[test]
+    fn a_custom_feature_type_key_does_not_hide_a_2_0_class() {
+        let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
+        let root = root_id(&features);
+
+        let (xml, diagnostics) = write(
+            features,
+            json!({"citygmlVersion": "3.0", "attributeKeys": {"featureType": "kind"}}),
+        );
+
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [root]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    /// A 2.0 building left out for its LOD 0 roof edge, holding a tree it
+    /// cannot nest, which is written top-level unless left out too.
+    #[test]
+    fn the_orphan_of_a_building_left_out_is_left_out_with_it() {
+        let gml = ROOF_EDGE_ONLY
+            .replace(
+                "</bldg:Building>",
+                r#"<bldg:opening><veg:SolitaryVegetationObject gml:id="tree1"><gml:name>tree</gml:name></veg:SolitaryVegetationObject></bldg:opening></bldg:Building>"#,
+            )
+            .replace(
+                "xmlns:gml=",
+                r#"xmlns:veg="http://www.opengis.net/citygml/vegetation/2.0" xmlns:gml="#,
+            );
+        let features = read(&[("orphan.gml", &gml)], &[], true, None);
+        let root = root_id(&features);
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [root]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
     }
 
     /// The ids of the features `code` was reported for.
