@@ -2129,9 +2129,10 @@ JP Standard Grid Accumulator: exposed
              systems". The message and help now cover the group case. `mesh.assignment_failed`
              help named only reprojecting "the feature"; it now covers reprojecting to or from
              the mesh's CRS, which is what fails in the Replacer.
-           NOTE: a cell that cannot be drawn in `finish` (:312-324) aborts the run with
-             `GeometryProcessorError` instead of a registry code. It would need the inverse of a
-             reprojection that just succeeded for the same cell's feature, so no test reaches it.
+           NOTE: a cell that cannot be drawn in `finish` (its face or centre fails to
+             reproject) is dropped through `report_drop` as `mesh.assignment_failed`, and the
+             group's other cells are still output. No test reaches it: a PROJ failure for one
+             cell of a CRS that already worked can't be induced.
            Legacy build: rejections carry no diagnostic. Not shipped, not changed.
   name:    Kept. "Accumulator" fits §1.2 (consumes the stream, emits in `finish`). "Grid" where
              the siblings say "Mesh" is inconsistent, but renaming would break saved workflows

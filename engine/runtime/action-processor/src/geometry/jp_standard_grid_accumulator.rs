@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[cfg(feature = "new-geometry")]
-use reearth_flow_diagnostics::DiagnosticDraft;
+use reearth_flow_diagnostics::{DiagnosticDraft, ErrorCode};
 #[cfg(feature = "new-geometry")]
 use reearth_flow_geometry::{
     Euclidean2DGeometry, Geometry,
@@ -444,17 +444,20 @@ impl Processor for JPStandardGridAccumulator {
             for number in group.codes {
                 let code = JPMeshCode::from_number(number, mesh_type);
                 let geometry = match self.params.output {
-                    CellOutput::Polygon => Euclidean2DGeometry::Polygon(Box::new(
-                        cell_face(&code, group.epsg).map_err(|e| {
-                            GeometryProcessorError::JPStandardGridAccumulator(e.to_string())
-                        })?,
-                    )),
-                    CellOutput::Point => Euclidean2DGeometry::Point(Point2D::new(
-                        CoordinateFrame::Crs(group.epsg),
-                        cell_centre(&code, group.epsg).map_err(|e| {
-                            GeometryProcessorError::JPStandardGridAccumulator(e.to_string())
-                        })?,
-                    )),
+                    CellOutput::Polygon => cell_face(&code, group.epsg)
+                        .map(|face| Euclidean2DGeometry::Polygon(Box::new(face))),
+                    CellOutput::Point => cell_centre(&code, group.epsg).map(|centre| {
+                        Euclidean2DGeometry::Point(Point2D::new(
+                            CoordinateFrame::Crs(group.epsg),
+                            centre,
+                        ))
+                    }),
+                };
+                // A cell that cannot be reprojected is dropped and reported;
+                // the other cells are still output.
+                let Ok(geometry) = geometry else {
+                    ctx.report_drop(ErrorCode::MeshAssignmentFailed, None, None);
+                    continue;
                 };
                 let mut attributes = attributes.clone();
                 attributes.insert(

@@ -114,11 +114,18 @@ impl JPMeshCode {
         in_jis_range(coords.x, coords.y).then(|| Self::new(coords, mesh_type))
     }
 
-    /// Reads a mesh code from text, accepting `-`, space and `_` as separators.
-    /// `None` for any other character, any length that is not a mesh level,
-    /// or digits that break the JIS X 0410 rules. A ten-digit code is judged
-    /// only under `ten_digit`, never retried as the other reading.
+    /// Reads a mesh code from text, accepting `-`, space and `_` as separators
+    /// between digits and ignoring surrounding whitespace. `None` for a
+    /// leading or trailing separator (so `-53394611` is not a code), any other
+    /// character, any length that is not a mesh level, or digits that break
+    /// the JIS X 0410 rules. A ten-digit code is judged only under
+    /// `ten_digit`, never retried as the other reading.
     pub fn parse(text: &str, ten_digit: TenDigitReading) -> Option<Self> {
+        let text = text.trim();
+        let digit_at = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        if !digit_at(text.chars().next()) || !digit_at(text.chars().next_back()) {
+            return None;
+        }
         let digits: Vec<u8> = text
             .chars()
             .filter(|c| !matches!(c, '-' | ' ' | '_'))
@@ -791,7 +798,13 @@ mod tests {
 
     #[test]
     fn parse_accepts_separators() {
-        for text in ["5339-46-11", "5339 4611", "5339_46_11"] {
+        for text in [
+            "5339-46-11",
+            "5339 4611",
+            "5339_46_11",
+            " 53394611 ",
+            "5339--4611",
+        ] {
             let code = JPMeshCode::parse(text, TenDigitReading::QuarterMesh).unwrap();
             assert_eq!(code.to_number(), 53394611, "{text}");
         }
@@ -806,6 +819,10 @@ mod tests {
             "533986",
             "533946115",
             "",
+            "-53394611",
+            "53394611-",
+            "_5339-4611",
+            "-",
         ] {
             assert!(
                 JPMeshCode::parse(text, TenDigitReading::QuarterMesh).is_none(),

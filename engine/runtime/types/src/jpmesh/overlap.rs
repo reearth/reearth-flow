@@ -156,7 +156,7 @@ fn candidate_codes(
     let count = rows.saturating_mul(columns);
     if count > MAX_CANDIDATE_CELLS {
         return Err(MeshError::TooManyCells(format!(
-            "an extent of {:.3} x {:.3} degrees spans {count} cells at this mesh level,              more than the limit of {MAX_CANDIDATE_CELLS}",
+            "an extent of {:.3} x {:.3} degrees spans {count} cells at this mesh level, more than the limit of {MAX_CANDIDATE_CELLS}",
             max.x - min.x,
             max.y - min.y,
         )));
@@ -951,6 +951,69 @@ mod tests {
             }
         }
         assert!(missed.is_empty(), "missed the bulging row at {missed:?}");
+    }
+
+    /// The Extractor's path shares the densified bounds: the same box must
+    /// list the bulging cell among the cells it has area in.
+    #[test]
+    fn the_largest_overlap_also_finds_the_bulging_row() {
+        let epsg = EpsgCode::new(6677);
+        let meridian = 139.0 + 50.0 / 60.0;
+        let boundary = 36.0 + 10.0 * 30.0 / 3600.0;
+        let above = JPMeshCode::new(
+            Coordinate2D::new_(meridian + 1e-6, boundary + 1e-6),
+            JPMeshType::Mesh1km,
+        );
+        let [top, _] = project_ring(&[(meridian, boundary + 0.0005)], epsg)[0];
+        let mut missed = Vec::new();
+        for i in 0..100 {
+            let bottom = top - 1_000.0 - i as f64 * 37.0;
+            let rect = Euclidean2DGeometry::Polygon(Box::new(Polygon2D::from_rings(
+                CoordinateFrame::Crs(epsg),
+                vec![
+                    [bottom, -50_000.0],
+                    [bottom, 50_000.0],
+                    [top, 50_000.0],
+                    [top, -50_000.0],
+                    [bottom, -50_000.0],
+                ],
+                Vec::<Vec<[f64; 2]>>::new(),
+            )));
+            let overlap = largest_area_overlap(&rect, epsg, JPMeshType::Mesh1km)
+                .unwrap()
+                .unwrap();
+            if !overlap
+                .per_mesh
+                .iter()
+                .any(|(number, _)| *number == above.to_number())
+            {
+                missed.push(i);
+            }
+        }
+        assert!(missed.is_empty(), "missed the bulging row at {missed:?}");
+    }
+
+    #[test]
+    fn the_largest_overlap_refuses_an_extent_over_the_cell_limit() {
+        // Six degrees square at the 1/10 mesh (3" x 4.5" cells) is 7200 rows by
+        // 4800 columns, about 3.5 x 10^7 cells.
+        let ring = [
+            (136.0, 34.0),
+            (142.0, 34.0),
+            (142.0, 40.0),
+            (136.0, 40.0),
+            (136.0, 34.0),
+        ];
+        let square = Euclidean2DGeometry::Polygon(Box::new(Polygon2D::from_rings(
+            CoordinateFrame::Crs(GEOGRAPHIC_EPSG),
+            ring.iter().map(|&(lng, lat)| [lat, lng]),
+            Vec::<Vec<[f64; 2]>>::new(),
+        )));
+        let result = largest_area_overlap(&square, GEOGRAPHIC_EPSG, JPMeshType::Mesh100m);
+        assert!(
+            matches!(result, Err(MeshError::TooManyCells(_))),
+            "{result:?}"
+        );
     }
 
     #[test]
