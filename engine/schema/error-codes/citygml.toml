@@ -92,7 +92,7 @@ code = "citygml.parent_cannot_hold"
 category = "schema"
 default_disposition = "warn_drop"
 message = "wrote a nested city object as a top-level object because its parent's class has no property for it"
-help = "Each CityGML version nests a class only under certain parents, such as a window under a wall surface, not directly under the building. Check the parent key and the owner's feature type."
+help = "Each CityGML version nests a class only under certain parents, such as a building part under a building, not under a wall surface. Check the parent key and the owner's feature type."
 
 [[codes]]
 code = "citygml.parent_cycle"

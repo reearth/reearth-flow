@@ -71,6 +71,22 @@ impl Version {
     }
 }
 
+/// Verdicts by `(class, property)`, each computed once.
+#[derive(Default)]
+struct Verdicts(RefCell<HashMap<(String, String), bool>>);
+
+impl Verdicts {
+    fn get(&self, class: &str, property: &str, decide: impl FnOnce() -> bool) -> bool {
+        let key = (class.to_string(), property.to_string());
+        if let Some(&verdict) = self.0.borrow().get(&key) {
+            return verdict;
+        }
+        let verdict = decide();
+        self.0.borrow_mut().insert(key, verdict);
+        verdict
+    }
+}
+
 /// The CityGML 2.0 and 3.0 core schemas side by side.
 pub(crate) struct V2Names {
     v2: Version,
@@ -78,9 +94,11 @@ pub(crate) struct V2Names {
     /// The xAL 2.0 elements that can root an address, which xAL 3 does not
     /// have, such as `AddressDetails`.
     xal_2_0_roots: HashSet<String>,
-    /// Each `(class, property)` verdict so far, for the names and for the
-    /// geometry properties alike.
-    verdicts: RefCell<HashMap<(String, String), bool>>,
+    /// Each `(class, property name)` verdict of [`Self::names_only_in_2_0`].
+    name_verdicts: Verdicts,
+    /// Each `(class, bare geometry property)` verdict of
+    /// [`Self::geometry_property_only_in_2_0`].
+    geometry_verdicts: Verdicts,
 }
 
 impl V2Names {
@@ -97,19 +115,9 @@ impl V2Names {
             v2,
             v3,
             xal_2_0_roots,
-            verdicts: RefCell::new(HashMap::new()),
+            name_verdicts: Verdicts::default(),
+            geometry_verdicts: Verdicts::default(),
         })
-    }
-
-    /// The verdict for `(class, property)`, computed by `decide` once.
-    fn verdict(&self, class: &str, property: &str, decide: impl FnOnce() -> bool) -> bool {
-        let key = (class.to_string(), property.to_string());
-        if let Some(&verdict) = self.verdicts.borrow().get(&key) {
-            return verdict;
-        }
-        let verdict = decide();
-        self.verdicts.borrow_mut().insert(key, verdict);
-        verdict
     }
 
     /// The names among `class` and `properties` that only CityGML 2.0 has, in
@@ -132,7 +140,7 @@ impl V2Names {
         properties
             .into_iter()
             .filter(|name| {
-                self.verdict(value, name, || {
+                self.name_verdicts.get(value, name, || {
                     name.split_once(':').is_some_and(|(prefix, local)| {
                         self.v2.accepts_name(&v2_class, prefix, local)
                             && !self.v3.accepts_name(&v3_class, prefix, local)
@@ -148,9 +156,7 @@ impl V2Names {
     /// in the class's own module or in core.
     pub(crate) fn geometry_property_only_in_2_0(&self, class: &CityClass, property: &str) -> bool {
         let value = class.name();
-        // Bare geometry names have no `:`, so they cannot collide with the
-        // prefixed property names cached under the same class.
-        self.verdict(&value, property, || {
+        self.geometry_verdicts.get(&value, property, || {
             let (Some(v2_class), Some(v3_class)) = (self.v2.class(&value), self.v3.class(&value))
             else {
                 return false;
@@ -167,12 +173,9 @@ impl V2Names {
     }
 
     /// Whether the property `key` holding `value`, or any property nested in
-    /// it, is a CityGML 2.0 external reference or an xAL 2.0 address.
-    ///
-    /// A 2.0 `core:externalReference` holds `core:informationSystem` and
-    /// `core:externalObject` directly, where 3.0 wraps its content in
-    /// `core:ExternalReference`. Other 2.0 content nested in values is not
-    /// looked for.
+    /// it, is a 2.0 `core:externalReference`, one without the 3.0
+    /// `core:ExternalReference` wrapper, or an address holding xAL 2.0 content.
+    /// No other 2.0 content nested in values is looked for.
     pub(crate) fn value_holds_2_0_content(&self, key: &str, value: &AttributeValue) -> bool {
         let core = self.v3.prefixes.profile().core;
         let xal = self.v3.prefixes.profile().xal;
@@ -332,6 +335,17 @@ mod tests {
         }));
         assert!(!names.value_holds_2_0_content("bldg:address", &address));
         assert!(!names.value_holds_2_0_content("bldg:class", &value(serde_json::json!("1000"))));
+    }
+
+    #[test]
+    fn an_unprefixed_name_does_not_hide_a_2_0_geometry_property() {
+        let names = names();
+        assert!(
+            names
+                .names_only_in_2_0(Some("bldg:Building"), ["lod0RoofEdge"])
+                .is_empty()
+        );
+        assert!(names.geometry_property_only_in_2_0(&building_class_2_0(), "lod0RoofEdge"));
     }
 
     #[test]

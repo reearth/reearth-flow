@@ -4948,6 +4948,26 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn an_unprefixed_attribute_named_like_a_geometry_does_not_hide_a_roof_edge() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut decoy = one_lod2_building();
+        decoy[0].insert("lod0RoofEdge", AttributeValue::String("x".into()));
+        let mut features = decoy;
+        features.extend(read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None));
+        let roof_edge = features[1].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({"citygmlVersion": "3.0"}));
+
+        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
+        assert!(!xml.contains(r#"gml:id="re1""#), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [roof_edge]
+        );
+    }
+
+    #[test]
     fn an_authored_feature_with_no_class_is_not_2_0_content() {
         let (xml, diagnostics) = write(vec![authored_polygon()], json!({"citygmlVersion": "3.0"}));
 
@@ -4977,7 +4997,8 @@ mod hierarchy_tests {
     const NESTED_EXTERNAL_REFERENCE: &str = "<core:externalReference><core:informationSystem>http://example.org/</core:informationSystem><core:externalObject><core:name>abc</core:name></core:externalObject></core:externalReference>";
     const NESTED_ADDRESS: &str = "<bldg:address><core:Address><core:xalAddress><xAL:AddressDetails><xAL:Country><xAL:CountryName>日本</xAL:CountryName></xAL:Country></xAL:AddressDetails></core:xalAddress></core:Address></bldg:address>";
 
-    /// A CityGML 2.0 building `b1` with an LOD 1 solid and `content` before it.
+    /// A CityGML 2.0 building `b1` with an LOD 1 solid and `content`: an
+    /// address after the solid, as the schema orders it, and the rest before.
     fn nested_2_0(content: &[&str]) -> String {
         let solid = "<bldg:lod1Solid><gml:Solid><gml:exterior><gml:CompositeSurface>\
             <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
@@ -4999,8 +5020,8 @@ mod hierarchy_tests {
         )
     }
 
-    /// A date-only creation date, a 2.0 external reference and an xAL 2.0
-    /// address, read by the CityGML 2 reader, wrote schema-invalid 3.0.
+    /// A 2.0 building read by the CityGML 2 reader with a date-only creation
+    /// date, a 2.0 external reference and an xAL 2.0 address is left out whole.
     #[test]
     fn a_2_0_building_with_nested_2_0_values_is_left_out_whole_under_3_0() {
         let gml = nested_2_0(&[
