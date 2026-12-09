@@ -514,7 +514,9 @@ fn is_xs_date_time(text: &str) -> bool {
         return false;
     };
     let year = if negative { -year } else { year };
-    let date_ok = year_ok && chrono::NaiveDate::from_ymd_opt(year, month, day).is_some();
+    // XML Schema 1.0, which validators check against, has no year 0000.
+    let date_ok =
+        year_ok && year != 0 && chrono::NaiveDate::from_ymd_opt(year, month, day).is_some();
 
     let (clock, fraction) = match time.split_once('.') {
         Some((clock, fraction)) => (clock, Some(fraction)),
@@ -732,6 +734,8 @@ mod tests {
             "2020-01-01T00:00:00+15:00",
             "020-01-01T00:00:00",
             "02020-01-01T00:00:00",
+            "0000-01-01T00:00:00",
+            "-0000-01-01T00:00:00",
             "",
         ] {
             assert!(!is_xs_date_time(invalid), "{invalid}");

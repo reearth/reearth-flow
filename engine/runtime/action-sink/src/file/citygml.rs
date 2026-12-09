@@ -566,8 +566,13 @@ pub fn write_citygml_documents(
             }
         }
 
+        // An object the version leaves out references no codelist, so none of
+        // its code spaces is staged.
         let mut code_spaces: Vec<String> = Vec::new();
         for object in &top {
+            if writer::not_written_in_3_0(prefixes, &object.class) {
+                continue;
+            }
             for_each_property(object, &mut |source, property| {
                 collect_code_spaces(property, &stageable[source], &mut code_spaces)
             });
@@ -6505,6 +6510,77 @@ mod hierarchy_tests {
 
     /// Review Focus 3: terrain `lodFilter` removed had nothing wrong with it,
     /// so it is only reported empty.
+    /// Write `features` through `factory` into `dir`, with the terrain among
+    /// them naming `dir/codelists/Names.xml` as its `gml:name` code space, and
+    /// return every staged codelist file.
+    fn stage_terrain_codelist(
+        factory: CityGmlWriterFactory,
+        dir: &std::path::Path,
+        mut features: Vec<Feature>,
+    ) -> Vec<String> {
+        use reearth_flow_types::AttributeValue;
+
+        std::fs::create_dir(dir.join("codelists")).unwrap();
+        std::fs::write(dir.join("codelists/Names.xml"), "<gml:Dictionary/>\n").unwrap();
+        let terrain = features
+            .iter_mut()
+            .find(|feature| {
+                feature
+                    .get(reearth_flow_types::CITYGML_FEATURE_TYPE_KEY)
+                    .and_then(|value| value.as_string())
+                    .as_deref()
+                    == Some("dem:TINRelief")
+            })
+            .unwrap();
+        terrain.insert("gml:name", AttributeValue::String("hill".into()));
+        terrain.insert(
+            "gml:name@codeSpace",
+            AttributeValue::String(format!("file://{}/codelists/Names.xml", dir.display())),
+        );
+        let ctx = context(dir, Some(diagnostics()));
+        let with: HashMap<String, Value> = HashMap::from([(
+            "output".to_string(),
+            json!({"type": "string", "value": "out/city.gml"}),
+        )]);
+        run_as(factory, &ctx, with, features).unwrap();
+        let mut staged: Vec<String> = std::fs::read_dir(dir.join("out"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name != "city.gml")
+            .collect();
+        staged.sort();
+        staged
+    }
+
+    #[test]
+    fn terrain_left_out_of_3_0_stages_no_codelist() {
+        let mut features = read_as(
+            CityGmlVersion::V3,
+            &[("terrain.gml", &terrain_3_0())],
+            &[],
+            true,
+            None,
+        );
+        features.extend(one_lod2_building());
+        let tmp = tempdir().unwrap();
+
+        let staged = stage_terrain_codelist(CityGmlWriterFactory::V3, tmp.path(), features);
+
+        assert!(staged.is_empty(), "{staged:?}");
+    }
+
+    #[test]
+    fn terrain_written_in_2_0_stages_its_codelist() {
+        let mut features = read(&[("terrain.gml", &terrain(&[TRIANGLE]))], &[], true, None);
+        features.extend(one_lod2_building());
+        let tmp = tempdir().unwrap();
+
+        let staged = stage_terrain_codelist(CityGmlWriterFactory::Legacy, tmp.path(), features);
+
+        assert_eq!(staged, ["city_codelists"]);
+        assert!(tmp.path().join("out/city_codelists/Names.xml").exists());
+    }
+
     #[test]
     fn terrain_filtered_by_lod_reports_only_empty_geometry() {
         let features = read(&[("terrain.gml", &terrain(&[TRIANGLE]))], &[], true, None);

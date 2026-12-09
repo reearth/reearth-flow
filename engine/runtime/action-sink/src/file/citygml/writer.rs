@@ -153,8 +153,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     /// because this writer does not write it in CityGML 3.0 yet: terrain, whose
     /// `dem:tin` has no 3.0 writer.
     fn not_written_in_3_0(&self, class: &CityClass) -> bool {
-        self.prefixes.version() == CityGmlVersion::V3
-            && class.element.namespace == self.prefixes.profile().relief
+        not_written_in_3_0(&self.prefixes, class)
     }
 
     fn generate_gml_id(&mut self, prefix: &str) -> String {
@@ -1248,6 +1247,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 /// output does not yet.
 pub(super) fn writes_appearance(prefixes: &Prefixes) -> bool {
     prefixes.version() == CityGmlVersion::V2
+}
+
+/// Whether a top-level object of `class` is left out of a document written
+/// with `prefixes`, with everything nested in it: terrain under CityGML 3.0.
+pub(super) fn not_written_in_3_0(prefixes: &Prefixes, class: &CityClass) -> bool {
+    prefixes.version() == CityGmlVersion::V3 && class.element.namespace == prefixes.profile().relief
 }
 
 /// Count `object` and every object nested in it against its own source.
