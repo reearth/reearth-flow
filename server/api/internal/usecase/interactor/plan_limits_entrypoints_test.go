@@ -148,8 +148,8 @@ func (failingFile) UploadMetadata(context.Context, string, []string) (*url.URL, 
 	return nil, errUploadFailed
 }
 
-func (failingFile) ReadWorkflow(context.Context, string) (io.ReadCloser, error) {
-	return nil, errUploadFailed
+func (failingFile) ReadWorkflow(context.Context, string) (io.ReadCloser, int64, error) {
+	return nil, 0, errUploadFailed
 }
 
 func TestPlanLimits_RunsPerHourAndDay(t *testing.T) {

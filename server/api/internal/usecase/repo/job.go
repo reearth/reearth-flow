@@ -17,9 +17,9 @@ type Job interface {
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *interfaces.PaginationParam, *string) ([]*job.Job, *interfaces.PageBasedInfo, error)
 	FindByProject(context.Context, id.ProjectID) ([]*job.Job, error)
 	// FindRecentDebugByProject returns each user's latest debug run on the
-	// project started at or after since, newest first and at most limit. Runs
-	// with no recorded user count as one user's. Preview-schema probes are not runs.
-	FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, since time.Time, limit int) ([]*job.Job, error)
+	// project, newest first and at most limit. Runs with no recorded user count
+	// as one user's. Preview-schema probes are not runs.
+	FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, limit int) ([]*job.Job, error)
 	// CountRunningByWorkspace counts the workspace's pending and running debug
 	// runs started at or after since. Deployment and trigger runs and
 	// preview-schema probes are not counted: the plan caps debug runs at a

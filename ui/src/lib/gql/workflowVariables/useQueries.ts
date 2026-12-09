@@ -4,6 +4,7 @@ import type { AnyWorkflowVariable, VarType } from "@flow/types";
 import { isDefined } from "@flow/utils";
 
 import { toGqlParameterType, toWorkflowVariable } from "../convert";
+import { ProjectQueryKeys } from "../project/useQueries";
 import { useGraphQLContext } from "../provider";
 
 export enum ParameterQueryKeys {
@@ -13,6 +14,19 @@ export enum ParameterQueryKeys {
 export const useQueries = () => {
   const graphQLContext = useGraphQLContext();
   const queryClient = useQueryClient();
+
+  // Saving a variable also makes the caller the project's last editor.
+  const invalidateAfterSave = (projectId: string) => {
+    queryClient.invalidateQueries({
+      queryKey: [ParameterQueryKeys.GetParameters, projectId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: [ProjectQueryKeys.GetProject, projectId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: [ProjectQueryKeys.GetWorkspaceProjects],
+    });
+  };
 
   const useWorkflowVariablesQuery = (projectId?: string) =>
     useQuery({
@@ -74,14 +88,9 @@ export const useQueries = () => {
         return toWorkflowVariable(data?.declareParameter);
       }
     },
-    onSuccess: (parameterDocument) => {
+    onSuccess: (parameterDocument, variables) => {
       if (parameterDocument) {
-        queryClient.invalidateQueries({
-          queryKey: [
-            ParameterQueryKeys.GetParameters,
-            parameterDocument.projectId,
-          ],
-        });
+        invalidateAfterSave(variables.projectId);
       }
     },
   });
@@ -106,9 +115,7 @@ export const useQueries = () => {
     },
     onSuccess: (result) => {
       if (result?.success && result?.projectId) {
-        queryClient.invalidateQueries({
-          queryKey: [ParameterQueryKeys.GetParameters, result.projectId],
-        });
+        invalidateAfterSave(result.projectId);
         queryClient.invalidateQueries({
           queryKey: [ParameterQueryKeys.GetParameters],
         });
@@ -202,9 +209,7 @@ export const useQueries = () => {
       return [];
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: [ParameterQueryKeys.GetParameters, variables.projectId],
-      });
+      invalidateAfterSave(variables.projectId);
     },
   });
 
@@ -228,9 +233,7 @@ export const useQueries = () => {
     },
     onSuccess: (result) => {
       if (result?.success && result?.projectId) {
-        queryClient.invalidateQueries({
-          queryKey: [ParameterQueryKeys.GetParameters, result.projectId],
-        });
+        invalidateAfterSave(result.projectId);
       }
     },
   });

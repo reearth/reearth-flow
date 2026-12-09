@@ -684,6 +684,7 @@ func (i *Project) Run(ctx context.Context, p interfaces.RunProjectParam) (_ *job
 		return nil, err
 	}
 	workflowURLStr := workflowURL.String()
+	j.SetWorkflowURL(workflowURLStr)
 
 	metadataURL, err := i.file.UploadMetadata(ctx, j.ID().String(), []string{})
 	if err != nil {
@@ -830,6 +831,7 @@ func (i *Project) PreviewSchema(ctx context.Context, p interfaces.PreviewSchemaP
 		return nil, err
 	}
 	workflowURLStr := workflowURL.String()
+	j.SetWorkflowURL(workflowURLStr)
 
 	// Intentionally NO UploadMetadata: probe-schema does not consume metadata.
 

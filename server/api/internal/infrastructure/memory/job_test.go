@@ -35,6 +35,11 @@ func TestJob_RunBy(t *testing.T) {
 	repotest.JobRunBy(t, func(*testing.T) repo.Job { return NewJob() })
 }
 
+func TestJob_WorkflowURL(t *testing.T) {
+	t.Parallel()
+	repotest.JobWorkflowURL(t, func(*testing.T) repo.Job { return NewJob() })
+}
+
 func TestJob_SaveIfNotTerminal(t *testing.T) {
 	t.Parallel()
 	repotest.JobSaveIfNotTerminal(t, func(*testing.T) repo.Job { return NewJob() })
