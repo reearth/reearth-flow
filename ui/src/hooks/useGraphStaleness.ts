@@ -99,6 +99,22 @@ export function isSnapshotDifferent(
   return false;
 }
 
+// Each edge's target in one workflow when the snapshot was taken, by edge id.
+function snapshotEdgeTargets(
+  snapshot: GraphSnapshot,
+  workflowId: string,
+): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const sig of snapshot.edgeSignatures[workflowId] ?? []) {
+    const colonIdx = sig.indexOf(":");
+    const rest = sig.slice(colonIdx + 1);
+    const arrowIdx = rest.indexOf("→");
+    const target = arrowIdx !== -1 ? rest.slice(arrowIdx + 1) : "";
+    if (target) targets.set(sig.slice(0, colonIdx), target);
+  }
+  return targets;
+}
+
 // Builds adjacency from a stored snapshot — used specifically for deleted nodes,
 // where we need the OLD graph topology to find what was downstream of them.
 function buildAdjacencyFromSnapshot(
@@ -439,15 +455,23 @@ export default function useGraphStaleness({
       // If the graph is back to the exact run-time state, clear staleness.
       const currentSnapshot = captureSnapshot(yWorkflows);
       if (!isSnapshotDifferent(job.graphSnapshot, currentSnapshot)) {
-        if (job.isRunStale) {
-          patchRun(updateDebugJobRef.current, job.jobId, () => ({
-            isRunStale: false,
-            staleNodeIds: [],
-          }));
-        }
+        patchRun(updateDebugJobRef.current, job.jobId, () => ({
+          isRunStale: false,
+          staleNodeIds: [],
+        }));
         return;
       }
 
+      const runSnapshot = job.graphSnapshot;
+      const runEdgeTargets = new Map<string, Map<string, string>>();
+      const runEdgeTarget = (workflowId: string, edgeId: string) => {
+        let targets = runEdgeTargets.get(workflowId);
+        if (!targets) {
+          targets = snapshotEdgeTargets(runSnapshot, workflowId);
+          runEdgeTargets.set(workflowId, targets);
+        }
+        return targets.get(edgeId);
+      };
       const changedParamNodeIds = new Set<string>();
       const deletedNodeIds = new Set<string>();
       const changedEdgeTargets = new Set<string>();
@@ -477,23 +501,11 @@ export default function useGraphStaleness({
             YEdgesMap | undefined;
 
           event.changes.keys.forEach((change, edgeId) => {
-            if (change.action === "delete") {
-              const oldEdge = change.oldValue as Y.Map<any> | undefined;
-              const target = (
-                oldEdge?.get("target") as Y.Text | undefined
-              )?.toString();
-              if (target) changedEdgeTargets.add(target);
-            } else if (change.action === "add") {
-              const target = (
-                yEdges?.get(edgeId)?.get("target") as Y.Text | undefined
-              )?.toString();
-              if (target) changedEdgeTargets.add(target);
-            } else if (change.action === "update") {
-              const oldEdge = change.oldValue as Y.Map<any> | undefined;
-              const oldTarget = (
-                oldEdge?.get("target") as Y.Text | undefined
-              )?.toString();
+            if (change.action === "delete" || change.action === "update") {
+              const oldTarget = runEdgeTarget(workflowId, edgeId);
               if (oldTarget) changedEdgeTargets.add(oldTarget);
+            }
+            if (change.action === "add" || change.action === "update") {
               const newTarget = (
                 yEdges?.get(edgeId)?.get("target") as Y.Text | undefined
               )?.toString();
