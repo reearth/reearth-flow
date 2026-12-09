@@ -55,6 +55,29 @@ if [ -n "${PLATEAU_TESTS_TOKEN:-}" ]; then
   export GIT_CONFIG_VALUE_2="AUTHORIZATION: basic $auth"
 fi
 git submodule update --init testing/plateau-tests
+
+# The test data links into the submodule. The links are made here, not
+# committed, because the workflow dependency lock rejects committed symlinks.
+link() {
+  if [ -e "$1" ] && [ ! -L "$1" ]; then
+    echo "error: $1 exists and is not a symlink" >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$1")"
+  ln -sfn "$2" "$1"
+}
+link testing/data/fixtures/plateau-citymodel \
+  ../../plateau-tests/testing/data/fixtures/plateau-citymodel
+link testing/data/fixtures/plateau6-citymodel \
+  ../../plateau-tests/testing/data/fixtures/plateau6-citymodel
+link testing/data/testcases/data-convert \
+  ../../plateau-tests/testing/data/testcases/data-convert
+link testing/data/testcases/quality-check \
+  ../../plateau-tests/testing/data/testcases/quality-check
+tun=testing/data/testcases/examples/citygml-roundtrip/tun/53393690_tun_6697_40_op
+takeshiba=../../../../../fixtures/plateau-citymodel/13999_tokyo_udx-mlit_2023_citygml_2_sample-takeshiba_op
+link "$tun/codelists" "$takeshiba/codelists"
+link "$tun/schemas" "$takeshiba/schemas"
 ''']
 
 [tasks.test]
