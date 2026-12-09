@@ -139,7 +139,7 @@ graphs:
         type: action
         action: Geometry Splitter
 
-      # At LOD2/3 the body's solid is built from xlinks to its boundary surfaces' polygons, so the
+      # At LOD2/3 the body's geometry is built from xlinks to its boundary surfaces' polygons, so the
       # surfaces' (and their openings') own members would draw every polygon twice. LOD1 keeps all.
       - id: 349ec945-de34-4ebd-9ee1-c1dc40790df6
         name: FeatureFilterSurfaceMembers
