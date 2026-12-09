@@ -2952,11 +2952,11 @@
     {
       "name": "CityGML Writer",
       "type": "sink",
-      "description": "地物を1つ以上のCityGML 2.0ファイル、またはそれらをまとめたzipアーカイブに書き出す。bldg:measuredHeightのようなCityGMLプロパティ名の属性はスキーマの順序で、境界面などの入れ子の都市オブジェクトは親の下に配置し、dem:TINReliefの地形は面がすべて三角形であればgml:TriangulatedSurfaceとして書き出す。接頭辞のない属性は書き出さず、uro: などのADEのプロパティはADEスキーマにそのADEを指定した場合のみ書き出し、ファイルの横にコピーできなかったコードリストは元のURLのまま参照する。",
+      "description": "地物を1つ以上のCityGML 2.0または3.0ファイル、またはそれらをまとめたzipアーカイブに書き出す。bldg:measuredHeightのようなCityGMLプロパティ名の属性はスキーマの順序で、境界面などの入れ子の都市オブジェクトは親の下に配置し、dem:TINReliefの地形は面がすべて三角形であればgml:TriangulatedSurfaceとして書き出す。接頭辞のない属性は書き出さず、uro: などのADEのプロパティはADEスキーマにそのADEを指定した場合のみ書き出し、ファイルの横にコピーできなかったコードリストは元のURLのまま参照する。",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "CityGmlWriter パラメータ",
-        "description": "地物をCityGML 2.0ファイルに書き出す設定",
+        "description": "地物をCityGML 2.0または3.0ファイルに書き出す設定",
         "type": "object",
         "required": [
           "output"
@@ -2983,6 +2983,16 @@
                 "type": "string"
               }
             }
+          },
+          "citygmlVersion": {
+            "title": "CityGMLバージョン",
+            "description": "書き出すCityGMLのバージョン。既定の`2.0`はCityGML 2.0をGML 3.1のジオメトリで、`3.0`はCityGML 3.0をGML 3.2のジオメトリで書き出す（`3.0`にはnew-geometryエンジンが必要）。`3.0`はプレビューで、有効なCityGML 3.0を書き出すが、完成するまではアピアランス、点群、地形を書き出さず、それぞれについて警告する。地物はバージョン間で変換しない。`3.0`では、トップレベルのオブジェクト自身またはその中に入れ子になったいずれかのオブジェクトがCityGML 2.0の内容を持つ場合、そのトップレベルのオブジェクト全体を書き出さずに警告するため、2.0のデータは先に変換しておく（例: citygml-tools upgrade）",
+            "default": "2.0",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CityGmlVersion"
+              }
+            ]
           },
           "pathInArchive": {
             "title": "アーカイブ内のパス",
@@ -3021,7 +3031,7 @@
           },
           "lodFilter": {
             "title": "LODフィルター",
-            "description": "書き出すLOD（それぞれ0〜4、例: [0, 1, 2]）。空または未指定の場合はすべてのLODを書き出す",
+            "description": "書き出すLOD（例: [0, 1, 2]）。CityGML 2.0ではそれぞれ0〜4、3.0では0〜3。空または未指定の場合はすべてのLODを書き出す。ただし`3.0`ではLOD 4のジオメトリを書き出さずに警告する",
             "default": null,
             "type": [
               "array",
@@ -3060,7 +3070,7 @@
           },
           "adeSchemas": {
             "title": "ADEスキーマ",
-            "description": "クラスとプロパティを書き出せるアプリケーションドメイン拡張（ADE、例: PLATEAUのi-UR）。各項目で接頭辞（例: `uro`）、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。指定しないADEのクラスは`gen:GenericCityObject`として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す",
+            "description": "クラスとプロパティを書き出せるアプリケーションドメイン拡張（ADE、例: PLATEAUのi-UR）。各項目で接頭辞（例: `uro`）、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。指定しないADEのクラスは汎用クラス（CityGML 2.0では`gen:GenericCityObject`、3.0では`gen:GenericOccupiedSpace`）として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す。各ADEは書き出すCityGMLのバージョンに基づくものでなければならない",
             "default": null,
             "type": [
               "array",
@@ -3072,6 +3082,14 @@
           }
         },
         "definitions": {
+          "CityGmlVersion": {
+            "description": "A CityGML version: `2.0` or `3.0`.",
+            "type": "string",
+            "enum": [
+              "2.0",
+              "3.0"
+            ]
+          },
           "AttributeKeys": {
             "title": "Attribute Keys",
             "description": "Names of the attributes the writer reads its CityGML inputs from. Any key left out uses the name the CityGML readers write.",
@@ -3079,7 +3097,7 @@
             "properties": {
               "featureType": {
                 "title": "地物型",
-                "description": "書き出すクラスを持つ地物属性。`bldg:Building`や`uro:UndergroundBuilding`のような修飾名、または`Building`のようなCityGML 2.0のクラス名（大文字小文字を区別しない）で指定する。ADEのクラスには`adeSchemas`へのADEの指定が必要。クラスを示さない値は`gen:GenericCityObject`として書き出し、報告する。既定値は`__citygml_feature_type`",
+                "description": "書き出すクラスを持つ地物属性。`bldg:Building`や`uro:UndergroundBuilding`のような修飾名、または`Building`のようなクラス名のみ（書き出すCityGMLのバージョンのクラスと、大文字小文字を区別せずに照合する）で指定する。ADEのクラスには`adeSchemas`へのADEの指定が必要。クラスを示さない値は汎用クラス（CityGML 2.0では`gen:GenericCityObject`、3.0では`gen:GenericOccupiedSpace`）として書き出し、報告する。既定値は`__citygml_feature_type`",
                 "default": null,
                 "anyOf": [
                   {
@@ -3198,7 +3216,7 @@
             "properties": {
               "prefix": {
                 "title": "接頭辞",
-                "description": "ADEの接頭辞（例: `uro`）。CityGML 2.0の接頭辞は使えない",
+                "description": "ADEの接頭辞（例: `uro`）。書き出すCityGMLのバージョンの接頭辞（例: `bldg`）は使えない",
                 "type": "string"
               },
               "namespace": {

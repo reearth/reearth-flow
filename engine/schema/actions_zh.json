@@ -2952,11 +2952,11 @@
     {
       "name": "CityGML Writer",
       "type": "sink",
-      "description": "将要素写入一个或多个CityGML 2.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
+      "description": "将要素写入一个或多个CityGML 2.0或3.0文件，或写入包含这些文件的zip压缩包：以CityGML属性命名的属性（如bldg:measuredHeight）按模式顺序写出，边界面等嵌套城市对象写在其父对象之下，dem:TINRelief地形在所有面均为三角形时写为gml:TriangulatedSurface。不带前缀的属性不会写出，uro:等ADE的属性仅在ADE Schemas中列出该ADE时写出，无法复制到文件旁边的代码列表保留其原始URL。",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "CityGmlWriterParam",
-        "description": "Configuration for writing features to CityGML 2.0 files.",
+        "description": "将要素写入CityGML 2.0或3.0文件的配置。",
         "type": "object",
         "required": [
           "output"
@@ -2983,6 +2983,16 @@
                 "type": "string"
               }
             }
+          },
+          "citygmlVersion": {
+            "title": "CityGML版本",
+            "description": "要写出的CityGML版本。默认值`2.0`以GML 3.1几何写出CityGML 2.0；`3.0`以GML 3.2几何写出CityGML 3.0，需要new-geometry引擎。`3.0`为预览版：写出有效的CityGML 3.0，但在完成之前不写出外观、点云和地形，并对每一项发出警告。要素不会在版本之间转换：在`3.0`下，若顶层对象本身或嵌套在其中的任何对象带有CityGML 2.0内容，则不写出整个顶层对象并发出警告，因此请先转换2.0数据，例如使用citygml-tools upgrade。",
+            "default": "2.0",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CityGmlVersion"
+              }
+            ]
           },
           "pathInArchive": {
             "title": "压缩包内路径",
@@ -3021,7 +3031,7 @@
           },
           "lodFilter": {
             "title": "LOD Filter",
-            "description": "要写出的细节层次，每个取值0到4，例如[0, 1, 2]。为空或省略时写出所有层次。",
+            "description": "要写出的细节层次，例如[0, 1, 2]：CityGML 2.0每个取值0到4，3.0每个取值0到3。为空或省略时写出所有层次，但`3.0`不写出LOD 4几何并发出警告。",
             "default": null,
             "type": [
               "array",
@@ -3060,7 +3070,7 @@
           },
           "adeSchemas": {
             "title": "ADE Schemas",
-            "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericCityObject`，嵌套在其中的对象写为顶层对象。",
+            "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为通用类（CityGML 2.0中为`gen:GenericCityObject`，3.0中为`gen:GenericOccupiedSpace`），嵌套在其中的对象写为顶层对象。每个ADE必须基于所写出的CityGML版本。",
             "default": null,
             "type": [
               "array",
@@ -3072,6 +3082,14 @@
           }
         },
         "definitions": {
+          "CityGmlVersion": {
+            "description": "A CityGML version: `2.0` or `3.0`.",
+            "type": "string",
+            "enum": [
+              "2.0",
+              "3.0"
+            ]
+          },
           "AttributeKeys": {
             "title": "Attribute Keys",
             "description": "Names of the attributes the writer reads its CityGML inputs from. Any key left out uses the name the CityGML readers write.",
@@ -3079,7 +3097,7 @@
             "properties": {
               "featureType": {
                 "title": "Feature Type",
-                "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 2.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericCityObject` and reported. Defaults to `__citygml_feature_type`.",
+                "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为类名（如`Building`），后者与所写出CityGML版本的类进行不区分大小写的匹配。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为通用类（CityGML 2.0中为`gen:GenericCityObject`，3.0中为`gen:GenericOccupiedSpace`）并报告。默认值为`__citygml_feature_type`。",
                 "default": null,
                 "anyOf": [
                   {
@@ -3198,7 +3216,7 @@
             "properties": {
               "prefix": {
                 "title": "Prefix",
-                "description": "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix.",
+                "description": "ADE的前缀，如`uro`。不能重复使用所写出CityGML版本的前缀，如`bldg`。",
                 "type": "string"
               },
               "namespace": {

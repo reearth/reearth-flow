@@ -120,6 +120,7 @@ pub(super) const CITYGML_NS_30_ID: NsId = 5;
     serde::Deserialize,
     schemars::JsonSchema,
 )]
+#[schemars(description = "A CityGML version: `2.0` or `3.0`.")]
 pub enum CityGmlVersion {
     #[default]
     #[serde(rename = "2.0")]

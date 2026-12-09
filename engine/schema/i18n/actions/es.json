@@ -1134,19 +1134,23 @@
     },
     {
       "name": "CityGML Writer",
-      "description": "Escribe las entidades en uno o varios archivos CityGML 2.0, o en un archivo zip que los contiene, con los atributos nombrados como propiedades CityGML, como bldg:measuredHeight, en el orden del esquema, los objetos urbanos anidados, como superficies límite, bajo sus padres, y el terreno dem:TINRelief como gml:TriangulatedSurface cuando todas sus caras son triángulos. Los atributos sin prefijo no se escriben, las propiedades de una ADE como uro: solo cuando ADE Schemas la incluye, y una lista de códigos que no se puede copiar junto al archivo conserva su URL original.",
+      "description": "Escribe las entidades en uno o varios archivos CityGML 2.0 o 3.0, o en un archivo zip que los contiene, con los atributos nombrados como propiedades CityGML, como bldg:measuredHeight, en el orden del esquema, los objetos urbanos anidados, como superficies límite, bajo sus padres, y el terreno dem:TINRelief como gml:TriangulatedSurface cuando todas sus caras son triángulos. Los atributos sin prefijo no se escriben, las propiedades de una ADE como uro: solo cuando ADE Schemas la incluye, y una lista de códigos que no se puede copiar junto al archivo conserva su URL original.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
-          "description": "Configuration for writing features to CityGML 2.0 files."
+          "description": "Configuración para escribir entidades en archivos CityGML 2.0 o 3.0."
         },
         "adeSchemas": {
           "title": "ADE Schemas",
-          "description": "Extensiones de dominio de aplicación (ADE), como i-UR de PLATEAU, cuyas clases y propiedades se pueden escribir; cada una indica su prefijo (como `uro`), su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como `gen:GenericCityObject`, y los objetos anidados en ella como objetos de nivel superior."
+          "description": "Extensiones de dominio de aplicación (ADE), como i-UR de PLATEAU, cuyas clases y propiedades se pueden escribir; cada una indica su prefijo (como `uro`), su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como la clase genérica, `gen:GenericCityObject` en CityGML 2.0 o `gen:GenericOccupiedSpace` en 3.0, y los objetos anidados en ella como objetos de nivel superior. Cada ADE debe basarse en la versión de CityGML que se escribe."
         },
         "attributeKeys": {
           "title": "Attribute Keys",
           "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
+        },
+        "citygmlVersion": {
+          "title": "Versión de CityGML",
+          "description": "Versión de CityGML que se escribe. `2.0`, el valor predeterminado, escribe CityGML 2.0 con geometría GML 3.1; `3.0` escribe CityGML 3.0 con geometría GML 3.2 y requiere el motor new-geometry. `3.0` es una versión preliminar: escribe CityGML 3.0 válido, pero omite las apariencias, las nubes de puntos y el terreno, con una advertencia para cada uno, hasta que esté completa. Las entidades no se convierten entre versiones: con `3.0`, un objeto de nivel superior se omite por completo, con una advertencia, cuando él o cualquier objeto anidado en él contiene contenido de CityGML 2.0, así que convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade."
         },
         "epsgCode": {
           "title": "EPSG Code",
@@ -1154,7 +1158,7 @@
         },
         "lodFilter": {
           "title": "LOD Filter",
-          "description": "Niveles de detalle que se escriben, cada uno de 0 a 4, por ejemplo [0, 1, 2]. Si está vacío o se omite, se escriben todos los niveles."
+          "description": "Niveles de detalle que se escriben, por ejemplo [0, 1, 2]: cada uno de 0 a 4 para CityGML 2.0, o de 0 a 3 para 3.0. Si está vacío o se omite, se escriben todos los niveles, salvo que `3.0` omite la geometría LOD 4 con una advertencia."
         },
         "output": {
           "title": "Output File",
@@ -1181,7 +1185,7 @@
           },
           "prefix": {
             "title": "Prefix",
-            "description": "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix."
+            "description": "Prefijo de la ADE, como `uro`. No puede reutilizar un prefijo de la versión de CityGML que se escribe, como `bldg`."
           },
           "schemaLocation": {
             "title": "Schema Location",
@@ -1195,7 +1199,7 @@
           },
           "featureType": {
             "title": "Feature Type",
-            "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 2.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericCityObject` and reported. Defaults to `__citygml_feature_type`."
+            "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `uro:UndergroundBuilding`, o solo como nombre de clase, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas con las clases de la versión de CityGML que se escribe. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como la clase genérica, `gen:GenericCityObject` en CityGML 2.0 o `gen:GenericOccupiedSpace` en 3.0, y se notifica. Valor predeterminado: `__citygml_feature_type`."
           },
           "gmlId": {
             "title": "gml:id",

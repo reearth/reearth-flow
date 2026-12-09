@@ -1090,7 +1090,7 @@ impl SinkFactory for CityGmlWriterFactory {
     }
 
     fn description(&self) -> &str {
-        "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL."
+        "Writes features to one or more CityGML 2.0 or 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL."
     }
 
     fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
@@ -1605,7 +1605,7 @@ fn build_lod_mask(
 
 /// # CityGmlWriter Parameters
 ///
-/// Configuration for writing features to CityGML 2.0 files.
+/// Configuration for writing features to CityGML 2.0 or 3.0 files.
 #[derive(Serialize, Deserialize, Debug, Clone, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CityGmlWriterParam {
@@ -1613,7 +1613,7 @@ pub struct CityGmlWriterParam {
     /// Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `"bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.
     pub output: Code,
     /// # CityGML Version
-    /// The CityGML version to write: `2.0`, the default, or `3.0`, which needs the new-geometry engine.
+    /// The CityGML version to write. `2.0`, the default, writes CityGML 2.0 with GML 3.1 geometry; `3.0` writes CityGML 3.0 with GML 3.2 geometry and needs the new-geometry engine. `3.0` is a preview: it writes valid CityGML 3.0 but leaves out appearances, point clouds and terrain, with a warning for each, until it is complete. Features are not converted between versions: under `3.0`, a top-level object is left out whole, with a warning, when it or anything nested in it carries CityGML 2.0 content, so convert 2.0 data first, for example with citygml-tools upgrade.
     #[serde(default)]
     pub citygml_version: CityGmlVersion,
     /// # Path in Archive
@@ -1625,7 +1625,7 @@ pub struct CityGmlWriterParam {
     #[serde(default = "default_pretty_print")]
     pub pretty_print: Option<bool>,
     /// # LOD Filter
-    /// Levels of detail to write, each from 0 to 4, such as [0, 1, 2]. Every level is written when this is empty or left out.
+    /// Levels of detail to write, such as [0, 1, 2]: each from 0 to 4 for CityGML 2.0, or from 0 to 3 for 3.0. Every level is written when this is empty or left out, except that `3.0` leaves out LOD 4 geometry with a warning.
     #[serde(default)]
     #[schemars(inner(range(max = 4)))]
     pub lod_filter: Option<Vec<u8>>,
@@ -1638,7 +1638,7 @@ pub struct CityGmlWriterParam {
     #[serde(default)]
     pub attribute_keys: Option<AttributeKeys>,
     /// # ADE Schemas
-    /// Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericCityObject`, and the objects nested in it as top-level objects.
+    /// Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as the generic class, `gen:GenericCityObject` in CityGML 2.0 or `gen:GenericOccupiedSpace` in 3.0, and the objects nested in it as top-level objects. Each ADE must be built on the CityGML version written.
     #[serde(default)]
     pub ade_schemas: Option<Vec<AdeSchema>>,
 }
@@ -1649,7 +1649,7 @@ pub struct CityGmlWriterParam {
 #[serde(rename_all = "camelCase")]
 pub struct AdeSchema {
     /// # Prefix
-    /// Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix.
+    /// Prefix for the ADE, such as `uro`. It cannot reuse a prefix of the CityGML version written, such as `bldg`.
     pub prefix: String,
     /// # Namespace
     /// The ADE's namespace, as declared by its XSD's `targetNamespace`.

@@ -2880,13 +2880,13 @@ Reads 3D city models from CityGML files.
 ### Type
 * sink
 ### Description
-Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.
+Writes features to one or more CityGML 2.0 or 3.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.
 ### Parameters
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "CityGmlWriter Parameters",
-  "description": "Configuration for writing features to CityGML 2.0 files.",
+  "description": "Configuration for writing features to CityGML 2.0 or 3.0 files.",
   "type": "object",
   "required": [
     "output"
@@ -2913,6 +2913,16 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
           "type": "string"
         }
       }
+    },
+    "citygmlVersion": {
+      "title": "CityGML Version",
+      "description": "The CityGML version to write. `2.0`, the default, writes CityGML 2.0 with GML 3.1 geometry; `3.0` writes CityGML 3.0 with GML 3.2 geometry and needs the new-geometry engine. `3.0` is a preview: it writes valid CityGML 3.0 but leaves out appearances, point clouds and terrain, with a warning for each, until it is complete. Features are not converted between versions: under `3.0`, a top-level object is left out whole, with a warning, when it or anything nested in it carries CityGML 2.0 content, so convert 2.0 data first, for example with citygml-tools upgrade.",
+      "default": "2.0",
+      "allOf": [
+        {
+          "$ref": "#/definitions/CityGmlVersion"
+        }
+      ]
     },
     "pathInArchive": {
       "title": "Path in Archive",
@@ -2951,7 +2961,7 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
     },
     "lodFilter": {
       "title": "LOD Filter",
-      "description": "Levels of detail to write, each from 0 to 4, such as [0, 1, 2]. Every level is written when this is empty or left out.",
+      "description": "Levels of detail to write, such as [0, 1, 2]: each from 0 to 4 for CityGML 2.0, or from 0 to 3 for 3.0. Every level is written when this is empty or left out, except that `3.0` leaves out LOD 4 geometry with a warning.",
       "default": null,
       "type": [
         "array",
@@ -2990,7 +3000,7 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
     },
     "adeSchemas": {
       "title": "ADE Schemas",
-      "description": "Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericCityObject`, and the objects nested in it as top-level objects.",
+      "description": "Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as the generic class, `gen:GenericCityObject` in CityGML 2.0 or `gen:GenericOccupiedSpace` in 3.0, and the objects nested in it as top-level objects. Each ADE must be built on the CityGML version written.",
       "default": null,
       "type": [
         "array",
@@ -3002,6 +3012,14 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
     }
   },
   "definitions": {
+    "CityGmlVersion": {
+      "description": "A CityGML version: `2.0` or `3.0`.",
+      "type": "string",
+      "enum": [
+        "2.0",
+        "3.0"
+      ]
+    },
     "AttributeKeys": {
       "title": "Attribute Keys",
       "description": "Names of the attributes the writer reads its CityGML inputs from. Any key left out uses the name the CityGML readers write.",
@@ -3009,7 +3027,7 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
       "properties": {
         "featureType": {
           "title": "Feature Type",
-          "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 2.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericCityObject` and reported. Defaults to `__citygml_feature_type`.",
+          "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a class name alone, such as `Building`, matched ignoring case against the classes of the CityGML version written. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as the generic class, `gen:GenericCityObject` in CityGML 2.0 or `gen:GenericOccupiedSpace` in 3.0, and reported. Defaults to `__citygml_feature_type`.",
           "default": null,
           "anyOf": [
             {
@@ -3128,7 +3146,7 @@ Writes features to one or more CityGML 2.0 files, or to a zip archive of them, w
       "properties": {
         "prefix": {
           "title": "Prefix",
-          "description": "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix.",
+          "description": "Prefix for the ADE, such as `uro`. It cannot reuse a prefix of the CityGML version written, such as `bldg`.",
           "type": "string"
         },
         "namespace": {
