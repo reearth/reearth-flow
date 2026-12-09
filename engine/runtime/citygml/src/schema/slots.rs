@@ -24,7 +24,8 @@ pub(super) struct ElementInfo {
 /// for a cycle.
 pub(super) const MAX_DEPTH: u32 = 32;
 
-/// The global elements, and the class model of every named complex type.
+/// The global elements, and the class model of every named complex type and of
+/// every anonymous complex type a local element declaration carries.
 type Built = (HashMap<QName, ElementInfo>, HashMap<QName, ClassModel>);
 
 pub(super) fn build(schema: &CompiledSchema) -> Result<Built, SchemaError> {
@@ -63,22 +64,20 @@ pub(super) fn build(schema: &CompiledSchema) -> Result<Built, SchemaError> {
         if &*name.namespace_uri == XSD_NAMESPACE {
             continue;
         }
-        let mut slots = Vec::new();
-        for particle in effective(schema, ct, 0)? {
-            builder.flatten(&particle, &mut slots);
-        }
-        classes.insert(qname(name), ClassModel { slots });
+        builder.class(schema, qname(name), ct, &mut classes)?;
     }
     Ok((elements, classes))
 }
 
-/// A type's content in document order: an extension's base chain first, then
-/// its own particle. A restriction restates its content, so it inherits none.
+/// A type's content in document order, each particle with the type that
+/// declares it: an extension's base chain first, then its own particle. A
+/// restriction restates its content, so it inherits none.
 fn effective(
     schema: &CompiledSchema,
+    owner: &QName,
     ct: &ComplexType,
     depth: u32,
-) -> Result<Vec<Particle>, SchemaError> {
+) -> Result<Vec<(QName, Particle)>, SchemaError> {
     if depth > MAX_DEPTH {
         return Err(SchemaError::Cycle {
             kind: "type",
@@ -89,12 +88,56 @@ fn effective(
     if ct.derivation == Some(DerivationMethod::Extension)
         && let Some(TypeDef::Complex(base)) = schema.complex_base_def(ct)
     {
-        out.extend(effective(schema, base, depth + 1)?);
+        let base_name = ct.base_ns.as_ref().map_or_else(
+            || QName::new(owner.namespace.clone(), base.name.as_str()),
+            qname,
+        );
+        out.extend(effective(schema, &base_name, base, depth + 1)?);
     }
     if let Some(particle) = &ct.particle {
-        out.push((**particle).clone());
+        out.push((owner.clone(), (**particle).clone()));
     }
     Ok(out)
+}
+
+/// The name a local element's anonymous complex type is modelled under:
+/// `{owner's namespace}Owner/element`. The `/` keeps it from being an NCName,
+/// so no declared type or element can have it.
+fn anonymous_type_name(owner: &QName, element: &ElementDef) -> QName {
+    QName::new(
+        owner.namespace.clone(),
+        format!("{}/{}", owner.local, element_name(element).local),
+    )
+}
+
+/// The type of a local element declaration, if it is an anonymous complex type.
+fn anonymous_complex_type(def: &ElementDef) -> Option<&ComplexType> {
+    match &def.inline_type {
+        Some(TypeDef::Complex(ct)) if def.ref_ns.is_none() && def.type_ns.is_none() => Some(ct),
+        _ => None,
+    }
+}
+
+/// The local element declarations in `particle` that carry an anonymous
+/// complex type, not looking inside those types.
+fn anonymous_complex_types<'a>(
+    particle: &'a Particle,
+    out: &mut Vec<(&'a ElementDef, &'a ComplexType)>,
+) {
+    match particle {
+        Particle::Element(def) => out.extend(anonymous_complex_type(def).map(|ct| (def, ct))),
+        Particle::Sequence { items, .. } | Particle::Choice { items, .. } => {
+            for item in items {
+                anonymous_complex_types(item, out);
+            }
+        }
+        Particle::All { elements, .. } => {
+            for def in elements {
+                out.extend(anonymous_complex_type(def).map(|ct| (def, ct)));
+            }
+        }
+        Particle::Wildcard(_) => {}
+    }
 }
 
 struct Builder {
@@ -105,12 +148,36 @@ struct Builder {
 }
 
 impl Builder {
+    /// Add the class model of `ct` under `name`, and of every anonymous complex
+    /// type its own content declares, named after `name`.
+    fn class(
+        &self,
+        schema: &CompiledSchema,
+        name: QName,
+        ct: &ComplexType,
+        classes: &mut HashMap<QName, ClassModel>,
+    ) -> Result<(), SchemaError> {
+        let mut slots = Vec::new();
+        for (owner, particle) in effective(schema, &name, ct, 0)? {
+            self.flatten(&owner, &particle, &mut slots);
+        }
+        let mut anonymous = Vec::new();
+        if let Some(particle) = &ct.particle {
+            anonymous_complex_types(particle, &mut anonymous);
+        }
+        for (element, inline) in anonymous {
+            self.class(schema, anonymous_type_name(&name, element), inline, classes)?;
+        }
+        classes.insert(name, ClassModel { slots });
+        Ok(())
+    }
+
     /// Append the slots of `particle`. A `(1,1)` sequence, the outermost one or
     /// an inlined group reference, is spliced into its parent, so its members
     /// are slots of their own. Any other sequence is one slot, except that a
     /// lone member without bounds of its own takes the sequence's: that is how
     /// fastxml writes a bounded reference to a one-element group.
-    fn flatten(&self, particle: &Particle, out: &mut Vec<Slot>) {
+    fn flatten(&self, owner: &QName, particle: &Particle, out: &mut Vec<Slot>) {
         match particle {
             Particle::Sequence {
                 min: 1,
@@ -118,34 +185,39 @@ impl Builder {
                 items,
             } => {
                 for item in items {
-                    self.flatten(item, out);
+                    self.flatten(owner, item, out);
                 }
             }
             Particle::Sequence { min, max, items } => {
                 let mut members = Vec::new();
                 splice(items, &mut members);
                 let slot = match members.as_slice() {
-                    [only] if bounds(only) == (1, Some(1)) => self.slot(only, *min, *max),
-                    _ => self.slot(particle, *min, *max),
+                    [only] if bounds(only) == (1, Some(1)) => self.slot(owner, only, *min, *max),
+                    _ => self.slot(owner, particle, *min, *max),
                 };
                 out.push(slot);
             }
             other => {
                 let (min, max) = bounds(other);
-                out.push(self.slot(other, min, max));
+                out.push(self.slot(owner, other, min, max));
             }
         }
     }
 
-    fn slot(&self, particle: &Particle, min: u32, max: Option<u32>) -> Slot {
+    /// `owner` is the type that declares `particle`, which names the property
+    /// type of a local element whose type is anonymous.
+    fn slot(&self, owner: &QName, particle: &Particle, min: u32, max: Option<u32>) -> Slot {
         let declared = match particle {
             Particle::Element(def) => Some(element_name(def)),
             _ => None,
         };
         let property_type = match particle {
-            Particle::Element(def) => match &def.ref_ns {
-                Some(reference) => self.element_types.get(&qname(reference)).cloned(),
-                None => def.type_ns.as_ref().map(qname),
+            Particle::Element(def) => match (&def.ref_ns, &def.type_ns) {
+                (Some(reference), _) => self.element_types.get(&qname(reference)).cloned(),
+                (None, Some(type_name)) => Some(qname(type_name)),
+                (None, None) => {
+                    anonymous_complex_type(def).map(|_| anonymous_type_name(owner, def))
+                }
             },
             _ => None,
         };
@@ -255,7 +327,7 @@ mod tests {
             element_types: HashMap::new(),
         };
         let mut out = Vec::new();
-        builder.flatten(particle, &mut out);
+        builder.flatten(&t("OwnerType"), particle, &mut out);
         out
     }
 

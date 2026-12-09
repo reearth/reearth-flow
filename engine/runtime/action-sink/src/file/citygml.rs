@@ -34,7 +34,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 #[cfg(feature = "new-geometry")]
 use reearth_flow_citygml::schema::QName;
-use reearth_flow_citygml::schema::{AdeSource, SchemaSet};
+use reearth_flow_citygml::schema::{AdeSource, CityGmlVersion, SchemaSet};
 use reearth_flow_common::uri::Uri;
 use reearth_flow_diagnostics::{Diagnostic, DiagnosticDraft, ErrorCode};
 use reearth_flow_runtime::diagnostics::NodeDiagnosticsHandle;
@@ -1615,7 +1615,8 @@ fn load_ade_schemas(
             .map(|bytes| bytes.to_vec())
             .map_err(|e| e.to_string())
     };
-    SchemaSet::with_ade_from(&sources, &read).map_err(|e| format!("adeSchemas: {e}"))
+    SchemaSet::with_ade_from(CityGmlVersion::V2, &sources, &read)
+        .map_err(|e| format!("adeSchemas: {e}"))
 }
 
 #[derive(Debug, Clone)]

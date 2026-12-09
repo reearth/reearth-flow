@@ -12,6 +12,7 @@ mod error;
 mod model;
 mod slots;
 
+pub use crate::utils::CityGmlVersion;
 pub use error::SchemaError;
 pub use model::{AdeSource, ClassModel, Placement, SchemaSet, Slot, SlotAccepts};
 

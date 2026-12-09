@@ -11,7 +11,7 @@ use url::Url;
 
 use super::bundle;
 use super::slots::{self, ElementInfo, MAX_DEPTH};
-use super::{MaxOccurs, QName, SchemaError, Wildcard};
+use super::{CityGmlVersion, MaxOccurs, QName, SchemaError, Wildcard};
 
 /// Reads the document at a URL, for the schemas the crate cannot read itself.
 type Reader<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
@@ -121,7 +121,7 @@ impl Location {
 }
 
 /// How much one schema set may read through its reader: the bundled
-/// CityGML 2.0 set does not count, and a real ADE needs a handful of
+/// CityGML set does not count, and a real ADE needs a handful of
 /// documents of a few hundred KB each (i-UR: two, about 400 KB).
 #[derive(Debug, Clone, Copy)]
 struct RemoteBudget {
@@ -156,16 +156,21 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The CityGML 2.0 modules: every bundled document under `citygml/*/2.0/`.
-fn core_entry_points() -> Vec<Location> {
+/// The modules of one CityGML version: every bundled document under
+/// `citygml/` whose key holds the version, as in `citygml/building/3.0/`.
+fn core_entry_points(version: CityGmlVersion) -> Vec<Location> {
+    let segment = format!("/{}/", version.as_str());
     bundle::keys()
-        .filter(|key| key.starts_with("schemas.opengis.net/citygml/") && key.contains("/2.0/"))
+        .filter(|key| key.starts_with("schemas.opengis.net/citygml/") && key.contains(&segment))
         .map(|key| Location::Embedded(key.to_owned()))
         .collect()
 }
 
-static CORE: LazyLock<Result<SchemaSet, SchemaError>> =
-    LazyLock::new(|| SchemaSet::load(core_entry_points(), None));
+static CORE_2_0: LazyLock<Result<SchemaSet, SchemaError>> =
+    LazyLock::new(|| SchemaSet::load(core_entry_points(CityGmlVersion::V2), None));
+
+static CORE_3_0: LazyLock<Result<SchemaSet, SchemaError>> =
+    LazyLock::new(|| SchemaSet::load(core_entry_points(CityGmlVersion::V3), None));
 
 /// A compiled set of schemas.
 #[derive(Debug)]
@@ -177,7 +182,15 @@ pub struct SchemaSet {
 impl SchemaSet {
     /// The embedded CityGML 2.0 set, compiled once per process.
     pub fn core() -> Result<&'static SchemaSet, &'static SchemaError> {
-        CORE.as_ref()
+        Self::core_of(CityGmlVersion::V2)
+    }
+
+    /// The embedded set of one CityGML version, compiled once per process.
+    pub fn core_of(version: CityGmlVersion) -> Result<&'static SchemaSet, &'static SchemaError> {
+        match version {
+            CityGmlVersion::V2 => CORE_2_0.as_ref(),
+            CityGmlVersion::V3 => CORE_3_0.as_ref(),
+        }
     }
 
     /// The embedded CityGML 2.0 set plus ADE schema documents from disk. An
@@ -185,20 +198,21 @@ impl SchemaSet {
     /// an ADE's published copy, is satisfied by any of `paths` (or any schema
     /// they load) whose target namespace it names; their order does not matter.
     pub fn with_ade(paths: &[PathBuf]) -> Result<SchemaSet, SchemaError> {
-        let mut entries = core_entry_points();
+        let mut entries = core_entry_points(CityGmlVersion::V2);
         entries.extend(paths.iter().map(|path| Location::File(normalize(path))));
         Self::load(entries, None)
     }
 
-    /// The embedded CityGML 2.0 set plus ADE schema documents fetched by
+    /// The embedded set of `version` plus ADE schema documents fetched by
     /// `read`, which is given each source's location and the locations
     /// relative to it. An absolute import resolves as in [`Self::with_ade`],
     /// from the bundle or a loaded schema of its namespace, and is never read.
     pub fn with_ade_from(
+        version: CityGmlVersion,
         sources: &[AdeSource],
         read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<SchemaSet, SchemaError> {
-        let mut entries = core_entry_points();
+        let mut entries = core_entry_points(version);
         entries.extend(
             sources
                 .iter()
@@ -748,6 +762,41 @@ mod tests {
     }
 
     #[test]
+    fn an_element_with_an_anonymous_complex_type_holds_what_its_extension_holds() {
+        let set = load(&[(
+            "a.xsd",
+            r#"<xs:element name="Meta" type="xs:string"/>
+               <xs:complexType name="MemberType"><xs:sequence>
+                 <xs:element ref="t:Meta" minOccurs="0"/>
+               </xs:sequence></xs:complexType>
+               <xs:complexType name="PartType"/>
+               <xs:element name="Part" type="t:PartType"/>
+               <xs:complexType name="WholeType"><xs:sequence>
+                 <xs:element name="part" minOccurs="0" maxOccurs="unbounded">
+                   <xs:complexType><xs:complexContent><xs:extension base="t:MemberType">
+                     <xs:sequence minOccurs="0"><xs:element ref="t:Part"/></xs:sequence>
+                   </xs:extension></xs:complexContent></xs:complexType>
+                 </xs:element>
+               </xs:sequence></xs:complexType>
+               <xs:element name="Whole" type="t:WholeType"/>
+               <xs:complexType name="SubType"><xs:complexContent><xs:extension base="t:WholeType"/></xs:complexContent></xs:complexType>
+               <xs:element name="Sub" type="t:SubType"/>"#,
+        )])
+        .unwrap();
+        let anonymous = t("WholeType/part");
+        for whole in [t("Whole"), t("Sub")] {
+            assert_eq!(set.slots_holding(&whole, &t("Part")), [0], "{whole}");
+            assert_eq!(set.slots_holding(&whole, &t("Meta")), [0], "{whole}");
+            let class = set.class_for_element(&whole).unwrap();
+            assert_eq!(class.slots()[0].property_type.as_ref(), Some(&anonymous));
+        }
+        assert!(
+            set.global_elements()
+                .all(|element| !element.local.contains('/'))
+        );
+    }
+
+    #[test]
     fn a_wildcard_list_resolves_target_and_local() {
         let set = load(&[(
             "a.xsd",
@@ -1016,6 +1065,7 @@ mod tests {
     fn an_ade_reads_relative_imports_through_the_reader_and_never_absolute_ones() {
         let read = reader(&[("gs://b/ade/ade.xsd", ADE), ("gs://b/ade/part.xsd", PART)]);
         let set = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1045,6 +1095,7 @@ mod tests {
             ("https://example.test/ade/part.xsd", PART),
         ]);
         let set = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/ade/ade.xsd".into(),
@@ -1079,6 +1130,7 @@ mod tests {
     #[test]
     fn an_endless_include_chain_stops_at_the_document_budget() {
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/n0.xsd".into(),
@@ -1112,7 +1164,7 @@ mod tests {
             documents: 0,
             bytes: 0,
         };
-        SchemaSet::parse(core_entry_points(), None, none).unwrap();
+        SchemaSet::parse(core_entry_points(CityGmlVersion::V2), None, none).unwrap();
     }
 
     #[test]
@@ -1129,6 +1181,7 @@ mod tests {
             ("https://other.test/x.xsd", other),
         ]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/ade/ade.xsd".into(),
@@ -1148,6 +1201,7 @@ mod tests {
         let ade: &'static str = Box::leak(ade.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1169,6 +1223,7 @@ mod tests {
         let other: &'static str = Box::leak(other.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade), ("gs://b/other/x.xsd", other)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1193,6 +1248,7 @@ mod tests {
         let other: &'static str = Box::leak(other.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade), ("gs://other/x.xsd", other)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1207,6 +1263,7 @@ mod tests {
     fn a_source_whose_namespace_does_not_match_its_document_is_rejected() {
         let read = reader(&[("gs://b/ade/ade.xsd", ADE), ("gs://b/ade/part.xsd", PART)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:wrong".into(),
                 location: "gs://b/ade/ade.xsd".into(),
