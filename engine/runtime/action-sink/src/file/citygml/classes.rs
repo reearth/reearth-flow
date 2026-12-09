@@ -13,8 +13,8 @@ use super::version::{Profile, profile};
 const NON_CLASS_PREFIXES: &[&str] = &["gml", "app", "xlink", "xsi", "xAL"];
 
 /// The gml:id prefix of each of the 17 classes the writer has always minted
-/// ids for, as `(module prefix, local name, id prefix)`. Keeps existing output
-/// byte-identical.
+/// ids for, plus 3.0's `gen:GenericOccupiedSpace`, as `(module prefix, local
+/// name, id prefix)`. Keeps existing output byte-identical.
 const CORE_ID_PREFIXES: &[(&str, &str, &str)] = &[
     ("bldg", "Building", "bldg"),
     ("bldg", "BuildingPart", "bldg_part"),
@@ -33,6 +33,7 @@ const CORE_ID_PREFIXES: &[(&str, &str, &str)] = &[
     ("frn", "CityFurniture", "frn"),
     ("dem", "ReliefFeature", "dem"),
     ("gen", "GenericCityObject", "gen"),
+    ("gen", "GenericOccupiedSpace", "gen"),
 ];
 
 /// Prefix to namespace, in declaration order: one CityGML version's table,
@@ -202,8 +203,8 @@ pub fn resolve(value: &str, prefixes: &Prefixes, schema: &SchemaSet) -> Option<C
 
 /// The class an element read from a source is written as: a non-abstract
 /// global element that substitutes for the version's city-object head, such
-/// as `core:_CityObject` in 2.0, with the prefix
-/// `prefixes` binds to its namespace. `None` for anything else.
+/// as `core:_CityObject` in 2.0, with the prefix `prefixes` binds to its
+/// namespace. `None` for anything else.
 pub fn class_of_element(
     element: &QName,
     prefixes: &Prefixes,
@@ -260,7 +261,7 @@ impl<'a> ClassResolver<'a> {
     }
 }
 
-/// The 17 original classes keep their table entry; any other class uses its
+/// The classes in the table keep their entry; any other class uses its
 /// local name in lower case. The table is matched against `profile`'s
 /// namespaces, so a class keeps its id prefix in every version.
 fn id_prefix_for(profile: &Profile, element: &QName) -> String {
@@ -391,13 +392,16 @@ mod tests {
     }
 
     #[test]
-    fn all_seventeen_core_id_prefixes_are_pinned_by_expanded_name() {
+    fn all_core_id_prefixes_are_pinned_by_expanded_name() {
         let p = Prefixes::citygml2();
-        for (module, local, id) in CORE_ID_PREFIXES {
+        for (module, local, id) in CORE_ID_PREFIXES
+            .iter()
+            .filter(|(_, local, _)| *local != "GenericOccupiedSpace")
+        {
             let class = resolve(&format!("{module}:{local}"), &p, core()).unwrap();
             assert_eq!(class.id_prefix, *id, "{module}:{local}");
         }
-        assert_eq!(CORE_ID_PREFIXES.len(), 17);
+        assert_eq!(CORE_ID_PREFIXES.len(), 18);
     }
 
     #[test]
@@ -449,6 +453,15 @@ mod tests {
             QName::new("http://www.opengis.net/citygml/building/3.0", "Building")
         );
         assert_eq!(class.id_prefix, "bldg");
+    }
+
+    #[test]
+    fn an_explicit_generic_occupied_space_mints_the_fallback_id_prefix() {
+        let p = Prefixes::for_version(CityGmlVersion::V3);
+        let schema = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let class = resolve("gen:GenericOccupiedSpace", &p, schema).unwrap();
+        assert_eq!(class.id_prefix, "gen");
+        assert_eq!(class, CityClass::generic(CityGmlVersion::V3));
     }
 
     #[test]

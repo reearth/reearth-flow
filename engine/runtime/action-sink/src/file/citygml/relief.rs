@@ -4,7 +4,7 @@
 //! The rules are pure; the converter and the writer call them, and the sink
 //! runs [`settle_terrain`] over the joined trees.
 
-use reearth_flow_citygml::schema::{QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet};
 use reearth_flow_diagnostics::ErrorCode;
 
 use super::classes::{CityClass, Prefixes};
@@ -59,6 +59,10 @@ pub(super) fn tin_property(
     prefixes: &Prefixes,
     class: &CityClass,
 ) -> Option<QName> {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return None;
+    }
     let tin_type = QName::new(prefixes.profile().relief, "tinPropertyType");
     schema
         .class_for_element(&class.element)?
@@ -75,6 +79,10 @@ pub(super) fn is_relief_component(
     prefixes: &Prefixes,
     class: &CityClass,
 ) -> bool {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return false;
+    }
     let head = QName::new(prefixes.profile().relief, "_ReliefComponent");
     schema.substitutes_for(&class.element, &head)
 }
@@ -87,6 +95,10 @@ pub(super) fn is_relief_feature(
     prefixes: &Prefixes,
     class: &CityClass,
 ) -> bool {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return false;
+    }
     let head = QName::new(prefixes.profile().relief, "ReliefFeature");
     schema.substitutes_for(&class.element, &head)
 }
@@ -133,6 +145,10 @@ pub(super) fn settle_terrain(
 /// the reader gave no geometry, is left as it was, as are the objects that
 /// already hold a `dem:lod`.
 fn fill_lod(object: &mut ObjectNode, schema: &SchemaSet, prefixes: &Prefixes) {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return;
+    }
     for child in &mut object.children {
         fill_lod(&mut child.object, schema, prefixes);
     }

@@ -170,6 +170,26 @@ fn the_2_0_core_is_unchanged() {
         SchemaSet::core().unwrap(),
         SchemaSet::core_of(CityGmlVersion::V2).unwrap()
     ));
+    let core2 = SchemaSet::core().unwrap();
+    for element in core2.global_elements() {
+        let Some(class) = core2.class_for_element(element) else {
+            continue;
+        };
+        for slot in class.slots() {
+            let Some(declared) = &slot.declared else {
+                continue;
+            };
+            if !(declared.local.starts_with("lod") || declared.local == "tin") {
+                continue;
+            }
+            if let Some(ty) = &slot.property_type {
+                assert!(
+                    !ty.local.contains('/'),
+                    "{element} slot {declared} has a synthetic type {ty}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

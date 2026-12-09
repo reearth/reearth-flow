@@ -466,8 +466,9 @@ pub struct Slot {
     /// sequence, `xs:all` or `xs:any`.
     pub declared: Option<QName>,
     /// The type of the declared element: its own for a local declaration, the
-    /// global element's for a reference. `None` where `declared` is, and for
-    /// an inline type or a reference to an element with none.
+    /// global element's for a reference. An element with an anonymous complex
+    /// type carries the synthetic name `<OwningType>/<element>`, not an NCName.
+    /// `None` where `declared` is, and for an inline simple type.
     pub property_type: Option<QName>,
     pub accepts: SlotAccepts,
     pub min: u32,
