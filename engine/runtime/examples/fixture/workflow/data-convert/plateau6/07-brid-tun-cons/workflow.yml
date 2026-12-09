@@ -67,18 +67,16 @@ graphs:
           cityGmlAttributesKey: __city_gml_attributes
           hoistAttributes:
             - uom
-          # Installations, constructive elements and boundary surfaces are not extracted: their
-          # geometry rolls up into the body as members, and the LOD2/3 surface members are dropped
-          # below.
+          # Parts, installations, constructive elements and boundary surfaces are not extracted:
+          # their geometry rolls up into the body as members, and the LOD2/3 surface members are
+          # dropped below.
           # urc:DmGeometricAttribute is extracted, so each record keeps its own lod0Geometry;
           # DmAttributeMapper puts the record back into its owner's tree and gives the DM feature
           # the owner's attributes.
           extractTags:
             - urc:DmGeometricAttribute
             - brid:Bridge
-            - brid:BridgePart
             - tun:Tunnel
-            - tun:TunnelPart
             - con:OtherConstruction
 
       - id: 09c0a1bd-cbc2-4506-affd-fdc78b5e5760
@@ -254,7 +252,7 @@ graphs:
                 type: flowExpr
                 value: |
                   risk = {};
-                  if attributes["__citygml_feature_type"] in ["brid:Bridge", "brid:BridgePart", "tun:Tunnel", "tun:TunnelPart"] {
+                  if attributes["__citygml_feature_type"] in ["brid:Bridge", "tun:Tunnel"] {
                     entries = attributes["__city_gml_attributes"].get("core:adeOfAbstractCityObject", []);
                     if type(entries) == dict { entries = [entries]; }
                     tnm_htd_ifld_rfld = [
