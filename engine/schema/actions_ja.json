@@ -1145,8 +1145,8 @@
             "description": "Either one list of rules applied to every feature, or rule lists keyed by the value of the Feature Type Attribute.",
             "anyOf": [
               {
-                "title": "Rules",
-                "description": "One list of rules applied to every feature.",
+                "title": "ルール",
+                "description": "全地物に適用する1つのルールのリスト。",
                 "type": "array",
                 "items": {
                   "$ref": "#/definitions/ExtractRule"

@@ -1145,8 +1145,8 @@
             "description": "Either one list of rules applied to every feature, or rule lists keyed by the value of the Feature Type Attribute.",
             "anyOf": [
               {
-                "title": "Rules",
-                "description": "One list of rules applied to every feature.",
+                "title": "规则",
+                "description": "应用于所有要素的一个规则列表。",
                 "type": "array",
                 "items": {
                   "$ref": "#/definitions/ExtractRule"
@@ -1175,18 +1175,18 @@
             ],
             "properties": {
               "destinationPath": {
-                "title": "Destination Path",
-                "description": "Where the value is written, as a space-separated chain of keys. A single segment writes a top-level attribute; several segments write into a nested map, creating it and any missing intermediate map as needed.",
+                "title": "目标路径",
+                "description": "值的写入位置，以空格分隔的键序列指定。只有一个片段时写入顶层属性；有多个片段时写入嵌套map，并按需创建该map及缺失的中间map。",
                 "type": "string"
               },
               "sourcePath": {
-                "title": "Source Path",
-                "description": "Where the value is read from, as whitespace-separated steps walked from the feature's top level: `k` takes key `k` of a map, `[]` makes a single value a one-item list, `[*]` expands a list into its items, `[n]` takes item `n` of a list (negative counts from the end), and `[k]` gathers the `k` values of all results into one list. The value is written only when exactly one result remains, e.g. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`.",
+                "title": "源路径",
+                "description": "值的读取位置，以从要素顶层开始依次执行的空白分隔步骤指定：`k` 取map的键 `k`，`[]` 将单个值变为单元素列表，`[*]` 将列表展开为其元素，`[n]` 取列表的第 `n` 个元素（负数从末尾计数），`[k]` 将所有结果的 `k` 值收集到一个列表中。仅当恰好剩下一个结果时才写入该值，例如 `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`。",
                 "type": "string"
               },
               "dataType": {
-                "title": "Value Type",
-                "description": "Converts the extracted value before writing it. Leave unset to write it unchanged.",
+                "title": "值类型",
+                "description": "写入前转换抽取的值。不设置时按原样写入。",
                 "default": null,
                 "anyOf": [
                   {
@@ -1202,16 +1202,16 @@
           "ExtractDataType": {
             "oneOf": [
               {
-                "title": "Integer",
-                "description": "Parses a string value as an integer.",
+                "title": "整数",
+                "description": "将字符串值解析为整数。",
                 "type": "string",
                 "enum": [
                   "int"
                 ]
               },
               {
-                "title": "Float",
-                "description": "Parses a string value as a floating point number.",
+                "title": "浮点数",
+                "description": "将字符串值解析为浮点数。",
                 "type": "string",
                 "enum": [
                   "float"

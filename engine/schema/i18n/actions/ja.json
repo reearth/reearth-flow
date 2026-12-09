@@ -467,6 +467,12 @@
             "title": "整数",
             "description": "文字列の値を整数として解析する。"
           }
+        },
+        "ExtractTable": {
+          "array": {
+            "title": "ルール",
+            "description": "全地物に適用する1つのルールのリスト。"
+          }
         }
       }
     },
