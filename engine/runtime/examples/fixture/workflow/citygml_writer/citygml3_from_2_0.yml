@@ -1,0 +1,103 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# One CityGML 3.0 writer fed by the `citygml3_geojson` features and by a
+# CityGML 2.0 reader. The writer leaves out each object tree that carries
+# CityGML 2.0 content and keeps writing the rest.
+#
+# The GeoJSON attributes are renamed to the keys the reader writes, so one set
+# of `attributeKeys` reads both branches and the 2.0 features arrive as the
+# reader made them. No `epsgCode`, as in `citygml3_geojson`: only the GeoJSON
+# coordinates are written, so the document declares their EPSG:4979.
+#
+# New-geometry only: CityGML 3.0 output needs it.
+id: 4f9e2b63-7a1c-4d85-b3e0-6c8d1a5f7e29
+name: "CityGML Writer leaving CityGML 2.0 content out of CityGML 3.0"
+entryGraphId: 8c1d5f37-2e9a-4b64-a7c3-0f6e4b2d9a81
+with:
+  geojsonPath:
+  cityGmlPath:
+graphs:
+  - id: 8c1d5f37-2e9a-4b64-a7c3-0f6e4b2d9a81
+    name: main
+    nodes:
+      - id: 2a6e9c14-5b8f-4d37-9e02-7c4a1f3b8d65
+        name: GeoJsonReader
+        type: action
+        action: GeoJSON Reader
+        with:
+          dataset:
+            type: flowExpr
+            value: variables["geojsonPath"]
+
+      - id: c3a7e5f1-8b2d-4e96-a1c4-5f9d7b3e0a28
+        name: AttributeManager
+        type: action
+        action: Attribute Manager
+        with:
+          operations:
+            - attribute: kind
+              method: rename
+              value:
+                type: string
+                value: __citygml_feature_type
+            - attribute: level
+              method: rename
+              value:
+                type: string
+                value: lod
+
+      - id: 6d3b8a52-1f7e-4c90-a4d6-9e2c5b7f0a13
+        name: FeatureCreator
+        type: action
+        action: Feature Creator
+        with:
+          creator:
+            type: flowExpr
+            value: |
+              [
+                {"cityGmlPath": variables["cityGmlPath"]},
+              ]
+
+      - id: 9b5f1e48-3c2a-4e71-8d96-0a7c3e6b2f54
+        name: FeatureCityGml2Reader
+        type: action
+        action: Feature CityGML 2 Reader
+        with:
+          hoistAttributes: [gml:id, xlink:href, xml:lang, name, uom, codeSpace, Type]
+          dataset:
+            type: flowExpr
+            value: attributes["cityGmlPath"]
+
+      - id: 0e8c4a73-6d2b-4f19-b5e7-3a9d1c6f8b42
+        name: CityGmlWriter
+        type: action
+        action: CityGML Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          citygmlVersion: "3.0"
+          prettyPrint: true
+          attributeKeys:
+            lod: lod
+    edges:
+      - id: 5c2e7b91-4a8d-4f63-9b10-8e3f6a2d5c47
+        from: 2a6e9c14-5b8f-4d37-9e02-7c4a1f3b8d65
+        to: c3a7e5f1-8b2d-4e96-a1c4-5f9d7b3e0a28
+        fromPort: features
+        toPort: features
+      - id: e2b8d4a6-1c9f-4a37-b5e0-9d6c2f8a4b71
+        from: c3a7e5f1-8b2d-4e96-a1c4-5f9d7b3e0a28
+        to: 0e8c4a73-6d2b-4f19-b5e7-3a9d1c6f8b42
+        fromPort: features
+        toPort: features
+      - id: 7f4a1d36-9e5c-4b82-a0f7-2d6b8c3e1a59
+        from: 6d3b8a52-1f7e-4c90-a4d6-9e2c5b7f0a13
+        to: 9b5f1e48-3c2a-4e71-8d96-0a7c3e6b2f54
+        fromPort: features
+        toPort: features
+      - id: 1b9d6e27-3f4a-4c58-8e01-5a7c2b9f4d63
+        from: 9b5f1e48-3c2a-4e71-8d96-0a7c3e6b2f54
+        to: 0e8c4a73-6d2b-4f19-b5e7-3a9d1c6f8b42
+        fromPort: features
+        toPort: features

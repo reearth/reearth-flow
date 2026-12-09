@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# Data that never came from a CityGML reader, written as CityGML 3.0: each
+# feature names its class and LOD under its own attribute names (`kind`,
+# `level`), and a feature with no class is written as the generic class.
+# No `epsgCode`: the writer does not reproject, so it declares the EPSG:4979 the
+# GeoJSON reader gives its coordinates.
+#
+# New-geometry only: CityGML 3.0 output and attribute-read LODs need it.
+id: 5d3c8a71-2f4e-4b96-a0c8-7e1f9b2d4a63
+name: "CityGML Writer authoring CityGML 3.0"
+entryGraphId: 9a4e1c27-6b8d-4f30-b5a2-3c7d0e8f1b94
+with:
+  geojsonPath:
+graphs:
+  - id: 9a4e1c27-6b8d-4f30-b5a2-3c7d0e8f1b94
+    name: main
+    nodes:
+      - id: 1c7b3e92-4a5d-4e68-9f21-8b0d6c3a5e17
+        name: GeoJsonReader
+        type: action
+        action: GeoJSON Reader
+        with:
+          dataset:
+            type: flowExpr
+            value: variables["geojsonPath"]
+
+      - id: 7e2a9d41-8c3b-4f57-a1e6-0d5b4c9f2a38
+        name: CityGmlWriter
+        type: action
+        action: CityGML Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          citygmlVersion: "3.0"
+          prettyPrint: true
+          attributeKeys:
+            featureType: kind
+            lod: level
+    edges:
+      - id: 3b8f6c24-9d1e-4a73-b5c0-2e7a8d4f1c96
+        from: 1c7b3e92-4a5d-4e68-9f21-8b0d6c3a5e17
+        to: 7e2a9d41-8c3b-4f57-a1e6-0d5b4c9f2a38
+        fromPort: features
+        toPort: features
