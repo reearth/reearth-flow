@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# Footprints extruded to LOD 1 solids and written as CityGML 3.0: each feature
+# names its class and LOD under its own attribute names (`kind`, `level`), and
+# a feature with no class is written as the generic class.
+# No `epsgCode`: the writer does not reproject, so it declares the EPSG:4979 the
+# GeoJSON reader gives its coordinates.
+#
+# New-geometry only: CityGML 3.0 output and attribute-read LODs need it.
+id: cf67b730-6afe-4e44-97db-03c2189ceda4
+name: "CityGML Writer authoring CityGML 3.0 solids"
+entryGraphId: 41f5280c-fe2c-4c60-9cfd-bf07f647f3e3
+with:
+  geojsonPath:
+graphs:
+  - id: 41f5280c-fe2c-4c60-9cfd-bf07f647f3e3
+    name: main
+    nodes:
+      - id: e33051ee-9712-464c-9c75-544831b5a5e7
+        name: GeoJsonReader
+        type: action
+        action: GeoJSON Reader
+        with:
+          dataset:
+            type: flowExpr
+            value: variables["geojsonPath"]
+
+      - id: 78518f97-e9d3-42e4-b08e-e41c4b1586b9
+        name: Extruder
+        type: action
+        action: Extruder
+        with:
+          direction:
+            type: vertical
+            top:
+              type: byHeight
+              height:
+                type: flowExpr
+                value: "10.0"
+
+      - id: 94b14c6b-a921-403f-bed8-241c46fc14fd
+        name: CityGmlWriter
+        type: action
+        action: CityGML Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          citygmlVersion: "3.0"
+          prettyPrint: true
+          attributeKeys:
+            featureType: kind
+            lod: level
+    edges:
+      - id: 24c8531d-682e-48a1-b6c1-db662662b11e
+        from: e33051ee-9712-464c-9c75-544831b5a5e7
+        to: 78518f97-e9d3-42e4-b08e-e41c4b1586b9
+        fromPort: features
+        toPort: features
+      - id: 0c8e5926-f28b-4f00-b7e9-a22c2eaaad2f
+        from: 78518f97-e9d3-42e4-b08e-e41c4b1586b9
+        to: 94b14c6b-a921-403f-bed8-241c46fc14fd
+        fromPort: features
+        toPort: features

@@ -1,10 +1,17 @@
 {
-  "description": "One CityGML 3.0 writer fed by the citygml3_geojson features and by a CityGML 2.0 building read from the shared_geometry input. The golden pins that the run completes and holds exactly the GeoJSON objects, with the 2.0 building left out whole.",
+  "description": "One CityGML 3.0 writer fed by the citygml3_geojson features and by a CityGML 2.0 building read from the shared_geometry input. The reader's output is checked to hold that building, and the golden pins that the run completes and holds exactly the GeoJSON objects, with the 2.0 building left out whole.",
   "skipLegacyGeometry": true,
   "workflowPath": "citygml_writer/citygml3_from_2_0.yml",
   "workflowVariables": [
     { "name": "geojsonPath", "value": "../citygml3_geojson/input.geojson" },
     { "name": "cityGmlPath", "value": "input.gml" }
+  ],
+  "intermediateAssertions": [
+    {
+      "outputPort": "9b5f1e48-3c2a-4e71-8d96-0a7c3e6b2f54.features",
+      "expectedFile": "expected_reader_output.jsonl",
+      "jsonFilter": "$.attributes.__citygml_gml_id"
+    }
   ],
   "expectedOutput": {
     "expectedFile": "expected_output.gml"
