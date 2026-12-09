@@ -18,7 +18,8 @@ pub struct TexturedMesh {
     pub materials: Vec<Material>,
 }
 
-/// Unlit color of each fragment as sRGB RGBA8; background pixels are transparent.
+/// Unlit color of each fragment as sRGB RGBA8; covered pixels are opaque, background pixels
+/// transparent.
 /// Textures are sampled nearest-neighbour with repeat wrapping.
 pub fn shade(
     fragments: &[Option<Fragment>],
@@ -35,14 +36,12 @@ pub fn shade(
         let uv = a * f.bary[0] + b * f.bary[1] + c * f.bary[2];
         let material = &mesh.materials[mesh.triangle_materials[f.triangle]];
         let texel = material.texture.as_ref().map(|t| sample(t, uv));
-        let mut rgba = [0u8; 4];
-        for (i, out) in rgba.iter_mut().enumerate() {
+        let mut rgba = [255u8; 4];
+        for (i, out) in rgba.iter_mut().take(3).enumerate() {
             let factor = material.base_color[i];
-            *out = match (texel, i) {
-                (Some(t), 3) => to_u8(t[3] as f32 / 255.0 * factor),
-                (Some(t), _) => linear_to_srgb(srgb_to_linear(t[i]) * factor),
-                (None, 3) => to_u8(factor),
-                (None, _) => linear_to_srgb(factor),
+            *out = match texel {
+                Some(t) => linear_to_srgb(srgb_to_linear(t[i]) * factor),
+                None => linear_to_srgb(factor),
             };
         }
         pixel.0 = rgba;
