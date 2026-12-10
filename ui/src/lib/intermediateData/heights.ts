@@ -1,3 +1,5 @@
+import type { ToLonLat } from "./projected";
+
 export type HeightRange = { min: number; max: number };
 
 /**
@@ -59,10 +61,14 @@ export type Bounds = {
 /**
  * The extent of a displayed (GeoJSON) geometry. In a geographic CRS (see
  * {@link isGeographicCrs}) that is longitude and latitude, which places it on
- * the globe. Null when it has no positions. Walks every position, so it is
- * meant for one feature at a time.
+ * the globe; `toLonLat` converts a projected CRS's positions to it first.
+ * Null when it has no positions. Walks every position, so it is meant for one
+ * feature at a time.
  */
-export const geometryBounds = (geometry: unknown): Bounds | null => {
+export const geometryBounds = (
+  geometry: unknown,
+  toLonLat?: ToLonLat,
+): Bounds | null => {
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
@@ -71,7 +77,8 @@ export const geometryBounds = (geometry: unknown): Bounds | null => {
   const visitPositions = (node: unknown) => {
     if (!Array.isArray(node)) return;
     if (typeof node[0] === "number") {
-      const [x, y] = node;
+      if (!Number.isFinite(node[0]) || !Number.isFinite(node[1])) return;
+      const [x, y] = toLonLat ? toLonLat(node[0], node[1]) : node;
       if (Number.isFinite(x) && Number.isFinite(y)) {
         west = Math.min(west, x);
         east = Math.max(east, x);

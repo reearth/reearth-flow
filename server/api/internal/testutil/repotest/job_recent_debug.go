@@ -14,16 +14,16 @@ import (
 )
 
 // JobFindRecentDebugByProject checks repo.Job.FindRecentDebugByProject: each
-// user's latest debug run on the project started at or after the cutoff,
-// newest first, at most the limit, and never preview-schema probes.
+// user's latest debug run on the project however old, newest first, at most
+// the limit, and never preview-schema probes.
 func JobFindRecentDebugByProject(t *testing.T, r repo.Job) {
 	t.Helper()
 	ctx := context.Background()
 	ws := accountsid.NewWorkspaceID()
 	pid, otherProject := id.NewProjectID(), id.NewProjectID()
-	aiko, ben, chie := accountsid.NewUserID(), accountsid.NewUserID(), accountsid.NewUserID()
-	// Whole seconds, so the cutoff compares the same in every backend.
-	since := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	aiko, ben, chie, dai := accountsid.NewUserID(), accountsid.NewUserID(), accountsid.NewUserID(), accountsid.NewUserID()
+	// Whole seconds, so times compare the same in every backend.
+	now := time.Now().UTC().Truncate(time.Second)
 	yes, no := true, false
 
 	save := func(pid id.ProjectID, by *accountsid.UserID, startedAt time.Time, mode job.Mode, debug *bool) id.JobID {
@@ -38,19 +38,19 @@ func JobFindRecentDebugByProject(t *testing.T, r repo.Job) {
 		return j.ID()
 	}
 
-	save(pid, &aiko, since.Add(time.Minute), job.ModeRun, &yes) // superseded by Aiko's later run
-	aikoLatest := save(pid, &aiko, since.Add(4*time.Minute), "", &yes)
-	benLatest := save(pid, &ben, since, job.ModeRun, &yes)    // started exactly at the cutoff
-	save(pid, nil, since.Add(time.Minute), job.ModeRun, &yes) // superseded by the later unrecorded run
-	unrecorded := save(pid, nil, since.Add(2*time.Minute), job.ModeRun, &yes)
-	save(pid, &chie, since.Add(-time.Second), job.ModeRun, &yes)            // before the cutoff
-	save(pid, &chie, since.Add(5*time.Minute), job.ModePreviewSchema, &yes) // probe
-	save(pid, &chie, since.Add(5*time.Minute), job.ModeRun, &no)            // not a debug run
-	save(otherProject, &chie, since.Add(5*time.Minute), job.ModeRun, &yes)  // another project
+	save(pid, &aiko, now.Add(-4*time.Minute), job.ModeRun, &yes) // superseded by Aiko's later run
+	aikoLatest := save(pid, &aiko, now.Add(-time.Minute), "", &yes)
+	benLatest := save(pid, &ben, now.Add(-time.Hour), job.ModeRun, &yes)
+	save(pid, nil, now.Add(-3*time.Minute), job.ModeRun, &yes) // superseded by the later unrecorded run
+	unrecorded := save(pid, nil, now.Add(-2*time.Minute), job.ModeRun, &yes)
+	daiLatest := save(pid, &dai, now.AddDate(0, -3, 0), job.ModeRun, &yes) // months old, still Dai's latest
+	save(pid, &chie, now, job.ModePreviewSchema, &yes)                     // probe
+	save(pid, &chie, now, job.ModeRun, &no)                                // not a debug run
+	save(otherProject, &chie, now, job.ModeRun, &yes)                      // another project
 
 	ids := func(limit int) []id.JobID {
 		t.Helper()
-		found, err := r.FindRecentDebugByProject(ctx, pid, since, limit)
+		found, err := r.FindRecentDebugByProject(ctx, pid, limit)
 		require.NoError(t, err)
 		out := make([]id.JobID, 0, len(found))
 		for _, j := range found {
@@ -59,6 +59,6 @@ func JobFindRecentDebugByProject(t *testing.T, r repo.Job) {
 		return out
 	}
 
-	assert.Equal(t, []id.JobID{aikoLatest, unrecorded, benLatest}, ids(10))
+	assert.Equal(t, []id.JobID{aikoLatest, unrecorded, benLatest, daiLatest}, ids(10))
 	assert.Equal(t, []id.JobID{aikoLatest, unrecorded}, ids(2), "keeps the newest within the limit")
 }

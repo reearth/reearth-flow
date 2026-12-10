@@ -24,6 +24,7 @@ import (
 type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
 }
 
 type Storage struct {
@@ -38,6 +39,10 @@ func NewStorage(q Querier) *Storage {
 
 // Logs are deduplicated on (job_id, payload_hash), since Pub/Sub redelivers the same bytes.
 const (
+	// serializeLogInsertSQL must run first in a log insert's batch: holding a per-job lock to commit
+	// makes one job's ids commit in allocation order, which the API's `id > cursor` live read relies on.
+	serializeLogInsertSQL = `SELECT pg_advisory_xact_lock(hashtext($1::text || ':' || $2::text))`
+
 	insertLogSQL = `INSERT INTO job_logs (job_id, workflow_id, node_id, ts, level, message, payload_hash)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (job_id, payload_hash) DO NOTHING`
@@ -64,7 +69,7 @@ func (s *Storage) SaveLog(ctx context.Context, event *domainLog.LogEvent) error 
 		return fmt.Errorf("failed to marshal event: %w", err)
 	}
 	hash := sha256.Sum256(serialized)
-	if _, err := s.q.Exec(ctx, insertLogSQL,
+	if err := s.insertLog(ctx, "job_logs", event.JobID, insertLogSQL,
 		event.JobID, event.WorkflowID, nullIfEmpty(event.NodeID), event.Timestamp.UTC(),
 		string(event.LogLevel), []byte(event.Message), hash[:],
 	); err != nil {
@@ -82,13 +87,21 @@ func (s *Storage) SaveUserFacingLog(ctx context.Context, event *userfacinglog.Us
 		return fmt.Errorf("failed to marshal user facing log event: %w", err)
 	}
 	hash := sha256.Sum256(serialized)
-	if _, err := s.q.Exec(ctx, insertUserFacingLogSQL,
+	if err := s.insertLog(ctx, "job_user_facing_logs", event.JobID, insertUserFacingLogSQL,
 		event.JobID, event.WorkflowID, nullIfEmpty(event.NodeID), event.NodeName, event.Timestamp.UTC(),
 		string(event.Level), []byte(event.Message), hash[:],
 	); err != nil {
 		return fmt.Errorf("failed to insert user facing log: %w", err)
 	}
 	return nil
+}
+
+// insertLog runs insertSQL in one implicit transaction behind serializeLogInsertSQL.
+func (s *Storage) insertLog(ctx context.Context, table, jobID, insertSQL string, args ...any) error {
+	b := &pgx.Batch{}
+	b.Queue(serializeLogInsertSQL, table, jobID)
+	b.Queue(insertSQL, args...)
+	return s.q.SendBatch(ctx, b).Close()
 }
 
 func (s *Storage) SaveDiagnostic(ctx context.Context, event *diagnostic.DiagnosticEvent) error {

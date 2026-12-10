@@ -36,6 +36,7 @@ import {
   LockedBadge,
 } from "./components";
 import useHooks from "./hooks";
+import useToolbarPlacement from "./useToolbarPlacement";
 
 type OverlayUIProps = {
   nodePickerOpen?: {
@@ -180,6 +181,14 @@ const OverlayUI: React.FC<OverlayUIProps> = ({
   const { showDialog, handleDialogOpen, handleDialogClose } = useHooks({
     onUserFocusedElement,
   });
+  const {
+    containerRef,
+    homebarRef,
+    toolbarRef,
+    actionBarRef,
+    toolbarOrientation,
+  } = useToolbarPlacement();
+  const isToolbarVertical = toolbarOrientation === "vertical";
 
   const handleLayoutOptionsToggle = useCallback(() => {
     if (showDialog === "layout") {
@@ -190,72 +199,91 @@ const OverlayUI: React.FC<OverlayUIProps> = ({
     }
   }, [showDialog, handleDialogOpen, handleDialogClose]);
 
+  const layoutPanel = showDialog === "layout" && !isReadOnly && (
+    <LayoutSubToolbar
+      Ydoc={yDoc}
+      onLayoutChange={onLayoutChange}
+      onClose={handleDialogClose}
+    />
+  );
+
+  const toolbar = (
+    <div
+      ref={toolbarRef}
+      data-orientation={toolbarOrientation}
+      className="pointer-events-auto">
+      <Toolbox
+        canUndo={canUndo}
+        canRedo={canRedo}
+        isMainWorkflow={isMainWorkflow}
+        orientation={toolbarOrientation}
+        showLayoutOptions={showDialog === "layout"}
+        layoutPanel={isToolbarVertical ? layoutPanel : undefined}
+        onLayoutChange={handleLayoutOptionsToggle}
+        onNodesAdd={onNodesAdd}
+        onWorkflowAdd={onWorkflowAdd}
+        onNodePickerOpen={onNodePickerOpen}
+        onRedo={onWorkflowRedo}
+        onUndo={onWorkflowUndo}
+      />
+    </div>
+  );
+
+  const lockedBadge = isReadOnly && (
+    <div className="pointer-events-auto z-10">
+      <LockedBadge
+        reason={isReaderRestricted ? "reader" : "locked"}
+        onUnlock={
+          permissions.lockProject ? () => onProjectLockChange(false) : undefined
+        }
+      />
+    </div>
+  );
+
   return (
     <>
       <div
+        ref={containerRef}
         className={`relative flex flex-1 flex-col border ${isMainWorkflow ? "border-transparent" : "border-node-subworkflow"}`}>
         {/* {devMode && <DevTools />} */}
         {canvas}
-        <div
-          id="top-middle"
-          className="pointer-events-none absolute inset-x-0 top-2 flex shrink-0 justify-center">
-          <div className="flex flex-col items-center gap-2">
-            <div className="pointer-events-auto">
-              <Toolbox
-                canUndo={canUndo}
-                canRedo={canRedo}
-                isMainWorkflow={isMainWorkflow}
-                showLayoutOptions={showDialog === "layout"}
-                onLayoutChange={handleLayoutOptionsToggle}
-                onNodesAdd={onNodesAdd}
-                onWorkflowAdd={onWorkflowAdd}
-                onNodePickerOpen={onNodePickerOpen}
-                onRedo={onWorkflowRedo}
-                onUndo={onWorkflowUndo}
-              />
+        {!isToolbarVertical && (
+          <div
+            id="top-middle"
+            className="pointer-events-none absolute inset-x-0 top-2 flex shrink-0 justify-center">
+            <div className="flex flex-col items-center gap-2">
+              {toolbar}
+              {layoutPanel && (
+                <div className="pointer-events-auto z-10">{layoutPanel}</div>
+              )}
+              {lockedBadge}
             </div>
-            {showDialog === "layout" && !isReadOnly && (
-              <div className="pointer-events-auto z-10">
-                <LayoutSubToolbar
-                  Ydoc={yDoc}
-                  onLayoutChange={onLayoutChange}
-                  onClose={handleDialogClose}
-                />
-              </div>
-            )}
-            {isReadOnly && (
-              <div className="pointer-events-auto z-10">
-                <LockedBadge
-                  reason={isReaderRestricted ? "reader" : "locked"}
-                  onUnlock={
-                    permissions.lockProject
-                      ? () => onProjectLockChange(false)
-                      : undefined
-                  }
-                />
-              </div>
-            )}
           </div>
-        </div>
+        )}
         <div
           id="left-top"
-          className="pointer-events-none absolute top-2 left-2 *:pointer-events-auto">
-          <Homebar
-            isMainWorkflow={isMainWorkflow}
-            self={self}
-            users={users}
-            spotlightUserClientId={spotlightUserClientId}
-            currentWorkflowId={currentWorkflowId}
-            openWorkflows={openWorkflows}
-            onWorkflowChange={onWorkflowChange}
-            onWorkflowClose={onWorkflowClose}
-            onSpotlightUserSelect={onSpotlightUserSelect}
-            onSpotlightUserDeselect={onSpotlightUserDeselect}
-            onUserFocusedElement={onUserFocusedElement}
-          />
+          className="pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-2">
+          <div ref={homebarRef} className="pointer-events-auto">
+            <Homebar
+              isMainWorkflow={isMainWorkflow}
+              self={self}
+              users={users}
+              spotlightUserClientId={spotlightUserClientId}
+              currentWorkflowId={currentWorkflowId}
+              openWorkflows={openWorkflows}
+              onWorkflowChange={onWorkflowChange}
+              onWorkflowClose={onWorkflowClose}
+              onSpotlightUserSelect={onSpotlightUserSelect}
+              onSpotlightUserDeselect={onSpotlightUserDeselect}
+              onUserFocusedElement={onUserFocusedElement}
+            />
+          </div>
+          {isToolbarVertical && toolbar}
+          {isToolbarVertical && lockedBadge}
         </div>
         <div
           id="right-top"
+          ref={actionBarRef}
           className="pointer-events-none absolute top-2 right-2 flex flex-col items-start gap-1 *:pointer-events-auto">
           <div
             className={`flex h-[42px] items-center justify-center gap-2 self-end rounded-xl border border-border bg-secondary/70 p-1 shadow-md shadow-[black]/10 backdrop-blur-xs select-none dark:border-primary dark:shadow-secondary ${!isMainWorkflow ? "border-node-subworkflow" : ""}`}>

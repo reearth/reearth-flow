@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@layer theme, base, components, utilities, xyflow;
+
 @config '../tailwind.config.ts';
 
 @utility no-scrollbar {
@@ -336,6 +338,14 @@
 /* Allows for react flow logo to displayed without style conflicts */
 .react-flow__attribution {
   background: none !important;
+}
+
+.react-flow {
+  color-scheme: dark;
+}
+
+[data-theme="light"] .react-flow {
+  color-scheme: light;
 }
 
 /* Animation for queued node - shadow */

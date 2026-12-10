@@ -276,6 +276,7 @@ export const typeDefs = `
     failedNodes: [Diagnostic!]
     droppedEventCount: Int
     nodeDiagnostics(nodeId: String!): [Diagnostic!]
+    workflow: JSON
     variables: [Variable!]!
     triggerId: ID
     trigger: Trigger

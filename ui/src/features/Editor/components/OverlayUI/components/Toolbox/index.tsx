@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { useReactFlow } from "@xyflow/react";
 import { memo } from "react";
-import type { DragEvent } from "react";
+import type { DragEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { IconButton } from "@flow/components";
@@ -42,7 +42,10 @@ type Props = {
   canUndo: boolean;
   canRedo: boolean;
   isMainWorkflow: boolean;
+  orientation?: "horizontal" | "vertical";
   showLayoutOptions: boolean;
+  /** Shown beside the layout button; used only in the vertical orientation. */
+  layoutPanel?: ReactNode;
   onRedo: () => void;
   onUndo: () => void;
   onLayoutChange: () => void;
@@ -59,7 +62,9 @@ const Toolbox: React.FC<Props> = ({
   canUndo,
   canRedo,
   isMainWorkflow,
+  orientation = "horizontal",
   showLayoutOptions,
+  layoutPanel,
   onRedo,
   onUndo,
   onLayoutChange,
@@ -70,6 +75,11 @@ const Toolbox: React.FC<Props> = ({
   const t = useT();
   const { screenToFlowPosition } = useReactFlow();
   const isDisabled = useIsReadOnly();
+  const isVertical = orientation === "vertical";
+  const tooltipPosition = isVertical ? "right" : "bottom";
+  const separatorClass = isVertical
+    ? "mx-1 self-stretch border-t"
+    : "my-1 border-r";
   const availableTools: Tool[] = [
     {
       id: "reader" as const,
@@ -234,14 +244,15 @@ const Toolbox: React.FC<Props> = ({
   return (
     <div
       className={`self-start rounded-xl border bg-secondary/70 p-1 shadow-md shadow-[black]/10 backdrop-blur-xs dark:shadow-secondary ${isMainWorkflow ? "border-border dark:border-primary" : "border-node-subworkflow"}`}>
-      <div className="flex flex-wrap gap-2 rounded-md transition-all">
+      <div
+        className={`flex rounded-md transition-all ${isVertical ? "flex-col items-center gap-1.5" : "gap-2"}`}>
         {availableTools.map((tool, idx) =>
           tool.id === "break" ? (
-            <div key={tool.id + idx} className="mx-1 box-border border-t" />
+            <div key={tool.id + idx} className={separatorClass} />
           ) : (
             <div key={tool.id} className="self-center rounded-md bg-secondary">
               <IconButton
-                className={`dndnode-${tool.id} h-8 w-18 cursor-grab text-white backdrop-blur-xs ${
+                className={`dndnode-${tool.id} ${isVertical ? "size-10" : "h-8 w-18"} cursor-grab text-white backdrop-blur-xs ${
                   tool.id === "reader"
                     ? "bg-node-reader hover:bg-node-reader/80 hover:text-white dark:bg-node-reader/60 dark:hover:bg-node-reader/80"
                     : tool.id === "writer"
@@ -252,7 +263,7 @@ const Toolbox: React.FC<Props> = ({
                           ? "bg-zinc-600 hover:bg-zinc-700/80 hover:text-white dark:bg-primary/60 dark:hover:bg-primary/80"
                           : "bg-node-transformer hover:bg-node-transformer/80 hover:text-white dark:bg-node-transformer/60 dark:hover:bg-node-transformer/80"
                 }`}
-                tooltipPosition="bottom"
+                tooltipPosition={tooltipPosition}
                 tooltipOffset={4}
                 showArrow
                 tooltipText={tool.name}
@@ -265,15 +276,16 @@ const Toolbox: React.FC<Props> = ({
             </div>
           ),
         )}
-        <div className="my-1 border-r" />
-        {availableActions.map((action, idx) =>
-          action.id === "break" ? (
-            <div key={action.id + idx} className="my-1 border-r" />
-          ) : (
+        <div className={separatorClass} />
+        {availableActions.map((action, idx) => {
+          if (action.id === "break") {
+            return <div key={action.id + idx} className={separatorClass} />;
+          }
+          const button = (
             <IconButton
               key={action.id}
               className={`h-8 w-10 gap-0 rounded-[4px] hover:bg-primary/60 ${action.id === "layout" && showLayoutOptions ? "bg-primary/60" : ""}`}
-              tooltipPosition="bottom"
+              tooltipPosition={tooltipPosition}
               tooltipText={action.name}
               tooltipOffset={4}
               showArrow
@@ -281,8 +293,19 @@ const Toolbox: React.FC<Props> = ({
               disabled={action.disabled}
               onClick={action.onClick}
             />
-          ),
-        )}
+          );
+          if (action.id !== "layout" || !isVertical || !layoutPanel) {
+            return button;
+          }
+          return (
+            <div key={action.id} className="relative">
+              {button}
+              <div className="absolute top-1/2 left-full z-10 ml-3 -translate-y-1/2">
+                {layoutPanel}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
