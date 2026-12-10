@@ -702,6 +702,13 @@ export type RenderIntermediateDataFeatureViewMutationVariables = Exact<{
 
 export type RenderIntermediateDataFeatureViewMutation = { renderIntermediateDataFeatureView: { view: { id: string, jobId: string, fileId: string, shape: IntermediateDataViewShape, status: IntermediateDataViewStatus, selectedFeatures: number | null, renderedFeatures: number | null, sizeLimitedFeatures: number | null, sizeLimitedTiles: number | null, error: string | null, layers: Array<{ format: IntermediateDataViewFormat, entryPointUrl: string, selectedFeatures: number, renderedFeatures: number, sizeLimitedFeatures: number | null, sizeLimitedTiles: number | null }> } } };
 
+export type GetJobWorkflowQueryVariables = Exact<{
+  id: string;
+}>;
+
+
+export type GetJobWorkflowQuery = { job: { id: string, workflow: any } | null };
+
 export type GetJobsQueryVariables = Exact<{
   workspaceId: string;
   keyword?: string | null | undefined;
@@ -1665,6 +1672,14 @@ export const RenderIntermediateDataFeatureViewDocument = gql`
   }
 }
     ${IntermediateDataViewFragmentDoc}`;
+export const GetJobWorkflowDocument = gql`
+    query GetJobWorkflow($id: ID!) {
+  job(id: $id) {
+    id
+    workflow
+  }
+}
+    `;
 export const GetJobsDocument = gql`
     query GetJobs($workspaceId: ID!, $keyword: String, $pagination: PageBasedPagination!) {
   jobs(workspaceId: $workspaceId, keyword: $keyword, pagination: $pagination) {
@@ -2222,6 +2237,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     RenderIntermediateDataFeatureView(variables: RenderIntermediateDataFeatureViewMutationVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<RenderIntermediateDataFeatureViewMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<RenderIntermediateDataFeatureViewMutation>({ document: RenderIntermediateDataFeatureViewDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'RenderIntermediateDataFeatureView', 'mutation', variables);
+    },
+    GetJobWorkflow(variables: GetJobWorkflowQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobWorkflowQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<GetJobWorkflowQuery>({ document: GetJobWorkflowDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJobWorkflow', 'query', variables);
     },
     GetJobs(variables: GetJobsQueryVariables, requestHeaders?: GraphQLClientRequestHeaders, signal?: RequestInit['signal']): Promise<GetJobsQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<GetJobsQuery>({ document: GetJobsDocument, variables, requestHeaders: { ...requestHeaders, ...wrappedRequestHeaders }, signal }), 'GetJobs', 'query', variables);

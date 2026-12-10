@@ -12,7 +12,11 @@ import {
   TextArea,
 } from "@flow/components";
 import { useT } from "@flow/lib/i18n";
-import { PROJECT_ALIAS_MAX_LENGTH } from "@flow/types";
+import { cn } from "@flow/lib/utils";
+import {
+  PROJECT_ALIAS_MAX_LENGTH,
+  PROJECT_ALIAS_MIN_LENGTH,
+} from "@flow/types";
 
 import { LicenseSelect } from "./LicenseSelect";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -41,6 +45,12 @@ const ProjectFormFields: React.FC<Props> = ({ form, projectId }) => {
     chooseLicense,
     setTopicsDraftInvalid,
   } = form;
+
+  const aliasLengthInvalid =
+    values.alias.length > PROJECT_ALIAS_MAX_LENGTH ||
+    (values.alias.length > 0 && values.alias.length < PROJECT_ALIAS_MIN_LENGTH);
+  const aliasInvalid =
+    aliasStatus.kind === "invalid" || aliasStatus.kind === "taken";
 
   return (
     <Tabs defaultValue="general" className="flex flex-col gap-4">
@@ -75,28 +85,43 @@ const ProjectFormFields: React.FC<Props> = ({ form, projectId }) => {
           <Label htmlFor="project-alias">
             {projectId ? t("Alias") : t("Alias")}
           </Label>
-          <Input
-            id="project-alias"
-            placeholder={projectId ? undefined : t("my-project")}
-            value={values.alias}
-            maxLength={PROJECT_ALIAS_MAX_LENGTH}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => {
-              // A space can never be part of an alias, so it becomes a dash,
-              // as it does when the alias is filled from the name.
-              const input = e.target;
-              const alias = input.value.replace(/\s/g, "-");
-              setValue("alias", alias);
-              if (alias !== input.value) {
-                // Rewriting the value moves the caret to the end; put it back.
-                const caret = input.selectionStart;
-                requestAnimationFrame(() =>
-                  input.setSelectionRange(caret, caret),
-                );
-              }
-            }}
-          />
+          <div className="relative">
+            <Input
+              id="project-alias"
+              placeholder={projectId ? undefined : t("my-project")}
+              value={values.alias}
+              aria-invalid={aliasInvalid}
+              aria-required={!projectId}
+              aria-describedby="project-alias-count project-alias-hint"
+              className={cn("pr-16", aliasInvalid && "border-destructive")}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                // A space can never be part of an alias, so it becomes a dash,
+                // as it does when the alias is filled from the name.
+                const input = e.target;
+                const alias = input.value.replace(/\s/g, "-");
+                setValue("alias", alias);
+                if (alias !== input.value) {
+                  // Rewriting the value moves the caret to the end; put it back.
+                  const caret = input.selectionStart;
+                  requestAnimationFrame(() =>
+                    input.setSelectionRange(caret, caret),
+                  );
+                }
+              }}
+            />
+            <span
+              id="project-alias-count"
+              className={cn(
+                "pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs tabular-nums",
+                aliasLengthInvalid
+                  ? "text-destructive"
+                  : "text-muted-foreground",
+              )}>
+              {values.alias.length} / {PROJECT_ALIAS_MAX_LENGTH}
+            </span>
+          </div>
           <AliasHint status={aliasStatus} projectId={projectId} />
         </DialogContentSection>
         <DialogContentSection>
@@ -196,11 +221,11 @@ const AliasHint: React.FC<{ status: AliasStatus; projectId?: string }> = ({
 
   let content: ReactNode;
   switch (status.kind) {
-    case "default":
+    case "required":
       content = (
         <span className="text-muted-foreground">
           {t(
-            "Filled in from the project name. If left empty, the default alias, p- followed by the project ID, is used.",
+            "Required. Filled in from the project name: 5 to 32 letters, numbers, hyphens (-) or underscores (_).",
           )}
         </span>
       );
@@ -245,7 +270,11 @@ const AliasHint: React.FC<{ status: AliasStatus; projectId?: string }> = ({
       break;
   }
 
-  return <p className="min-h-4 text-xs">{content}</p>;
+  return (
+    <p id="project-alias-hint" className="min-h-4 text-xs">
+      {content}
+    </p>
+  );
 };
 
 export { ProjectFormFields };

@@ -1,4 +1,4 @@
-import { PlaylistIcon, CheckIcon } from "@phosphor-icons/react";
+import { CheckIcon, QueueIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -12,12 +12,16 @@ import {
 import useJobStarter from "@flow/features/WorkspaceJobs/useJobStarter";
 import { useUser } from "@flow/lib/gql";
 import { useJob } from "@flow/lib/gql/job";
-import { useT } from "@flow/lib/i18n";
+import { useLang, useT } from "@flow/lib/i18n";
 import { useDebugRuns } from "@flow/lib/indexedDB";
 import { cn } from "@flow/lib/utils";
 import { useCurrentProject } from "@flow/stores";
 import type { AwarenessUser } from "@flow/types";
-import { getJobStatusLabel } from "@flow/utils";
+import {
+  formatRelativeTime,
+  getJobStatusLabel,
+  isWithinLastMinute,
+} from "@flow/utils";
 
 import { toDebugRunRows } from "./debugRunRows";
 import type { DebugRunRow } from "./debugRunRows";
@@ -120,7 +124,7 @@ const DebugRunsPopover: React.FC<Props> = ({
               disabled={!currentProject}
               tooltipText={t("Debug Runs")}
               tooltipOffset={6}
-              icon={<PlaylistIcon weight="thin" size={18} />}
+              icon={<QueueIcon weight="thin" size={18} />}
               onClick={onShowDebugRunsPopover}
             />
           </div>
@@ -133,7 +137,7 @@ const DebugRunsPopover: React.FC<Props> = ({
         {open && (
           <div className="flex flex-col gap-2 p-4">
             <h4 className="text-md flex items-center gap-2 leading-none tracking-tight dark:font-thin">
-              <PlaylistIcon weight="thin" size={18} />
+              <QueueIcon weight="thin" size={18} />
               {t("Debug Runs")}
             </h4>
             <p className="text-xs text-muted-foreground">
@@ -143,7 +147,7 @@ const DebugRunsPopover: React.FC<Props> = ({
             </p>
             {rows.length === 0 ? (
               <p className="py-2 text-sm text-muted-foreground">
-                {t("No debug runs in the last 24 hours.")}
+                {t("No debug runs yet.")}
               </p>
             ) : (
               <ScrollArea>
@@ -172,6 +176,7 @@ const DebugRunRowItem: React.FC<{
   onSelect: () => void;
 }> = ({ row, me, onSelect }) => {
   const t = useT();
+  const lang = useLang();
   const name = row.isOwn
     ? t("Your run")
     : row.byMe
@@ -205,7 +210,14 @@ const DebugRunRowItem: React.FC<{
             )}
           />
           <span>{getJobStatusLabel(row.status, t)}</span>
-          {row.startedAt && <span>· {timeAgo(row.startedAt, t)}</span>}
+          {row.startedAt && (
+            <span>
+              ·{" "}
+              {isWithinLastMinute(new Date(row.startedAt))
+                ? t("just now")
+                : formatRelativeTime(new Date(row.startedAt), lang)}
+            </span>
+          )}
         </div>
       </div>
       {row.isShown && (
@@ -217,14 +229,5 @@ const DebugRunRowItem: React.FC<{
     </button>
   );
 };
-
-function timeAgo(startedAt: number, t: ReturnType<typeof useT>) {
-  const elapsed = Math.max(0, Date.now() - startedAt);
-  if (elapsed < 60000) return t("just now");
-  if (elapsed < 3600000) {
-    return t("{{minutes}}m ago", { minutes: Math.floor(elapsed / 60000) });
-  }
-  return t("{{hours}}h ago", { hours: Math.floor(elapsed / 3600000) });
-}
 
 export default DebugRunsPopover;

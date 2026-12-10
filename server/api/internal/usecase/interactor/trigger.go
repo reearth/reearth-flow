@@ -256,6 +256,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 		Workspace(deployment.Workspace()).
 		Status(job.StatusPending).
 		StartedAt(time.Now()).
+		WorkflowURL(deployment.WorkflowURL()).
 		Build()
 	if err != nil {
 		return nil, err
@@ -418,6 +419,7 @@ func (i *Trigger) ExecuteTimeDrivenTrigger(ctx context.Context, p interfaces.Exe
 		Status(job.StatusPending).
 		StartedAt(time.Now()).
 		ScheduledRun(run).
+		WorkflowURL(deployment.WorkflowURL()).
 		Build()
 	if err != nil {
 		return nil, err
@@ -549,6 +551,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 		RunBy(callerID(ctx)).
 		Status(job.StatusPending).
 		StartedAt(time.Now()).
+		WorkflowURL(d.WorkflowURL()).
 		Build()
 	if err != nil {
 		return nil, err

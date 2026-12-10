@@ -544,6 +544,7 @@ func (i *Deployment) Execute(ctx context.Context, p interfaces.ExecuteDeployment
 		RunBy(callerID(ctx)).
 		Status(job.StatusPending).
 		StartedAt(time.Now()).
+		WorkflowURL(dep.WorkflowURL()).
 		Build()
 	if err != nil {
 		return nil, err

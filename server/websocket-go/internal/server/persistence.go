@@ -51,10 +51,13 @@ func NewWithPersistence(ctx context.Context, cfg *config.Config, p persistence.V
 		s.ws.SlowPeerPolicy = ygws.SlowPeerResync
 	}
 	// ygo's own auto-versioning stays off: it counts every persisted update as a
-	// change, server writes and other instances' relayed edits included, and
-	// each instance holding a room would save its own copy. EnableVersions saves
-	// versions from user edits instead.
+	// change, server writes included (and relayed edits, unless PersistLocalOnly
+	// is on). EnableVersions saves versions from user edits instead.
 	s.ws.AutoVersionEvery = 0
+	// With this on, an edit is stored only by the instance it arrived on. If that
+	// instance dies before its write lands, the last-instance flush deletes the
+	// stream without the edit, so it stays off until the flush folds the stream in.
+	s.ws.PersistLocalOnly = cfg.PersistLocalOnly
 	s.enableProjectLock()
 	return s
 }
