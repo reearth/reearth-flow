@@ -4,7 +4,7 @@ use plateau_tiles_test::conv::mvt;
 use plateau_tiles_test::conv::mvt_png;
 use plateau_tiles_test::conv::raster3d;
 use plateau_tiles_test::file::{decompress_glbs, extract_zip_to_tmp, zip_dir};
-use plateau_tiles_test::profile_config::Convs;
+use plateau_tiles_test::profile_config::{Convs, Raster3dKind};
 use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -125,28 +125,32 @@ fn run(profile_path: &Path) -> Result<(), String> {
         );
     }
 
-    for (id, entry) in &profile.convs.raster3d {
-        if !entry.generate_truth {
-            continue;
+    for kind in Raster3dKind::ALL {
+        let name = kind.name();
+        for (id, entry) in kind.entries(&profile.convs) {
+            if !entry.generate_truth {
+                continue;
+            }
+            let stem = Path::new(&entry.path)
+                .file_name()
+                .unwrap_or_else(|| panic!("convs.{name} path must have a file name"));
+            let zip_path = truth_dir.join(stem).with_extension("zip");
+            let tmp_dir = extract_zip_to_tmp(&zip_path)?;
+            decompress_glbs(&tmp_dir);
+
+            let png_dir = truth_dir.join(&entry.truth_path);
+            let _ = fs::remove_dir_all(&png_dir);
+            fs::create_dir_all(&png_dir)
+                .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
+
+            let (w, h) = entry.size.dimensions();
+            let result =
+                raster3d::render_cameras_to_pngs(kind, &tmp_dir, &png_dir, &entry.cameras, w, h);
+            fs::remove_dir_all(&tmp_dir).ok();
+            result?;
+
+            println!("wrote {}/{} -> {}", name, id, png_dir.display());
         }
-        let stem = Path::new(&entry.path)
-            .file_name()
-            .expect("convs.raster3d path must have a file name");
-        let zip_path = truth_dir.join(stem).with_extension("zip");
-        let tmp_dir = extract_zip_to_tmp(&zip_path)?;
-        decompress_glbs(&tmp_dir);
-
-        let png_dir = truth_dir.join(&entry.truth_path);
-        let _ = fs::remove_dir_all(&png_dir);
-        fs::create_dir_all(&png_dir)
-            .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-
-        let (w, h) = entry.size.dimensions();
-        let result = raster3d::render_cameras_to_pngs(&tmp_dir, &png_dir, &entry.cameras, w, h);
-        fs::remove_dir_all(&tmp_dir).ok();
-        result?;
-
-        println!("wrote raster3d/{} -> {}", id, png_dir.display());
     }
 
     for (id, entry) in &profile.convs.cesium_statistics {

@@ -37,19 +37,25 @@ func (f *fakeFile) WriteCancelFlag(_ context.Context, jobID string) error {
 	f.cancelCalls = append(f.cancelCalls, jobID)
 	return nil
 }
-func (f *fakeFile) ReadAsset(context.Context, string) (io.ReadCloser, error)         { panic("unused") }
+func (f *fakeFile) ReadAsset(context.Context, string) (io.ReadCloser, int64, error)  { panic("unused") }
 func (f *fakeFile) ReadActions(context.Context, string) (io.ReadCloser, error)       { panic("unused") }
 func (f *fakeFile) UploadAsset(context.Context, *file.File) (*url.URL, int64, error) { panic("unused") }
 func (f *fakeFile) DeleteAsset(context.Context, *url.URL) error                      { panic("unused") }
-func (f *fakeFile) ReadWorkflow(context.Context, string) (io.ReadCloser, error)      { panic("unused") }
-func (f *fakeFile) UploadWorkflow(context.Context, *file.File) (*url.URL, error)     { panic("unused") }
-func (f *fakeFile) RemoveWorkflow(context.Context, *url.URL) error                   { panic("unused") }
-func (f *fakeFile) ReadMetadata(context.Context, string) (io.ReadCloser, error)      { panic("unused") }
+func (f *fakeFile) ReadWorkflow(context.Context, string) (io.ReadCloser, int64, error) {
+	panic("unused")
+}
+func (f *fakeFile) UploadWorkflow(context.Context, *file.File) (*url.URL, error) { panic("unused") }
+func (f *fakeFile) RemoveWorkflow(context.Context, *url.URL) error               { panic("unused") }
+func (f *fakeFile) ReadMetadata(context.Context, string) (io.ReadCloser, int64, error) {
+	panic("unused")
+}
 func (f *fakeFile) UploadMetadata(context.Context, string, []string) (*url.URL, error) {
 	panic("unused")
 }
-func (f *fakeFile) RemoveMetadata(context.Context, *url.URL) error                { panic("unused") }
-func (f *fakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, error)   { panic("unused") }
+func (f *fakeFile) RemoveMetadata(context.Context, *url.URL) error { panic("unused") }
+func (f *fakeFile) ReadArtifact(context.Context, string) (io.ReadCloser, int64, error) {
+	panic("unused")
+}
 func (f *fakeFile) ListJobArtifacts(context.Context, string) ([]string, error)    { panic("unused") }
 func (f *fakeFile) GetJobLogURL(string) string                                    { panic("unused") }
 func (f *fakeFile) CheckJobLogExists(context.Context, string) (bool, error)       { panic("unused") }

@@ -61,13 +61,31 @@ const setAlias = (
   alias: string,
 ) => act(() => result.current.setValue("alias", alias));
 
+const renderNewProjectForm = () => {
+  checkAlias.mockImplementation((_ws, alias?: string) => ({
+    availability: alias ? { alias, available: true } : undefined,
+    errorMessage: undefined,
+  }));
+  const rendered = renderHook(() => useProjectForm({ workspaceId: "ws" }));
+  act(() => rendered.result.current.setValue("name", "Tokyo roads"));
+  act(() => vi.advanceTimersByTime(400));
+  return rendered;
+};
+
 describe("useProjectForm alias", () => {
-  it("lets a new project leave the alias to the server", () => {
+  it("cannot create a project without an alias", () => {
     const { result } = renderHook(() => useProjectForm({ workspaceId: "ws" }));
     act(() => result.current.setValue("name", "道路"));
-    expect(result.current.aliasStatus.kind).toBe("default");
+    expect(result.current.values.alias).toBe("");
+    expect(result.current.aliasStatus.kind).toBe("required");
+    expect(result.current.canSubmit).toBe(false);
+  });
+
+  it("creates a project once its alias is available", () => {
+    const { result } = renderNewProjectForm();
+    expect(result.current.aliasStatus.kind).toBe("available");
     expect(result.current.canSubmit).toBe(true);
-    expect(result.current.toCreateInput("ws").alias).toBeUndefined();
+    expect(result.current.toCreateInput("ws").alias).toBe("Tokyo-roads");
   });
 
   it.each(["abcd", "a".repeat(33), "has space", "dots.dots"])(
@@ -218,8 +236,7 @@ describe("useProjectForm update input", () => {
 describe("useProjectForm license", () => {
   it("fills in the chosen template's text", async () => {
     loadLicenseContent.mockResolvedValueOnce("MIT License text");
-    const { result } = renderHook(() => useProjectForm({ workspaceId: "ws" }));
-    act(() => result.current.setValue("name", "道路"));
+    const { result } = renderNewProjectForm();
 
     await act(() => result.current.chooseLicense("mit"));
     expect(result.current.values.license).toBe("MIT License text");
@@ -229,8 +246,7 @@ describe("useProjectForm license", () => {
 
   it("recovers when a template's text cannot be loaded", async () => {
     loadLicenseContent.mockResolvedValueOnce("MIT License text");
-    const { result } = renderHook(() => useProjectForm({ workspaceId: "ws" }));
-    act(() => result.current.setValue("name", "道路"));
+    const { result } = renderNewProjectForm();
     await act(() => result.current.chooseLicense("mit"));
 
     loadLicenseContent.mockRejectedValueOnce(new Error("chunk load failed"));
@@ -246,8 +262,7 @@ describe("useProjectForm license", () => {
 
 describe("useProjectForm topics", () => {
   it("cannot be submitted while the topic being typed is too long", () => {
-    const { result } = renderHook(() => useProjectForm({ workspaceId: "ws" }));
-    act(() => result.current.setValue("name", "道路"));
+    const { result } = renderNewProjectForm();
     act(() => result.current.setTopicsDraftInvalid(true));
     expect(result.current.canSubmit).toBe(false);
 
@@ -268,7 +283,7 @@ describe("aliasFromName", () => {
   });
 
   test.each(["Road", "道路 データ", "p-roads", ""])(
-    "leaves %j to the default alias",
+    "suggests no alias for %j",
     (name) => {
       expect(aliasFromName(name)).toBe("");
     },
@@ -293,7 +308,7 @@ describe("useProjectForm alias follows the name", () => {
     expect(result.current.values.alias).toBe("Tokyoroads");
     setName(result, "Tok");
     expect(result.current.values.alias).toBe("");
-    expect(result.current.aliasStatus.kind).toBe("default");
+    expect(result.current.aliasStatus.kind).toBe("required");
   });
 
   it("stops following once the alias is edited, and resumes when it is cleared", () => {

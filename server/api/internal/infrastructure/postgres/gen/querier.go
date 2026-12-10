@@ -11,6 +11,7 @@ import (
 type Querier interface {
 	// Takes the webhook delivery unless it was sent or another claim is still live.
 	ClaimJobNotification(ctx context.Context, arg ClaimJobNotificationParams) (int64, error)
+	ClaimViewRender(ctx context.Context, arg ClaimViewRenderParams) (string, error)
 	CountEnabledTriggersByWorkspace(ctx context.Context, workspaceID string) (int64, error)
 	CountProjectsByWorkspace(ctx context.Context, workspaceID string) (int64, error)
 	CountPublicProjectsByWorkspace(ctx context.Context, workspaceID string) (int64, error)
@@ -30,16 +31,16 @@ type Querier interface {
 	DeleteTrigger(ctx context.Context, id string) error
 	DeleteWorkerConfig(ctx context.Context, id string) error
 	DeleteWorkflow(ctx context.Context, id string) error
+	FindLiveViewRender(ctx context.Context, arg FindLiveViewRenderParams) (FindLiveViewRenderRow, error)
 	GetAsset(ctx context.Context, id string) (Asset, error)
 	GetAssetUpload(ctx context.Context, uuid string) (AssetUpload, error)
 	GetConfig(ctx context.Context) (GetConfigRow, error)
 	GetDeployment(ctx context.Context, id string) (Deployment, error)
-	GetEdgeExecution(ctx context.Context, id string) (EdgeExecution, error)
-	GetEdgeExecutionByJobEdgeID(ctx context.Context, arg GetEdgeExecutionByJobEdgeIDParams) (EdgeExecution, error)
 	GetJob(ctx context.Context, id string) (Job, error)
 	// The job a time-driven trigger started for one scheduled time.
 	GetJobByScheduledRun(ctx context.Context, arg GetJobByScheduledRunParams) (Job, error)
 	GetJobCompleteEvent(ctx context.Context, jobID string) ([]byte, error)
+	GetJobDiagnosticSummary(ctx context.Context, jobID string) (JobDiagnosticSummary, error)
 	GetParameter(ctx context.Context, id string) (Parameter, error)
 	GetProject(ctx context.Context, id string) (Project, error)
 	GetProjectAccessByProjectID(ctx context.Context, projectID string) (ProjectAccess, error)
@@ -50,17 +51,24 @@ type Querier interface {
 	GetWorkflow(ctx context.Context, id string) (Workflow, error)
 	ListAssetsByIDs(ctx context.Context, dollar_1 []string) ([]Asset, error)
 	ListDeploymentsByIDs(ctx context.Context, dollar_1 []string) ([]Deployment, error)
-	ListEdgeExecutionsByJobID(ctx context.Context, jobID string) ([]EdgeExecution, error)
 	ListJobDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
 	ListJobLevelDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
+	ListJobLevelNodeDiagnostics(ctx context.Context, jobID string) ([]NodeDiagnostic, error)
 	// Transient job live data (REEARTH_FLOW_LIVE_BACKEND=postgres). Written by the
 	// subscriber, read here; see the unlogged section of db/schema.hcl.
 	ListJobLogs(ctx context.Context, arg ListJobLogsParams) ([]ListJobLogsRow, error)
+	// Live subscriptions read in insertion order from an id cursor. Rows younger
+	// than 5s are left for the next read, so a lower id that commits late is not skipped.
+	ListJobLogsAfter(ctx context.Context, arg ListJobLogsAfterParams) ([]ListJobLogsAfterRow, error)
 	ListJobLogsByJobIDs(ctx context.Context, arg ListJobLogsByJobIDsParams) ([]ListJobLogsByJobIDsRow, error)
 	ListJobUserFacingLogs(ctx context.Context, arg ListJobUserFacingLogsParams) ([]ListJobUserFacingLogsRow, error)
+	ListJobUserFacingLogsAfter(ctx context.Context, arg ListJobUserFacingLogsAfterParams) ([]ListJobUserFacingLogsAfterRow, error)
 	ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, error)
 	// Diagnostics are returned newest first, matching the LPUSH'd Redis lists.
 	ListNodeDiagnostics(ctx context.Context, arg ListNodeDiagnosticsParams) ([][]byte, error)
+	ListNodeDiagnosticsByJobID(ctx context.Context, jobID string) ([]NodeDiagnostic, error)
+	// Diagnostics are returned oldest first, matching the Mongo repo's timestamp sort.
+	ListNodeDiagnosticsByJobNodeID(ctx context.Context, arg ListNodeDiagnosticsByJobNodeIDParams) ([]NodeDiagnostic, error)
 	ListParametersByIDs(ctx context.Context, dollar_1 []string) ([]Parameter, error)
 	ListParametersByProject(ctx context.Context, projectID string) ([]Parameter, error)
 	ListProjectsByIDs(ctx context.Context, dollar_1 []string) ([]Project, error)
@@ -72,6 +80,7 @@ type Querier interface {
 	ListWorkerConfigsByIDs(ctx context.Context, dollar_1 []string) ([]WorkerConfig, error)
 	// The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 	MarkJobNotified(ctx context.Context, arg MarkJobNotifiedParams) error
+	ReleaseViewRender(ctx context.Context, arg ReleaseViewRenderParams) error
 	// UpsertJob unless the stored status (computed Status() at last save) is terminal; 0 rows = lost.
 	SaveJobIfNotTerminal(ctx context.Context, arg SaveJobIfNotTerminalParams) (int64, error)
 	UpdateTriggerLastRefusal(ctx context.Context, arg UpdateTriggerLastRefusalParams) error
@@ -81,8 +90,9 @@ type Querier interface {
 	UpsertConfig(ctx context.Context, arg UpsertConfigParams) error
 	UpsertConfigAuth(ctx context.Context, arg UpsertConfigAuthParams) error
 	UpsertDeployment(ctx context.Context, arg UpsertDeploymentParams) error
-	UpsertEdgeExecution(ctx context.Context, arg UpsertEdgeExecutionParams) error
 	UpsertJob(ctx context.Context, arg UpsertJobParams) error
+	UpsertJobDiagnosticSummary(ctx context.Context, arg UpsertJobDiagnosticSummaryParams) error
+	UpsertNodeDiagnostic(ctx context.Context, arg UpsertNodeDiagnosticParams) error
 	UpsertParameter(ctx context.Context, arg UpsertParameterParams) error
 	// starred_by is written only when the row is created: afterwards stars change
 	// through the star queries alone, so saving an edit made from a stale read

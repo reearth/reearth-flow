@@ -15,7 +15,6 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/diagnostic"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
-	"github.com/reearth/reearth-flow/api/pkg/job/monitor"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
 	"github.com/reearth/reearthx/log"
@@ -27,6 +26,7 @@ var _ interfaces.Job = &Job{}
 
 type Job struct {
 	jobRepo             repo.Job
+	projectRepo         repo.Project
 	nodeDiagnosticsRepo repo.NodeDiagnostics
 	transaction         usecasex.Transactor
 	file                gateway.File
@@ -36,14 +36,13 @@ type Job struct {
 	usage               gateway.UsageCounter
 	notifier            notification.Notifier
 	permissionChecker   gateway.PermissionChecker
-	monitor             *monitor.Monitor
 	subscriptions       *subscription.JobManager
-	activeWatchers      map[string]bool
 	jobLocks            map[string]*sync.Mutex
 	now                 func() time.Time
 	sleep               func(context.Context, time.Duration) error
 	jobLocksMu          sync.RWMutex
 	watchersMu          sync.Mutex
+	watchers            map[string]struct{}
 	// monitorInterval is the loop's poll interval; zero means defaultMonitorInterval.
 	monitorInterval time.Duration
 }
@@ -63,6 +62,7 @@ func NewJob(
 ) interfaces.Job {
 	return &Job{
 		jobRepo:             r.Job,
+		projectRepo:         r.Project,
 		nodeDiagnosticsRepo: r.NodeDiagnostics,
 		transaction:         r.Transaction,
 		file:                gr.File,
@@ -70,11 +70,10 @@ func NewJob(
 		cloudRunWorker:      gr.CloudRunWorker,
 		redis:               gr.LiveStore,
 		usage:               gr.UsageCounter,
-		monitor:             monitor.NewMonitor(),
 		subscriptions:       subscription.NewJobManager(),
 		notifier:            notification.NewHTTPNotifier(),
 		permissionChecker:   permissionChecker,
-		activeWatchers:      make(map[string]bool),
+		watchers:            make(map[string]struct{}),
 		jobLocks:            make(map[string]*sync.Mutex),
 	}
 }
@@ -339,6 +338,36 @@ func (i *Job) FindByWorkspace(
 	return i.jobRepo.FindByWorkspace(ctx, wsID, p, keyword)
 }
 
+func (i *Job) FindRecentDebugRuns(ctx context.Context, pid id.ProjectID) ([]*job.Job, error) {
+	proj, err := i.projectRepo.FindByID(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+	if proj == nil {
+		return nil, rerror.ErrNotFound
+	}
+	if err := i.checkPermission(ctx, rbac.ActionRead, proj.Workspace()); err != nil {
+		return nil, err
+	}
+
+	return i.jobRepo.FindRecentDebugByProject(ctx, pid, interfaces.RecentDebugRunLimit)
+}
+
+func (i *Job) FindWorkflow(ctx context.Context, jid id.JobID) (map[string]any, error) {
+	j, err := i.FindByID(ctx, jid)
+	if err != nil {
+		return nil, err
+	}
+	if j.WorkflowURL() == "" {
+		return nil, nil
+	}
+	wf, err := readWorkflow(ctx, i.file, j.WorkflowURL())
+	if errors.Is(err, rerror.ErrNotFound) {
+		return nil, nil
+	}
+	return wf, err
+}
+
 func (i *Job) GetStatus(ctx context.Context, jobID id.JobID) (job.Status, error) {
 	j, err := i.jobRepo.FindByID(ctx, jobID)
 	if err != nil {
@@ -368,24 +397,17 @@ func (i *Job) StartMonitoring(ctx context.Context, j *job.Job) error {
 	defer i.watchersMu.Unlock()
 
 	jobKey := j.ID().String()
-	if i.activeWatchers == nil {
-		i.activeWatchers = make(map[string]bool)
+	if i.watchers == nil {
+		i.watchers = make(map[string]struct{})
 	}
 
-	if _, exists := i.activeWatchers[jobKey]; exists {
+	if _, exists := i.watchers[jobKey]; exists {
 		log.Debugfc(ctx, "job: monitoring already active for jobID=%s", jobKey)
 		return nil
 	}
 
-	i.activeWatchers[jobKey] = true
-
-	monitorCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-
-	i.monitor.Register(jobKey, &monitor.Config{
-		Cancel: cancel,
-	})
-
-	go i.runMonitoringLoop(monitorCtx, j)
+	i.watchers[jobKey] = struct{}{}
+	go i.runMonitoringLoop(context.WithoutCancel(ctx), j)
 
 	return nil
 }
@@ -405,9 +427,8 @@ func (i *Job) runMonitoringLoop(ctx context.Context, j *job.Job) {
 
 	defer func() {
 		i.watchersMu.Lock()
-		delete(i.activeWatchers, jobID)
+		delete(i.watchers, jobID)
 		i.watchersMu.Unlock()
-		i.monitor.Remove(jobID)
 		i.cleanupJobLock(jobID)
 		log.Infof("Monitoring cleanup completed for job ID %s", jobID)
 	}()
@@ -575,12 +596,6 @@ func (i *Job) startMonitoringIfNeeded(ctx context.Context, jobID id.JobID) {
 
 func (i *Job) Unsubscribe(jobID id.JobID, ch chan job.Status) {
 	i.subscriptions.Unsubscribe(jobID.String(), ch)
-
-	if i.subscriptions.CountSubscribers(jobID.String()) == 0 {
-		i.watchersMu.Lock()
-		delete(i.activeWatchers, jobID.String())
-		i.watchersMu.Unlock()
-	}
 }
 
 func (i *Job) persistTerminalDiagnostics(ctx context.Context, jobID id.JobID, event *gateway.JobCompleteEvent) error {

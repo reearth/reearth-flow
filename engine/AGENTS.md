@@ -32,7 +32,7 @@ cargo make schema-translated  # generates actions_{lang}.json + docs from i18n f
 - **macOS**: `brew install libxml2 pkg-config proj`
 - **Windows**: vcpkg with libxml2 and proj
 
-PROJ library is required for coordinate system transformations (HorizontalReprojector action).
+PROJ library is required to build the engine (linked through `proj-sys`); it does the coordinate reprojection in actions such as Coordinate Frame Reprojector.
 
 ## Key Directories
 
@@ -96,6 +96,8 @@ cargo make format
 cargo make clippy
 cargo make test
 ```
+
+Before opening or updating a PR, use the `engine-pr` skill: it covers the required version bump, the checks CI runs beyond these, and merging main.
 
 ## Documentation
 

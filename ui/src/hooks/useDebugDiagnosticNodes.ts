@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { useCurrentProject } from "@flow/stores";
 import { compareDiagnosticSeverity } from "@flow/types";
 
@@ -24,14 +24,8 @@ import useJobDiagnostics from "./useJobDiagnostics";
  */
 export default (nodeIds?: string[]) => {
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
-
-  const jobId = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id)
-        ?.jobId,
-    [debugRunState, currentProject?.id],
-  );
+  const { debugJob } = useDebugRunJob(currentProject?.id);
+  const jobId = debugJob?.jobId;
 
   const { diagnostics } = useJobDiagnostics(jobId, undefined, nodeIds);
 

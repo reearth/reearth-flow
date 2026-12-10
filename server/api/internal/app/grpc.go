@@ -32,11 +32,13 @@ import (
 const userIDMetadataKey = "user-id"
 
 // anonymousMethods may be called without a user-id. They read public
-// projects only, unless a user-id names a workspace member.
+// projects only, unless a user-id names a workspace member; a public
+// project's private variables never carry their value either way.
 var anonymousMethods = map[string]bool{
-	flowv1.ReEarthFlow_ListProjects_FullMethodName:       true,
-	flowv1.ReEarthFlow_ListPublicProjects_FullMethodName: true,
-	flowv1.ReEarthFlow_GetProject_FullMethodName:         true,
+	flowv1.ReEarthFlow_ListProjects_FullMethodName:         true,
+	flowv1.ReEarthFlow_ListPublicProjects_FullMethodName:   true,
+	flowv1.ReEarthFlow_GetProject_FullMethodName:           true,
+	flowv1.ReEarthFlow_ListProjectVariables_FullMethodName: true,
 }
 
 // startInternalAPI serves only the gRPC internal API until interrupted.

@@ -4,15 +4,15 @@ import { TanStackQueryProvider } from "./TanStackQueryProvider";
 export { useGraphQLContext, useGraphQLClient } from "./GraphQLRequestProvider";
 
 const GraphQLProvider = ({
-  gqlAccessToken,
+  getAccessToken,
   children,
 }: {
-  gqlAccessToken?: string;
+  getAccessToken?: () => Promise<string>;
   children?: React.ReactNode;
 }) => {
   return (
     <TanStackQueryProvider>
-      <GraphQLRequestProvider accesstoken={gqlAccessToken}>
+      <GraphQLRequestProvider getAccessToken={getAccessToken}>
         {children}
       </GraphQLRequestProvider>
     </TanStackQueryProvider>

@@ -46,9 +46,9 @@ type (
 		// set it only when a CDN fronts that route. Feature views are addressed
 		// through it.
 		ArtifactBaseURL string `pp:",omitempty"`
+		// DB is the accounts Mongo; Flow's own data is in DB_PG.
 		DB              string `default:"mongodb://localhost"`
 		DB_Account      string `pp:",omitempty"`
-		DB_Driver       string `default:"mongo" pp:",omitempty"`
 		DB_PG           string `pp:",omitempty"`
 		GCPProject      string `envconfig:"GOOGLE_CLOUD_PROJECT" pp:",omitempty"`
 		GCPRegion       string `envconfig:"GOOGLE_CLOUD_REGION" pp:",omitempty"`

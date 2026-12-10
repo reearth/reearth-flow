@@ -68,8 +68,11 @@ func (r *subscriptionResolver) Logs(ctx context.Context, jobID gqlmodel.ID) (<-c
 				if !ok {
 					return
 				}
-				glog := gqlmodel.ToLog(log)
-				resultCh <- glog
+				select {
+				case resultCh <- gqlmodel.ToLog(log):
+				case <-ctx.Done():
+					return
+				}
 			}
 		}
 	}()
@@ -102,8 +105,11 @@ func (r *subscriptionResolver) UserFacingLogs(ctx context.Context, jobID gqlmode
 				if !ok {
 					return
 				}
-				glog := gqlmodel.ToUserFacingLog(log)
-				resultCh <- glog
+				select {
+				case resultCh <- gqlmodel.ToUserFacingLog(log):
+				case <-ctx.Done():
+					return
+				}
 			}
 		}
 	}()

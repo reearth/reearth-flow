@@ -362,8 +362,8 @@ func TestDrain_RetriesAFailedInsert(t *testing.T) {
 	rs := queuedState(3)
 
 	relay.drainRemaining(deactivatedDrain(t), deliveryRoom, rs)
-	if q.failures() != 2 || relay.DroppedWrites() != 0 || rs.outboundGap {
-		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", q.failures(), relay.DroppedWrites(), rs.outboundGap)
+	if q.failures() != 2 || relay.DroppedWrites() != 0 || rs.lost.Any() {
+		t.Errorf("failures=%d dropped=%d gap=%v, want 2, 0, false", q.failures(), relay.DroppedWrites(), rs.lost.Any())
 	}
 }
 
@@ -383,7 +383,7 @@ func TestDrain_FlagsTheRoomWithinItsBudget(t *testing.T) {
 		t.Errorf("DroppedWrites = %d, want %d", d, 3*syncBatch)
 	}
 	relay.mu.Lock()
-	gap := rs.outboundGap
+	gap := rs.lost.Any()
 	relay.mu.Unlock()
 	if !gap {
 		t.Error("a room whose drain dropped updates is not flagged")

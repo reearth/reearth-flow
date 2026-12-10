@@ -9,10 +9,9 @@ import type { AwarenessUser } from "@flow/types";
 
 import DebugActionBar from "./index";
 
-// A reader may watch and join other people's debug runs, but must never drive
-// one. Stopping matters as much as starting here: joining writes the other
-// person's job into the local debug state, so an ungated stop button would
-// cancel THEIR run.
+// A reader may open other people's debug runs to watch them, but must never
+// drive one. Stopping matters as much as starting: stop acts on the run the
+// canvas shows, so an ungated stop button would cancel THEIR run.
 
 const roleState = vi.hoisted(() => ({ role: "writer" as Role }));
 
@@ -35,10 +34,19 @@ vi.mock("@flow/stores", async (importOriginal) => ({
 }));
 
 vi.mock("@flow/lib/indexedDB", () => ({
-  useIndexedDB: () => ({
-    value: { jobs: state.jobs },
-    updateValue: vi.fn(),
+  useDebugRunJob: (projectId?: string) => ({
+    debugJob: state.jobs.find((job) => job.projectId === projectId),
+    loaded: true,
+    updateDebugJob: vi.fn(),
   }),
+  useDebugRuns: (projectId?: string) => {
+    const own = state.jobs.find((job) => job.projectId === projectId);
+    return { ownRun: own, otherRuns: [], activeJobId: own?.jobId };
+  },
+}));
+
+vi.mock("@flow/lib/gql", () => ({
+  useUser: () => ({ useGetMe: () => ({ me: undefined }) }),
 }));
 
 vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
@@ -47,6 +55,7 @@ vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
 
 vi.mock("@flow/lib/gql/job", () => ({
   useJob: () => ({
+    useGetRecentDebugRuns: () => ({ recentDebugRuns: [], refetch: vi.fn() }),
     useGetJob: () => ({
       job: state.jobs[0]
         ? { id: state.jobs[0].jobId, status: state.jobs[0].status }
@@ -86,7 +95,7 @@ const renderBar = (role: Role) => {
         selectedNodeIds={[]}
         edges={[]}
         isSaving={false}
-        onDebugRunJoin={vi.fn()}
+        onDebugRunOpen={vi.fn()}
         onDebugRunStart={vi.fn()}
         onDebugRunStop={vi.fn()}
         onResetDebugRunWorkflowVariables={vi.fn()}
@@ -99,12 +108,12 @@ const renderBar = (role: Role) => {
 // The bar is all icon buttons with no text, so its controls are addressed by
 // position. Popover triggers add role="button" wrapper divs; dropping those
 // leaves the real controls in render order:
-//   0 start, 1 run-menu caret, 2 stop, 3 clear, 4 join.
+//   0 start, 1 run-menu caret, 2 stop, 3 clear, 4 debug runs list.
 const controls = () =>
   screen.getAllByRole("button").filter((el) => el.tagName === "BUTTON");
 const startButton = () => controls()[0];
 const stopButton = () => controls()[2];
-const joinButton = () => controls()[4];
+const runsButton = () => controls()[4];
 
 describe("DebugActionBar reader restrictions", () => {
   beforeEach(() => {
@@ -112,12 +121,12 @@ describe("DebugActionBar reader restrictions", () => {
     state.jobs = [];
   });
 
-  test("a reader cannot start a run, but can still join one", () => {
+  test("a reader cannot start a run, but can still open one", () => {
     renderBar(Role.Reader);
 
     expect(startButton()).toBeDisabled();
-    // Joining is a read: it stays available so a reader can watch a run.
-    expect(joinButton()).toBeEnabled();
+    // Opening is a read: it stays available so a reader can watch a run.
+    expect(runsButton()).toBeEnabled();
   });
 
   test("a writer can start a run under the same conditions", () => {
@@ -127,7 +136,7 @@ describe("DebugActionBar reader restrictions", () => {
     expect(startButton()).toBeEnabled();
   });
 
-  test("a reader cannot stop a run they joined", () => {
+  test("a reader cannot stop a run they opened", () => {
     state.jobStatus = "running";
     state.jobs = [{ projectId: "p1", jobId: "j-other", status: "running" }];
 

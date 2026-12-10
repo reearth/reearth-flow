@@ -1,12 +1,16 @@
 import { createLazyFileRoute, useParams } from "@tanstack/react-router";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { Button, FlowLogo, LoadingSplashscreen } from "@flow/components";
 import BasicBoiler from "@flow/components/BasicBoiler";
 import ErrorPage from "@flow/components/errors/ErrorPage";
 import { ProjectCorruptionError } from "@flow/errors";
+import {
+  ConnectionBanner,
+  ConnectionFailedPage,
+} from "@flow/features/ConnectionStatus";
 import Editor from "@flow/features/Editor";
 import { ProjectRecoveryDialog } from "@flow/features/Editor/components/OverlayUI/components";
 import {
@@ -17,10 +21,14 @@ import {
   DEFAULT_ENTRY_GRAPH_ID,
   GLOBAL_HOT_KEYS,
 } from "@flow/global-constants";
-import { useFullscreen, useJobSubscriptionsSetup } from "@flow/hooks";
+import {
+  useFullscreen,
+  useJobStatusSync,
+  useJobSubscriptionsSetup,
+} from "@flow/hooks";
 import { useAuth } from "@flow/lib/auth";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRuns } from "@flow/lib/indexedDB";
 import useYjsSetup from "@flow/lib/yjs/useYjsSetup";
 import { useCurrentProject } from "@flow/stores";
 
@@ -86,16 +94,16 @@ const EditorComponent = () => {
   });
 
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
+  const { ownRun, activeJobId } = useDebugRuns(currentProject?.id);
 
-  const currentDebugJobId = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id)
-        ?.jobId,
-    [debugRunState, currentProject],
+  useJobSubscriptionsSetup(accessToken, activeJobId, currentProject?.id);
+  // The user's own run keeps its status current while another run is shown,
+  // since collaborators see that status.
+  useJobStatusSync(
+    accessToken,
+    ownRun?.jobId !== activeJobId ? ownRun?.jobId : undefined,
+    currentProject?.id,
   );
-
-  useJobSubscriptionsSetup(accessToken, currentDebugJobId, currentProject?.id);
 
   const {
     yWorkflows,
@@ -104,11 +112,17 @@ const EditorComponent = () => {
     undoTrackerActionWrapper,
     yDocState,
     yAwareness,
+    connectionStatus,
+    retryConnection,
   } = useYjsSetup({
     isProtected: true,
     projectId,
     workflowId: DEFAULT_ENTRY_GRAPH_ID,
   });
+
+  if (!isSynced && connectionStatus === "failed") {
+    return <ConnectionFailedPage onRetry={retryConnection} />;
+  }
 
   return !yWorkflows ||
     !isSynced ||
@@ -116,13 +130,16 @@ const EditorComponent = () => {
     !yAwareness ? (
     <LoadingSplashscreen />
   ) : (
-    <Editor
-      yWorkflows={yWorkflows}
-      undoManager={undoManager}
-      yDoc={yDocState}
-      yAwareness={yAwareness}
-      undoTrackerActionWrapper={undoTrackerActionWrapper}
-    />
+    <>
+      <Editor
+        yWorkflows={yWorkflows}
+        undoManager={undoManager}
+        yDoc={yDocState}
+        yAwareness={yAwareness}
+        undoTrackerActionWrapper={undoTrackerActionWrapper}
+      />
+      <ConnectionBanner status={connectionStatus} onRetry={retryConnection} />
+    </>
   );
 };
 

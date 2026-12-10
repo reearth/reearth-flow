@@ -83,6 +83,8 @@ there.
 - **Testing Library** for component testing — test user interactions, not implementation
 - **Storybook** for component development and visual testing
 - **MSW** (Mock Service Worker) for GraphQL response mocking
+- **Playwright** end-to-end tests in `e2e/` (page objects in `e2e/pages/`). They run nightly against the deployed dev environment, not on PRs, so CI won't catch a change that breaks them.
+- When you change a flow, dialog, or visible text that a page object or spec relies on, update it in the same PR
 
 ## Code Quality
 

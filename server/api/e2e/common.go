@@ -17,7 +17,8 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/fs"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/gql"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
-	"github.com/reearth/reearth-flow/api/internal/infrastructure/mongo"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/postgres"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/postgres/pgtest"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearthx/account/accountinfrastructure/accountmongo"
@@ -39,18 +40,19 @@ func init() {
 	mongotest.Env = "REEARTH_FLOW_DB"
 }
 
-func StartServer(t *testing.T, cfg *config.Config, useMongo bool, allowPermission bool, mock *TestMocks) *httpexpect.Expect {
-	e, _, _ := StartServerAndRepos(t, cfg, useMongo, allowPermission, mock)
+func StartServer(t *testing.T, cfg *config.Config, useDB bool, allowPermission bool, mock *TestMocks) *httpexpect.Expect {
+	e, _, _ := StartServerAndRepos(t, cfg, useDB, allowPermission, mock)
 	return e
 }
 
-func initRepos(t *testing.T, useMongo bool) (repos *repo.Container) {
+func initRepos(t *testing.T, useDB bool) (repos *repo.Container) {
 	ctx := context.Background()
 
-	if useMongo {
+	if useDB {
+		// Flow's repos are in Postgres; the accounts repos still use Mongo.
 		db := mongotest.Connect(t)(t)
 		accountRepos := lo.Must(accountmongo.New(ctx, db.Client(), db.Name(), false, false, nil))
-		repos = lo.Must(mongo.New(ctx, db, accountRepos, false))
+		repos = lo.Must(postgres.New(ctx, pgtest.Connect(t)(t), accountRepos))
 	} else {
 		repos = memory.New()
 	}
@@ -64,8 +66,8 @@ func initGateway() *gateway.Container {
 	}
 }
 
-func StartServerAndRepos(t *testing.T, cfg *config.Config, useMongo bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *repo.Container, *gateway.Container) {
-	repos := initRepos(t, useMongo)
+func StartServerAndRepos(t *testing.T, cfg *config.Config, useDB bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *repo.Container, *gateway.Container) {
+	repos := initRepos(t, useDB)
 	gateways := initGateway()
 	return StartServerWithRepos(t, cfg, repos, gateways, allowPermission, mock), repos, gateways
 }
@@ -134,13 +136,13 @@ type GraphQLRequest struct {
 	Query         string         `json:"query"`
 }
 
-func StartGQLServer(t *testing.T, cfg *config.Config, useMongo bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *accountrepo.Container) {
-	e, r := StartGQLServerAndRepos(t, cfg, useMongo, allowPermission, mock)
+func StartGQLServer(t *testing.T, cfg *config.Config, useDB bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *accountrepo.Container) {
+	e, r := StartGQLServerAndRepos(t, cfg, useDB, allowPermission, mock)
 	return e, r
 }
 
-func StartGQLServerAndRepos(t *testing.T, cfg *config.Config, useMongo bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *accountrepo.Container) {
-	repos := initRepos(t, useMongo)
+func StartGQLServerAndRepos(t *testing.T, cfg *config.Config, useDB bool, allowPermission bool, mock *TestMocks) (*httpexpect.Expect, *accountrepo.Container) {
+	repos := initRepos(t, useDB)
 	acRepos := repos.AccountRepos()
 	return StartGQLServerWithRepos(t, cfg, repos, acRepos, allowPermission, mock), acRepos
 }

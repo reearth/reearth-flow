@@ -33,6 +33,7 @@ cargo run -p plateau-tiles-test --bin generate-truth -- <toml_path>
 - `cesium` - Attribute comparison for 3D Tiles/glTF output
 - `cesium_statistics` - Per-feature geometric fingerprint (bbox, centroid, average winding, texture presence) for 3D Tiles/glTF output — catches gross regressions but not subtle shape distortions
 - `raster3d` - Depth-buffer comparison of rendered 3D Tiles/glTF output (`convs.raster3d` renders named cameras, configured in `profile.toml` with ECEF xyz `position`/`look_at`, into lossless-f32 depth PNGs; see `render3d/` for the renderer and `Canvas::compare_depth` for the comparison)
+- `raster3d_texture` - Like `raster3d`, but renders unlit base color (material factor × nearest-sampled texture, KTX2 decoded under `new-geometry`) into sRGB RGBA8 PNGs you can open directly, scored by RMS over RGBA in `[0, 1]`
 
 ## Directory structure
 

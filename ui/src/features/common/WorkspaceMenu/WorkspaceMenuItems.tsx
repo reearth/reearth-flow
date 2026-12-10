@@ -2,6 +2,9 @@ import { ArrowUpRightIcon, PlusIcon } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -18,6 +21,7 @@ import { useRestrictedWorkspaces } from "@flow/hooks";
 import { useUser, useWorkspace } from "@flow/lib/gql";
 import { useT } from "@flow/lib/i18n";
 import { roleOf, usePermissions, useRoleLabel } from "@flow/lib/permissions";
+import { cn } from "@flow/lib/utils";
 import { useCurrentWorkspace } from "@flow/stores";
 import type { Workspace } from "@flow/types";
 import {
@@ -27,15 +31,25 @@ import {
   openLinkInNewTab,
 } from "@flow/utils";
 
-const WorkspaceAvatar: React.FC<{ name?: string; personal?: boolean }> = ({
-  name,
-  personal,
-}) => (
-  <div
-    className={`flex size-6 shrink-0 items-center justify-center bg-foreground/15 text-xs font-normal text-foreground ${personal ? "rounded-full" : "rounded-md"}`}>
-    {name?.charAt(0).toUpperCase() ?? "?"}
-  </div>
-);
+const WorkspaceAvatar: React.FC<{
+  workspace?: Pick<Workspace, "name" | "personal" | "photoURL">;
+}> = ({ workspace }) => {
+  const shape = workspace?.personal ? "rounded-full" : "rounded-md";
+  return (
+    <Avatar className={cn("size-6", shape)}>
+      {workspace?.photoURL && (
+        <AvatarImage src={workspace.photoURL} alt={workspace.name} />
+      )}
+      <AvatarFallback
+        className={cn(
+          "bg-foreground/15 text-xs font-normal text-foreground",
+          shape,
+        )}>
+        {workspace?.name.charAt(0).toUpperCase() || "?"}
+      </AvatarFallback>
+    </Avatar>
+  );
+};
 
 const WorkspaceName: React.FC<{ name?: string; detail?: string }> = ({
   name,
@@ -118,7 +132,7 @@ const WorkspaceMenuItems: React.FC<Props> = ({
         disabled={isRestricted}
         className={`gap-2 rounded-md px-4 py-[5px] font-light ${currentWorkspace?.id === workspace.id ? "bg-accent" : ""}`}
         onClick={() => handleWorkspaceChange(workspace)}>
-        <WorkspaceAvatar name={workspace.name} personal={workspace.personal} />
+        <WorkspaceAvatar workspace={workspace} />
         <WorkspaceName
           name={workspace.name}
           detail={
@@ -138,10 +152,7 @@ const WorkspaceMenuItems: React.FC<Props> = ({
       </DropdownMenuLabel>
       <DropdownMenuSub>
         <DropdownMenuSubTrigger className="gap-2 rounded-md px-4 py-[5px] font-light [&>svg:last-child]:text-muted-foreground">
-          <WorkspaceAvatar
-            name={currentWorkspace?.name}
-            personal={currentWorkspace?.personal}
-          />
+          <WorkspaceAvatar workspace={currentWorkspace} />
           <WorkspaceName
             name={currentWorkspace?.name}
             detail={roleLabel(roleOf(currentWorkspace, me?.id))}

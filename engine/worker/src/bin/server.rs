@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get, routing::post};
 use reearth_flow_storage::resolve::StorageResolver;
-use reearth_flow_worker::wrapper::{
-    ProbeRequest, RunRequest, build_probe_args, serve_run, validate_job_id, worker_failure,
-};
 #[cfg(feature = "new-geometry")]
 use reearth_flow_worker::wrapper::{
-    RENDER_VIEW_TIME_LIMIT, RenderViewRequest, STOPPED_REPORT_BUDGET, serve_render_view,
+    FAILED_REPORT_BUDGET, RENDER_VIEW_TIME_LIMIT, RenderViewRequest, serve_render_view,
+};
+use reearth_flow_worker::wrapper::{
+    ProbeRequest, RunRequest, build_probe_args, serve_run, validate_job_id, worker_failure,
 };
 use serde_json::json;
 
@@ -96,7 +96,7 @@ async fn render_view(
         &st.resolver,
         &req,
         RENDER_VIEW_TIME_LIMIT,
-        STOPPED_REPORT_BUDGET,
+        FAILED_REPORT_BUDGET,
     )
     .await;
     (status, Json(body))

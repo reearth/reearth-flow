@@ -146,13 +146,25 @@ func (i *Project) Search(ctx context.Context, p interfaces.ProjectSearchParam) (
 
 // viewable returns p if the caller may see it, and rerror.ErrNotFound if not.
 func (i *Project) viewable(ctx context.Context, p *project.Project) (*project.Project, error) {
+	return viewableProject(ctx, i.permissionChecker, p)
+}
+
+func (i *Project) isMember(ctx context.Context, wid accountsid.WorkspaceID) (bool, error) {
+	return isWorkspaceMember(ctx, i.permissionChecker, wid)
+}
+
+// viewableProject returns p if the caller may see it, and rerror.ErrNotFound
+// if not: anyone sees an open project, only members see the rest. Every
+// interactor that hands out project data uses it, so they agree on who sees
+// what.
+func viewableProject(ctx context.Context, pc gateway.PermissionChecker, p *project.Project) (*project.Project, error) {
 	if p == nil {
 		return nil, rerror.ErrNotFound
 	}
 	if isOpen(p) {
 		return p, nil
 	}
-	member, err := i.isMember(ctx, p.Workspace())
+	member, err := isWorkspaceMember(ctx, pc, p.Workspace())
 	if err != nil {
 		return nil, err
 	}
@@ -162,14 +174,14 @@ func (i *Project) viewable(ctx context.Context, p *project.Project) (*project.Pr
 	return p, nil
 }
 
-// isMember reports whether the caller may list the workspace's projects, which
-// every workspace role may. A caller with no user is never a member. Only a
-// denial means no; other errors are returned.
-func (i *Project) isMember(ctx context.Context, wid accountsid.WorkspaceID) (bool, error) {
+// isWorkspaceMember reports whether the caller may list the workspace's
+// projects, which every workspace role may. A caller with no user is never a
+// member. Only a denial means no; other errors are returned.
+func isWorkspaceMember(ctx context.Context, pc gateway.PermissionChecker, wid accountsid.WorkspaceID) (bool, error) {
 	if adapter.User(ctx) == nil {
 		return false, nil
 	}
-	err := i.checkPermission(ctx, rbac.ActionList, wid)
+	err := checkPermission(ctx, pc, rbac.ResourceProject, rbac.ActionList, wid)
 	if errors.Is(err, interfaces.ErrOperationDenied) {
 		return false, nil
 	}
@@ -684,6 +696,7 @@ func (i *Project) Run(ctx context.Context, p interfaces.RunProjectParam) (_ *job
 		return nil, err
 	}
 	workflowURLStr := workflowURL.String()
+	j.SetWorkflowURL(workflowURLStr)
 
 	metadataURL, err := i.file.UploadMetadata(ctx, j.ID().String(), []string{})
 	if err != nil {
@@ -830,6 +843,7 @@ func (i *Project) PreviewSchema(ctx context.Context, p interfaces.PreviewSchemaP
 		return nil, err
 	}
 	workflowURLStr := workflowURL.String()
+	j.SetWorkflowURL(workflowURLStr)
 
 	// Intentionally NO UploadMetadata: probe-schema does not consume metadata.
 
