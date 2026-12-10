@@ -188,6 +188,18 @@ func TestSlowPeerResyncDefaultAndOverride(t *testing.T) {
 	}
 }
 
+func TestPersistLocalOnlyDefaultAndOverride(t *testing.T) {
+	clearEnv(t)
+	if c := Load(); c.PersistLocalOnly {
+		t.Errorf("PersistLocalOnly default = %v, want false", c.PersistLocalOnly)
+	}
+
+	t.Setenv("REEARTH_FLOW_PERSIST_LOCAL_ONLY", "true")
+	if c := Load(); !c.PersistLocalOnly {
+		t.Errorf("PersistLocalOnly with env=true = %v, want true", c.PersistLocalOnly)
+	}
+}
+
 func TestRoomIdleTimeoutDefaultAndOverride(t *testing.T) {
 	clearEnv(t)
 	if c := Load(); c.RoomIdleTimeout != time.Minute {
@@ -387,6 +399,7 @@ func clearEnv(t *testing.T) {
 		"REEARTH_FLOW_OTEL_MAX_EXPORT_BATCH_SIZE",
 		"REEARTH_FLOW_OTEL_MAX_QUEUE_SIZE",
 		"REEARTH_FLOW_SLOW_PEER_RESYNC",
+		"REEARTH_FLOW_PERSIST_LOCAL_ONLY",
 		"REEARTH_FLOW_ROOM_IDLE_TIMEOUT",
 		"REEARTH_FLOW_AUTO_VERSION_EVERY",
 		"REEARTH_FLOW_KEEP_SNAPSHOTS",

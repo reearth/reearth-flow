@@ -1092,10 +1092,13 @@
         "title": "Paramètres Attribute Table Extractor",
         "description": "Configure la table de paires de chemins source/destination utilisée pour déplacer des valeurs d'attributs imbriqués",
         "type": "object",
+        "required": [
+          "typeAttribute"
+        ],
         "properties": {
           "dataset": {
             "title": "URI du Jeu de Données",
-            "description": "Chemin ou URI du fichier de table d'extraction. Fournissez ceci ou des données en ligne",
+            "description": "Chemin ou URI d'un fichier JSON contenant la table d'extraction. Fournissez ceci ou la Table en Ligne",
             "type": [
               "object",
               "null"
@@ -1120,7 +1123,7 @@
           },
           "inline": {
             "title": "Table en Ligne",
-            "description": "Contenu de la table d'extraction fourni directement en JSON. Utilisé lorsqu'aucune URI de jeu de données n'est fournie",
+            "description": "Table d'extraction fournie directement, indexée par type d'entité. Chaque clé est un nom de type d'entité tel qu'il apparaît dans l'attribut de type, et sa valeur est la liste des règles appliquées aux entités de ce type. Fournissez ceci ou l'URI du Jeu de Données",
             "type": [
               "object",
               "null"
@@ -1134,11 +1137,8 @@
           },
           "typeAttribute": {
             "title": "Attribut de Type d'Entité",
-            "description": "Attribut dont la valeur sélectionne quel ensemble de règles de la table s'applique à l'entité. Par défaut `__citygml_feature_type`",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "Attribut dont la valeur sélectionne quel ensemble de règles de la table s'applique à l'entité. Les entités dont la valeur ne correspond à aucune clé de la table passent sans modification",
+            "type": "string"
           }
         },
         "definitions": {
@@ -1152,18 +1152,18 @@
             ],
             "properties": {
               "destinationPath": {
-                "title": "Destination Path",
-                "description": "Where the value is written, as a space-separated chain of keys. A single segment writes a top-level attribute; several segments write into a nested map, creating it and any missing intermediate map as needed.",
+                "title": "Chemin de Destination",
+                "description": "Où la valeur est écrite, sous forme de chaîne de clés séparées par des espaces. Un seul segment écrit un attribut de premier niveau ; plusieurs segments écrivent dans une carte imbriquée, en la créant ainsi que toute carte intermédiaire manquante si nécessaire.",
                 "type": "string"
               },
               "sourcePath": {
-                "title": "Source Path",
-                "description": "Where the value is read from, as whitespace-separated steps walked from the feature's top level: `k` takes key `k` of a map, `[]` makes a single value a one-item list, `[*]` expands a list into its items, `[n]` takes item `n` of a list (negative counts from the end), and `[k]` gathers the `k` values of all results into one list. The value is written only when exactly one result remains, e.g. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`.",
+                "title": "Chemin Source",
+                "description": "Où la valeur est lue, sous forme d'étapes séparées par des espaces parcourues depuis le premier niveau de l'entité : `k` prend la clé `k` d'une carte, `[]` transforme une valeur unique en liste d'un élément, `[*]` développe une liste en ses éléments, `[n]` prend l'élément `n` d'une liste (les négatifs comptent depuis la fin) et `[k]` rassemble les valeurs `k` de tous les résultats dans une seule liste. La valeur n'est écrite que s'il reste exactement un résultat, par ex. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`.",
                 "type": "string"
               },
               "dataType": {
-                "title": "Value Type",
-                "description": "Converts the extracted value before writing it. Leave unset to write it unchanged.",
+                "title": "Type de Valeur",
+                "description": "Convertit la valeur extraite avant de l'écrire. Laissez non défini pour l'écrire telle quelle.",
                 "default": null,
                 "anyOf": [
                   {
@@ -1179,16 +1179,16 @@
           "ExtractDataType": {
             "oneOf": [
               {
-                "title": "Integer",
-                "description": "Parses a string value as an integer.",
+                "title": "Entier",
+                "description": "Analyse une valeur de chaîne comme entier.",
                 "type": "string",
                 "enum": [
                   "int"
                 ]
               },
               {
-                "title": "Float",
-                "description": "Parses a string value as a floating point number.",
+                "title": "Flottant",
+                "description": "Analyse une valeur de chaîne comme nombre à virgule flottante.",
                 "type": "string",
                 "enum": [
                   "float"

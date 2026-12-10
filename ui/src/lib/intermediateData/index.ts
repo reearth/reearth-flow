@@ -22,3 +22,4 @@ export {
   type Bounds,
   type HeightRange,
 } from "./heights";
+export { isConvertibleCrs, toLonLatFrom, type ToLonLat } from "./projected";

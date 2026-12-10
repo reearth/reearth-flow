@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
+	"github.com/reearth/reearth-flow/api/pkg/project"
 	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
 )
@@ -39,11 +41,19 @@ func (i *Parameter) checkPermission(ctx context.Context, action string, workspac
 	return checkPermission(ctx, i.permissionChecker, rbac.ResourceParameter, action, workspaceID...)
 }
 
-func (i *Parameter) DeclareParameter(ctx context.Context, param interfaces.DeclareParameterParam) (*parameter.Parameter, error) {
-	return i.declareParameter(ctx, param, true)
+// recordEdit makes the caller the project's last editor, as a variable is part
+// of the workflow.
+func (i *Parameter) recordEdit(ctx context.Context, pid id.ProjectID) error {
+	return i.projectRepo.RecordEdit(ctx, pid, time.Now(), callerID(ctx))
 }
 
-func (i *Parameter) declareParameter(ctx context.Context, param interfaces.DeclareParameterParam, checkName bool) (*parameter.Parameter, error) {
+func (i *Parameter) DeclareParameter(ctx context.Context, param interfaces.DeclareParameterParam) (*parameter.Parameter, error) {
+	return i.declareParameter(ctx, param, false)
+}
+
+// The write helpers below take batch when UpdateParameters calls them: it
+// checks the names and records the project's edit once for the whole batch.
+func (i *Parameter) declareParameter(ctx context.Context, param interfaces.DeclareParameterParam, batch bool) (*parameter.Parameter, error) {
 	proj, err := i.projectRepo.FindByID(ctx, param.ProjectID)
 	if err != nil {
 		return nil, err
@@ -70,7 +80,7 @@ func (i *Parameter) declareParameter(ctx context.Context, param interfaces.Decla
 		if err != nil {
 			return err
 		}
-		if checkName {
+		if !batch {
 			names := []string{param.Name}
 			if params != nil {
 				for _, p := range *params {
@@ -107,7 +117,13 @@ func (i *Parameter) declareParameter(ctx context.Context, param interfaces.Decla
 			return err
 		}
 
-		return i.paramRepo.Save(ctx, p)
+		if err := i.paramRepo.Save(ctx, p); err != nil {
+			return err
+		}
+		if batch {
+			return nil
+		}
+		return i.recordEdit(ctx, param.ProjectID)
 	}); err != nil {
 		return nil, err
 	}
@@ -126,51 +142,62 @@ func (i *Parameter) UpdateParameters(ctx context.Context, param interfaces.Updat
 		return nil, err
 	}
 
-	proj, err = i.projectRepo.FindByID(ctx, param.ProjectID)
-	if err != nil {
+	// One transaction, so a failing step rolls back the earlier ones and every
+	// saved batch is recorded as an edit.
+	if err := i.transaction.WithinTransaction(ctx, func(ctx context.Context) error {
+		existing, err := i.paramRepo.FindByProject(ctx, param.ProjectID)
+		if err != nil {
+			return err
+		}
+		inProject := func(pid id.ParameterID) bool {
+			return existing != nil && existing.FindByID(pid) != nil
+		}
+		for _, u := range param.Updates {
+			if !inProject(u.ParamID) {
+				return rerror.ErrNotFound
+			}
+		}
+		for _, pid := range param.Deletes {
+			if !inProject(pid) {
+				return rerror.ErrNotFound
+			}
+		}
+		if err := ensureUniqueNames(namesAfterUpdate(existing, param)); err != nil {
+			return err
+		}
+
+		if len(param.Deletes) > 0 {
+			if _, err := i.removeParameters(ctx, param.Deletes, true); err != nil {
+				return err
+			}
+		}
+
+		for _, createParam := range param.Creates {
+			createParam.ProjectID = param.ProjectID
+			if _, err := i.declareParameter(ctx, createParam, true); err != nil {
+				return err
+			}
+		}
+
+		for _, updateParam := range param.Updates {
+			if _, err := i.updateParameter(ctx, updateParam, true); err != nil {
+				return err
+			}
+		}
+
+		for _, reorderParam := range param.Reorders {
+			reorderParam.ProjectID = param.ProjectID
+			if _, err := i.updateParameterOrder(ctx, reorderParam, true); err != nil {
+				return err
+			}
+		}
+
+		if len(param.Deletes)+len(param.Creates)+len(param.Updates)+len(param.Reorders) == 0 {
+			return nil
+		}
+		return i.recordEdit(ctx, param.ProjectID)
+	}); err != nil {
 		return nil, err
-	}
-	if proj == nil {
-		return nil, rerror.ErrNotFound
-	}
-
-	existing, err := i.paramRepo.FindByProject(ctx, param.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	for _, u := range param.Updates {
-		if existing == nil || existing.FindByID(u.ParamID) == nil {
-			return nil, rerror.ErrNotFound
-		}
-	}
-	if err := ensureUniqueNames(namesAfterUpdate(existing, param)); err != nil {
-		return nil, err
-	}
-
-	if len(param.Deletes) > 0 {
-		if _, err := i.RemoveParameters(ctx, param.Deletes); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, createParam := range param.Creates {
-		createParam.ProjectID = param.ProjectID
-		if _, err := i.declareParameter(ctx, createParam, false); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, updateParam := range param.Updates {
-		if _, err := i.updateParameter(ctx, updateParam, false); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, reorderParam := range param.Reorders {
-		reorderParam.ProjectID = param.ProjectID
-		if _, err := i.UpdateParameterOrder(ctx, reorderParam); err != nil {
-			return nil, err
-		}
 	}
 
 	return i.paramRepo.FindByProject(ctx, param.ProjectID)
@@ -264,6 +291,31 @@ func (i *Parameter) FetchByProject(ctx context.Context, pid id.ProjectID) (*para
 	return params, err
 }
 
+// FetchViewableByProject is FetchByProject for anyone who may see proj,
+// member or not; proj is checked again, so a caller may pass it as loaded. A
+// public project can be seen outside its workspace, so its private variables
+// keep their definition but never their value, for members as well, the same
+// as a shared project. Only a private project, which only members can see,
+// keeps every value.
+func (i *Parameter) FetchViewableByProject(ctx context.Context, proj *project.Project) (*parameter.ParameterList, error) {
+	if _, err := viewableProject(ctx, i.permissionChecker, proj); err != nil {
+		return nil, err
+	}
+
+	params, err := i.paramRepo.FindByProject(ctx, proj.ID())
+	if err != nil {
+		return nil, err
+	}
+	// Fail closed: withhold unless the project is known to be private.
+	l := params.WithoutPrivateValues()
+	if proj.Visibility() == project.VisibilityPrivate {
+		l = params.Compact()
+	}
+	// In canvas order whatever the repo returned.
+	l.Sort()
+	return l, nil
+}
+
 // FetchByProjects batches FetchByProject for a dataloader: one project lookup and
 // one permission check per distinct workspace instead of one of each per project.
 // Projects in a workspace the caller can't see are simply omitted from the result.
@@ -318,6 +370,10 @@ func (i *Parameter) RemoveParameter(ctx context.Context, pid id.ParameterID) (id
 }
 
 func (i *Parameter) RemoveParameters(ctx context.Context, pids id.ParameterIDList) (id.ParameterIDList, error) {
+	return i.removeParameters(ctx, pids, false)
+}
+
+func (i *Parameter) removeParameters(ctx context.Context, pids id.ParameterIDList, batch bool) (id.ParameterIDList, error) {
 	if len(pids) == 0 {
 		if err := i.checkPermission(ctx, rbac.ActionAny); err != nil {
 			return nil, err
@@ -399,7 +455,10 @@ func (i *Parameter) RemoveParameters(ctx context.Context, pids id.ParameterIDLis
 			}
 		}
 
-		return nil
+		if batch {
+			return nil
+		}
+		return i.recordEdit(ctx, projectID)
 	}); err != nil {
 		return nil, err
 	}
@@ -407,6 +466,10 @@ func (i *Parameter) RemoveParameters(ctx context.Context, pids id.ParameterIDLis
 }
 
 func (i *Parameter) UpdateParameterOrder(ctx context.Context, param interfaces.UpdateParameterOrderParam) (*parameter.ParameterList, error) {
+	return i.updateParameterOrder(ctx, param, false)
+}
+
+func (i *Parameter) updateParameterOrder(ctx context.Context, param interfaces.UpdateParameterOrderParam, batch bool) (*parameter.ParameterList, error) {
 	proj, err := i.projectRepo.FindByID(ctx, param.ProjectID)
 	if err != nil {
 		return nil, err
@@ -454,7 +517,10 @@ func (i *Parameter) UpdateParameterOrder(ctx context.Context, param interfaces.U
 			}
 		}
 
-		return nil
+		if batch {
+			return nil
+		}
+		return i.recordEdit(ctx, param.ProjectID)
 	}); err != nil {
 		return nil, err
 	}
@@ -462,10 +528,10 @@ func (i *Parameter) UpdateParameterOrder(ctx context.Context, param interfaces.U
 }
 
 func (i *Parameter) UpdateParameter(ctx context.Context, param interfaces.UpdateParameterParam) (*parameter.Parameter, error) {
-	return i.updateParameter(ctx, param, true)
+	return i.updateParameter(ctx, param, false)
 }
 
-func (i *Parameter) updateParameter(ctx context.Context, param interfaces.UpdateParameterParam, checkName bool) (*parameter.Parameter, error) {
+func (i *Parameter) updateParameter(ctx context.Context, param interfaces.UpdateParameterParam, batch bool) (*parameter.Parameter, error) {
 	target, err := i.paramRepo.FindByID(ctx, param.ParamID)
 	if err != nil {
 		return nil, err
@@ -495,7 +561,7 @@ func (i *Parameter) updateParameter(ctx context.Context, param interfaces.Update
 			return rerror.ErrNotFound
 		}
 
-		if checkName && p.Name() != param.NameValue {
+		if !batch && p.Name() != param.NameValue {
 			params, err := i.paramRepo.FindByProject(ctx, p.ProjectID())
 			if err != nil {
 				return err
@@ -520,7 +586,13 @@ func (i *Parameter) updateParameter(ctx context.Context, param interfaces.Update
 		p.SetPublic(param.PublicValue)
 		p.SetConfig(param.Config)
 
-		return i.paramRepo.Save(ctx, p)
+		if err := i.paramRepo.Save(ctx, p); err != nil {
+			return err
+		}
+		if batch {
+			return nil
+		}
+		return i.recordEdit(ctx, p.ProjectID())
 	}); err != nil {
 		return nil, err
 	}
