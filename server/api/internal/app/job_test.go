@@ -168,6 +168,22 @@ func TestCancelJob(t *testing.T) {
 		}
 	})
 
+	t.Run("with an acting client, a creator accounts refuses to act for: 403", func(t *testing.T) {
+		t.Parallel()
+
+		s := newCancelServer(t, true)
+		s.accounts.refuseActingUsers = true
+		creator := s.accounts.owner
+		tr, token, j := s.apiTrigger(t, &creator)
+
+		rec := s.cancel(j.ID(), tr.ID(), token)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		stored, err := s.jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		assert.Equal(t, job.StatusRunning, stored.Status())
+	})
+
 	t.Run("a job of another deployment: 401", func(t *testing.T) {
 		s := newCancelServer(t, false)
 		creator := accountsid.NewUserID()

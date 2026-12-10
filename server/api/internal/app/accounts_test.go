@@ -33,10 +33,11 @@ type accountsCall struct {
 }
 
 type fakeAccounts struct {
-	calls []accountsCall
-	mu    sync.Mutex
-	wsID  accountsid.WorkspaceID
-	owner accountsid.UserID
+	calls             []accountsCall
+	mu                sync.Mutex
+	wsID              accountsid.WorkspaceID
+	owner             accountsid.UserID
+	refuseActingUsers bool
 }
 
 func newFakeAccounts(t *testing.T) (*fakeAccounts, string) {
@@ -75,8 +76,13 @@ func (f *fakeAccounts) serve(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	f.calls = append(f.calls, accountsCall{field: field, authorization: r.Header.Get("Authorization"), actAs: r.Header.Get(servicetoken.ActAsHeader)})
+	refuse := f.refuseActingUsers && r.Header.Get(servicetoken.ActAsHeader) != ""
 	f.mu.Unlock()
 
+	if refuse {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"data":` + data + `}`))
 }

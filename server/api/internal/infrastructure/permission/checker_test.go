@@ -8,6 +8,7 @@ import (
 
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient"
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
+	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/gqlerror"
 	gqluser "github.com/reearth/reearth-accounts/server/pkg/gqlclient/user"
 	gqlworkspace "github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
@@ -257,6 +258,31 @@ func TestChecker_Acting_CreatorWithoutTheRoleIsDenied(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, allowed)
+}
+
+func TestChecker_Acting_AccountsRefusalMeansNoPrincipal(t *testing.T) {
+	t.Parallel()
+
+	acting := &fakeAccounts{allowed: true, listErr: gqlerror.ErrUnauthorized}
+	c := NewChecker((&fakeAccounts{}).client(), acting.client(), "flow")
+
+	allowed, err := c.CheckPermission(actingRequest(t, accountsid.NewUserID()), "job", "any", accountsid.NewWorkspaceID())
+
+	assert.ErrorIs(t, err, gateway.ErrNoPrincipal)
+	assert.False(t, allowed)
+	assert.Zero(t, acting.cerbosCalls())
+}
+
+func TestChecker_Session_AccountsRefusalStaysUnauthorized(t *testing.T) {
+	t.Parallel()
+
+	session := &fakeAccounts{allowed: true, listErr: gqlerror.ErrUnauthorized}
+	c := NewChecker(session.client(), nil, "flow")
+
+	_, err := c.CheckPermission(sessionRequest(newUser()), "job", "any", accountsid.NewWorkspaceID())
+
+	assert.ErrorIs(t, err, gqlerror.ErrUnauthorized)
+	assert.NotErrorIs(t, err, gateway.ErrNoPrincipal)
 }
 
 func TestChecker_SessionAndActingTogetherFailClosed(t *testing.T) {
