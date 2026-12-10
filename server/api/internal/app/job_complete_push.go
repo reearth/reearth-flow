@@ -71,12 +71,12 @@ func (h *jobCompletePushHandler) HandleJobCompletePush(c echo.Context) error {
 }
 
 // SetupJobCompletePushRoute registers the endpoint a Pub/Sub push subscription on flow-job-complete calls.
-func SetupJobCompletePushRoute(e *echo.Echo, serviceAccount, audience string) {
-	if serviceAccount == "" {
+func SetupJobCompletePushRoute(e *echo.Echo, auth *serviceAccountAuth) {
+	if auth.serviceAccount == "" {
 		log.Warnf("JobCompletePush: REEARTH_FLOW_JOB_COMPLETE_PUSH_SA_EMAIL is not set; completion pushes will be refused")
 	}
 	h := &jobCompletePushHandler{
-		auth: newServiceAccountAuth(serviceAccount, audience),
+		auth: auth,
 		reconcile: func(ctx context.Context, event *gateway.JobCompleteEvent) (*job.Job, error) {
 			return adapter.Usecases(ctx).Job.ReconcileEvent(ctx, event)
 		},

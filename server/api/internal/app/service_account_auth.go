@@ -19,9 +19,13 @@ type serviceAccountAuth struct {
 	audience       string
 }
 
-func newServiceAccountAuth(serviceAccount, audience string) *serviceAccountAuth {
+// newServiceAccountAuth checks tokens with validate, or with idtoken.Validate when it is nil.
+func newServiceAccountAuth(serviceAccount, audience string, validate func(ctx context.Context, token, audience string) (*idtoken.Payload, error)) *serviceAccountAuth {
+	if validate == nil {
+		validate = idtoken.Validate
+	}
 	return &serviceAccountAuth{
-		validate:       idtoken.Validate,
+		validate:       validate,
 		serviceAccount: serviceAccount,
 		audience:       audience,
 	}

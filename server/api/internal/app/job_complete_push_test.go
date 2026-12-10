@@ -158,7 +158,7 @@ func TestJobCompletePush(t *testing.T) {
 	t.Run("no push service account configured refuses every push", func(t *testing.T) {
 		t.Parallel()
 		h := &jobCompletePushHandler{
-			auth: newServiceAccountAuth("", testAudience),
+			auth: newServiceAccountAuth("", testAudience, nil),
 			reconcile: func(context.Context, *gateway.JobCompleteEvent) (*job.Job, error) {
 				t.Fatal("reconcile must not run")
 				return nil, nil

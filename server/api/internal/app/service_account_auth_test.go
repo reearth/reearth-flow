@@ -21,7 +21,7 @@ const (
 // testServiceAccountAuth accepts the token "good" for claims, as idtoken.Validate
 // would for a valid token, and records the audience it was asked to check.
 func testServiceAccountAuth(claims map[string]any, gotAudience *string) *serviceAccountAuth {
-	a := newServiceAccountAuth(testServiceAccount, testAudience)
+	a := newServiceAccountAuth(testServiceAccount, testAudience, nil)
 	a.validate = func(_ context.Context, token, audience string) (*idtoken.Payload, error) {
 		if gotAudience != nil {
 			*gotAudience = audience
