@@ -36,12 +36,8 @@ pub(super) fn resolve(materials: &indexmap::IndexSet<Material>) -> Vec<ResolvedM
                     }
                 }
             });
-            // CityGML 2.0 (§9) lets a surface carry both a material and a
-            // texture per theme as alternative representations, leaving the
-            // choice to the application; X3D (which X3DMaterial follows) uses
-            // an RGB texture's colour in place of diffuseColor. glTF instead
-            // multiplies baseColorFactor into the texture, so a textured
-            // material keeps only its alpha, or the diffuse colour would tint it.
+            // A texture replaces the diffuse colour: glTF multiplies
+            // baseColorFactor into the texture, which would tint it.
             let base_color_factor = if base_texture.is_some() {
                 [1.0, 1.0, 1.0, material.base_color[3]]
             } else {
