@@ -82,9 +82,10 @@ impl TestContext {
             .join("workflow")
             .join(&self.profile.workflow_path);
 
-        // Use yaml-include to process the YAML with includes first
-        let yaml_transformer = yaml_include::Transformer::new(workflow_path.clone(), false)?;
-        let yaml_str = yaml_transformer.to_string();
+        let yaml_str = reearth_flow_common::serde::expand_yaml_includes(
+            &fs::read_to_string(&workflow_path)?,
+            workflow_path.parent(),
+        )?;
 
         let mut workflow: Workflow = Workflow::try_from(yaml_str.as_str())?;
 
