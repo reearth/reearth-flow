@@ -1,6 +1,6 @@
 [package]
 name = "plateau-tiles-test"
-version = "0.2.274"
+version = "0.2.275"
 edition.workspace = true
 
 [features]
