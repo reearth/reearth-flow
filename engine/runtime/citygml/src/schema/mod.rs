@@ -30,6 +30,13 @@ impl QName {
             local: local.into(),
         }
     }
+
+    /// Whether this is the name the schema model gives a local element's
+    /// anonymous complex type, `{namespace}Owner/element`, which no declared
+    /// type can have.
+    pub fn is_anonymous_type(&self) -> bool {
+        self.local.contains('/')
+    }
 }
 
 impl fmt::Display for QName {

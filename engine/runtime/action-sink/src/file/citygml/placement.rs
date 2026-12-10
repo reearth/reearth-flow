@@ -103,7 +103,8 @@ pub fn place(
 /// may give one of its own attributes such a name. So a name counts only when
 /// the schema does not type the property as something else: an ADE's
 /// `lod1HeightType` declared as a `gml:CodeType` is an attribute. A property
-/// the schema does not type keeps the name's verdict.
+/// the schema does not type keeps the name's verdict, and under CityGML 2.0 so
+/// does one declared locally with an anonymous complex type.
 pub fn is_geometry_property(
     schema: &SchemaSet,
     prefixes: &Prefixes,
@@ -117,7 +118,11 @@ pub fn is_geometry_property(
     let Some(namespace) = prefixes.namespace(prefix) else {
         return true;
     };
-    property_type(schema, class_element, &QName::new(namespace, local))
+    let property = QName::new(namespace, local);
+    let untyped_anonymous = prefixes.version() == CityGmlVersion::V2;
+    property_type(schema, class_element, &property)
+        .filter(|ty| !(untyped_anonymous && ty.is_anonymous_type()))
+        .or_else(|| schema.element_type(&property))
         .is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
 
@@ -599,6 +604,57 @@ mod tests {
         let (placed, skipped) = place(&schema, &prefixes, &building(), converted.properties);
         assert_eq!(placed_names(&placed), ["ade:lod1HeightType"]);
         assert!(skipped.is_empty());
+    }
+
+    /// Under 2.0 a geometry name declared locally with an anonymous complex
+    /// type keeps the name's verdict, as an untyped one does.
+    #[test]
+    fn an_anonymously_typed_geometry_name_is_geometry_under_2_0() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:gml="http://www.opengis.net/gml"
+    xmlns:core="http://www.opengis.net/citygml/2.0"
+    xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="http://www.opengis.net/gml"
+      schemaLocation="http://schemas.opengis.net/gml/3.1.1/base/gml.xsd"/>
+  <xs:import namespace="http://www.opengis.net/citygml/2.0"
+      schemaLocation="http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd"/>
+  <xs:element name="Thing" type="ade:ThingType" substitutionGroup="core:_CityObject"/>
+  <xs:complexType name="ThingType">
+    <xs:complexContent>
+      <xs:extension base="core:AbstractCityObjectType">
+        <xs:sequence>
+          <xs:element name="lod1Foo" minOccurs="0">
+            <xs:complexType>
+              <xs:sequence><xs:element ref="gml:_Solid"/></xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+            ),
+        )
+        .unwrap();
+        let schema = SchemaSet::with_ade(&[path]).unwrap();
+        let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
+        let thing = QName::new(TEST_ADE, "Thing");
+        let slot_type = property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo"));
+        assert!(
+            slot_type.is_some_and(QName::is_anonymous_type),
+            "{slot_type:?}"
+        );
+
+        assert!(is_geometry_property(
+            &schema, &prefixes, &thing, "ade", "lod1Foo"
+        ));
     }
 
     /// A geometry name the schema does not type keeps the name's verdict.

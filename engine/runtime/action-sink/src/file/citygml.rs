@@ -5454,6 +5454,34 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn a_date_only_valid_from_is_left_out_of_3_0() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = one_lod2_building();
+        building[0].insert(
+            "core:validFrom",
+            AttributeValue::String("2020-01-01".into()),
+        );
+        building[0].insert(
+            "core:validTo",
+            AttributeValue::String("2030-01-01T00:00:00".into()),
+        );
+        let id = building[0].id.to_string();
+
+        let (xml, diagnostics) = write3(building, json!({}));
+
+        assert!(!xml.contains("validFrom"), "{xml}");
+        assert!(
+            xml.contains("<core:validTo>2030-01-01T00:00:00</core:validTo>"),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+    }
+
+    #[test]
     fn a_custom_feature_type_key_does_not_hide_a_2_0_class() {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
         let root = root_id(&features);

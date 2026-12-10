@@ -25,7 +25,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left out an attribute that could not be written as a property in the CityGML version written",
-    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate and core:terminationDate, such as 2020-01-01T00:00:00, so a date alone is left out there."
+    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate, core:terminationDate, core:validFrom and core:validTo, such as 2020-01-01T00:00:00, so a date alone is left out there."
   },
   {
     "code": "citygml.attribute_over_limit",
@@ -186,7 +186,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet",
-    "help": "The CityGML 3 Writer is a preview: appearances, point clouds and terrain are not written in 3.0 yet, so they were skipped and the rest of the feature written. Use the CityGML 2 Writer to keep them."
+    "help": "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML 2 Writer to keep them."
   },
   {
     "code": "csv.no_data_rows",

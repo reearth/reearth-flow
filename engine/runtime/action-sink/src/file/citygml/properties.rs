@@ -457,12 +457,14 @@ fn element(
     None
 }
 
-/// Whether `property` is not a `core:creationDate` or `core:terminationDate`
-/// whose value CityGML 3.0 rejects. In 3.0 both are `xs:dateTime`, and the
-/// writer does not convert a date-only value.
+/// Whether `property` is not a `core:creationDate`, `core:terminationDate`,
+/// `core:validFrom` or `core:validTo` whose value CityGML 3.0 rejects. In 3.0
+/// all four are `xs:dateTime`, and the writer does not convert a date-only value.
 fn lifespan_date_fits(property: &XmlProperty, prefixes: &Prefixes) -> bool {
-    let lifespan = matches!(property.local.as_str(), "creationDate" | "terminationDate")
-        && prefixes.version() == CityGmlVersion::V3
+    let lifespan = matches!(
+        property.local.as_str(),
+        "creationDate" | "terminationDate" | "validFrom" | "validTo"
+    ) && prefixes.version() == CityGmlVersion::V3
         && prefixes.namespace(&property.prefix) == prefixes.namespace("core");
     match &property.text {
         Some(text) if lifespan => is_xs_date_time(text),
@@ -471,8 +473,10 @@ fn lifespan_date_fits(property: &XmlProperty, prefixes: &Prefixes) -> bool {
 }
 
 /// Whether `text` is in the lexical space of `xs:dateTime`, such as
-/// `2020-01-01T00:00:00` or `2020-01-01T00:00:00+09:00`.
+/// `2020-01-01T00:00:00` or `2020-01-01T00:00:00+09:00`, once the leading and
+/// trailing XML whitespace the type collapses is set aside.
 fn is_xs_date_time(text: &str) -> bool {
+    let text = text.trim_matches([' ', '\t', '\r', '\n']);
     fn digits(text: &str, count: usize) -> Option<u32> {
         (text.len() == count && text.bytes().all(|byte| byte.is_ascii_digit()))
             .then(|| text.parse().ok())
@@ -692,18 +696,24 @@ mod tests {
         let value = json!({
             "core:creationDate": "2020-01-01",
             "core:terminationDate": "2030-01-01T00:00:00",
+            "core:validFrom": "2020-01-01",
+            "core:validTo": " 2030-01-01T00:00:00\n",
             "bldg:class": "2020-01-01"
         });
 
         let out = convert_3_0(value.clone());
         assert_eq!(
             names(&out.properties),
-            ["core:terminationDate", "bldg:class"]
+            ["core:terminationDate", "core:validTo", "bldg:class"]
         );
-        assert_eq!(out.skipped, [Skip::NotPlaced]);
+        assert_eq!(
+            out.properties[1].text.as_deref(),
+            Some(" 2030-01-01T00:00:00\n")
+        );
+        assert_eq!(out.skipped, [Skip::NotPlaced, Skip::NotPlaced]);
 
         let out = convert(value);
-        assert_eq!(names(&out.properties).len(), 3);
+        assert_eq!(names(&out.properties).len(), 5);
         assert!(out.skipped.is_empty());
     }
 
@@ -718,6 +728,8 @@ mod tests {
             "-0044-03-15T00:00:00",
             "12020-01-01T00:00:00",
             "2020-01-01T24:00:00",
+            " 2020-01-01T00:00:00 ",
+            "\t\r\n2020-01-01T00:00:00Z\n",
         ] {
             assert!(is_xs_date_time(valid), "{valid}");
         }
@@ -736,7 +748,11 @@ mod tests {
             "02020-01-01T00:00:00",
             "0000-01-01T00:00:00",
             "-0000-01-01T00:00:00",
+            " 2020-01-01 ",
+            "2020-01-01 T00:00:00",
+            "\u{a0}2020-01-01T00:00:00",
             "",
+            " ",
         ] {
             assert!(!is_xs_date_time(invalid), "{invalid}");
         }
