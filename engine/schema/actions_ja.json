@@ -1092,10 +1092,13 @@
         "title": "Attribute Table Extractor パラメータ",
         "description": "ネストされた属性値を移動するために使う移動元・移動先パスの対応表を設定する",
         "type": "object",
+        "required": [
+          "typeAttribute"
+        ],
         "properties": {
           "dataset": {
             "title": "データセットURI",
-            "description": "抽出テーブルファイルのパスまたはURI。これかインラインデータのいずれかを指定する",
+            "description": "抽出テーブルを記述したJSONファイルのパスまたはURI。これかインラインテーブルのいずれかを指定する",
             "type": [
               "object",
               "null"
@@ -1120,7 +1123,7 @@
           },
           "inline": {
             "title": "インラインテーブル",
-            "description": "抽出テーブルの内容をJSONとして直接指定する。データセットURIを指定しない場合に使う",
+            "description": "地物タイプをキーとする抽出テーブルを直接指定する。各キーはタイプ属性に現れる地物タイプ名で、その値はそのタイプの地物に適用するルールのリスト。これかデータセットURIのいずれかを指定する",
             "type": [
               "object",
               "null"
@@ -1134,11 +1137,8 @@
           },
           "typeAttribute": {
             "title": "地物タイプ属性",
-            "description": "テーブル内のどのルールセットを地物に適用するかを選ぶ属性の値。デフォルトは`__citygml_feature_type`",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "その値によってテーブル内のどのルールセットを地物に適用するかを選ぶ属性。値がテーブルのどのキーにも一致しない地物は変更されずに通過する",
+            "type": "string"
           }
         },
         "definitions": {

@@ -1067,6 +1067,9 @@ Copies values between nested map/list attribute paths, following a table of sour
   "title": "Attribute Table Extractor Parameters",
   "description": "Configures the table of source/destination path pairs used to move nested attribute values. Supply the table either as a file, via Dataset URI, or directly, via Inline Table — one of the two is required.",
   "type": "object",
+  "required": [
+    "typeAttribute"
+  ],
   "properties": {
     "dataset": {
       "title": "Dataset URI",
@@ -1109,11 +1112,8 @@ Copies values between nested map/list attribute paths, following a table of sour
     },
     "typeAttribute": {
       "title": "Feature Type Attribute",
-      "description": "Attribute whose value selects which rule set in the table applies to the feature. Defaults to `__citygml_feature_type`.",
-      "type": [
-        "string",
-        "null"
-      ]
+      "description": "Attribute whose value selects which rule set in the table applies to the feature. Features whose value matches no key in the table pass through unchanged.",
+      "type": "string"
     }
   },
   "definitions": {
