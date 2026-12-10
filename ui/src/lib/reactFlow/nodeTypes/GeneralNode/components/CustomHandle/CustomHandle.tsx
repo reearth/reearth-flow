@@ -1,13 +1,14 @@
-import type { HandleProps, ReactFlowState } from "@xyflow/react";
-import { Handle, getConnectedEdges, useNodeId, useStore } from "@xyflow/react";
+import type { HandleProps } from "@xyflow/react";
+import {
+  Handle,
+  getConnectedEdges,
+  useEdgesStore,
+  useNodeId,
+  useNodesStore,
+} from "@xyflow/react";
 import { memo, useMemo } from "react";
 
 import { isExistingConnection } from "@flow/lib/reactFlow/utils";
-
-const selector = (s: ReactFlowState) => ({
-  nodeLookup: s.nodeLookup,
-  edges: s.edges,
-});
 
 type Props = Omit<HandleProps, "isConnectable"> & {
   className?: string;
@@ -15,7 +16,8 @@ type Props = Omit<HandleProps, "isConnectable"> & {
 };
 
 const CustomHandle: React.FC<Props> = ({ className, ...props }) => {
-  const { nodeLookup, edges } = useStore(selector);
+  const nodeLookup = useNodesStore((s) => s.nodeLookup);
+  const edges = useEdgesStore((s) => s.edges);
   const nodeId = useNodeId();
   const isValidConnection = useMemo(() => isExistingConnection(edges), [edges]);
   const isHandleConnectable = useMemo(() => {

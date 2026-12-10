@@ -1,7 +1,7 @@
-import { useStore } from "@xyflow/react";
+import { useViewportStore } from "@xyflow/react";
 
 export default function ViewportLogger() {
-  const viewport = useStore(
+  const viewport = useViewportStore(
     (s) =>
       `x: ${s.transform[0].toFixed(2)}, y: ${s.transform[1].toFixed(
         2,

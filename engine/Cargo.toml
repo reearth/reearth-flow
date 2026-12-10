@@ -20,7 +20,7 @@ homepage = "https://github.com/reearth/reearth-flow"
 license = "Apache-2.0"
 repository = "https://github.com/reearth/reearth-flow"
 rust-version = "1.99.1" # Remember to update clippy.toml as well
-version = "0.0.699"
+version = "0.0.700"
 
 [profile.dev]
 opt-level = 0
@@ -270,6 +270,5 @@ uuid = { version = "1.21.0", features = [
 wait-timeout = "0.2"
 walkdir = "2.5.0"
 wkt = "0.14.0"
-yaml-include = "0.8.1"
 zip = "9.0.5"
 zstd = "0.14.3"

@@ -3,7 +3,7 @@ use plateau_tiles_test::conv::mvt;
 use plateau_tiles_test::conv::mvt_png;
 use plateau_tiles_test::conv::raster3d as conv_raster3d;
 use plateau_tiles_test::file::{decompress_glbs, extract_dir, zip_dir};
-use plateau_tiles_test::profile_config::Convs;
+use plateau_tiles_test::profile_config::{Convs, Raster3dKind};
 use plateau_tiles_test::runner;
 use plateau_tiles_test::tester::cesium::{self, CesiumConfig};
 use plateau_tiles_test::tester::cesium_statistics;
@@ -73,7 +73,18 @@ struct Tests {
     #[serde(default)]
     raster3d: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
+    raster3d_texture: Option<HashMap<String, Raster3dConfig>>,
+    #[serde(default)]
     output_files: Option<HashMap<String, OutputFilesConfig>>,
+}
+
+impl Tests {
+    fn raster3d(&self, kind: Raster3dKind) -> Option<&HashMap<String, Raster3dConfig>> {
+        match kind {
+            Raster3dKind::Depth => self.raster3d.as_ref(),
+            Raster3dKind::Texture => self.raster3d_texture.as_ref(),
+        }
+    }
 }
 
 fn pack_inputs(
@@ -343,24 +354,33 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             });
         }
 
-        if !profile.convs.raster3d.is_empty() {
-            run_test("convs_raster3d", &relative_path_display, || {
-                for entry in profile.convs.raster3d.values() {
-                    let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
-                    let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
-                    fs::create_dir_all(&png_dir)
-                        .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-                    let (w, h) = entry.size.dimensions();
-                    conv_raster3d::render_cameras_to_pngs(
-                        &tileset_dir,
-                        &png_dir,
-                        &entry.cameras,
-                        w,
-                        h,
-                    )?;
-                }
-                Ok(())
-            });
+        for kind in Raster3dKind::ALL {
+            let entries = kind.entries(&profile.convs);
+            if entries.is_empty() {
+                continue;
+            }
+            run_test(
+                &format!("convs_{}", kind.name()),
+                &relative_path_display,
+                || {
+                    for entry in entries.values() {
+                        let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
+                        let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
+                        fs::create_dir_all(&png_dir)
+                            .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
+                        let (w, h) = entry.size.dimensions();
+                        conv_raster3d::render_cameras_to_pngs(
+                            kind,
+                            &tileset_dir,
+                            &png_dir,
+                            &entry.cameras,
+                            w,
+                            h,
+                        )?;
+                    }
+                    Ok(())
+                },
+            );
         }
 
         if !profile.convs.cesium_attributes.is_empty() {
@@ -446,21 +466,21 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             }
         }
 
-        if let Some(raster3d_tests) = &tests.raster3d {
+        for kind in Raster3dKind::ALL {
+            let Some(raster3d_tests) = tests.raster3d(kind) else {
+                continue;
+            };
             for (id, cfg) in raster3d_tests {
-                let conv_entry = profile.convs.raster3d.get(id).unwrap_or_else(|| {
-                    panic!(
-                        "tests.raster3d.{} references missing convs.raster3d.{}",
-                        id, id
-                    )
+                let name = kind.name();
+                let conv_entry = kind.entries(&profile.convs).get(id).unwrap_or_else(|| {
+                    panic!("tests.{name}.{id} references missing convs.{name}.{id}")
                 });
                 let flow_png_dir = output_dir
                     .join("flow_extracted")
                     .join(&conv_entry.truth_path);
                 let truth_dir = truth_extracted_dir.join(&conv_entry.truth_path);
-                let id = id.clone();
-                run_test(&format!("raster3d/{}", id), &relative_path_display, || {
-                    raster3d::test_raster3d(&truth_dir, &flow_png_dir, cfg)
+                run_test(&format!("{name}/{id}"), &relative_path_display, || {
+                    raster3d::test_raster3d(kind, &truth_dir, &flow_png_dir, cfg)
                 });
             }
         }
@@ -509,7 +529,16 @@ fn main() {
         let test_name = if input.ends_with("profile.toml") {
             let profile_path = fs::canonicalize(PathBuf::from(input)).unwrap();
             let test_dir = profile_path.parent().unwrap();
-            let relative = test_dir.strip_prefix(&testcases_dir).unwrap();
+            // The canonical path of a PLATEAU case lies in the plateau-tests submodule, which
+            // `testcases_dir` links to; any other case lies in `testcases_dir` itself.
+            let roots = [
+                testcases_dir.join("../../plateau-tests/testing/data/testcases"),
+                testcases_dir.clone(),
+            ];
+            let relative = roots
+                .iter()
+                .find_map(|root| test_dir.strip_prefix(fs::canonicalize(root).ok()?).ok())
+                .unwrap_or_else(|| panic!("{input} is not a testcase under {roots:?}"));
             relative.to_string_lossy().to_string()
         } else {
             input.to_string()
