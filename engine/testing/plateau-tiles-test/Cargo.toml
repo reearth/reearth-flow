@@ -13,6 +13,7 @@ new-geometry = [
   "reearth-flow-action-sink/new-geometry",
   "reearth-flow-action-source/new-geometry",
   "reearth-flow-types/new-geometry",
+  "dep:ktx2-rw",
 ]
 
 [dependencies]
@@ -44,6 +45,7 @@ tinymvt.workspace = true
 prost.workspace = true
 indexmap.workspace = true
 image.workspace = true
+ktx2-rw = { workspace = true, optional = true }
 rayon.workspace = true
 num_cpus.workspace = true
 
