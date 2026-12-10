@@ -107,11 +107,13 @@ const Canvas: React.FC<Props> = ({
 }) => {
   const readonly = useIsReadOnly();
   const {
+    handleNodesChange,
     handleNodesDeleteCleanup,
     handleNodeDragOver,
     handleNodeDragStop,
     handleNodeDrop,
     handleNodeSettings,
+    handleEdgesChange,
     handleConnect,
     handleReconnect,
     handleNodeContextMenu,
@@ -177,8 +179,8 @@ const Canvas: React.FC<Props> = ({
       connectionLineComponent={CustomConnectionLine}
       connectionLineStyle={connectionLineStyle}
       isValidConnection={isValidConnection}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
+      onNodesChange={handleNodesChange}
+      onEdgesChange={handleEdgesChange}
       onNodeDoubleClick={handleNodeSettings}
       onNodeDragStart={handleCloseContextmenu}
       onNodeDragStop={handleNodeDragStop}

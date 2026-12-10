@@ -885,7 +885,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa8876b300ab35ba921adea3dfd70157a46249b33f95c9084ae5709785478946"
 dependencies = [
  "clap_builder",
- "clap_derive",
 ]
 
 [[package]]
@@ -898,18 +897,6 @@ dependencies = [
  "anstyle",
  "clap_lex",
  "strsim",
-]
-
-[[package]]
-name = "clap_derive"
-version = "4.6.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9c751b79415d4e559e3d1fcf128e09e720eb673a06d26cf6f392d37d75b66e0"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 3.0.9",
 ]
 
 [[package]]
@@ -4562,7 +4549,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plateau-tiles-test"
-version = "0.2.274"
+version = "0.2.275"
 dependencies = [
  "bytes",
  "glam 0.34.1",
@@ -5196,7 +5183,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-log"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "once_cell",
  "serde",
@@ -5211,7 +5198,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-plateau-processor"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "approx",
  "bytes",
@@ -5248,7 +5235,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-processor"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "Inflector",
  "ahash",
@@ -5302,7 +5289,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-python-processor"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "indexmap 2.14.2",
  "once_cell",
@@ -5320,7 +5307,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-sink"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -5378,7 +5365,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-source"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-trait",
  "async_zip",
@@ -5426,7 +5413,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-atlas"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "image",
  "reearth-flow-common",
@@ -5438,7 +5425,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-citygml"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "fastxml",
  "hex",
@@ -5460,7 +5447,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-cli"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "clap",
  "colored",
@@ -5499,7 +5486,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-common"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "approx",
  "async-recursion",
@@ -5543,7 +5530,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-diagnostics"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "pretty_assertions",
  "proc-macro2",
@@ -5556,7 +5543,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-examples"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5579,12 +5566,11 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
- "yaml-include",
 ]
 
 [[package]]
 name = "reearth-flow-expr"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "indexmap 2.14.2",
  "lalrpop",
@@ -5598,7 +5584,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-feature-view"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "bytes",
  "prost 0.13.5",
@@ -5618,7 +5604,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-geometry"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "approx",
  "bvh",
@@ -5659,7 +5645,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-gltf"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "ahash",
  "base64 0.23.1",
@@ -5688,7 +5674,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-http"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "fastxml",
  "flate2",
@@ -5706,7 +5692,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-macros"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5715,7 +5701,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runner"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5741,7 +5727,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runtime"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -5776,7 +5762,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sevenz"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "bit-set",
  "byteorder",
@@ -5790,7 +5776,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sql"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "futures-util",
  "once_cell",
@@ -5802,7 +5788,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-state"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "bytes",
  "reearth-flow-common",
@@ -5818,7 +5804,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-storage"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "bytes",
  "futures",
@@ -5835,7 +5821,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-telemetry"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "once_cell",
  "opentelemetry",
@@ -5848,7 +5834,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-tests"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5886,7 +5872,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-types"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "ahash",
  "flatgeom",
@@ -5915,7 +5901,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-worker"
-version = "0.0.699"
+version = "0.0.700"
 dependencies = [
  "async-trait",
  "axum",
@@ -6661,19 +6647,6 @@ name = "serde_yaml"
 version = "0.9.34+deprecated"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
-dependencies = [
- "indexmap 2.14.2",
- "itoa",
- "ryu",
- "serde",
- "unsafe-libyaml",
-]
-
-[[package]]
-name = "serde_yaml_ng"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b4db627b98b36d4203a7b458cf3573730f2bb591b28871d916dfa9efabfd41f"
 dependencies = [
  "indexmap 2.14.2",
  "itoa",
@@ -8563,7 +8536,7 @@ dependencies = [
 
 [[package]]
 name = "workflow-tests"
-version = "0.1.464"
+version = "0.1.465"
 dependencies = [
  "anyhow",
  "csv",
@@ -8590,7 +8563,6 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "walkdir",
- "yaml-include",
  "zip 9.0.5",
 ]
 
@@ -8621,18 +8593,6 @@ name = "y4m"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
-
-[[package]]
-name = "yaml-include"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc3b8265013a8a3ee825aa272c45540bab80fec0536295a316afdc17764c129a"
-dependencies = [
- "anyhow",
- "base64 0.21.7",
- "clap",
- "serde_yaml_ng",
-]
 
 [[package]]
 name = "yansi"

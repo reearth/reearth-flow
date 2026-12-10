@@ -1,4 +1,4 @@
-import { useStore } from "@xyflow/react";
+import { useNodesStore } from "@xyflow/react";
 
 import type { AwarenessUser } from "@flow/types";
 
@@ -7,7 +7,7 @@ type NodeSelectionProps = {
 };
 
 const NodeSelection: React.FC<NodeSelectionProps> = ({ user }) => {
-  const nodeLookup = useStore((s) => s.nodeLookup);
+  const nodeLookup = useNodesStore((s) => s.nodeLookup);
 
   if (!user.selectedNodeIds?.length) return null;
 
