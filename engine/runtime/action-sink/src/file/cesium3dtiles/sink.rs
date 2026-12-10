@@ -462,7 +462,11 @@ impl Cesium3DTilesWriter {
             wrap_tolerance: self.params.wrap_tolerance.unwrap_or(0.0),
         };
         if let Some((bounds, stored)) = StoredFeature::ingest(feature, metadata, extract) {
-            buffer.has_texture |= stored.mesh.has_texture();
+            let mesh = &stored.mesh;
+            buffer.has_texture |= mesh
+                .polygon_material
+                .iter()
+                .any(|&m| mesh.materials[m as usize].base_texture.is_some());
             let before = buffer.store.buffered();
             buffer.store.push(bounds, &stored);
             self.buffered_bytes += buffer.store.buffered() - before;
