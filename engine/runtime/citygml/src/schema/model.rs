@@ -166,48 +166,44 @@ fn core_entry_points(version: CityGmlVersion) -> Vec<Location> {
         .collect()
 }
 
-/// Refuse an ADE built on the CityGML version other than `version`: the two
-/// versions' modules declare clashing GML types, so they never compile together.
+/// Whether `namespace` is one only CityGML `version` uses: one of its modules'
+/// or the GML version it is built on.
+fn is_namespace_of(version: CityGmlVersion, namespace: &str) -> bool {
+    let gml = match version {
+        CityGmlVersion::V2 => "http://www.opengis.net/gml",
+        CityGmlVersion::V3 => "http://www.opengis.net/gml/3.2",
+    };
+    namespace == gml
+        || namespace
+            .strip_prefix("http://www.opengis.net/citygml/")
+            .is_some_and(|rest| rest.split('/').next_back() == Some(version.as_str()))
+}
+
+/// Refuse a document read for a `version` set that declares or imports a
+/// namespace of the other CityGML version: the two versions' modules declare
+/// clashing GML types, so they never compile together.
 fn refuse_other_version(
     version: CityGmlVersion,
-    sources: &[AdeSource],
-    documents: &[(Location, XsdSchema)],
+    location: &Location,
+    ast: &XsdSchema,
 ) -> Result<(), SchemaError> {
     let needs = match version {
         CityGmlVersion::V2 => CityGmlVersion::V3,
         CityGmlVersion::V3 => CityGmlVersion::V2,
     };
-    let segment = format!("/{}/", needs.as_str());
-    let is_other = |location: &Location| {
-        matches!(location, Location::Embedded(key)
-            if key.starts_with("schemas.opengis.net/citygml/") && key.contains(&segment))
-    };
-    if !documents.iter().any(|(location, _)| is_other(location)) {
-        return Ok(());
+    let mut namespaces = ast.target_namespace.iter().chain(
+        ast.imports
+            .iter()
+            .filter_map(|import| import.namespace.as_ref()),
+    );
+    if namespaces.any(|namespace| is_namespace_of(needs, namespace)) {
+        return Err(SchemaError::OtherCityGmlVersion {
+            file: location.describe(),
+            needs,
+            version,
+        });
     }
-    // Name the ADE document that imports the other version, which is the one to replace.
-    let importer = documents.iter().find(|(location, ast)| {
-        matches!(location, Location::Remote(_))
-            && ast.imports.iter().any(|import| {
-                import
-                    .schema_location
-                    .as_deref()
-                    .and_then(|href| location.resolve(href))
-                    .is_some_and(|imported| is_other(&imported))
-            })
-    });
-    let file = match importer {
-        Some((location, _)) => location.describe(),
-        None => sources
-            .first()
-            .map(|source| source.location.clone())
-            .unwrap_or_default(),
-    };
-    Err(SchemaError::OtherCityGmlVersion {
-        file,
-        needs,
-        version,
-    })
+    Ok(())
 }
 
 static CORE_2_0: LazyLock<Result<SchemaSet, SchemaError>> = LazyLock::new(|| {
@@ -273,7 +269,7 @@ impl SchemaSet {
                 .iter()
                 .map(|source| Location::Remote(source.location.clone())),
         );
-        let documents = Self::parse(entries, Some(read), RemoteBudget::DEFAULT)?;
+        let documents = Self::parse(entries, Some(read), RemoteBudget::DEFAULT, Some(version))?;
         for source in sources {
             let location = Location::Remote(source.location.clone());
             let declared = documents
@@ -290,7 +286,6 @@ impl SchemaSet {
                 });
             }
         }
-        refuse_other_version(version, sources, &documents)?;
         Self::compile(version, documents.into_iter().map(|(_, ast)| ast).collect())
     }
 
@@ -377,7 +372,7 @@ impl SchemaSet {
         entries: Vec<Location>,
         read: Option<Reader>,
     ) -> Result<SchemaSet, SchemaError> {
-        let documents = Self::parse(entries, read, RemoteBudget::DEFAULT)?;
+        let documents = Self::parse(entries, read, RemoteBudget::DEFAULT, None)?;
         Self::compile(version, documents.into_iter().map(|(_, ast)| ast).collect())
     }
 
@@ -389,6 +384,7 @@ impl SchemaSet {
         entries: Vec<Location>,
         read: Option<Reader>,
         budget: RemoteBudget,
+        writing: Option<CityGmlVersion>,
     ) -> Result<Vec<(Location, XsdSchema)>, SchemaError> {
         let mut remote_documents = 0usize;
         let mut remote_bytes = 0usize;
@@ -430,6 +426,11 @@ impl SchemaSet {
                 file: location.describe(),
                 message: e.to_string(),
             })?;
+            // Checked before the imports are followed, so a copy of the other
+            // version that cannot be read is still reported as that version.
+            if let Some(version) = writing {
+                refuse_other_version(version, &location, &ast)?;
+            }
             // An include or redefine shares this schema's namespace, so only
             // an import can fall back to another document of its namespace.
             let imports = ast.imports.iter().filter_map(|import| {
@@ -1253,6 +1254,7 @@ mod tests {
             vec![Location::Remote("https://example.test/n0.xsd".into())],
             Some(&endless_chain),
             budget,
+            None,
         )
         .unwrap_err();
         assert!(err.to_string().contains("more than 1000 bytes"), "{err}");
@@ -1264,7 +1266,7 @@ mod tests {
             documents: 0,
             bytes: 0,
         };
-        SchemaSet::parse(core_entry_points(CityGmlVersion::V2), None, none).unwrap();
+        SchemaSet::parse(core_entry_points(CityGmlVersion::V2), None, none, None).unwrap();
     }
 
     #[test]
@@ -1420,6 +1422,117 @@ mod tests {
             err.to_string().ends_with("or use the CityGML Writer"),
             "{err}"
         );
+    }
+
+    /// Whether `err` refuses `gs://b/ade/ade.xsd` as built on CityGML 2.0.
+    fn refuses_the_ade_as_2_0(err: &SchemaError) -> bool {
+        matches!(err, SchemaError::OtherCityGmlVersion { file, needs: CityGmlVersion::V2, .. }
+            if file == "gs://b/ade/ade.xsd")
+    }
+
+    #[test]
+    fn an_ade_on_its_own_copy_of_2_0_is_refused_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/citygml/2.0",
+            "../citygml/2.0/cityGMLBase.xsd",
+            "AbstractCityObjectType",
+        );
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn an_ade_importing_2_0_by_namespace_alone_is_refused_for_a_3_0_write() {
+        let ade = r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+            targetNamespace="urn:ade" elementFormDefault="qualified">
+          <xs:import namespace="http://www.opengis.net/citygml/building/2.0"/>
+          <xs:element name="Thing" type="xs:string"/>
+        </xs:schema>"#;
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn an_ade_on_gml_3_1_1_is_refused_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/gml",
+            "http://schemas.opengis.net/gml/3.1.1/base/gml.xsd",
+            "AbstractFeatureType",
+        );
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn a_3_0_copy_reached_without_a_namespace_is_named_itself() {
+        let read = reader(&[
+            (
+                "gs://b/ade/ade.xsd",
+                r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                    targetNamespace="urn:ade" elementFormDefault="qualified">
+                  <xs:import schemaLocation="copy/core.xsd"/>
+                  <xs:element name="Thing" type="xs:string"/>
+                </xs:schema>"#,
+            ),
+            (
+                "gs://b/ade/copy/core.xsd",
+                r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                    targetNamespace="http://www.opengis.net/citygml/3.0"/>"#,
+            ),
+        ]);
+        let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
+            &[AdeSource {
+                namespace: "urn:ade".into(),
+                location: "gs://b/ade/ade.xsd".into(),
+            }],
+            &read,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&err, SchemaError::OtherCityGmlVersion { file, needs: CityGmlVersion::V3, .. }
+                if file == "gs://b/ade/copy/core.xsd"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn version_namespaces_are_told_apart() {
+        for (version, namespace) in [
+            (CityGmlVersion::V2, "http://www.opengis.net/gml"),
+            (CityGmlVersion::V2, "http://www.opengis.net/citygml/2.0"),
+            (
+                CityGmlVersion::V2,
+                "http://www.opengis.net/citygml/building/2.0",
+            ),
+            (CityGmlVersion::V3, "http://www.opengis.net/gml/3.2"),
+            (CityGmlVersion::V3, "http://www.opengis.net/citygml/3.0"),
+            (
+                CityGmlVersion::V3,
+                "http://www.opengis.net/citygml/construction/3.0",
+            ),
+        ] {
+            let other = match version {
+                CityGmlVersion::V2 => CityGmlVersion::V3,
+                CityGmlVersion::V3 => CityGmlVersion::V2,
+            };
+            assert!(is_namespace_of(version, namespace), "{namespace}");
+            assert!(!is_namespace_of(other, namespace), "{namespace}");
+        }
+        for namespace in [
+            "http://www.w3.org/1999/xlink",
+            "urn:oasis:names:tc:ciq:xal:3",
+            "https://www.geospatial.jp/iur/uro/3.1",
+        ] {
+            assert!(
+                !is_namespace_of(CityGmlVersion::V2, namespace),
+                "{namespace}"
+            );
+            assert!(
+                !is_namespace_of(CityGmlVersion::V3, namespace),
+                "{namespace}"
+            );
+        }
     }
 
     #[test]
