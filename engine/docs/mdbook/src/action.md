@@ -1409,6 +1409,12 @@ Export Features as Cesium 3D Tiles for Web Visualization
         }
       ]
     },
+    "skipIfNoTexture": {
+      "title": "Skip If No Texture",
+      "description": "Write nothing for an output tileset none of whose features draws a texture. Use it on an untextured twin of a textured tileset, so the twin exists only where it differs. Defaults to false.",
+      "default": false,
+      "type": "boolean"
+    },
     "skipUnexposedAttributes": {
       "title": "Skip unexposed Attributes",
       "description": "Skip attributes with double underscore prefix",

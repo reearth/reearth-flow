@@ -147,6 +147,7 @@ impl SinkFactory for Cesium3DTilesSinkFactory {
                 atlas_extrusion: params.atlas_extrusion,
                 wrap_tolerance: params.wrap_tolerance,
                 texture_codec: params.texture_codec,
+                skip_if_no_texture: params.skip_if_no_texture,
             },
         };
         Ok(Box::new(sink))
@@ -165,6 +166,8 @@ pub(super) struct TilesetBuffer {
     types: IndexMap<String, TypeDef>,
     /// Every feature received, renderable or not.
     feature_count: usize,
+    /// Whether any buffered feature draws a texture.
+    has_texture: bool,
 }
 
 impl TilesetBuffer {
@@ -173,6 +176,7 @@ impl TilesetBuffer {
             store: FeatureStore::new(store_dir),
             types: IndexMap::new(),
             feature_count: 0,
+            has_texture: false,
         }
     }
 }
@@ -267,6 +271,12 @@ pub struct Cesium3DTilesWriterParam {
     /// `Untextured` to attach no textures.
     #[serde(default)]
     pub(super) texture_codec: TextureCodec,
+    /// # Skip If No Texture
+    /// Write nothing for an output tileset none of whose features draws a
+    /// texture. Use it on an untextured twin of a textured tileset, so the twin
+    /// exists only where it differs. Defaults to false.
+    #[serde(default)]
+    pub(super) skip_if_no_texture: bool,
 }
 
 /// Serde default for the draco parameter: compression at the encoder's default
@@ -290,6 +300,7 @@ pub struct Cesium3DTilesWriterCompiledParam {
     pub(super) atlas_extrusion: Option<u32>,
     pub(super) wrap_tolerance: Option<f64>,
     pub(super) texture_codec: TextureCodec,
+    pub(super) skip_if_no_texture: bool,
 }
 
 impl Clone for Cesium3DTilesWriter {
@@ -451,6 +462,11 @@ impl Cesium3DTilesWriter {
             wrap_tolerance: self.params.wrap_tolerance.unwrap_or(0.0),
         };
         if let Some((bounds, stored)) = StoredFeature::ingest(feature, metadata, extract) {
+            let mesh = &stored.mesh;
+            buffer.has_texture |= mesh
+                .polygon_material
+                .iter()
+                .any(|&m| mesh.materials[m as usize].base_texture.is_some());
             let before = buffer.store.buffered();
             buffer.store.push(bounds, &stored);
             self.buffered_bytes += buffer.store.buffered() - before;
@@ -574,6 +590,16 @@ impl Cesium3DTilesWriter {
         output: &Uri,
         compress_output: &Option<Uri>,
     ) -> crate::errors::Result<()> {
+        if self.params.skip_if_no_texture && !buffer.has_texture {
+            ctx.event_hub.info_log(
+                None,
+                format!(
+                    "Skip Cesium3DTilesWriter: no textured features. feature length = {}, output = {}",
+                    buffer.feature_count, output
+                ),
+            );
+            return Ok(());
+        }
         ctx.event_hub.info_log(
             None,
             format!(
@@ -714,6 +740,7 @@ mod tests {
                 atlas_extrusion: None,
                 wrap_tolerance: None,
                 texture_codec: TextureCodec::Untextured,
+                skip_if_no_texture: false,
             },
             buffered_bytes: 0,
             executor_id,
@@ -749,5 +776,86 @@ mod tests {
 
         drop(writer);
         let _ = std::fs::remove_dir_all(executor_cache_dir(executor_id));
+    }
+
+    /// [`attributed_feature`] whose one polygon draws a texture. The image
+    /// need not exist: whether a feature is textured is decided at ingest.
+    fn textured_feature(lat: f64, lon: f64) -> Feature {
+        let mut feature = attributed_feature(lat, lon, &[]);
+        let geometry_types::GeometryValue::CityGmlGeometry(city_gml) =
+            &mut feature.geometry_mut().value
+        else {
+            unreachable!("attributed_feature is CityGML");
+        };
+        city_gml.textures = vec![reearth_flow_types::material::Texture {
+            uri: url::Url::parse("file:///nonexistent/texture.png").unwrap(),
+        }];
+        city_gml.polygon_textures = vec![Some(0)];
+        feature
+    }
+
+    /// Buffer each `(dir, features)` group as its own output tileset under
+    /// `root`, flush them all, and report which tilesets were written.
+    fn written_tilesets(
+        skip_if_no_texture: bool,
+        groups: &[(&str, Vec<Feature>)],
+    ) -> Vec<(String, bool)> {
+        let executor_id = uuid::Uuid::new_v4();
+        let mut writer = writer(executor_id);
+        writer.params.skip_if_no_texture = skip_if_no_texture;
+        let root = tempfile::TempDir::new().unwrap();
+        for (dir, features) in groups {
+            let output = Uri::for_test(&format!("file://{}", root.path().join(dir).display()));
+            for feature in features {
+                writer
+                    .buffer_feature((output.clone(), None), "Feature", feature)
+                    .unwrap();
+            }
+        }
+        writer
+            .flush_buffer(NodeContext::default().as_context())
+            .unwrap();
+        let written = groups
+            .iter()
+            .map(|(dir, _)| {
+                let exists = root.path().join(dir).join("tileset.json").exists();
+                (dir.to_string(), exists)
+            })
+            .collect();
+        drop(writer);
+        let _ = std::fs::remove_dir_all(executor_cache_dir(executor_id));
+        written
+    }
+
+    // Only the tileset with no textured feature is skipped; one textured
+    // feature is enough to keep a tileset.
+    #[test]
+    fn skip_if_no_texture_drops_only_untextured_tilesets() {
+        let written = written_tilesets(
+            true,
+            &[
+                ("plain", vec![attributed_feature(35.68, 139.76, &[])]),
+                (
+                    "mixed",
+                    vec![
+                        attributed_feature(35.68, 139.76, &[]),
+                        textured_feature(35.69, 139.77),
+                    ],
+                ),
+            ],
+        );
+        assert_eq!(
+            written,
+            vec![("plain".to_string(), false), ("mixed".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn untextured_tileset_is_written_by_default() {
+        let written = written_tilesets(
+            false,
+            &[("plain", vec![attributed_feature(35.68, 139.76, &[])])],
+        );
+        assert_eq!(written, vec![("plain".to_string(), true)]);
     }
 }
