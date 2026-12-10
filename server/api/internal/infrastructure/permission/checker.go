@@ -6,6 +6,7 @@ import (
 
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient"
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
+	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/gqlerror"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	accountsworkspace "github.com/reearth/reearth-accounts/server/pkg/workspace"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
@@ -46,6 +47,16 @@ type principal struct {
 
 func (p principal) key() string {
 	return string(p.kind) + ":" + p.user.String()
+}
+
+// accountsError turns accounts' 401 for an acting user into gateway.ErrNoPrincipal.
+// Accounts answers 401 when the user is deleted or the client may not act for users.
+func (p principal) accountsError(ctx context.Context, err error) error {
+	if p.kind == actingPrincipal && errors.Is(err, gqlerror.ErrUnauthorized) {
+		log.Warnfc(ctx, "permission: accounts refused to act for user %s", p.user)
+		return gateway.ErrNoPrincipal
+	}
+	return err
 }
 
 func (c *checker) callerFor(ctx context.Context) (principal, error) {
@@ -108,7 +119,7 @@ func (c *checker) CheckPermission(ctx context.Context, resource string, action s
 		wsID := workspaceID[0]
 		ws, err := c.workspaceOf(ctx, p, wsID)
 		if err != nil {
-			return false, err
+			return false, p.accountsError(ctx, err)
 		}
 		if ws == nil {
 			log.Warnfc(ctx, "permission: workspace %s is not in the caller's workspace list; denying %s/%s", wsID, resource, action)
@@ -125,7 +136,7 @@ func (c *checker) CheckPermission(ctx context.Context, resource string, action s
 
 	result, err := p.accounts.CerbosRepo.CheckPermission(p.ctx, param)
 	if err != nil {
-		return false, err
+		return false, p.accountsError(ctx, err)
 	}
 	if !result.Allowed {
 		return false, nil
