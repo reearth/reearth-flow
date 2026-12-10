@@ -215,8 +215,10 @@ func (i *Job) deliverNotification(ctx context.Context, j *job.Job) {
 const (
 	// failureReasonStopped is the failure reason when the engine reported no failed node.
 	failureReasonStopped = "The run stopped before the workflow finished."
-	// failureReasonNotStarted is the failure reason when the run could not be submitted.
+	// failureReasonNotStarted is the failure reason when Batch made no job for the run.
 	failureReasonNotStarted = "The run could not be started."
+	// failureReasonSubmitUnknown is the failure reason when Batch's answer to the submission was lost.
+	failureReasonSubmitUnknown = "The run's submission could not be confirmed, so it may have started."
 )
 
 // failureReasonOf is the message of the first failed node the engine reported, or failureReasonStopped.

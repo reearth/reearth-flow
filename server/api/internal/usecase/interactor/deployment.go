@@ -585,7 +585,7 @@ func (i *Deployment) Execute(ctx context.Context, p interfaces.ExecuteDeployment
 	// unless the job is known not to exist.
 	admission.markSubmitted(err)
 	if err != nil {
-		failJob(ctx, i.jobRepo, j)
+		failJob(ctx, i.jobRepo, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 	j.SetGCPJobID(gcpJobID)

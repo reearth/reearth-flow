@@ -539,7 +539,9 @@ func TestTrigger_RequiredVariables(t *testing.T) {
 	})
 
 	t.Run("an API run Batch refuses sends its webhook", func(t *testing.T) {
+		t.Parallel()
 		f := newParamFixture(t)
+		f.batch.err = errNotSubmitted
 		d := f.deployment(t)
 		tr := trigger.New().NewID().Workspace(f.ws).Deployment(d.ID()).Description("t").Enabled(true).
 			EventSource("API_DRIVEN").AuthTokenHash(trigger.HashAuthToken("secret")).CreatedAt(time.Now()).UpdatedAt(time.Now()).MustBuild()

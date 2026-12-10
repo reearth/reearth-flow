@@ -292,7 +292,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] Job submission failed: %v\n", err)
-		i.failRefusedJob(ctx, j)
+		i.failRefusedJob(ctx, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -457,7 +457,7 @@ func (i *Trigger) ExecuteTimeDrivenTrigger(ctx context.Context, p interfaces.Exe
 		// The scheduled time is given up, so the scheduler's retry starts the
 		// run again.
 		j.SetScheduledRun(nil)
-		failJob(ctx, i.jobRepo, j)
+		failJob(ctx, i.jobRepo, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -578,7 +578,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] CMS job submission failed: %v\n", err)
-		i.failRefusedJob(ctx, j)
+		i.failRefusedJob(ctx, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -835,10 +835,11 @@ func (i *Trigger) recordRefusal(ctx context.Context, t *trigger.Trigger, schedul
 	}
 }
 
-// failRefusedJob fails a job Batch refused and sends its webhook in the background, through the usual claim.
-func (i *Trigger) failRefusedJob(ctx context.Context, j *job.Job) {
-	failJob(ctx, i.jobRepo, j)
-	if j.NotificationURL() == nil {
+// failRefusedJob fails a job whose submission failed; only a job Batch is known not to have made sends its webhook.
+// The webhook is sent in the background, through the usual claim.
+func (i *Trigger) failRefusedJob(ctx context.Context, j *job.Job, submitErr error) {
+	failJob(ctx, i.jobRepo, j, submitErr)
+	if j.NotificationURL() == nil || !errors.Is(submitErr, gateway.ErrJobNotSubmitted) {
 		return
 	}
 	ctx, jid := context.WithoutCancel(ctx), j.ID()

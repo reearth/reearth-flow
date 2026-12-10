@@ -8,6 +8,7 @@ import (
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
@@ -88,7 +89,7 @@ func TestFailJobLogsBatchBackend(t *testing.T) {
 	ctx, buf := captureLog(t)
 	j := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusPending).StartedAt(time.Now()).MustBuild()
 
-	failJob(ctx, memory.NewJob(), j)
+	failJob(ctx, memory.NewJob(), j, gateway.ErrJobNotSubmitted)
 
 	out := buf.String()
 	assert.Contains(t, out, jobEventSubmitFailed)

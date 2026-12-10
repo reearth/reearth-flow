@@ -3,6 +3,7 @@ package interactor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/rbac"
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/pkg/deployment"
 	"github.com/reearth/reearth-flow/api/pkg/job"
@@ -70,6 +72,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		f := newParamFixture(t)
 		d := f.deployment(t)
 		tr := f.cmsTrigger(t, d, true)
+		f.batch.err = errNotSubmitted
 		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
 		url := "https://cms.example.com/hooks/flow"
 
@@ -79,7 +82,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 			NotificationURL: &url,
 		})
 
-		// The fixture's batch refuses every job, after the job is saved.
+		// The batch refuses the job after it is saved.
 		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
 		j := f.recordedJob(t)
 		require.NotNil(t, j.NotificationURL())
@@ -93,6 +96,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		t.Parallel()
 		f := newParamFixture(t)
 		tr := f.cmsTrigger(t, f.deployment(t), true)
+		f.batch.err = errNotSubmitted
 		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
 		url, bodies := webhookReceiver(t)
 
@@ -104,6 +108,30 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 
 		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
 		assertRefusedRunWebhook(t, f, bodies)
+	})
+
+	t.Run("sends no webhook when Batch's answer was lost", func(t *testing.T) {
+		t.Parallel()
+		f := newParamFixture(t)
+		tr := f.cmsTrigger(t, f.deployment(t), true)
+		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+		url, bodies := webhookReceiver(t)
+
+		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{
+			TriggerID:       tr.ID(),
+			Origin:          cmsOrigin(),
+			NotificationURL: &url,
+		})
+
+		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+		j := f.recordedJob(t)
+		require.NotNil(t, j.FailureReason())
+		assert.Equal(t, failureReasonSubmitUnknown, *j.FailureReason())
+		select {
+		case <-bodies:
+			assert.Fail(t, "a run that may have started was reported as refused")
+		case <-time.After(200 * time.Millisecond):
+		}
 	})
 
 	t.Run("refuses a deployment in another workspace", func(t *testing.T) {
@@ -192,6 +220,39 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		assert.Equal(t, []string{rbac.ResourceJob + ":" + rbac.ActionAny}, asked)
 		assert.Empty(t, f.batch.submitted)
 	})
+}
+
+func TestTrigger_ExecuteCMSTrigger_Roles(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		role    string
+		allowed bool
+	}{
+		{role: "owner", allowed: true},
+		{role: "maintainer", allowed: true},
+		{role: "writer", allowed: true},
+		{role: "reader", allowed: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.role, func(t *testing.T) {
+			t.Parallel()
+			f := newParamFixture(t)
+			tr := f.cmsTrigger(t, f.deployment(t), true)
+			i := NewTrigger(f.repo, f.gw, f.job, policyChecker(tc.role))
+
+			_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{TriggerID: tr.ID(), Origin: cmsOrigin()})
+
+			if !tc.allowed {
+				assert.ErrorIs(t, err, interfaces.ErrOperationDenied)
+				assert.Empty(t, f.batch.submitted)
+				return
+			}
+			// Past the permission check, the fixture's batch refuses the run.
+			assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+			assert.Len(t, f.batch.submitted, 1)
+		})
+	}
 }
 
 func TestTrigger_ExecuteCMSTrigger_PlanLimits(t *testing.T) {
@@ -297,3 +358,6 @@ func assertRefusedRunWebhook(t *testing.T, f *paramFixture, bodies chan map[stri
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// errNotSubmitted is a Batch refusal after which the job is known not to exist.
+var errNotSubmitted = fmt.Errorf("%w: batch: submit refused", gateway.ErrJobNotSubmitted)

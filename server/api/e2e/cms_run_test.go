@@ -3,7 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net"
 	"net/http/httptest"
 	"sync"
@@ -43,7 +43,7 @@ type cmsBatch struct {
 
 func (b *cmsBatch) SubmitJob(context.Context, id.JobID, string, string, map[string]string, id.ProjectID, accountsid.WorkspaceID, *id.JobID, *uuid.UUID, time.Duration) (string, error) {
 	if b.refuse {
-		return "", errors.New("batch refused the job")
+		return "", fmt.Errorf("%w: batch refused the job", gateway.ErrJobNotSubmitted)
 	}
 	return "batch-" + uuid.NewString(), nil
 }
