@@ -36,8 +36,15 @@ pub(super) fn resolve(materials: &indexmap::IndexSet<Material>) -> Vec<ResolvedM
                     }
                 }
             });
+            // A texture replaces the diffuse colour: glTF multiplies
+            // baseColorFactor into the texture, which would tint it.
+            let base_color_factor = if base_texture.is_some() {
+                [1.0, 1.0, 1.0, material.base_color[3]]
+            } else {
+                material.base_color
+            };
             ResolvedMaterial {
-                base_color_factor: material.base_color,
+                base_color_factor,
                 // The old writer's Phong->PBR path fixed these; keep parity.
                 metallic_factor: 0.0,
                 roughness_factor: 0.9,
@@ -45,4 +52,39 @@ pub(super) fn resolve(materials: &indexmap::IndexSet<Material>) -> Vec<ResolvedM
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use reearth_flow_types::material::Texture;
+    use url::Url;
+
+    use super::*;
+
+    fn resolve_one(base_color: [f32; 4], textured: bool) -> ResolvedMaterial {
+        let base_texture = textured.then(|| Texture {
+            uri: Url::parse("file:///tmp/Roof.jpg").unwrap(),
+        });
+        let set = indexmap::IndexSet::from([Material {
+            base_color,
+            base_texture,
+        }]);
+        resolve(&set).remove(0)
+    }
+
+    // A surface with both a material and a texture renders the texture's own
+    // colours: the diffuse colour must not tint it.
+    #[test]
+    fn textured_material_ignores_diffuse_colour() {
+        let resolved = resolve_one([0.8, 0.0, 0.0, 0.5], true);
+        assert!(resolved.base_texture.is_some());
+        assert_eq!(resolved.base_color_factor, [1.0, 1.0, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn untextured_material_keeps_diffuse_colour() {
+        let resolved = resolve_one([0.8, 0.0, 0.0, 1.0], false);
+        assert!(resolved.base_texture.is_none());
+        assert_eq!(resolved.base_color_factor, [0.8, 0.0, 0.0, 1.0]);
+    }
 }
