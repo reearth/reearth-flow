@@ -36,6 +36,20 @@ pub(super) struct ExtractedMesh {
     pub(super) polygon_tiles: Vec<bool>,
 }
 
+impl ExtractedMesh {
+    /// Whether any polygon draws a texture. Independent of whether UVs were
+    /// kept, so it holds for features ingested without them too.
+    pub(super) fn has_texture(&self) -> bool {
+        references_texture(&self.polygon_material, &self.materials)
+    }
+}
+
+fn references_texture(polygon_material: &[u32], materials: &[ResolvedMaterial]) -> bool {
+    polygon_material
+        .iter()
+        .any(|&m| materials[m as usize].base_texture.is_some())
+}
+
 /// Which optional per-vertex/per-polygon channels [`extract`] keeps.
 #[derive(Clone, Copy)]
 pub(super) struct ExtractOptions {
@@ -113,10 +127,7 @@ pub(super) fn extract(
 
     let bounds = acc.bounds?;
     let materials = appearance::resolve(&material_set);
-    let textured = acc
-        .polygon_material
-        .iter()
-        .any(|&m| materials[m as usize].base_texture.is_some());
+    let textured = references_texture(&acc.polygon_material, &materials);
 
     let polygon_normals = if options.normals {
         acc.polygon_normals
