@@ -1,28 +1,51 @@
 use crate::rasterize::Canvas;
 use glam::{Mat4, Vec3};
 
-/// Renders a depth buffer of camera-relative `triangles` as a `Canvas`. Pixel
-/// values are the Euclidean distance from the camera to the nearest surface;
-/// background pixels are `f32::INFINITY`.
+/// The nearest surface at one pixel.
+#[derive(Debug, Clone, Copy)]
+pub struct Fragment {
+    /// Euclidean distance from the camera.
+    pub depth: f32,
+    /// Index into the rendered triangles.
+    pub triangle: usize,
+    /// Perspective-correct weights of the triangle's three vertices.
+    pub bary: [f32; 3],
+}
+
+/// Renders the nearest fragment of camera-relative `triangles` at each pixel, row
+/// major; background pixels are `None`.
 ///
 /// Backface-culls CCW-front triangles (glTF convention). No near-plane
 /// clipping: a triangle with a vertex behind the camera is dropped whole.
+pub fn render_fragments(
+    triangles: &[[Vec3; 3]],
+    view_proj: Mat4,
+    width: usize,
+    height: usize,
+) -> Vec<Option<Fragment>> {
+    let mut fragments = vec![None; width * height];
+    for (index, tri) in triangles.iter().enumerate() {
+        if let Some(screen) = project_triangle(tri, view_proj, width, height) {
+            rasterize_triangle(index, &screen, &mut fragments, width, height);
+        }
+    }
+    fragments
+}
+
+/// Renders a depth buffer of camera-relative `triangles` as a `Canvas`. Pixel
+/// values are the Euclidean distance from the camera to the nearest surface;
+/// background pixels are `f32::INFINITY`.
 pub fn render_depth(
     triangles: &[[Vec3; 3]],
     view_proj: Mat4,
     width: usize,
     height: usize,
 ) -> Canvas {
-    let mut zbuffer = vec![f32::INFINITY; width * height];
-
-    for tri in triangles {
-        if let Some(screen) = project_triangle(tri, view_proj, width, height) {
-            rasterize_triangle(&screen, &mut zbuffer, width, height);
-        }
-    }
-
     Canvas {
-        data: zbuffer,
+        data: render_fragments(triangles, view_proj, width, height)
+            .iter()
+            .map(|f| f.map_or(f32::INFINITY, |f| f.depth))
+            .collect(),
         width,
         height,
     }
@@ -74,7 +97,13 @@ fn edge(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
 }
 
 /// Edge-function rasterization over the triangle's screen-space bounding box.
-fn rasterize_triangle(v: &[ScreenVert; 3], zbuffer: &mut [f32], width: usize, height: usize) {
+fn rasterize_triangle(
+    triangle: usize,
+    v: &[ScreenVert; 3],
+    fragments: &mut [Option<Fragment>],
+    width: usize,
+    height: usize,
+) {
     let (p0, p1, p2) = ((v[0].x, v[0].y), (v[1].x, v[1].y), (v[2].x, v[2].y));
     let area = edge(p0, p1, p2);
     // CCW-front (glTF) becomes negative-area in screen space, since the NDC->screen
@@ -113,8 +142,17 @@ fn rasterize_triangle(v: &[ScreenVert; 3], zbuffer: &mut [f32], width: usize, he
                 (w0 * v[0].dist_over_w + w1 * v[1].dist_over_w + w2 * v[2].dist_over_w) / area;
             let depth = dist_over_w / inv_w;
             let idx = py * width + px;
-            if depth < zbuffer[idx] {
-                zbuffer[idx] = depth;
+            if depth < fragments[idx].map_or(f32::INFINITY, |f| f.depth) {
+                let s = 1.0 / (area * inv_w);
+                fragments[idx] = Some(Fragment {
+                    depth,
+                    triangle,
+                    bary: [
+                        w0 * v[0].inv_w * s,
+                        w1 * v[1].inv_w * s,
+                        w2 * v[2].inv_w * s,
+                    ],
+                });
             }
         }
     }
