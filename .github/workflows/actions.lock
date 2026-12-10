@@ -277,7 +277,7 @@ dependencies:
         repo_id: 288487894
     'dtolnay/rust-toolchain@1.99':
         ref: '1.99'
-        commit: 'sha1-263313d2989f864a2b8613f97277288638e7d8f8'
+        commit: 'sha1-d7828c2ed39c218db364800868e9ed9d0a58324c'
         owner_id: 1940490
         repo_id: 260749683
     'golangci/golangci-lint-action@v6.5.2':
