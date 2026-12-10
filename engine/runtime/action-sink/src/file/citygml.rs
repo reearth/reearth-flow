@@ -1118,11 +1118,8 @@ fn unique_staged_name(desired: &str, taken: &HashSet<String>) -> String {
 /// The CityGML writer actions, one sink over the version each one writes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CityGmlWriterFactory {
-    /// "CityGML Writer", which writes CityGML 2.0 like the CityGML 2 Writer so
-    /// that saved workflows keep running.
+    /// "CityGML Writer", which writes CityGML 2.0.
     #[default]
-    Legacy,
-    /// "CityGML 2 Writer".
     V2,
     /// "CityGML 3 Writer", which needs the new-geometry engine.
     V3,
@@ -1132,27 +1129,23 @@ impl CityGmlWriterFactory {
     /// The CityGML version this writer writes.
     pub fn version(self) -> CityGmlVersion {
         match self {
-            Self::Legacy | Self::V2 => CityGmlVersion::V2,
+            Self::V2 => CityGmlVersion::V2,
             Self::V3 => CityGmlVersion::V3,
         }
     }
 
     fn action_name(self) -> &'static str {
         match self {
-            Self::Legacy => "CityGML Writer",
-            Self::V2 => "CityGML 2 Writer",
+            Self::V2 => "CityGML Writer",
             Self::V3 => "CityGML 3 Writer",
         }
     }
 }
 
-/// The action descriptions of the CityGML 2 Writer, the CityGML 3 Writer and
-/// the CityGML Writer.
-const CITYGML_2_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
+/// The action descriptions of the CityGML Writer and the CityGML 3 Writer.
+const CITYGML_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
 
 const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry, external references or address, or a nested object's, are CityGML 2.0 content, each with a warning; other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.";
-
-const LEGACY_WRITER_DESCRIPTION: &str = "Writes features to CityGML 2.0 files, or to a zip archive of them, the same as the CityGML 2 Writer; new workflows should use the CityGML 2 Writer or the CityGML 3 Writer.";
 
 /// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
 /// parameter schema, whose own docs describe CityGML 2.0.
@@ -1210,8 +1203,7 @@ impl SinkFactory for CityGmlWriterFactory {
 
     fn description(&self) -> &str {
         match self {
-            Self::Legacy => LEGACY_WRITER_DESCRIPTION,
-            Self::V2 => CITYGML_2_WRITER_DESCRIPTION,
+            Self::V2 => CITYGML_WRITER_DESCRIPTION,
             Self::V3 => CITYGML_3_WRITER_DESCRIPTION,
         }
     }
@@ -1265,7 +1257,7 @@ impl SinkFactory for CityGmlWriterFactory {
         #[cfg(not(feature = "new-geometry"))]
         if version == CityGmlVersion::V3 {
             return Err(SinkError::CityGmlWriterFactory(
-                "the CityGML 3 Writer needs the new-geometry engine; use the CityGML 2 Writer to write CityGML 2.0"
+                "the CityGML 3 Writer needs the new-geometry engine; use the CityGML Writer to write CityGML 2.0"
                     .to_string(),
             )
             .into());
@@ -2711,7 +2703,7 @@ mod attribute_keys_tests {
     }
 
     fn build_with(parameters: Vec<(&str, Value)>) -> Result<(), String> {
-        build_with_as(CityGmlWriterFactory::Legacy, parameters)
+        build_with_as(CityGmlWriterFactory::V2, parameters)
     }
 
     fn build_with_as(
@@ -2755,13 +2747,8 @@ mod attribute_keys_tests {
     fn each_writer_is_named_for_its_action_and_writes_its_version() {
         let writers = [
             (
-                CityGmlWriterFactory::Legacy,
-                "CityGML Writer",
-                CityGmlVersion::V2,
-            ),
-            (
                 CityGmlWriterFactory::V2,
-                "CityGML 2 Writer",
+                "CityGML Writer",
                 CityGmlVersion::V2,
             ),
             (
@@ -2774,20 +2761,19 @@ mod attribute_keys_tests {
             assert_eq!(factory.name(), name);
             assert_eq!(factory.version(), version);
         }
-        assert_eq!(
-            CityGmlWriterFactory::default(),
-            CityGmlWriterFactory::Legacy
-        );
+        assert_eq!(CityGmlWriterFactory::default(), CityGmlWriterFactory::V2);
     }
 
     #[test]
-    fn the_registry_holds_all_three_writers() {
-        for name in ["CityGML Writer", "CityGML 2 Writer", "CityGML 3 Writer"] {
-            assert!(
-                crate::mapping::ACTION_FACTORY_MAPPINGS.contains_key(name),
-                "{name}"
-            );
-        }
+    fn the_registry_holds_both_writers() {
+        let mappings = &crate::mapping::ACTION_FACTORY_MAPPINGS;
+        assert!(mappings.contains_key("CityGML Writer"));
+        assert!(mappings.contains_key("CityGML 3 Writer"));
+        let writers = mappings
+            .keys()
+            .filter(|name| name.starts_with("CityGML") && name.ends_with("Writer"))
+            .count();
+        assert_eq!(writers, 2);
     }
 
     #[test]
@@ -2801,7 +2787,7 @@ mod attribute_keys_tests {
     }
 
     #[test]
-    fn the_2_writer_accepts_lod_4() {
+    fn the_citygml_writer_accepts_lod_4() {
         build_with_as(CityGmlWriterFactory::V2, vec![("lodFilter", json!([4]))]).unwrap();
     }
 
@@ -2825,7 +2811,7 @@ mod attribute_keys_tests {
             error.contains("the CityGML 3 Writer needs the new-geometry engine"),
             "{error}"
         );
-        assert!(error.contains("use the CityGML 2 Writer"), "{error}");
+        assert!(error.contains("use the CityGML Writer"), "{error}");
     }
 
     #[cfg(feature = "new-geometry")]
@@ -2840,24 +2826,12 @@ mod attribute_keys_tests {
 
     #[test]
     fn no_writer_schema_holds_a_citygml_version() {
-        for factory in [
-            CityGmlWriterFactory::Legacy,
-            CityGmlWriterFactory::V2,
-            CityGmlWriterFactory::V3,
-        ] {
+        for factory in [CityGmlWriterFactory::V2, CityGmlWriterFactory::V3] {
             let schema = schema_of(factory);
             assert!(schema.pointer("/properties/citygmlVersion").is_none());
             assert!(schema.pointer("/definitions/CityGmlVersion").is_none());
             assert!(!schema.to_string().contains("citygmlVersion"));
         }
-    }
-
-    #[test]
-    fn the_legacy_writer_schema_is_the_2_writer_schema() {
-        assert_eq!(
-            schema_of(CityGmlWriterFactory::Legacy),
-            schema_of(CityGmlWriterFactory::V2)
-        );
     }
 
     #[test]
@@ -3845,7 +3819,7 @@ mod ade_schemas_tests {
     }
 
     fn build(ade_schemas: Value) -> Result<(), String> {
-        CityGmlWriterFactory::Legacy
+        CityGmlWriterFactory::V2
             .build(
                 NodeContext::default(),
                 EventHub::new(10),
@@ -3890,7 +3864,7 @@ mod ade_schemas_tests {
         with: HashMap<String, Value>,
         features: Vec<Feature>,
     ) -> Result<(), String> {
-        run_as(CityGmlWriterFactory::Legacy, ctx, with, features)
+        run_as(CityGmlWriterFactory::V2, ctx, with, features)
     }
 
     /// [`run_with`] through the writer `factory` builds.
@@ -3956,43 +3930,6 @@ mod ade_schemas_tests {
             Arc::new(reearth_flow_diagnostics::DispositionPolicy::default()),
             true,
         ))
-    }
-
-    /// The bytes written and the codes reported, with their counts, when the
-    /// writer `factory` builds writes `features` with `ade_schemas`.
-    fn output_of(
-        factory: CityGmlWriterFactory,
-        ade_schemas: Option<Value>,
-        features: Vec<Feature>,
-    ) -> (Vec<u8>, Vec<(ErrorCode, u64)>) {
-        let tmp = tempdir().unwrap();
-        let handle = diagnostics();
-        let ctx = context(tmp.path(), Some(handle.clone()));
-        run_as(factory, &ctx, params(ade_schemas), features).unwrap();
-        let reported = handle
-            .inner
-            .drain_summaries()
-            .into_iter()
-            .map(|summary| {
-                let count = summary.aggregated.as_ref().map_or(1, |info| info.count);
-                (summary.code, count)
-            })
-            .collect();
-        (std::fs::read(tmp.path().join("out.gml")).unwrap(), reported)
-    }
-
-    #[test]
-    fn the_2_writer_writes_the_same_bytes_as_the_citygml_writer() {
-        for ade_schemas in [None, Some(json!([entry("uro", URO, &iur_location())]))] {
-            let legacy = output_of(
-                CityGmlWriterFactory::Legacy,
-                ade_schemas.clone(),
-                vec![writable()],
-            );
-            let v2 = output_of(CityGmlWriterFactory::V2, ade_schemas, vec![writable()]);
-            assert!(!legacy.0.is_empty());
-            assert_eq!(legacy, v2);
-        }
     }
 
     /// The PLATEAU fixture's i-UR 3.1 schema, as a `file://` URL.
@@ -4451,7 +4388,7 @@ mod hierarchy_tests {
     /// Write `features` with the writer's `params`, unindented, and return the
     /// document and what was reported.
     fn write(features: Vec<Feature>, params: Value) -> (String, Vec<Diagnostic>) {
-        write_as(CityGmlWriterFactory::Legacy, features, params)
+        write_as(CityGmlWriterFactory::V2, features, params)
     }
 
     /// [`write`] through the CityGML 3 Writer.
@@ -4973,32 +4910,6 @@ mod hierarchy_tests {
         let gml = std::fs::read_to_string(&path).unwrap();
         let url = Url::from_file_path(&path).unwrap();
         read_urls(CityGmlVersion::V2, &[(url, gml.as_str())], &[], true, None)
-    }
-
-    #[test]
-    fn the_2_writer_writes_what_the_citygml_writer_writes() {
-        let inputs = [
-            read(&[("b.gml", &building())], &[], true, None),
-            textured_2_0_case(),
-        ];
-        for features in inputs {
-            let legacy = write(features.clone(), json!({}));
-            let v2 = write_as(CityGmlWriterFactory::V2, features, json!({}));
-            assert!(legacy.0.contains("/citygml/2.0"), "{}", legacy.0);
-            assert_eq!(legacy.0, v2.0);
-            assert_eq!(counted_codes(&legacy.1), counted_codes(&v2.1));
-        }
-    }
-
-    /// Each reported code with how many features it was reported for.
-    fn counted_codes(diagnostics: &[Diagnostic]) -> Vec<(ErrorCode, u64)> {
-        diagnostics
-            .iter()
-            .map(|diagnostic| {
-                let count = diagnostic.aggregated.as_ref().map_or(1, |info| info.count);
-                (diagnostic.code, count)
-            })
-            .collect()
     }
 
     /// The image is never staged either: it is absent, and staging it would
@@ -6603,7 +6514,7 @@ mod hierarchy_tests {
         features.extend(one_lod2_building());
         let tmp = tempdir().unwrap();
 
-        let staged = stage_terrain_codelist(CityGmlWriterFactory::Legacy, tmp.path(), features);
+        let staged = stage_terrain_codelist(CityGmlWriterFactory::V2, tmp.path(), features);
 
         assert_eq!(staged, ["city_codelists"]);
         assert!(tmp.path().join("out/city_codelists/Names.xml").exists());
@@ -7342,7 +7253,7 @@ mod archive_tests {
         with: HashMap<String, Value>,
         features: Vec<Feature>,
     ) -> (Vec<BoxedError>, Result<(), BoxedError>) {
-        let mut sink = CityGmlWriterFactory::Legacy
+        let mut sink = CityGmlWriterFactory::V2
             .build(
                 ctx.clone(),
                 EventHub::new(10),
@@ -7639,7 +7550,7 @@ mod archive_tests {
     /// Build the writer in a job whose output folder is sandboxed.
     fn build(with: HashMap<String, Value>) -> Result<(), String> {
         let job = Job::new();
-        CityGmlWriterFactory::Legacy
+        CityGmlWriterFactory::V2
             .build(
                 job.ctx.clone(),
                 EventHub::new(10),

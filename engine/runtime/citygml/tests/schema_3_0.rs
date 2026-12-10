@@ -196,6 +196,4 @@ fn the_2_0_core_is_unchanged() {
 fn the_version_names_its_number() {
     assert_eq!(CityGmlVersion::V2.as_str(), "2.0");
     assert_eq!(CityGmlVersion::V3.as_str(), "3.0");
-    assert_eq!(CityGmlVersion::V2.major(), 2);
-    assert_eq!(CityGmlVersion::V3.major(), 3);
 }

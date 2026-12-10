@@ -1061,98 +1061,6 @@
       }
     },
     {
-      "name": "CityGML 2 Writer",
-      "description": "Escribe las entidades en uno o varios archivos CityGML 2.0, o en un archivo zip que los contiene, con los atributos nombrados como propiedades CityGML, como bldg:measuredHeight, en el orden del esquema, los objetos urbanos anidados, como superficies límite, bajo sus padres, y el terreno dem:TINRelief como gml:TriangulatedSurface cuando todas sus caras son triángulos. Los atributos sin prefijo no se escriben, las propiedades de una ADE como uro: solo cuando ADE Schemas la incluye, y una lista de códigos que no se puede copiar junto al archivo conserva su URL original.",
-      "parameterI18n": {
-        "": {
-          "title": "CityGmlWriterParam",
-          "description": "Configuración para escribir entidades en archivos CityGML 2.0."
-        },
-        "adeSchemas": {
-          "title": "ADE Schemas",
-          "description": "Extensiones de dominio de aplicación (ADE), como i-UR de PLATEAU, cuyas clases y propiedades se pueden escribir; cada una indica su prefijo (como `uro`), su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como `gen:GenericCityObject`, y los objetos anidados en ella como objetos de nivel superior."
-        },
-        "attributeKeys": {
-          "title": "Attribute Keys",
-          "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
-        },
-        "epsgCode": {
-          "title": "EPSG Code",
-          "description": "Código EPSG que se declara cuando la geometría no tiene un CRS propio. En otro caso se usa el CRS de la geometría, y un código distinto aquí es un error, ya que el escritor no reproyecta."
-        },
-        "lodFilter": {
-          "title": "LOD Filter",
-          "description": "Niveles de detalle que se escriben, cada uno de 0 a 4, por ejemplo [0, 1, 2]. Si está vacío o se omite, se escriben todos los niveles."
-        },
-        "output": {
-          "title": "Output File",
-          "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus texturas y listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción."
-        },
-        "pathInArchive": {
-          "title": "Ruta en el archivo zip",
-          "description": "Solo se usa cuando Output File termina en `.zip`: dónde se coloca el archivo CityGML dentro del archivo zip, como una ruta desde su raíz con `/` entre carpetas, dada como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla. De forma predeterminada, el nombre del propio archivo zip con `.gml`, en la raíz del archivo."
-        },
-        "prettyPrint": {
-          "title": "Pretty Print",
-          "description": "Whether to format output with indentation (default: true)"
-        }
-      },
-      "definitionI18n": {
-        "AdeSchema": {
-          "declaredLocation": {
-            "title": "Declared Location",
-            "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`."
-          },
-          "namespace": {
-            "title": "Namespace",
-            "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`."
-          },
-          "prefix": {
-            "title": "Prefix",
-            "description": "Prefijo de la ADE, como `uro`. No puede reutilizar un prefijo de CityGML 2.0."
-          },
-          "schemaLocation": {
-            "title": "Schema Location",
-            "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow."
-          }
-        },
-        "AttributeKeys": {
-          "cityGmlAttributes": {
-            "title": "CityGML Attributes",
-            "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default."
-          },
-          "featureType": {
-            "title": "Feature Type",
-            "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `uro:UndergroundBuilding`, o solo como nombre de clase de CityGML 2.0, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como `gen:GenericCityObject` y se notifica. Valor predeterminado: `__citygml_feature_type`."
-          },
-          "gmlId": {
-            "title": "gml:id",
-            "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`."
-          },
-          "gmlPropertyName": {
-            "title": "Geometry Property Name",
-            "description": "Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`."
-          },
-          "lod": {
-            "title": "LOD",
-            "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`."
-          },
-          "ownerFeatureType": {
-            "title": "Owner Feature Type",
-            "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`."
-          },
-          "ownerGmlId": {
-            "title": "gml:id del propietario",
-            "description": "Atributo del miembro de geometría que contiene el gml:id del objeto al que pertenece esa parte de la geometría. Los objetos anidados se emparejan solo por gml:id: la geometría se escribe en el objeto anidado de los atributos de la entidad que tiene ese gml:id, o en la propia entidad cuando el valor es el gml:id de la entidad. La geometría cuyo propietario no tiene gml:id, o cuyo gml:id no coincide con ningún objeto, se escribe en la entidad y se notifica como `citygml.nested_data_not_matched`. Por defecto es `__citygml_geometry_gml_id`."
-          },
-          "parentGmlId": {
-            "title": "gml:id del padre",
-            "description": "Atributo de la entidad que contiene el gml:id del objeto bajo el que se anida la entidad: otra entidad, o un objeto anidado dentro de ella, emparejado por gml:id. Una entidad cuyo padre no se encuentra o no puede contenerla se escribe como objeto de nivel superior y se notifica. Por defecto es `__citygml_parent_gml_id`."
-          }
-        }
-      }
-    },
-    {
       "name": "CityGML 3 Reader",
       "description": "Lee archivos CityGML 3.0 como modelos de ciudad 3D, resolviendo las referencias gml:id dentro de cada documento",
       "parameterI18n": {
@@ -1318,11 +1226,11 @@
     },
     {
       "name": "CityGML Writer",
-      "description": "Escribe las entidades en archivos CityGML 2.0, o en un archivo zip que los contiene, igual que CityGML 2 Writer; los flujos de trabajo nuevos deben usar CityGML 2 Writer o CityGML 3 Writer.",
+      "description": "Escribe las entidades en uno o varios archivos CityGML 2.0, o en un archivo zip que los contiene, con los atributos nombrados como propiedades CityGML, como bldg:measuredHeight, en el orden del esquema, los objetos urbanos anidados, como superficies límite, bajo sus padres, y el terreno dem:TINRelief como gml:TriangulatedSurface cuando todas sus caras son triángulos. Los atributos sin prefijo no se escriben, las propiedades de una ADE como uro: solo cuando ADE Schemas la incluye, y una lista de códigos que no se puede copiar junto al archivo conserva su URL original.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
-          "description": "Configuración para escribir entidades en archivos CityGML 2.0."
+          "description": "Configuration for writing features to CityGML 2.0 files."
         },
         "adeSchemas": {
           "title": "ADE Schemas",
@@ -1365,7 +1273,7 @@
           },
           "prefix": {
             "title": "Prefix",
-            "description": "Prefijo de la ADE, como `uro`. No puede reutilizar un prefijo de CityGML 2.0."
+            "description": "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 2.0 prefix."
           },
           "schemaLocation": {
             "title": "Schema Location",
@@ -1379,7 +1287,7 @@
           },
           "featureType": {
             "title": "Feature Type",
-            "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `uro:UndergroundBuilding`, o solo como nombre de clase de CityGML 2.0, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como `gen:GenericCityObject` y se notifica. Valor predeterminado: `__citygml_feature_type`."
+            "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 2.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericCityObject` and reported. Defaults to `__citygml_feature_type`."
           },
           "gmlId": {
             "title": "gml:id",

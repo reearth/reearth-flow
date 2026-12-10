@@ -6,6 +6,9 @@
 # No `epsgCode`: the writer does not reproject, so it declares the EPSG:4979 the
 # GeoJSON reader gives its coordinates.
 #
+# The Extruder hands its features on in either order, so they are sorted by
+# `kind` (the generic one first) to keep the document's order fixed.
+#
 # New-geometry only: CityGML 3.0 output and attribute-read LODs need it.
 id: cf67b730-6afe-4e44-97db-03c2189ceda4
 name: "CityGML 3 Writer authoring CityGML 3.0 solids"
@@ -38,6 +41,15 @@ graphs:
                 type: flowExpr
                 value: "10.0"
 
+      - id: f591e656-293b-47b5-8b09-1783ecbeb9bc
+        name: FeatureSorter
+        type: action
+        action: Feature Sorter
+        with:
+          attributes:
+            - kind
+          order: ascending
+
       - id: 94b14c6b-a921-403f-bed8-241c46fc14fd
         name: CityGmlWriter
         type: action
@@ -58,6 +70,11 @@ graphs:
         toPort: features
       - id: 0c8e5926-f28b-4f00-b7e9-a22c2eaaad2f
         from: 78518f97-e9d3-42e4-b08e-e41c4b1586b9
+        to: f591e656-293b-47b5-8b09-1783ecbeb9bc
+        fromPort: features
+        toPort: features
+      - id: 3132c836-b152-428e-a85f-3caee842ff7b
+        from: f591e656-293b-47b5-8b09-1783ecbeb9bc
         to: 94b14c6b-a921-403f-bed8-241c46fc14fd
         fromPort: features
         toPort: features

@@ -11,11 +11,11 @@ pub enum SchemaError {
     #[error("{from}: cannot find the schema it imports from `{location}`")]
     MissingImport { from: String, location: String },
     #[error(
-        "{file} is built on CityGML {}, so it cannot extend CityGML {}; list the ADE's CityGML {} schema, or use the CityGML {} Writer",
+        "{file} is built on CityGML {}, so it cannot extend CityGML {}; list the ADE's CityGML {} schema, or use the {}",
         needs.as_str(),
         version.as_str(),
         version.as_str(),
-        needs.major()
+        writer_of(*needs)
     )]
     OtherCityGmlVersion {
         file: String,
@@ -26,4 +26,12 @@ pub enum SchemaError {
     Compile { message: String },
     #[error("{kind} `{name}` refers back to itself")]
     Cycle { kind: &'static str, name: String },
+}
+
+/// The Flow action that writes `version`.
+fn writer_of(version: CityGmlVersion) -> &'static str {
+    match version {
+        CityGmlVersion::V2 => "CityGML Writer",
+        CityGmlVersion::V3 => "CityGML 3 Writer",
+    }
 }

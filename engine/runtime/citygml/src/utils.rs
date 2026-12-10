@@ -122,14 +122,6 @@ impl CityGmlVersion {
         }
     }
 
-    /// The major version alone, as in "CityGML 3".
-    pub fn major(self) -> u8 {
-        match self {
-            CityGmlVersion::V2 => 2,
-            CityGmlVersion::V3 => 3,
-        }
-    }
-
     pub(super) fn core_ns_id(self) -> NsId {
         match self {
             CityGmlVersion::V2 => CITYGML_NS_20_ID,

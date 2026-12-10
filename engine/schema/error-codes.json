@@ -179,14 +179,14 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content",
-    "help": "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML 2 Writer."
+    "help": "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer."
   },
   {
     "code": "citygml.v3_not_yet_written",
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet",
-    "help": "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML 2 Writer to keep them."
+    "help": "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
   },
   {
     "code": "csv.no_data_rows",
