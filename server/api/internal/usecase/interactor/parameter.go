@@ -16,6 +16,7 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
+	"github.com/reearth/reearth-flow/api/pkg/project"
 	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
 )
@@ -288,6 +289,31 @@ func (i *Parameter) FetchByProject(ctx context.Context, pid id.ProjectID) (*para
 
 	params, err := i.paramRepo.FindByProject(ctx, pid)
 	return params, err
+}
+
+// FetchViewableByProject is FetchByProject for anyone who may see proj,
+// member or not; proj is checked again, so a caller may pass it as loaded. A
+// public project can be seen outside its workspace, so its private variables
+// keep their definition but never their value, for members as well, the same
+// as a shared project. Only a private project, which only members can see,
+// keeps every value.
+func (i *Parameter) FetchViewableByProject(ctx context.Context, proj *project.Project) (*parameter.ParameterList, error) {
+	if _, err := viewableProject(ctx, i.permissionChecker, proj); err != nil {
+		return nil, err
+	}
+
+	params, err := i.paramRepo.FindByProject(ctx, proj.ID())
+	if err != nil {
+		return nil, err
+	}
+	// Fail closed: withhold unless the project is known to be private.
+	l := params.WithoutPrivateValues()
+	if proj.Visibility() == project.VisibilityPrivate {
+		l = params.Compact()
+	}
+	// In canvas order whatever the repo returned.
+	l.Sort()
+	return l, nil
 }
 
 // FetchByProjects batches FetchByProject for a dataloader: one project lookup and
