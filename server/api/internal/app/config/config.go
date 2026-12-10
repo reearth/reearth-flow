@@ -39,8 +39,12 @@ type (
 		GCS GCSConfig `pp:",omitempty"`
 		S3  S3Config  `pp:",omitempty"`
 
-		AccountsApiHost string `envconfig:"REEARTH_ACCOUNTS_API_HOST" pp:",omitempty"`
-		AssetBaseURL    string `default:"http://localhost:8080/assets"`
+		AccountsApiHost      string `envconfig:"REEARTH_ACCOUNTS_API_HOST" pp:",omitempty"`
+		AccountsApiAudience  string `envconfig:"REEARTH_ACCOUNTS_API_AUDIENCE" pp:",omitempty"`
+		AccountsApiClientID  string `envconfig:"REEARTH_ACCOUNTS_API_CLIENT_ID" pp:",omitempty"`
+		AccountsApiTokenURL  string `envconfig:"REEARTH_ACCOUNTS_API_TOKEN_URL" pp:",omitempty"`
+		AccountsApiClientKey string `envconfig:"REEARTH_ACCOUNTS_API_CLIENT_KEY" pp:"-"`
+		AssetBaseURL         string `default:"http://localhost:8080/assets"`
 		// ArtifactBaseURL is the public base a job's artifacts are served from.
 		// Unset, it is the /artifacts route on this API (Host + "/artifacts");
 		// set it only when a CDN fronts that route. Feature views are addressed
@@ -211,7 +215,7 @@ func (c *Config) Print() string {
 }
 
 func (c *Config) secrets() []string {
-	s := []string{c.DB, c.DB_PG, c.Redis_URL, c.Auth0.ClientSecret, c.HealthCheck.Password, c.SignupSecret, c.WebsocketAPISecret, c.CMS_Token, c.PolicyChecker_Token, c.InternalAPI_Token}
+	s := []string{c.DB, c.DB_PG, c.Redis_URL, c.Auth0.ClientSecret, c.HealthCheck.Password, c.SignupSecret, c.WebsocketAPISecret, c.CMS_Token, c.PolicyChecker_Token, c.InternalAPI_Token, c.AccountsApiClientKey}
 	for _, ac := range c.DB_Users {
 		s = append(s, ac.URI)
 	}

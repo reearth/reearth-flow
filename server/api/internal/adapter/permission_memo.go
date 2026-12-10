@@ -3,6 +3,8 @@ package adapter
 import (
 	"context"
 	"sync"
+
+	accountsworkspace "github.com/reearth/reearth-accounts/server/pkg/workspace"
 )
 
 type permissionVerdictMemoKey struct{}
@@ -14,18 +16,25 @@ type permissionVerdictEntry struct {
 	workspace string
 }
 
-// PermissionVerdictMemo memoizes permission-check verdicts for the lifetime of
-// a single request. It must be attached fresh per request via
-// AttachPermissionVerdictMemo — never stored on a long-lived struct, or the
-// verdicts would silently become a cross-request, cross-tenant cache.
+// PermissionVerdictMemo memoizes permission-check verdicts and each principal's
+// workspace list for one request. Attach a fresh one per request with
+// AttachPermissionVerdictMemo, and never keep one on a long-lived struct.
 type PermissionVerdictMemo struct {
-	entries map[permissionVerdictEntry]bool
-	mu      sync.Mutex
+	entries     map[permissionVerdictEntry]bool
+	memberships map[string]*membershipLoad
+	mu          sync.Mutex
+}
+
+type membershipLoad struct {
+	err  error
+	done chan struct{}
+	list accountsworkspace.List
 }
 
 func AttachPermissionVerdictMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, permissionVerdictMemoKey{}, &PermissionVerdictMemo{
-		entries: make(map[permissionVerdictEntry]bool),
+		entries:     make(map[permissionVerdictEntry]bool),
+		memberships: make(map[string]*membershipLoad),
 	})
 }
 
@@ -57,4 +66,38 @@ func (m *PermissionVerdictMemo) Set(user, resource, action, workspace string, al
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries[permissionVerdictEntry{user: user, resource: resource, action: action, workspace: workspace}] = allowed
+}
+
+// Memberships returns principal's workspace list, calling load at most once per
+// principal per request and sharing an in-flight load with concurrent callers.
+// A failed load is not kept, and a nil receiver calls load every time.
+func (m *PermissionVerdictMemo) Memberships(ctx context.Context, principal string, load func() (accountsworkspace.List, error)) (accountsworkspace.List, error) {
+	if m == nil {
+		return load()
+	}
+	m.mu.Lock()
+	l, ok := m.memberships[principal]
+	if !ok {
+		l = &membershipLoad{done: make(chan struct{})}
+		m.memberships[principal] = l
+	}
+	m.mu.Unlock()
+
+	if ok {
+		select {
+		case <-l.done:
+			return l.list, l.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+
+	l.list, l.err = load()
+	if l.err != nil {
+		m.mu.Lock()
+		delete(m.memberships, principal)
+		m.mu.Unlock()
+	}
+	close(l.done)
+	return l.list, l.err
 }

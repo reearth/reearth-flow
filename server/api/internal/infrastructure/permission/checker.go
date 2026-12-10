@@ -2,41 +2,109 @@ package permission
 
 import (
 	"context"
+	"errors"
 
+	"github.com/reearth/reearth-accounts/server/pkg/gqlclient"
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/cerbos"
-	gqlworkspace "github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
+	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/gqlerror"
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
+	accountsworkspace "github.com/reearth/reearth-accounts/server/pkg/workspace"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/auth"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
+	"github.com/reearth/reearthx/log"
+	"github.com/reearth/reearthx/servicetoken"
 )
 
+var errAmbiguousPrincipal = errors.New("permission: request has both a session user and an acting user")
+
 type checker struct {
-	repo          cerbos.Repo
-	workspaceRepo gqlworkspace.WorkspaceRepo
-	aliases       *aliasCache
-	service       string
+	session *gqlclient.Client
+	acting  *gqlclient.Client
+	service string
 }
 
-func NewChecker(repo cerbos.Repo, workspaceRepo gqlworkspace.WorkspaceRepo, service string) gateway.PermissionChecker {
-	return &checker{
-		repo:          repo,
-		workspaceRepo: workspaceRepo,
-		aliases:       newAliasCache(defaultAliasCacheSize, defaultAliasCacheTTL),
-		service:       service,
+// NewChecker returns a checker that asks accounts as the request's session
+// user through session, or as its acting user through acting. A nil acting
+// refuses every acting user with gateway.ErrNoPrincipal.
+func NewChecker(session, acting *gqlclient.Client, service string) gateway.PermissionChecker {
+	return &checker{session: session, acting: acting, service: service}
+}
+
+type principalKind string
+
+const (
+	sessionPrincipal principalKind = "session"
+	actingPrincipal  principalKind = "acting"
+)
+
+type principal struct {
+	ctx      context.Context
+	accounts *gqlclient.Client
+	kind     principalKind
+	user     accountsid.UserID
+}
+
+func (p principal) key() string {
+	return string(p.kind) + ":" + p.user.String()
+}
+
+// accountsError turns accounts' 401 for an acting user into gateway.ErrNoPrincipal.
+// Accounts answers 401 when the user is deleted or the client may not act for users.
+func (p principal) accountsError(ctx context.Context, err error) error {
+	if p.kind == actingPrincipal && errors.Is(err, gqlerror.ErrUnauthorized) {
+		log.Warnfc(ctx, "permission: accounts refused to act for user %s", p.user)
+		return gateway.ErrNoPrincipal
+	}
+	return err
+}
+
+func (c *checker) callerFor(ctx context.Context) (principal, error) {
+	actingUser, acting := adapter.ActingUser(ctx)
+	session := auth.HasUserToken(ctx)
+	switch {
+	case acting && (session || adapter.User(ctx) != nil):
+		return principal{}, errAmbiguousPrincipal
+	case acting:
+		if c.acting == nil {
+			return principal{}, gateway.ErrNoPrincipal
+		}
+		subject, err := servicetoken.User(actingUser.String())
+		if err != nil {
+			return principal{}, err
+		}
+		return principal{kind: actingPrincipal, user: actingUser, ctx: servicetoken.WithSubject(ctx, subject), accounts: c.acting}, nil
+	case session:
+		user, err := c.sessionUser(ctx)
+		if err != nil {
+			return principal{}, err
+		}
+		return principal{kind: sessionPrincipal, user: user, ctx: ctx, accounts: c.session}, nil
+	default:
+		return principal{}, auth.ErrNoUserToken
 	}
 }
 
+// sessionUser asks accounts who the token belongs to when the request carries
+// no resolved user, as a websocket operation does.
+func (c *checker) sessionUser(ctx context.Context) (accountsid.UserID, error) {
+	if u := adapter.User(ctx); u != nil {
+		return u.ID(), nil
+	}
+	me, err := c.session.UserRepo.FindMe(ctx)
+	if err != nil {
+		return accountsid.UserID{}, err
+	}
+	if me == nil {
+		return accountsid.UserID{}, gateway.ErrNoPrincipal
+	}
+	return me.ID(), nil
+}
+
 func (c *checker) CheckPermission(ctx context.Context, resource string, action string, workspaceID ...accountsid.WorkspaceID) (bool, error) {
-	// Accounts answers a check only for a signed-in user, and the alias fetch
-	// below is shared by concurrent callers, so a caller without a token must
-	// not start or join it.
-	if !auth.HasUserToken(ctx) {
-		if _, acting := adapter.ActingUser(ctx); acting {
-			// This checker has no accounts client that can act for a user.
-			return false, gateway.ErrNoPrincipal
-		}
-		return false, auth.ErrNoUserToken
+	p, err := c.callerFor(ctx)
+	if err != nil {
+		return false, err
 	}
 
 	param := cerbos.CheckPermissionParam{
@@ -45,43 +113,58 @@ func (c *checker) CheckPermission(ctx context.Context, resource string, action s
 		Action:   action,
 	}
 
-	if len(workspaceID) > 0 {
-		wsID := workspaceID[0] // local var → addressable → pointer-receiver IsNil() is safe
-		if !wsID.IsNil() {
-			alias, err := c.resolveAlias(ctx, wsID)
-			if err != nil {
-				return false, err // fail closed
-			}
-			param.WorkspaceAlias = &alias
+	var role string
+	scoped := len(workspaceID) > 0 && !workspaceID[0].IsNil()
+	if scoped {
+		wsID := workspaceID[0]
+		ws, err := c.workspaceOf(ctx, p, wsID)
+		if err != nil {
+			return false, p.accountsError(ctx, err)
 		}
+		if ws == nil {
+			log.Warnfc(ctx, "permission: workspace %s is not in the caller's workspace list; denying %s/%s", wsID, resource, action)
+			return false, nil
+		}
+		role = string(ws.Members().UserRole(p.user))
+		if role == "" {
+			log.Warnfc(ctx, "permission: no role for the caller in workspace %s; denying %s/%s", wsID, resource, action)
+			return false, nil
+		}
+		alias := ws.Alias()
+		param.WorkspaceAlias = &alias
 	}
 
-	result, err := c.repo.CheckPermission(ctx, param)
+	result, err := p.accounts.CerbosRepo.CheckPermission(p.ctx, param)
 	if err != nil {
-		return false, err
+		return false, p.accountsError(ctx, err)
 	}
 	if !result.Allowed {
 		return false, nil
 	}
 
-	if len(workspaceID) > 0 {
-		wsID := workspaceID[0]
-		if !wsID.IsNil() && !c.workspaceRoleAllows(ctx, resource, action, wsID) {
-			return false, nil
-		}
+	// Accounts still unions each user's stale global roles into every check, so the
+	// workspace role decides too (TODO: drop once reearth-accounts#266 lands).
+	if scoped && !roleAllows(resource, action, role) {
+		log.Warnfc(ctx, "permission: workspace role %q does not allow %s/%s in workspace %s", role, resource, action, workspaceID[0])
+		return false, nil
 	}
 	return true, nil
 }
 
-// resolveAlias returns the workspace alias for wsID. The accounts client returns a
-// non-nil error (never (nil, nil)) when the workspace is missing or unauthorized, so
-// any failure propagates and the caller fails closed.
-func (c *checker) resolveAlias(ctx context.Context, wsID accountsid.WorkspaceID) (string, error) {
-	return c.aliases.resolve(ctx, wsID.String(), func(ctx context.Context) (string, error) {
-		ws, err := c.workspaceRepo.FindByID(ctx, wsID.String())
-		if err != nil {
-			return "", err
-		}
-		return ws.Alias(), nil
+// workspaceOf finds wsID in the principal's own workspace list, which accounts
+// returns with members to a session user and to a client acting for that user
+// alike. It returns nil when the principal is not in the workspace.
+func (c *checker) workspaceOf(ctx context.Context, p principal, wsID accountsid.WorkspaceID) (*accountsworkspace.Workspace, error) {
+	list, err := adapter.PermissionVerdicts(ctx).Memberships(ctx, p.key(), func() (accountsworkspace.List, error) {
+		return p.accounts.WorkspaceRepo.FindByUser(p.ctx, p.user.String())
 	})
+	if err != nil {
+		return nil, err
+	}
+	for _, ws := range list {
+		if ws != nil && ws.ID() == wsID {
+			return ws, nil
+		}
+	}
+	return nil, nil
 }
