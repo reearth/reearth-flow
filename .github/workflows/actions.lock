@@ -79,7 +79,7 @@ workflows:
         - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
         - 'actions/checkout@v4.3.1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
-        - 'dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8'
+        - 'dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c'
         - 'step-security/harden-runner@v2.16.1'
         - 'swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32'
         - 'taiki-e/install-action@74e87cbfa15a59692b158178d8905a61bf6fca95'
@@ -291,9 +291,9 @@ dependencies:
         commit: 'sha1-c7c53464625b32c7a7e944ae62b3e17d2b600130'
         owner_id: 5429470
         repo_id: 288487894
-    'dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8':
+    'dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c':
         ref: '1.99'
-        commit: 'sha1-263313d2989f864a2b8613f97277288638e7d8f8'
+        commit: 'sha1-d7828c2ed39c218db364800868e9ed9d0a58324c'
         owner_id: 1940490
         repo_id: 260749683
     'golangci/golangci-lint-action@v8.0.0':

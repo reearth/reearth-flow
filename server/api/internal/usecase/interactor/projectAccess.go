@@ -82,20 +82,7 @@ func (i *ProjectAccess) FetchParameters(ctx context.Context, token string) (*par
 		return nil, err
 	}
 	// Non-nil even when empty: the field is a non-null list.
-	res := make([]*parameter.Parameter, 0, params.Len())
-	if params == nil {
-		return parameter.NewParameterList(res), nil
-	}
-	for _, p := range *params {
-		if p == nil {
-			continue
-		}
-		if !p.Public() {
-			p = p.WithoutValue()
-		}
-		res = append(res, p)
-	}
-	return parameter.NewParameterList(res), nil
+	return params.WithoutPrivateValues(), nil
 }
 
 func (i *ProjectAccess) Share(ctx context.Context, projectID id.ProjectID) (sharingUrl string, err error) {
