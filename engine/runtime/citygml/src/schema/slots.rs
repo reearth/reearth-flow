@@ -10,7 +10,7 @@ use fastxml::schema::types::{
 use fastxml::schema::xsd::XSD_NAMESPACE;
 
 use super::model::{ClassModel, Slot, SlotAccepts};
-use super::{MaxOccurs, QName, SchemaError, Wildcard};
+use super::{CityGmlVersion, MaxOccurs, QName, SchemaError, Wildcard};
 
 /// What the model keeps of a global element.
 #[derive(Debug, Clone)]
@@ -24,11 +24,14 @@ pub(super) struct ElementInfo {
 /// for a cycle.
 pub(super) const MAX_DEPTH: u32 = 32;
 
-/// The global elements, and the class model of every named complex type and of
-/// every anonymous complex type a local element declaration carries.
+/// The global elements, and the class model of every named complex type and,
+/// under CityGML 3.0, of every anonymous complex type a local element carries.
 type Built = (HashMap<QName, ElementInfo>, HashMap<QName, ClassModel>);
 
-pub(super) fn build(schema: &CompiledSchema) -> Result<Built, SchemaError> {
+pub(super) fn build(
+    version: CityGmlVersion,
+    schema: &CompiledSchema,
+) -> Result<Built, SchemaError> {
     let mut elements = HashMap::new();
     let mut substitutes: HashMap<QName, Vec<QName>> = HashMap::new();
     let mut element_types = HashMap::new();
@@ -56,6 +59,7 @@ pub(super) fn build(schema: &CompiledSchema) -> Result<Built, SchemaError> {
     let builder = Builder {
         substitutes,
         element_types,
+        anonymous_types: version == CityGmlVersion::V3,
     };
     let mut classes = HashMap::new();
     for (name, def) in &schema.types_ns {
@@ -145,11 +149,13 @@ struct Builder {
     substitutes: HashMap<QName, Vec<QName>>,
     /// The declared type of each global element that has a named one.
     element_types: HashMap<QName, QName>,
+    /// Whether anonymous complex types are modelled, which 2.0 sets leave out.
+    anonymous_types: bool,
 }
 
 impl Builder {
     /// Add the class model of `ct` under `name`, and of every anonymous complex
-    /// type its own content declares, named after `name`.
+    /// type its own content declares, named after `name`, if those are modelled.
     fn class(
         &self,
         schema: &CompiledSchema,
@@ -162,7 +168,9 @@ impl Builder {
             self.flatten(&owner, &particle, &mut slots);
         }
         let mut anonymous = Vec::new();
-        if let Some(particle) = &ct.particle {
+        if let Some(particle) = &ct.particle
+            && self.anonymous_types
+        {
             anonymous_complex_types(particle, &mut anonymous);
         }
         for (element, inline) in anonymous {
@@ -215,9 +223,9 @@ impl Builder {
             Particle::Element(def) => match (&def.ref_ns, &def.type_ns) {
                 (Some(reference), _) => self.element_types.get(&qname(reference)).cloned(),
                 (None, Some(type_name)) => Some(qname(type_name)),
-                (None, None) => {
-                    anonymous_complex_type(def).map(|_| anonymous_type_name(owner, def))
-                }
+                (None, None) => anonymous_complex_type(def)
+                    .filter(|_| self.anonymous_types)
+                    .map(|_| anonymous_type_name(owner, def)),
             },
             _ => None,
         };
@@ -325,6 +333,7 @@ mod tests {
         let builder = Builder {
             substitutes: HashMap::new(),
             element_types: HashMap::new(),
+            anonymous_types: true,
         };
         let mut out = Vec::new();
         builder.flatten(&t("OwnerType"), particle, &mut out);

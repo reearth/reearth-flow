@@ -479,7 +479,7 @@ impl SchemaSet {
             message: e.to_string(),
         })?;
         register_builtin_types(&mut compiled);
-        let (elements, classes) = slots::build(&compiled)?;
+        let (elements, classes) = slots::build(version, &compiled)?;
         Ok(SchemaSet {
             version,
             elements,
@@ -536,9 +536,10 @@ pub struct Slot {
     /// sequence, `xs:all` or `xs:any`.
     pub declared: Option<QName>,
     /// The type of the declared element: its own for a local declaration, the
-    /// global element's for a reference. An element with an anonymous complex
-    /// type carries the synthetic name `<OwningType>/<element>`, not an NCName.
-    /// `None` where `declared` is, and for an inline simple type.
+    /// global element's for a reference, and under CityGML 3.0 the synthetic
+    /// `<OwningType>/<element>`, not an NCName, for an anonymous complex type.
+    /// `None` where `declared` is, for an inline simple type, and for an
+    /// anonymous complex type under 2.0.
     pub property_type: Option<QName>,
     pub accepts: SlotAccepts,
     pub min: u32,
@@ -592,6 +593,11 @@ mod tests {
     /// Write `files` into a temporary directory and load the first one, which
     /// may import the rest by relative location.
     fn load(files: &[(&str, &str)]) -> Result<SchemaSet, SchemaError> {
+        load_as(CityGmlVersion::V2, files)
+    }
+
+    /// [`load`], recording the set as built on `version`.
+    fn load_as(version: CityGmlVersion, files: &[(&str, &str)]) -> Result<SchemaSet, SchemaError> {
         let dir = tempfile::tempdir().unwrap();
         for (name, body) in files {
             fs::write(
@@ -603,7 +609,7 @@ mod tests {
             .unwrap();
         }
         SchemaSet::load(
-            CityGmlVersion::V2,
+            version,
             vec![Location::File(dir.path().join(files[0].0))],
             None,
         )
@@ -836,11 +842,9 @@ mod tests {
         assert_eq!(class.slot_index(&t("q")), Some(0));
     }
 
-    #[test]
-    fn an_element_with_an_anonymous_complex_type_holds_what_its_extension_holds() {
-        let set = load(&[(
-            "a.xsd",
-            r#"<xs:element name="Meta" type="xs:string"/>
+    /// A whole whose `part` property is typed anonymously, holding a `Part`
+    /// through an extension of `MemberType`, and a type extending the whole.
+    const ANONYMOUS_PART: &str = r#"<xs:element name="Meta" type="xs:string"/>
                <xs:complexType name="MemberType"><xs:sequence>
                  <xs:element ref="t:Meta" minOccurs="0"/>
                </xs:sequence></xs:complexType>
@@ -855,9 +859,11 @@ mod tests {
                </xs:sequence></xs:complexType>
                <xs:element name="Whole" type="t:WholeType"/>
                <xs:complexType name="SubType"><xs:complexContent><xs:extension base="t:WholeType"/></xs:complexContent></xs:complexType>
-               <xs:element name="Sub" type="t:SubType"/>"#,
-        )])
-        .unwrap();
+               <xs:element name="Sub" type="t:SubType"/>"#;
+
+    #[test]
+    fn an_element_with_an_anonymous_complex_type_holds_what_its_extension_holds_under_3_0() {
+        let set = load_as(CityGmlVersion::V3, &[("a.xsd", ANONYMOUS_PART)]).unwrap();
         let anonymous = t("WholeType/part");
         for whole in [t("Whole"), t("Sub")] {
             assert_eq!(set.slots_holding(&whole, &t("Part")), [0], "{whole}");
@@ -869,6 +875,19 @@ mod tests {
             set.global_elements()
                 .all(|element| !element.local.contains('/'))
         );
+    }
+
+    /// CityGML 2.0 sets model no anonymous complex type, so such a property
+    /// holds nothing, as before 3.0 support.
+    #[test]
+    fn an_element_with_an_anonymous_complex_type_has_no_type_under_2_0() {
+        let set = load_as(CityGmlVersion::V2, &[("a.xsd", ANONYMOUS_PART)]).unwrap();
+        assert!(!set.classes.contains_key(&t("WholeType/part")));
+        for whole in [t("Whole"), t("Sub")] {
+            assert!(set.slots_holding(&whole, &t("Part")).is_empty(), "{whole}");
+            let class = set.class_for_element(&whole).unwrap();
+            assert_eq!(class.slots()[0].property_type, None, "{whole}");
+        }
     }
 
     #[test]

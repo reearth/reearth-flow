@@ -4171,6 +4171,76 @@ mod ade_schemas_tests {
         assert_eq!(unknown, 0);
     }
 
+    /// A CityGML 2.0 ADE property typed anonymously holds no city object, so a
+    /// building naming an ADE object as its parent stays top-level and is reported.
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn an_anonymously_typed_ade_property_holds_no_child_under_2_0() {
+        const ADE: &str = "urn:reearth:test-ade";
+        let tmp = tempdir().unwrap();
+        let path = tmp.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:core="http://www.opengis.net/citygml/2.0"
+    xmlns:ade="{ADE}" targetNamespace="{ADE}" elementFormDefault="qualified">
+  <xs:import namespace="http://www.opengis.net/citygml/2.0"
+      schemaLocation="http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd"/>
+  <xs:element name="Holder" type="ade:HolderType" substitutionGroup="core:_CityObject"/>
+  <xs:complexType name="HolderType">
+    <xs:complexContent>
+      <xs:extension base="core:AbstractCityObjectType">
+        <xs:sequence>
+          <xs:element name="holds" minOccurs="0" maxOccurs="unbounded">
+            <xs:complexType>
+              <xs:sequence><xs:element ref="core:_CityObject"/></xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+            ),
+        )
+        .unwrap();
+        let location = url::Url::from_file_path(&path).unwrap().to_string();
+        let mut holder = typed("ade:Holder");
+        holder.insert(
+            reearth_flow_types::CITYGML_GML_ID_KEY,
+            AttributeValue::String("h1".into()),
+        );
+        let mut building = typed("bldg:Building");
+        building.insert(
+            reearth_flow_types::CITYGML_GML_ID_KEY,
+            AttributeValue::String("b1".into()),
+        );
+        building.insert(
+            reearth_flow_types::CITYGML_PARENT_GML_ID_KEY,
+            AttributeValue::String("h1".into()),
+        );
+        let building_id = building.id;
+
+        let (xml, summaries) = write_reporting(
+            Some(json!([entry("ade", ADE, &location)])),
+            vec![holder, building],
+        );
+
+        assert!(!xml.contains("<ade:holds>"), "{xml}");
+        assert_eq!(xml.matches("<core:cityObjectMember>").count(), 2, "{xml}");
+        let reported: Vec<_> = summaries
+            .iter()
+            .filter(|summary| summary.code == ErrorCode::CitygmlParentCannotHold)
+            .collect();
+        assert_eq!(reported.len(), 1, "{summaries:?}");
+        assert_eq!(
+            reported[0].aggregated.as_ref().unwrap().sample_feature_ids,
+            vec![building_id]
+        );
+    }
+
     /// A copy of the i-UR schema under a directory whose name has a space and
     /// Japanese, as PLATEAU data often does. Returns the dir guard and the path.
     fn iur_copy_under_awkward_names() -> (tempfile::TempDir, std::path::PathBuf) {

@@ -103,8 +103,7 @@ pub fn place(
 /// may give one of its own attributes such a name. So a name counts only when
 /// the schema does not type the property as something else: an ADE's
 /// `lod1HeightType` declared as a `gml:CodeType` is an attribute. A property
-/// the schema does not type keeps the name's verdict, and under CityGML 2.0 so
-/// does one declared locally with an anonymous complex type.
+/// the schema does not type keeps the name's verdict.
 pub fn is_geometry_property(
     schema: &SchemaSet,
     prefixes: &Prefixes,
@@ -119,9 +118,7 @@ pub fn is_geometry_property(
         return true;
     };
     let property = QName::new(namespace, local);
-    let untyped_anonymous = prefixes.version() == CityGmlVersion::V2;
     property_type(schema, class_element, &property)
-        .filter(|ty| !(untyped_anonymous && ty.is_anonymous_type()))
         .or_else(|| schema.element_type(&property))
         .is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
@@ -607,7 +604,7 @@ mod tests {
     }
 
     /// Under 2.0 a geometry name declared locally with an anonymous complex
-    /// type keeps the name's verdict, as an untyped one does.
+    /// type is untyped, so it keeps the name's verdict.
     #[test]
     fn an_anonymously_typed_geometry_name_is_geometry_under_2_0() {
         let dir = tempfile::tempdir().unwrap();
@@ -646,10 +643,9 @@ mod tests {
         let schema = SchemaSet::with_ade(&[path]).unwrap();
         let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
         let thing = QName::new(TEST_ADE, "Thing");
-        let slot_type = property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo"));
-        assert!(
-            slot_type.is_some_and(QName::is_anonymous_type),
-            "{slot_type:?}"
+        assert_eq!(
+            property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo")),
+            None
         );
 
         assert!(is_geometry_property(
