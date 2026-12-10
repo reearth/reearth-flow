@@ -1120,7 +1120,7 @@
         },
         "adeSchemas": {
           "title": "ADEスキーマ",
-          "description": "クラスとプロパティを書き出せるアプリケーションドメイン拡張（ADE、例: PLATEAUのi-UR）。各項目で接頭辞（例: `uro`）、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。指定しないADEのクラスは`gen:GenericOccupiedSpace`として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す。各ADEはCityGML 3.0に基づくものでなければならない"
+          "description": "クラスとプロパティを書き出せる、CityGML 3.0に基づくアプリケーションドメイン拡張（ADE）。各項目で接頭辞、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。指定しないADEのクラスは`gen:GenericOccupiedSpace`として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す"
         },
         "attributeKeys": {
           "title": "属性キー",
@@ -1136,7 +1136,7 @@
         },
         "output": {
           "title": "出力ファイル",
-          "description": "作成するCityGMLファイルのパスで、文字列、またはワークフロー変数と地物の属性を使う式で指定し（例: メッシュごとに1ファイルにする場合は`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`）、入れ子のオブジェクトは所属するトップレベルのオブジェクトと同じファイルに書き出す。`.zip`で終わるパスは、CityGMLファイルとそのテクスチャ・コードリストをまとめた1つのzipアーカイブとしてこのアクションがまとめて書き出すため、そのアーカイブに入れる地物はすべてこのアクションに渡す必要がある。"
+          "description": "作成するCityGMLファイルのパスで、文字列、またはワークフロー変数と地物の属性を使う式で指定し（例: メッシュごとに1ファイルにする場合は`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`）、入れ子のオブジェクトは所属するトップレベルのオブジェクトと同じファイルに書き出す。`.zip`で終わるパスは、CityGMLファイルとそのコードリストをまとめた1つのzipアーカイブとしてこのアクションがまとめて書き出すため、そのアーカイブに入れる地物はすべてこのアクションに渡す必要がある。"
         },
         "pathInArchive": {
           "title": "アーカイブ内のパス",
@@ -1159,11 +1159,11 @@
           },
           "prefix": {
             "title": "接頭辞",
-            "description": "ADEの接頭辞（例: `uro`）。CityGML 3.0の接頭辞は使えない"
+            "description": "ADEの接頭辞。CityGML 3.0の接頭辞は使えない"
           },
           "schemaLocation": {
             "title": "スキーマの場所",
-            "description": "ADEのXSDを読み込む場所を表すパスまたは式。公式のi-URスキーマのような`https://`のURL、または`file://`か`gs://`のパスで指定する。相対パスでインポートされるスキーマは同じ場所から読み込み、OGCスキーマのインポートにはFlowに組み込まれた写しを使う"
+            "description": "ADEのXSDを読み込む場所を表すパスまたは式。`https://`のURL、または`file://`か`gs://`のパスで指定する。相対パスでインポートされるスキーマは同じ場所から読み込み、OGCスキーマのインポートにはFlowに組み込まれた写しを使う"
           }
         },
         "AttributeKeys": {
@@ -1173,7 +1173,7 @@
           },
           "featureType": {
             "title": "地物型",
-            "description": "書き出すクラスを持つ地物属性。`bldg:Building`や`uro:UndergroundBuilding`のような修飾名、または`Building`のようなCityGML 3.0のクラス名（大文字小文字を区別しない）で指定する。ADEのクラスには`adeSchemas`へのADEの指定が必要。クラスを示さない値は`gen:GenericOccupiedSpace`として書き出し、報告する。既定値は`__citygml_feature_type`"
+            "description": "書き出すクラスを持つ地物属性。`bldg:Building`や`tran:Road`のような修飾名、または`Building`のようなCityGML 3.0のクラス名（大文字小文字を区別しない）で指定する。ADEのクラスには`adeSchemas`へのADEの指定が必要。クラスを示さない値は`gen:GenericOccupiedSpace`として書き出し、報告する。既定値は`__citygml_feature_type`"
           },
           "gmlId": {
             "title": "gml:id",
@@ -1181,7 +1181,7 @@
           },
           "gmlPropertyName": {
             "title": "ジオメトリプロパティ名",
-            "description": "ジオメトリプロパティ自体の名前（例: `lod0RoofEdge`）を持つ属性。有効な要素名でない値はエラーになる。各ジオメトリメンバーから読み、このキーを指定した場合は地物からも読む。既定値は `gmlPropertyName`"
+            "description": "ジオメトリプロパティ自体の名前（例: `lod0MultiSurface`）を持つ属性。有効な要素名でない値はエラーになる。各ジオメトリメンバーから読み、このキーを指定した場合は地物からも読む。既定値は `gmlPropertyName`"
           },
           "lod": {
             "title": "LOD",

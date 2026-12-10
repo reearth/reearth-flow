@@ -6,8 +6,8 @@ unmodified from its source, listed with its URL in `MANIFEST.tsv`.
 
 ## OGC: CityGML 2.0 and GML 3.1.1 (`schemas.opengis.net/`)
 
-Every file under `schemas.opengis.net/` carries the statement below, except the
-SMIL copies under `schemas.opengis.net/gml/3.1.1/smil/` (W3C, next section) and
+Every CityGML 2.0 and GML 3.1.1 file under `schemas.opengis.net/` carries the
+statement below, except the SMIL copies under `schemas.opengis.net/gml/3.1.1/smil/` (W3C, next section) and
 the xAL 2.0 copy `schemas.opengis.net/citygml/xAL/xAL.xsd` (OASIS, see below):
 
 > Copyright (c) Open Geospatial Consortium.
@@ -15,13 +15,18 @@ the xAL 2.0 copy `schemas.opengis.net/citygml/xAL/xAL.xsd` (OASIS, see below):
 
 The year varies by file; each file's own header is authoritative.
 
-## OGC: CityGML 3.0, GML 3.2.1 and ISO 19139 (`schemas.opengis.net/`)
+## OGC: CityGML 3.0 and GML 3.2.1 (`schemas.opengis.net/`)
 
 The CityGML 3.0 modules (`citygml/3.0/` and `citygml/<module>/3.0/`), the GML 3.2.1
-files (`gml/3.2.1/`), the ISO 19139 files (`iso/19139/`) and the OGC copy of xAL 3
-(`citygml/xAL/3.0/`) are published by the Open Geospatial Consortium. Where a file
-carries a statement it is the one above, and each file's own header is authoritative.
-The xAL 3 files carry an OASIS statement instead, given in the xAL section below.
+files (`gml/3.2.1/`) and the OGC copy of xAL 3 (`citygml/xAL/3.0/`) are published by
+the Open Geospatial Consortium. Some carry the statement above and many, such as the
+CityGML 3.0 modules, carry none; each file's own header is authoritative. The xAL 3
+files carry an OASIS statement instead, given in the xAL section below.
+
+## ISO/TC 211: ISO 19139 (`schemas.opengis.net/iso/19139/`)
+
+The ISO/TS 19139:2007 schemas are ISO/TC 211 works, copied from the OGC's mirror at
+the URLs in `MANIFEST.tsv`. They carry no licence statement.
 
 ## W3C: SMIL 2.0 (`schemas.opengis.net/gml/3.1.1/smil/`)
 

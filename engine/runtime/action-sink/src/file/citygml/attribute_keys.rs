@@ -29,6 +29,7 @@ pub struct AttributeKeys {
     /// Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`.
     #[serde(default)]
     pub lod: Option<Attribute>,
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS` in citygml.rs.
     /// # Geometry Property Name
     /// Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`.
     #[serde(default)]

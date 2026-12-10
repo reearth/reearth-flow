@@ -789,6 +789,8 @@ pub struct Joined {
     /// Per feature, whether it was left out whole as a copy of another
     /// feature.
     pub copies: Vec<bool>,
+    /// Per feature left out whole as a copy, the feature kept in its place.
+    pub copy_of: Vec<Option<usize>>,
     /// `(source, code)`, each pair once, in the order found.
     pub reports: Vec<(usize, ErrorCode)>,
 }
@@ -820,7 +822,8 @@ pub fn join(
     let mut features = features;
     let mut reports = Reports::default();
 
-    let copies = whole_copies(&features, schema, prefixes, unplaced);
+    let copy_of = whole_copies(&features, schema, prefixes, unplaced);
+    let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     for (source, _) in copies.iter().enumerate().filter(|(_, copy)| **copy) {
         report(
             &mut reports,
@@ -942,6 +945,7 @@ pub fn join(
     Joined {
         top,
         copies,
+        copy_of,
         reports: reports.list,
     }
 }
@@ -1095,8 +1099,8 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
     copies.sort_by_key(|&copy| (rank(copy), copy));
 }
 
-/// Per feature, whether it is a copy of another feature, to be left out
-/// whole. Features are one feature when their key and document repeat, as
+/// Per feature that is a copy of another, to be left out whole, the copy
+/// kept in its place. Features are one feature when their key and document repeat, as
 /// when one document is read twice with `extractTags`, or when they are the
 /// same object, orphans included, as when one is read twice without.
 /// Features that share only a key may be different objects, so they stay.
@@ -1113,7 +1117,7 @@ fn whole_copies(
     schema: &SchemaSet,
     prefixes: &Prefixes,
     unplaced: &[bool],
-) -> Vec<bool> {
+) -> Vec<Option<usize>> {
     let same_feature = |a: &FeatureObjects, b: &FeatureObjects| {
         (a.document_root.is_some() && a.document_root == b.document_root)
             || (same_object(&a.root, &b.root)
@@ -1145,7 +1149,7 @@ fn whole_copies(
     }
 
     let mut places = FeaturePlaces::new(features, schema, prefixes);
-    let mut copies = vec![false; features.len()];
+    let mut copies = vec![None; features.len()];
     for mut set in sets.into_iter().filter(|set| set.len() > 1) {
         let ranks: HashMap<usize, CopyRank> = set
             .iter()
@@ -1153,7 +1157,7 @@ fn whole_copies(
             .collect();
         set.sort_by_key(|&feature| (ranks[&feature], unplaced[feature], feature));
         for &copy in &set[1..] {
-            copies[copy] = true;
+            copies[copy] = Some(set[0]);
         }
     }
     copies
@@ -1166,8 +1170,8 @@ fn whole_copies(
     _schema: &SchemaSet,
     _prefixes: &Prefixes,
     _unplaced: &[bool],
-) -> Vec<bool> {
-    vec![false; features.len()]
+) -> Vec<Option<usize>> {
+    vec![None; features.len()]
 }
 
 /// Where each feature would be placed by its parent key, before copies are

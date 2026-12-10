@@ -118,9 +118,7 @@ pub fn is_geometry_property(
         return true;
     };
     let property = QName::new(namespace, local);
-    property_type(schema, class_element, &property)
-        .or_else(|| schema.element_type(&property))
-        .is_none_or(|ty| is_geometry_type(prefixes, ty))
+    property_type(schema, class_element, &property).is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
 
 /// The type `class_element` gives its property `property`, if the schema

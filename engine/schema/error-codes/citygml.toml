@@ -78,7 +78,7 @@ code = "citygml.unknown_feature_type"
 category = "schema"
 default_disposition = "warn_drop"
 message = "wrote a feature as the generic class because its feature type names no CityGML class"
-help = "The generic class is gen:GenericCityObject in CityGML 2.0 and gen:GenericOccupiedSpace in 3.0. Give the feature type as a class's qualified name, such as bldg:Building or uro:UndergroundBuilding, or a class name alone from the CityGML version written, such as Building. A name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
+help = "The generic class is gen:GenericCityObject in CityGML 2.0 and gen:GenericOccupiedSpace in 3.0. Give the feature type as a class's qualified name, such as bldg:Building or tran:Road, or a class name alone from the CityGML version written, such as Building. In CityGML 2.0 a name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
 
 [[codes]]
 code = "citygml.parent_not_found"

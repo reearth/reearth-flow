@@ -1120,7 +1120,7 @@
         },
         "adeSchemas": {
           "title": "ADE Schemas",
-          "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR，每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericOccupiedSpace`，嵌套在其中的对象写为顶层对象。每个ADE必须基于CityGML 3.0。"
+          "description": "可写出其类和属性的、基于CityGML 3.0的应用领域扩展（ADE），每项指定其前缀、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericOccupiedSpace`，嵌套在其中的对象写为顶层对象。"
         },
         "attributeKeys": {
           "title": "Attribute Keys",
@@ -1136,7 +1136,7 @@
         },
         "output": {
           "title": "Output File",
-          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其纹理和代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
+          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
         },
         "pathInArchive": {
           "title": "压缩包内路径",
@@ -1159,11 +1159,11 @@
           },
           "prefix": {
             "title": "Prefix",
-            "description": "ADE的前缀，如`uro`。不能重复使用CityGML 3.0的前缀。"
+            "description": "ADE的前缀。不能重复使用CityGML 3.0的前缀。"
           },
           "schemaLocation": {
             "title": "Schema Location",
-            "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow."
+            "description": "读取ADE的XSD的位置，以路径或表达式给出，可为`https://` URL，或`file://`、`gs://`路径。以相对路径导入的模式从其旁边读取，OGC模式的导入使用Flow内置的副本。"
           }
         },
         "AttributeKeys": {
@@ -1173,7 +1173,7 @@
           },
           "featureType": {
             "title": "Feature Type",
-            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`uro:UndergroundBuilding`），也可仅为CityGML 3.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericOccupiedSpace`并报告。默认值为`__citygml_feature_type`。"
+            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`tran:Road`），也可仅为CityGML 3.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericOccupiedSpace`并报告。默认值为`__citygml_feature_type`。"
           },
           "gmlId": {
             "title": "gml:id",
@@ -1181,7 +1181,7 @@
           },
           "gmlPropertyName": {
             "title": "Geometry Property Name",
-            "description": "Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`."
+            "description": "存放几何属性自身名称（如`lod0MultiSurface`）的属性。必须是有效的元素名，否则报错。从每个几何成员读取，设置此键时也从要素读取。默认值为`gmlPropertyName`。"
           },
           "lod": {
             "title": "LOD",

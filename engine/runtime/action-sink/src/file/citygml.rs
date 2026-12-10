@@ -298,7 +298,8 @@ pub fn write_citygml_documents(
                 .join("; ");
             tracing::warn!(
                 feature_id = %feature.id,
-                "CityGML Writer: {omitted}"
+                "{}: {omitted}",
+                CityGmlWriterFactory::of(prefixes.version()).action_name()
             );
         }
 
@@ -356,8 +357,9 @@ pub fn write_citygml_documents(
         (left_out_2_0, joined.top) = top
             .into_iter()
             .partition(|tree| names.tree_holds_2_0_content(&tree.object, &marked));
-        // A tree of a feature a left-out tree holds, such as an orphan, is
-        // left out with it, so nothing of that feature is written.
+        // A tree that holds anything of a feature a left-out tree holds, such
+        // as its orphan or its joined object, is left out with it, so nothing
+        // of that feature is written.
         loop {
             let mut held = vec![false; features.len()];
             for tree in &left_out_2_0 {
@@ -367,8 +369,9 @@ pub fn write_citygml_documents(
                 for_each_object(&tree.object, &mut |object| held[object.source] = true);
             }
             let top = std::mem::take(&mut joined.top);
-            let (more, rest): (Vec<TopLevel>, Vec<TopLevel>) =
-                top.into_iter().partition(|tree| held[tree.object.source]);
+            let (more, rest): (Vec<TopLevel>, Vec<TopLevel>) = top.into_iter().partition(|tree| {
+                held[tree.object.source] || tree.roots.iter().any(|&source| held[source])
+            });
             joined.top = rest;
             if more.is_empty() {
                 break;
@@ -414,14 +417,29 @@ pub fn write_citygml_documents(
     for (only, written) in only_2_0.iter_mut().zip(&written) {
         *only &= !written;
     }
+    // A copy of a feature left out as 2.0 content is that content too, so it
+    // is reported as such rather than as already written.
+    let copies_2_0: Vec<usize> = joined
+        .copy_of
+        .iter()
+        .enumerate()
+        .filter(|(_, kept)| kept.is_some_and(|kept| only_2_0[kept]))
+        .map(|(source, _)| source)
+        .collect();
+    for &source in &copies_2_0 {
+        only_2_0[source] = true;
+    }
     not_yet_written_in_3_0.retain(|&source| !only_2_0[source]);
 
     if let Some(diagnostics) = diagnostics {
         for (source, code) in joined.reports {
             feature_codes[source].insert(code);
         }
-        let roots_2_0: BTreeSet<usize> =
-            left_out_2_0.iter().map(|tree| tree.object.source).collect();
+        let roots_2_0: BTreeSet<usize> = left_out_2_0
+            .iter()
+            .map(|tree| tree.object.source)
+            .chain(copies_2_0)
+            .collect();
         for source in roots_2_0 {
             diagnostics.report_warn(ErrorCode::CitygmlV2ContentInV3, Some(features[source].id));
         }
@@ -1140,6 +1158,14 @@ impl CityGmlWriterFactory {
             Self::V3 => "CityGML 3 Writer",
         }
     }
+
+    /// The writer of `version`.
+    fn of(version: CityGmlVersion) -> Self {
+        match version {
+            CityGmlVersion::V2 => Self::V2,
+            CityGmlVersion::V3 => Self::V3,
+        }
+    }
 }
 
 /// The action descriptions of the CityGML Writer and the CityGML 3 Writer.
@@ -1149,10 +1175,14 @@ const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files
 
 /// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
 /// parameter schema, whose own docs describe CityGML 2.0.
-const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 5] = [
+const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 8] = [
     (
         "/description",
         "Configuration for writing features to CityGML 3.0 files.",
+    ),
+    (
+        "/properties/output/description",
+        "Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their codelists, written whole by this writer, so every feature for that archive must reach this writer.",
     ),
     (
         "/properties/lodFilter/description",
@@ -1160,15 +1190,23 @@ const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 5] = [
     ),
     (
         "/properties/adeSchemas/description",
-        "Application Domain Extensions (ADEs) such as PLATEAU i-UR whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects. Each ADE must be built on CityGML 3.0.",
+        "Application Domain Extensions (ADEs) built on CityGML 3.0 whose classes and properties may be written, each naming its prefix, namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects.",
     ),
     (
         "/definitions/AttributeKeys/properties/featureType/description",
-        "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 3.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericOccupiedSpace` and reported. Defaults to `__citygml_feature_type`.",
+        "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `tran:Road`, or a CityGML 3.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericOccupiedSpace` and reported. Defaults to `__citygml_feature_type`.",
+    ),
+    (
+        "/definitions/AttributeKeys/properties/gmlPropertyName/description",
+        "Attribute holding the geometry property's own name, such as `lod0MultiSurface`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`.",
     ),
     (
         "/definitions/AdeSchema/properties/prefix/description",
-        "Prefix for the ADE, such as `uro`. It cannot reuse a CityGML 3.0 prefix.",
+        "Prefix for the ADE. It cannot reuse a CityGML 3.0 prefix.",
+    ),
+    (
+        "/definitions/AdeSchema/properties/schemaLocation/description",
+        "Path or expression for where to read the ADE's XSD, as an `https://` URL or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow.",
     ),
 ];
 
@@ -1727,6 +1765,7 @@ fn build_lod_mask(
 #[derive(Serialize, Deserialize, Debug, Clone, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CityGmlWriterParam {
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
     /// # Output File
     /// Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `"bldg/" + attributes["_meshcode"] + "_bldg_6697_op.gml"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.
     pub output: Code,
@@ -1771,6 +1810,7 @@ pub struct AdeSchema {
     /// # Namespace
     /// The ADE's namespace, as declared by its XSD's `targetNamespace`.
     pub namespace: String,
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS`.
     /// # Schema Location
     /// Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow.
     pub schema_location: Code,
@@ -2866,6 +2906,9 @@ mod attribute_keys_tests {
         assert!(!schema.contains("2.0"), "{schema}");
         assert!(!schema.contains("GenericCityObject"), "{schema}");
         assert!(schema.contains("GenericOccupiedSpace"), "{schema}");
+        for example in ["lod0RoofEdge", "i-UR", "uro:", "`uro`", "texture"] {
+            assert!(!schema.contains(example), "{example} in {schema}");
+        }
     }
 
     #[test]
@@ -5503,6 +5546,35 @@ mod hierarchy_tests {
         assert_eq!(
             reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
             [root]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    /// A second copy of a building left out as 2.0 content is that content
+    /// too, not an object already written.
+    #[test]
+    fn a_copy_of_a_building_left_out_as_2_0_is_reported_as_2_0() {
+        let features = read(
+            &[
+                ("roof_edge.gml", ROOF_EDGE_ONLY),
+                ("roof_edge.gml", ROOF_EDGE_ONLY),
+            ],
+            &[],
+            true,
+            None,
+        );
+        assert_eq!(features.len(), 2);
+        let ids: Vec<String> = features.iter().map(|f| f.id.to_string()).collect();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            ids
         );
         assert_eq!(
             codes(&diagnostics),

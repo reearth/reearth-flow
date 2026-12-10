@@ -2881,7 +2881,7 @@
         "properties": {
           "output": {
             "title": "Output File",
-            "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus texturas y listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción.",
+            "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción.",
             "type": "object",
             "format": "code",
             "required": [
@@ -2977,7 +2977,7 @@
           },
           "adeSchemas": {
             "title": "ADE Schemas",
-            "description": "Extensiones de dominio de aplicación (ADE), como i-UR de PLATEAU, cuyas clases y propiedades se pueden escribir; cada una indica su prefijo (como `uro`), su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como `gen:GenericOccupiedSpace`, y los objetos anidados en ella como objetos de nivel superior. Cada ADE debe basarse en CityGML 3.0.",
+            "description": "Extensiones de dominio de aplicación (ADE) basadas en CityGML 3.0 cuyas clases y propiedades se pueden escribir; cada una indica su prefijo, su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como `gen:GenericOccupiedSpace`, y los objetos anidados en ella como objetos de nivel superior.",
             "default": null,
             "type": [
               "array",
@@ -2996,7 +2996,7 @@
             "properties": {
               "featureType": {
                 "title": "Feature Type",
-                "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `uro:UndergroundBuilding`, o solo como nombre de clase de CityGML 3.0, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como `gen:GenericOccupiedSpace` y se notifica. Valor predeterminado: `__citygml_feature_type`.",
+                "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `tran:Road`, o solo como nombre de clase de CityGML 3.0, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como `gen:GenericOccupiedSpace` y se notifica. Valor predeterminado: `__citygml_feature_type`.",
                 "default": null,
                 "anyOf": [
                   {
@@ -3035,7 +3035,7 @@
               },
               "gmlPropertyName": {
                 "title": "Geometry Property Name",
-                "description": "Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`.",
+                "description": "Atributo que contiene el nombre de la propia propiedad de geometría, por ejemplo `lod0MultiSurface`. Debe ser un nombre de elemento válido; un valor que no lo sea es un error. Se lee de cada miembro de geometría y, cuando se define esta clave, también de la entidad. Valor predeterminado: `gmlPropertyName`.",
                 "default": null,
                 "anyOf": [
                   {
@@ -3115,7 +3115,7 @@
             "properties": {
               "prefix": {
                 "title": "Prefix",
-                "description": "Prefijo de la ADE, como `uro`. No puede reutilizar un prefijo de CityGML 3.0.",
+                "description": "Prefijo de la ADE. No puede reutilizar un prefijo de CityGML 3.0.",
                 "type": "string"
               },
               "namespace": {
@@ -3125,7 +3125,7 @@
               },
               "schemaLocation": {
                 "title": "Schema Location",
-                "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL such as the official i-UR schema, or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow.",
+                "description": "Ruta o expresión de dónde leer el XSD de la ADE, como URL `https://` o como ruta `file://` o `gs://`. Los esquemas que importa por ruta relativa se leen desde su misma ubicación. Las importaciones de los esquemas OGC usan la copia incluida en Flow.",
                 "type": "object",
                 "format": "code",
                 "required": [
