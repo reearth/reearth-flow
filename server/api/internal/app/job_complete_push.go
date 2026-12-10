@@ -8,6 +8,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/reearth/reearth-flow/api/internal/adapter"
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearthx/log"
@@ -23,8 +24,8 @@ type pushEnvelope struct {
 }
 
 type jobCompletePushHandler struct {
-	auth      *schedulerAuth
-	reconcile func(context.Context, id.JobID) (*job.Job, error)
+	auth      *serviceAccountAuth
+	reconcile func(context.Context, *gateway.JobCompleteEvent) (*job.Job, error)
 }
 
 // HandleJobCompletePush finalizes the job a flow-job-complete message names; non-2xx makes Pub/Sub redeliver.
@@ -41,9 +42,7 @@ func (h *jobCompletePushHandler) HandleJobCompletePush(c echo.Context) error {
 		log.Errorfc(ctx, "[JobCompletePush] dropped a push with an unreadable body: %v", err)
 		return c.NoContent(http.StatusNoContent)
 	}
-	var event struct {
-		JobID string `json:"jobId"`
-	}
+	var event gateway.JobCompleteEvent
 	if err := json.Unmarshal(envelope.Message.Data, &event); err != nil {
 		log.Errorfc(ctx, "[JobCompletePush] dropped message %s with unreadable data: %v", envelope.Message.MessageID, err)
 		return c.NoContent(http.StatusNoContent)
@@ -54,7 +53,7 @@ func (h *jobCompletePushHandler) HandleJobCompletePush(c echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	}
 
-	j, err := h.reconcile(ctx, jobID)
+	j, err := h.reconcile(ctx, &event)
 	if errors.Is(err, rerror.ErrNotFound) {
 		log.Warnfc(ctx, "[JobCompletePush] dropped message %s for unknown job %s", envelope.Message.MessageID, jobID)
 		return c.NoContent(http.StatusNoContent)
@@ -63,20 +62,23 @@ func (h *jobCompletePushHandler) HandleJobCompletePush(c echo.Context) error {
 		log.Errorfc(ctx, "[JobCompletePush] failed to reconcile job %s: %v", jobID, err)
 		return c.NoContent(http.StatusInternalServerError)
 	}
-	// The subscriber may not have stored the event yet, or Batch not caught up: redeliver later.
-	if !j.Status().IsTerminal() {
-		log.Infofc(ctx, "[JobCompletePush] job %s is still %s; asking for redelivery", jobID, j.Status())
+	// Batch may not have caught up, or the outputs could not be listed yet: redeliver later.
+	if !j.Status().IsTerminal() || j.ArtifactsPending() {
+		log.Infofc(ctx, "[JobCompletePush] job %s is %s with artifacts pending=%t; asking for redelivery", jobID, j.Status(), j.ArtifactsPending())
 		return c.NoContent(http.StatusServiceUnavailable)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
 // SetupJobCompletePushRoute registers the endpoint a Pub/Sub push subscription on flow-job-complete calls.
-func SetupJobCompletePushRoute(e *echo.Echo, auth *schedulerAuth) {
+func SetupJobCompletePushRoute(e *echo.Echo, serviceAccount, audience string) {
+	if serviceAccount == "" {
+		log.Warnf("JobCompletePush: REEARTH_FLOW_JOB_COMPLETE_PUSH_SA_EMAIL is not set; completion pushes will be refused")
+	}
 	h := &jobCompletePushHandler{
-		auth: auth,
-		reconcile: func(ctx context.Context, jobID id.JobID) (*job.Job, error) {
-			return adapter.Usecases(ctx).Job.Reconcile(ctx, jobID)
+		auth: newServiceAccountAuth(serviceAccount, audience),
+		reconcile: func(ctx context.Context, event *gateway.JobCompleteEvent) (*job.Job, error) {
+			return adapter.Usecases(ctx).Job.ReconcileEvent(ctx, event)
 		},
 	}
 	e.POST("/api/jobs/complete-events", h.HandleJobCompletePush)

@@ -17,11 +17,24 @@ func (i *Job) Reconcile(ctx context.Context, jobID id.JobID) (*job.Job, error) {
 	lock.Lock()
 	defer lock.Unlock()
 
-	return i.reconcileLocked(ctx, jobID)
+	return i.reconcileLocked(ctx, jobID, nil)
 }
 
-// reconcileLocked is Reconcile for a caller that holds the job's lock.
-func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID) (*job.Job, error) {
+// ReconcileEvent is Reconcile that uses event when the live store does not hold the job's completion event yet.
+func (i *Job) ReconcileEvent(ctx context.Context, event *gateway.JobCompleteEvent) (*job.Job, error) {
+	jobID, err := id.JobIDFrom(event.JobID)
+	if err != nil {
+		return nil, err
+	}
+	lock := i.getJobLock(jobID.String())
+	lock.Lock()
+	defer lock.Unlock()
+
+	return i.reconcileLocked(ctx, jobID, event)
+}
+
+// reconcileLocked is Reconcile for a caller that holds the job's lock; pushed stands in for a completion event the store lacks.
+func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gateway.JobCompleteEvent) (*job.Job, error) {
 	j, err := i.jobRepo.FindByID(ctx, jobID)
 	if err != nil {
 		return nil, err
@@ -54,6 +67,9 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID) (*job.Job, er
 		if eventErr != nil {
 			log.Warnfc(ctx, "job: failed to get the completion event for job %s: %v", jobID, eventErr)
 		}
+	}
+	if event == nil && pushed != nil {
+		event, eventErr = pushed, nil
 	}
 	if ws := workerStatusOf(event); ws != "" && (j.WorkerStatus() == nil || *j.WorkerStatus() != ws) {
 		j.SetWorkerStatus(ws)

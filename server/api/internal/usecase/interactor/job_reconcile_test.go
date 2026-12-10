@@ -151,6 +151,49 @@ func TestJob_Reconcile_FinalizesWithTheEventTimestamp(t *testing.T) {
 	assert.NotNil(t, got.NotifiedAt())
 }
 
+func TestJob_ReconcileEvent_FinalizesWithThePushedEventBeforeTheStoreHasIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := runningTriggerJob(t, jobs, "https://example.com/hook")
+	finishedAt := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	live := &reconcileLiveStore{}
+	i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, &recordingNotifier{})
+
+	got, err := i.ReconcileEvent(ctx, &gateway.JobCompleteEvent{Timestamp: finishedAt, JobID: j.ID().String(), Result: "success"})
+
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusCompleted, got.Status())
+	require.NotNil(t, got.WorkerStatus())
+	assert.Equal(t, job.StatusCompleted, *got.WorkerStatus())
+	require.NotNil(t, got.CompletedAt())
+	assert.True(t, finishedAt.Equal(*got.CompletedAt()), "completedAt %v is the pushed event's finish time %v", got.CompletedAt(), finishedAt)
+}
+
+func TestJob_ReconcileEvent_PrefersTheStoredEvent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := runningTriggerJob(t, jobs, "https://example.com/hook")
+	live := &reconcileLiveStore{event: &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "failed"}}
+	i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, &recordingNotifier{})
+
+	got, err := i.ReconcileEvent(ctx, &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "success"})
+
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.False(t, live.hasEvent(), "the stored event is deleted once handled")
+}
+
+func TestJob_ReconcileEvent_RefusesAnInvalidJobID(t *testing.T) {
+	t.Parallel()
+	i := newReconcileJob(memory.NewJob(), &reconcileLiveStore{}, &reconcileBatch{}, &recordingNotifier{})
+
+	_, err := i.ReconcileEvent(context.Background(), &gateway.JobCompleteEvent{JobID: "not-a-uuid"})
+
+	require.Error(t, err)
+}
+
 func TestJob_Reconcile_IsIdempotent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

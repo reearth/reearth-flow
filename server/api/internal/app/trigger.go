@@ -18,10 +18,10 @@ import (
 )
 
 type TriggerHandler struct {
-	scheduler *schedulerAuth
+	scheduler *serviceAccountAuth
 }
 
-func NewTriggerHandler(scheduler *schedulerAuth) *TriggerHandler {
+func NewTriggerHandler(scheduler *serviceAccountAuth) *TriggerHandler {
 	return &TriggerHandler{scheduler: scheduler}
 }
 
@@ -42,7 +42,7 @@ func (h *TriggerHandler) ExecuteScheduledTrigger(c echo.Context) error {
 	ctx := c.Request().Context()
 	if err := h.scheduler.authenticate(ctx, c.Request().Header.Get(echo.HeaderAuthorization)); err != nil {
 		log.Warnfc(ctx, "[Trigger] refused execute-scheduled for trigger %s: %v", c.Param("triggerId"), err)
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": errSchedulerUnauthorized.Error()})
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "not a scheduled run"})
 	}
 
 	triggerID, err := id.TriggerIDFrom(c.Param("triggerId"))
@@ -225,7 +225,7 @@ func retryAfterSeconds(resetAt, now time.Time) int {
 	return max(1, int(math.Ceil(resetAt.Sub(now).Seconds())))
 }
 
-func SetupTriggerRoutes(e *echo.Echo, scheduler *schedulerAuth) {
+func SetupTriggerRoutes(e *echo.Echo, scheduler *serviceAccountAuth) {
 	h := NewTriggerHandler(scheduler)
 	// Trigger endpoints are public webhooks callable from any origin.
 	// ExecuteTrigger enforces its own Bearer token; ExecuteScheduledTrigger

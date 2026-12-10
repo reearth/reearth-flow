@@ -277,7 +277,7 @@ func (i *Job) failCloudRunJobNow(ctx context.Context, jobID id.JobID) {
 	lock.Lock()
 	defer lock.Unlock()
 
-	latest, err := i.reconcileLocked(ctx, jobID)
+	latest, err := i.reconcileLocked(ctx, jobID, nil)
 	if err != nil {
 		log.Errorfc(ctx, "job: failed to reconcile cloud run job %s: %v", jobID, err)
 		return

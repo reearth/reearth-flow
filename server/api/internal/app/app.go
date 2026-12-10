@@ -140,9 +140,9 @@ func initEcho(ctx context.Context, cfg *ServerConfig) *echo.Echo {
 	}
 	SetupActionRoutes(e)
 
-	SetupTriggerRoutes(e, newSchedulerAuth(cfg.Config.Scheduler_SAEmail, cfg.Config.Host))
+	SetupTriggerRoutes(e, newServiceAccountAuth(cfg.Config.Scheduler_SAEmail, cfg.Config.Host))
 	SetupJobRoutes(e)
-	SetupJobCompletePushRoute(e, newSchedulerAuth(cfg.Config.JobCompletePush_SAEmail, cfg.Config.Host))
+	SetupJobCompletePushRoute(e, cfg.Config.JobCompletePush_SAEmail, cfg.Config.Host)
 
 	serveFiles(e, cfg.Gateways.File)
 
