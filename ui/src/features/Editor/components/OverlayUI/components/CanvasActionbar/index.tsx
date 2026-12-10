@@ -45,7 +45,7 @@ const CanvasActionBar = () => {
             tooltipOffset={tooltipOffset}
             tooltipPosition="left"
             icon={<FrameCornersIcon weight="thin" size={18} />}
-            onClick={() => fitView({ duration: 400, padding: 0.5 })}
+            onClick={() => fitView({ duration: 400, padding: "16.7%" })}
           />
           <IconButton
             className="rounded-[4px]"

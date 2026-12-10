@@ -1,15 +1,17 @@
-import { useReactFlow, useStore, useStoreApi } from "@xyflow/react";
-import type { ReactFlowState } from "@xyflow/react";
+import {
+  useNodesStore,
+  useReactFlow,
+  useReactFlowStoreApi,
+} from "@xyflow/react";
+import type { NodesStore } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 
-const FIT_VIEW_PADDING = 0.5;
+const FIT_VIEW_PADDING = "16.7%";
 
 /** Fit anyway if some node never reports a size, so the switch still lands. */
 const MEASURE_TIMEOUT = 500;
 
-const allNodesMeasured = ({
-  nodeLookup,
-}: Pick<ReactFlowState, "nodeLookup">) => {
+const allNodesMeasured = ({ nodeLookup }: Pick<NodesStore, "nodeLookup">) => {
   for (const node of nodeLookup.values()) {
     if (!node.hidden && !(node.measured.width && node.measured.height)) {
       return false;
@@ -28,9 +30,9 @@ const allNodesMeasured = ({
  */
 export default (currentWorkflowId: string) => {
   const { fitView } = useReactFlow();
-  const store = useStoreApi();
+  const { nodesStore: store } = useReactFlowStoreApi();
   // Re-renders when nodes go from unmeasured to measured after a switch.
-  const measured = useStore(allNodesMeasured);
+  const measured = useNodesStore(allNodesMeasured);
   const pendingRef = useRef(false);
 
   useEffect(() => {
