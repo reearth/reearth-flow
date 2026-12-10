@@ -10,7 +10,6 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/adapter"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
-	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
 	"github.com/reearth/reearth-flow/api/pkg/project"
 	"github.com/reearth/reearthx/rerror"
@@ -122,7 +121,7 @@ func TestParameter_FetchViewableByProject(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := f.uc.FetchViewableByProject(tt.ctx, tt.project.ID())
+			got, err := f.uc.FetchViewableByProject(tt.ctx, tt.project)
 			if tt.wantErr != nil {
 				assert.ErrorIs(t, err, tt.wantErr)
 				return
@@ -133,7 +132,7 @@ func TestParameter_FetchViewableByProject(t *testing.T) {
 	}
 
 	t.Run("a withheld variable keeps its definition", func(t *testing.T) {
-		got, err := f.uc.FetchViewableByProject(f.outsider, f.public.ID())
+		got, err := f.uc.FetchViewableByProject(f.outsider, f.public)
 		require.NoError(t, err)
 		priv := (*got)[0]
 		assert.Equal(t, parameter.TypeChoice, priv.Type())
@@ -144,7 +143,7 @@ func TestParameter_FetchViewableByProject(t *testing.T) {
 	})
 
 	t.Run("the stored variable keeps its value", func(t *testing.T) {
-		_, err := f.uc.FetchViewableByProject(f.outsider, f.public.ID())
+		_, err := f.uc.FetchViewableByProject(f.outsider, f.public)
 		require.NoError(t, err)
 		stored, err := f.uc.paramRepo.FindByProject(context.Background(), f.public.ID())
 		require.NoError(t, err)
@@ -154,14 +153,14 @@ func TestParameter_FetchViewableByProject(t *testing.T) {
 	})
 
 	t.Run("no variables is an empty list", func(t *testing.T) {
-		got, err := f.uc.FetchViewableByProject(f.outsider, f.empty.ID())
+		got, err := f.uc.FetchViewableByProject(f.outsider, f.empty)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Zero(t, got.Len())
 	})
 
-	t.Run("unknown project", func(t *testing.T) {
-		_, err := f.uc.FetchViewableByProject(f.member, id.NewProjectID())
+	t.Run("no project", func(t *testing.T) {
+		_, err := f.uc.FetchViewableByProject(f.member, nil)
 		assert.True(t, errors.Is(err, rerror.ErrNotFound), err)
 	})
 }

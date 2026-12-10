@@ -291,40 +291,27 @@ func (i *Parameter) FetchByProject(ctx context.Context, pid id.ProjectID) (*para
 	return params, err
 }
 
-// FetchViewableByProject is FetchByProject for anyone who may see the project,
-// member or not. A public project can be seen outside its workspace, so its
-// private variables keep their definition but never their value, for members
-// as well, the same as a shared project. Only a private project, which only
-// members can see, keeps every value.
-func (i *Parameter) FetchViewableByProject(ctx context.Context, pid id.ProjectID) (*parameter.ParameterList, error) {
-	proj, err := i.projectRepo.FindByID(ctx, pid)
-	if err != nil {
-		return nil, err
-	}
+// FetchViewableByProject is FetchByProject for anyone who may see proj,
+// member or not; proj is checked again, so a caller may pass it as loaded. A
+// public project can be seen outside its workspace, so its private variables
+// keep their definition but never their value, for members as well, the same
+// as a shared project. Only a private project, which only members can see,
+// keeps every value.
+func (i *Parameter) FetchViewableByProject(ctx context.Context, proj *project.Project) (*parameter.ParameterList, error) {
 	if _, err := viewableProject(ctx, i.permissionChecker, proj); err != nil {
 		return nil, err
 	}
 
-	params, err := i.paramRepo.FindByProject(ctx, pid)
+	params, err := i.paramRepo.FindByProject(ctx, proj.ID())
 	if err != nil {
 		return nil, err
 	}
 	// Fail closed: withhold unless the project is known to be private.
-	withhold := proj.Visibility() != project.VisibilityPrivate
-	res := make([]*parameter.Parameter, 0, params.Len())
-	if params != nil {
-		for _, p := range *params {
-			if p == nil {
-				continue
-			}
-			if withhold && !p.Public() {
-				p = p.WithoutValue()
-			}
-			res = append(res, p)
-		}
+	l := params.WithoutPrivateValues()
+	if proj.Visibility() == project.VisibilityPrivate {
+		l = params.Compact()
 	}
-	// Non-nil even when empty, and in canvas order whatever the repo returned.
-	l := parameter.NewParameterList(res)
+	// In canvas order whatever the repo returned.
 	l.Sort()
 	return l, nil
 }

@@ -27,8 +27,8 @@ type fakeParameters struct {
 	called []id.ProjectID
 }
 
-func (f *fakeParameters) FetchViewableByProject(_ context.Context, pid id.ProjectID) (*parameter.ParameterList, error) {
-	f.called = append(f.called, pid)
+func (f *fakeParameters) FetchViewableByProject(_ context.Context, p *project.Project) (*parameter.ParameterList, error) {
+	f.called = append(f.called, p.ID())
 	return f.list, f.err
 }
 
@@ -119,14 +119,14 @@ func TestToProjectVariables(t *testing.T) {
 		DefaultValue([]string{"a", "b"}).Config(map[string]any{"choices": []any{"ignored"}}).Index(1))
 	geometry := build(parameter.New().Name("area").Type(parameter.TypeGeometry).Public(true).Index(3))
 
-	got := toProjectVariables(parameter.NewParameterList([]*parameter.Parameter{choice, nil, geometry, withheld, list}))
+	got := toProjectVariables(context.Background(), parameter.NewParameterList([]*parameter.Parameter{withheld, nil, list, choice, geometry}))
 	require.Len(t, got, 4, "nil entries are skipped")
 
 	names := make([]string, len(got))
 	for i, v := range got {
 		names[i] = v.GetName()
 	}
-	assert.Equal(t, []string{"token", "layers", "mode", "area"}, names, "in canvas order")
+	assert.Equal(t, []string{"token", "layers", "mode", "area"}, names, "in the order given")
 
 	tok := got[0]
 	assert.Equal(t, withheld.ID().String(), tok.GetId())
@@ -151,7 +151,13 @@ func TestToProjectVariables(t *testing.T) {
 	assert.Equal(t, flowv1.VariableType_VARIABLE_TYPE_UNSPECIFIED, area.GetType(), "a type callers cannot set")
 	assert.Nil(t, area.GetDefaultValue())
 
-	empty := toProjectVariables(nil)
+	unconvertible := build(parameter.New().Name("bad").Type(parameter.TypeText).Public(true).
+		DefaultValue(struct{}{}))
+	bad := toProjectVariables(context.Background(), parameter.NewParameterList([]*parameter.Parameter{unconvertible}))
+	require.Len(t, bad, 1)
+	assert.Nil(t, bad[0].GetDefaultValue(), "a value structpb cannot hold stays unset")
+
+	empty := toProjectVariables(context.Background(), nil)
 	assert.NotNil(t, empty)
 	assert.Empty(t, empty)
 }

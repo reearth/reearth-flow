@@ -6,6 +6,7 @@ import (
 
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/parameter"
+	"github.com/reearth/reearth-flow/api/pkg/project"
 )
 
 // ErrDuplicateParameterName refuses a save that would leave two of a
@@ -54,8 +55,8 @@ type Parameter interface {
 	FetchByProjects(context.Context, []id.ProjectID) (map[id.ProjectID]*parameter.ParameterList, error)
 	// FetchViewableByProject returns a project's variables to anyone who may
 	// see the project, withholding the values of a public project's private
-	// variables. A project the caller may not see is rerror.ErrNotFound.
-	FetchViewableByProject(context.Context, id.ProjectID) (*parameter.ParameterList, error)
+	// variables. A nil project or one the caller may not see is rerror.ErrNotFound.
+	FetchViewableByProject(context.Context, *project.Project) (*parameter.ParameterList, error)
 	RemoveParameter(context.Context, id.ParameterID) (id.ParameterID, error)
 	RemoveParameters(context.Context, id.ParameterIDList) (id.ParameterIDList, error)
 	UpdateParameterOrder(context.Context, UpdateParameterOrderParam) (*parameter.ParameterList, error)

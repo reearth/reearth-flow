@@ -238,11 +238,11 @@ func (s *Server) ListProjectVariables(ctx context.Context, req *flowv1.ListProje
 	if err != nil {
 		return nil, err
 	}
-	params, err := adapter.Usecases(ctx).Parameter.FetchViewableByProject(ctx, p.ID())
+	params, err := adapter.Usecases(ctx).Parameter.FetchViewableByProject(ctx, p)
 	if err != nil {
 		return nil, toStatus(ctx, err)
 	}
-	return &flowv1.ListProjectVariablesResponse{Variables: toProjectVariables(params)}, nil
+	return &flowv1.ListProjectVariablesResponse{Variables: toProjectVariables(ctx, params)}, nil
 }
 
 // findProject returns the project the caller may see, and NOT_FOUND for one
