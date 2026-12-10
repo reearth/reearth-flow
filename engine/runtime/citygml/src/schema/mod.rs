@@ -30,6 +30,12 @@ impl QName {
             local: local.into(),
         }
     }
+
+    /// Whether this names an anonymous complex type, modelled under CityGML
+    /// 3.0 as `Owner/element`, rather than a declared one.
+    pub fn is_anonymous(&self) -> bool {
+        self.local.contains('/')
+    }
 }
 
 impl fmt::Display for QName {

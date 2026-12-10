@@ -103,7 +103,7 @@ pub fn place(
 /// may give one of its own attributes such a name. So a name counts only when
 /// the schema does not type the property as something else: an ADE's
 /// `lod1HeightType` declared as a `gml:CodeType` is an attribute. A property
-/// the schema does not type keeps the name's verdict.
+/// the schema does not type, or types anonymously, keeps the name's verdict.
 pub fn is_geometry_property(
     schema: &SchemaSet,
     prefixes: &Prefixes,
@@ -118,7 +118,9 @@ pub fn is_geometry_property(
         return true;
     };
     let property = QName::new(namespace, local);
-    property_type(schema, class_element, &property).is_none_or(|ty| is_geometry_type(prefixes, ty))
+    property_type(schema, class_element, &property)
+        .filter(|ty| !ty.is_anonymous())
+        .is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
 
 /// The type `class_element` gives its property `property`, if the schema
@@ -645,6 +647,63 @@ mod tests {
             property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo")),
             None
         );
+
+        assert!(is_geometry_property(
+            &schema, &prefixes, &thing, "ade", "lod1Foo"
+        ));
+    }
+
+    /// Under 3.0 the same declaration carries a synthetic anonymous type,
+    /// which keeps the name's verdict as under 2.0.
+    #[test]
+    fn an_anonymously_typed_geometry_name_is_geometry_under_3_0() {
+        use reearth_flow_citygml::schema::AdeSource;
+
+        let ade = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:gml="http://www.opengis.net/gml/3.2"
+    xmlns:core="http://www.opengis.net/citygml/3.0"
+    xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="http://www.opengis.net/gml/3.2"
+      schemaLocation="http://schemas.opengis.net/gml/3.2.1/gml.xsd"/>
+  <xs:import namespace="http://www.opengis.net/citygml/3.0"
+      schemaLocation="http://schemas.opengis.net/citygml/3.0/core.xsd"/>
+  <xs:element name="Thing" type="ade:ThingType" substitutionGroup="core:AbstractCityObject"/>
+  <xs:complexType name="ThingType">
+    <xs:complexContent>
+      <xs:extension base="core:AbstractCityObjectType">
+        <xs:sequence>
+          <xs:element name="lod1Foo" minOccurs="0">
+            <xs:complexType>
+              <xs:sequence><xs:element ref="gml:AbstractSolid"/></xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+        );
+        let schema = SchemaSet::with_ade_from(
+            CityGmlVersion::V3,
+            &[AdeSource {
+                namespace: TEST_ADE.into(),
+                location: "gs://b/ade.xsd".into(),
+            }],
+            &|url: &str| {
+                (url == "gs://b/ade.xsd")
+                    .then(|| ade.clone().into_bytes())
+                    .ok_or_else(|| format!("unexpected read of {url}"))
+            },
+        )
+        .unwrap();
+        let prefixes =
+            Prefixes::with_ade_for(CityGmlVersion::V3, &[("ade".into(), TEST_ADE.into())]);
+        let thing = QName::new(TEST_ADE, "Thing");
+        let ty = property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo")).unwrap();
+        assert!(ty.is_anonymous(), "{ty}");
 
         assert!(is_geometry_property(
             &schema, &prefixes, &thing, "ade", "lod1Foo"
