@@ -179,7 +179,7 @@ func TestCMSRun(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, flowv1.JobStatus_JOB_STATUS_FAILED, got.GetJob().GetStatus())
 		assert.Equal(t, "The run could not be started.", got.GetJob().GetFailureReason())
-		require.Equal(t, 1, refused.count())
+		require.Eventually(t, func() bool { return refused.count() == 1 }, 10*time.Second, 50*time.Millisecond)
 		refused.mu.Lock()
 		defer refused.mu.Unlock()
 		assert.Equal(t, jobID, refused.bodies[0]["runId"])

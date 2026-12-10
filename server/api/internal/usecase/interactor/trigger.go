@@ -292,7 +292,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] Job submission failed: %v\n", err)
-		failJob(ctx, i.jobRepo, j)
+		i.failRefusedJob(ctx, j)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -578,11 +578,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] CMS job submission failed: %v\n", err)
-		failJob(ctx, i.jobRepo, j)
-		// Reconcile sends the failed job's webhook through the usual claim.
-		if _, err := i.job.Reconcile(context.WithoutCancel(ctx), j.ID()); err != nil {
-			log.Errorfc(ctx, "[Trigger] could not reconcile refused CMS job %s: %v", j.ID(), err)
-		}
+		i.failRefusedJob(ctx, j)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -837,6 +833,20 @@ func (i *Trigger) recordRefusal(ctx context.Context, t *trigger.Trigger, schedul
 	if err := i.triggerRepo.SaveLastRefusal(context.WithoutCancel(ctx), t.ID(), r); err != nil {
 		log.Errorfc(ctx, "Failed to record the refused run of trigger %s: %v", t.ID(), err)
 	}
+}
+
+// failRefusedJob fails a job Batch refused and sends its webhook in the background, through the usual claim.
+func (i *Trigger) failRefusedJob(ctx context.Context, j *job.Job) {
+	failJob(ctx, i.jobRepo, j)
+	if j.NotificationURL() == nil {
+		return
+	}
+	ctx, jid := context.WithoutCancel(ctx), j.ID()
+	go func() {
+		if _, err := i.job.Reconcile(ctx, jid); err != nil {
+			log.Errorfc(ctx, "[Trigger] could not send the webhook of refused job %s: %v", jid, err)
+		}
+	}()
 }
 
 // saveTriggeredJob saves a trigger's new job and then the trigger's last

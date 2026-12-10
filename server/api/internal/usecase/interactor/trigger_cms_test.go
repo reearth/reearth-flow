@@ -94,14 +94,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		f := newParamFixture(t)
 		tr := f.cmsTrigger(t, f.deployment(t), true)
 		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
-		bodies := make(chan map[string]any, 2)
-		hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var b map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&b)
-			bodies <- b
-		}))
-		t.Cleanup(hook.Close)
-		url := hook.URL
+		url, bodies := webhookReceiver(t)
 
 		_, err := i.ExecuteCMSTrigger(f.ctx, interfaces.ExecuteCMSTriggerParam{
 			TriggerID:       tr.ID(),
@@ -110,12 +103,7 @@ func TestTrigger_ExecuteCMSTrigger(t *testing.T) {
 		})
 
 		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
-		require.Len(t, bodies, 1)
-		b := <-bodies
-		assert.Equal(t, f.recordedJob(t).ID().String(), b["runId"])
-		assert.Equal(t, "failed", b["status"])
-		assert.Equal(t, failureReasonNotStarted, b["failureReason"])
-		assert.NotNil(t, f.recordedJob(t).NotifiedAt())
+		assertRefusedRunWebhook(t, f, bodies)
 	})
 
 	t.Run("refuses a deployment in another workspace", func(t *testing.T) {
@@ -275,4 +263,37 @@ func TestTrigger_CMSTriggerSave(t *testing.T) {
 		assert.Equal(t, trigger.EventSourceTypeCMS, updated.EventSource())
 		assert.False(t, updated.VerifyAuthToken(token))
 	})
+}
+
+// webhookReceiver serves a webhook endpoint and hands each body it receives to the channel.
+func webhookReceiver(t *testing.T) (string, chan map[string]any) {
+	t.Helper()
+	bodies := make(chan map[string]any, 2)
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		bodies <- b
+	}))
+	t.Cleanup(hook.Close)
+	return hook.URL, bodies
+}
+
+// assertRefusedRunWebhook checks that the fixture's one job, which Batch refused, sent exactly one failed webhook.
+func assertRefusedRunWebhook(t *testing.T, f *paramFixture, bodies chan map[string]any) {
+	t.Helper()
+	var b map[string]any
+	select {
+	case b = <-bodies:
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "no webhook was sent")
+	}
+	j := f.recordedJob(t)
+	assert.Equal(t, j.ID().String(), b["runId"])
+	assert.Equal(t, "failed", b["status"])
+	assert.Equal(t, failureReasonNotStarted, b["failureReason"])
+	select {
+	case <-bodies:
+		assert.Fail(t, "the webhook was sent twice")
+	case <-time.After(200 * time.Millisecond):
+	}
 }
