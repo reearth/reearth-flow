@@ -47,6 +47,43 @@ func TestTrigger_Save_FindByID(t *testing.T) {
 	assert.True(t, got.Enabled())
 }
 
+func TestTrigger_CreatedBy(t *testing.T) {
+	pool := pgtest.Connect(t)(t)
+	ctx := context.Background()
+	r := postgres.NewTrigger(pgxx.NewClient(pool))
+	wid, did := accountsid.NewWorkspaceID(), id.NewDeploymentID()
+	creator := accountsid.NewUserID()
+
+	t.Run("an update keeps the creator", func(t *testing.T) {
+		tid := id.NewTriggerID()
+		require.NoError(t, r.Save(ctx, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+			Description("d").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&creator).MustBuild()))
+
+		other := accountsid.NewUserID()
+		require.NoError(t, r.Save(ctx, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+			Description("edited").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&other).MustBuild()))
+		got, err := r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		assert.Equal(t, "edited", got.Description())
+		require.NotNil(t, got.CreatedBy())
+		assert.Equal(t, creator, *got.CreatedBy())
+
+		require.NoError(t, r.Save(ctx, newTrig(wid, did, tid)))
+		got, err = r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		require.NotNil(t, got.CreatedBy())
+		assert.Equal(t, creator, *got.CreatedBy())
+	})
+
+	t.Run("a trigger saved without a creator has none", func(t *testing.T) {
+		tid := id.NewTriggerID()
+		require.NoError(t, r.Save(ctx, newTrig(wid, did, tid)))
+		got, err := r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		assert.Nil(t, got.CreatedBy())
+	})
+}
+
 func TestTrigger_LastRefusal(t *testing.T) {
 	pool := pgtest.Connect(t)(t)
 	ctx := context.Background()

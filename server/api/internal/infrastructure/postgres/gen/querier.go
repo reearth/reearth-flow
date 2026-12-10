@@ -99,6 +99,7 @@ type Querier interface {
 	// cannot drop a star added in the meantime.
 	UpsertProject(ctx context.Context, arg UpsertProjectParams) error
 	UpsertProjectAccess(ctx context.Context, arg UpsertProjectAccessParams) error
+	// created_by is written once, at insert, so a save never changes who the token acts for.
 	UpsertTrigger(ctx context.Context, arg UpsertTriggerParams) error
 	UpsertWorkerConfig(ctx context.Context, arg UpsertWorkerConfigParams) error
 	UpsertWorkflow(ctx context.Context, arg UpsertWorkflowParams) error

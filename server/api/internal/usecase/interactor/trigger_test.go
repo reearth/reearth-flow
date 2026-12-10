@@ -123,6 +123,11 @@ func TestTrigger_Create(t *testing.T) {
 	assert.False(t, got.Enabled())
 	assert.Nil(t, got.LastTriggered())
 
+	stored, err := repo.Trigger.FindByID(ctx, got.ID())
+	require.NoError(t, err)
+	require.NotNil(t, stored.CreatedBy())
+	assert.Equal(t, mockUser.ID(), *stored.CreatedBy(), "the signed-in caller is recorded as the creator")
+
 	param.DeploymentID = id.NewDeploymentID()
 	got, _, err = i.Create(ctx, param)
 	assert.Error(t, err)

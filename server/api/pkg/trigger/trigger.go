@@ -32,6 +32,7 @@ type Trigger struct {
 	updatedAt     time.Time
 	lastTriggered *time.Time
 	lastRefusal   *Refusal
+	createdBy     *UserID
 	authTokenHash *string
 	authTokenHint *string
 	timeInterval  *TimeInterval
@@ -50,6 +51,12 @@ func (t *Trigger) ID() ID {
 
 func (t *Trigger) CreatedAt() time.Time {
 	return t.createdAt
+}
+
+// CreatedBy is nil for triggers created before it was recorded, or by a caller
+// with no user.
+func (t *Trigger) CreatedBy() *UserID {
+	return t.createdBy.CloneRef()
 }
 
 func (t *Trigger) UpdatedAt() time.Time {
