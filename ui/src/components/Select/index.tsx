@@ -43,7 +43,7 @@ const SelectScrollUpButton = React.forwardRef<
   <SelectPrimitive.ScrollUpArrow
     ref={ref}
     className={cn(
-      "absolute inset-x-0 top-0 z-10 flex cursor-default items-center justify-center bg-primary py-1",
+      "absolute inset-x-0 top-0 z-10 flex h-6 cursor-default items-center justify-center bg-primary",
       className,
     )}
     {...props}>
@@ -59,7 +59,7 @@ const SelectScrollDownButton = React.forwardRef<
   <SelectPrimitive.ScrollDownArrow
     ref={ref}
     className={cn(
-      "absolute inset-x-0 bottom-0 z-10 flex cursor-default items-center justify-center bg-primary py-1",
+      "absolute inset-x-0 bottom-0 z-10 flex h-6 cursor-default items-center justify-center bg-primary",
       className,
     )}
     {...props}>
@@ -105,7 +105,7 @@ const SelectContent = React.forwardRef<
           )}
           {...props}>
           <SelectScrollUpButton />
-          <SelectPrimitive.List className="min-h-0 w-full min-w-[var(--anchor-width)] flex-1 overflow-x-hidden overflow-y-auto p-1">
+          <SelectPrimitive.List className="min-h-0 w-full min-w-[var(--anchor-width)] flex-1 scroll-py-6 overflow-x-hidden overflow-y-auto p-1">
             {children}
           </SelectPrimitive.List>
           <SelectScrollDownButton />
