@@ -139,7 +139,7 @@ workflows:
         - 'actions/upload-artifact@v4.6.2'
         - 'goreleaser/goreleaser-action@v6.3.0'
         - 'ncipollo/release-action@v1.16.0'
-        - 'reearth/changelog-action@86cb9d7a3727f3cb6afe36a1536fad61e9775287'
+        - 'reearth/changelog-action@cd9d00f467a683c3c9996c1574cfa42d60968dc5'
         - 'step-security/harden-runner@v2.16.1'
     '.github/workflows/stage.yml':
         - 'actions/checkout@v5.0.0'
@@ -360,9 +360,9 @@ dependencies:
         commit: 'sha1-9200e69727eb73eb060652b19946b8a2fdfb654b'
         owner_id: 78837781
         repo_id: 948925260
-    'reearth/changelog-action@86cb9d7a3727f3cb6afe36a1536fad61e9775287':
+    'reearth/changelog-action@cd9d00f467a683c3c9996c1574cfa42d60968dc5':
         ref: 'main'
-        commit: 'sha1-86cb9d7a3727f3cb6afe36a1536fad61e9775287'
+        commit: 'sha1-cd9d00f467a683c3c9996c1574cfa42d60968dc5'
         owner_id: 78837781
         repo_id: 501131561
     'step-security/changed-files@v45.0.1':
