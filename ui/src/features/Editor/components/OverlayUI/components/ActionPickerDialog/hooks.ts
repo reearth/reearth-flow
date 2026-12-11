@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDoubleClick } from "@flow/hooks";
 import { useAction } from "@flow/lib/fetch";
+import { useFuzzySearch } from "@flow/lib/fuzzySearch";
+import type { FuzzySearchKeys } from "@flow/lib/fuzzySearch";
 import { useT } from "@flow/lib/i18n";
 import i18n from "@flow/lib/i18n/i18n";
 import { buildNewCanvasNode } from "@flow/lib/reactFlow";
-import type { ActionNodeType, Edge, Node } from "@flow/types";
+import type { Action, ActionNodeType, Edge, Node } from "@flow/types";
 import { generateUUID } from "@flow/utils";
 import { getRandomNumberInRange } from "@flow/utils/getRandomNumberInRange";
 
@@ -15,6 +17,8 @@ type CategoryFiltering = string;
 type TagFiltering = string;
 
 const ACTION_TYPE_ORDER: ActionNodeType[] = ["reader", "transformer", "writer"];
+
+const ACTION_SEARCH_KEYS: FuzzySearchKeys<Action> = ["name"];
 
 export default ({
   openedActionType,
@@ -124,24 +128,17 @@ export default ({
   const filterConfig = useMemo(
     () => ({
       isMainWorkflow,
-      searchTerm,
       types: currentActionByTypes.length
         ? currentActionByTypes
         : ACTION_TYPE_ORDER,
       categories: currentCategories.length ? currentCategories : undefined,
       tags: currentTags.length ? currentTags : undefined,
     }),
-    [
-      isMainWorkflow,
-      searchTerm,
-      currentActionByTypes,
-      currentCategories,
-      currentTags,
-    ],
+    [isMainWorkflow, currentActionByTypes, currentCategories, currentTags],
   );
   const { actions: segregatedActions } = useGetActionsSegregated(filterConfig);
 
-  const actionsList = useMemo(() => {
+  const filteredActions = useMemo(() => {
     if (currentActionByTypes.length) {
       return currentActionByTypes.flatMap(
         (type) => segregatedActions?.byType[type] ?? [],
@@ -151,6 +148,26 @@ export default ({
       (a) => a ?? [],
     );
   }, [currentActionByTypes, segregatedActions]);
+
+  // Names match fuzzily; descriptions only match exactly, after the name matches.
+  const nameMatches = useFuzzySearch(
+    filteredActions,
+    searchTerm,
+    ACTION_SEARCH_KEYS,
+  );
+
+  const actionsList = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return nameMatches;
+
+    const nameMatchNames = new Set(nameMatches.map((action) => action.name));
+    const descriptionMatches = filteredActions.filter(
+      (action) =>
+        !nameMatchNames.has(action.name) &&
+        action.description.toLowerCase().includes(q),
+    );
+    return [...nameMatches, ...descriptionMatches];
+  }, [searchTerm, filteredActions, nameMatches]);
 
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [selected, setSelected] = useState<string | undefined>();
