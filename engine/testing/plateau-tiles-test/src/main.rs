@@ -127,61 +127,55 @@ fn direct_inputs(test_path: &Path, zip_stem: &str) -> HashMap<&'static str, Path
     inputs
 }
 
+/// Testcases run when no testcase is named, as paths under `testing/data/testcases`.
+/// A `*` segment matches any directory name; a testcase is a directory holding a `profile.toml`.
 #[cfg(not(feature = "new-geometry"))]
 const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau4/01-bldg/fld",
-    "data-convert/plateau4/01-bldg/tako-machi",
-    "data-convert/plateau4/01-bldg/ogasawara-mura",
-    "data-convert/plateau4/01-bldg/ward",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/wwy",
-    "data-convert/plateau4/03-frn-veg/curvemembers",
-    "data-convert/plateau4/03-frn-veg/frn",
-    "data-convert/plateau4/03-frn-veg/veg",
-    "data-convert/plateau4/04-luse-lsld/luse",
-    "data-convert/plateau4/04-luse-lsld/lsld",
-    "data-convert/plateau4/05-fld/fld",
-    "data-convert/plateau4/05-fld/tnm",
-    "data-convert/plateau4/05-fld/htd",
-    "data-convert/plateau4/05-fld/ifld",
-    "data-convert/plateau4/05-fld/rfld",
-    "data-convert/plateau4/06-area-urf/urf",
-    "data-convert/plateau4/06-area-urf/nested",
-    "data-convert/plateau4/06-area-urf/area",
-    "data-convert/plateau4/07-brid-tun-cons/brid",
-    "data-convert/plateau4/07-brid-tun-cons/brid_dm_geometric_attributes",
-    "data-convert/plateau4/07-brid-tun-cons/tun",
-    "data-convert/plateau4/07-brid-tun-cons/cons",
-    "data-convert/plateau4/08-ubld/ubld",
-    "data-convert/plateau4/09-unf/frn_lod3",
-    "data-convert/plateau4/09-unf/unf",
-    "data-convert/plateau4/10-wtr/wtr",
-    "data-convert/plateau4/11-gen/mvt",
+    "data-convert/plateau4/*/*",
     "examples/citygml-roundtrip/tun",
 ];
 
 #[cfg(feature = "new-geometry")]
-const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau6/01-bldg/ward",
-    "data-convert/plateau6/01-bldg/osaka-ward",
-    "data-convert/plateau6/01-bldg/fld",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau6/03-frn-veg/frn",
-    "data-convert/plateau6/03-frn-veg/veg",
-    "data-convert/plateau6/04-luse-lsld/luse",
-    "data-convert/plateau6/04-luse-lsld/lsld",
-    "data-convert/plateau6/05-fld/fld",
-    "data-convert/plateau6/05-fld/htd",
-    "data-convert/plateau6/06-area-urf/area",
-    "data-convert/plateau6/06-area-urf/nested",
-];
+const DEFAULT_TESTS: &[&str] = &["data-convert/plateau6/*/*"];
+
+/// Expands `DEFAULT_TESTS` into sorted testcase names. Panics when a directory cannot be listed or
+/// a pattern matches no testcase, so a broken checkout or mistyped path fails the run.
+fn default_testcases(testcases_dir: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    for pattern in DEFAULT_TESTS {
+        let mut dirs = vec![PathBuf::new()];
+        for segment in pattern.split('/') {
+            dirs = dirs
+                .into_iter()
+                .flat_map(|dir| {
+                    if segment != "*" {
+                        return vec![dir.join(segment)];
+                    }
+                    let path = testcases_dir.join(&dir);
+                    fs::read_dir(&path)
+                        .unwrap_or_else(|e| panic!("cannot list {}: {e}", path.display()))
+                        .map(|e| {
+                            e.unwrap_or_else(|e| {
+                                panic!("cannot read an entry of {}: {e}", path.display())
+                            })
+                        })
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| dir.join(e.file_name()))
+                        .collect()
+                })
+                .collect();
+        }
+        let mut matched: Vec<String> = dirs
+            .into_iter()
+            .filter(|dir| testcases_dir.join(dir).join("profile.toml").is_file())
+            .map(|dir| dir.to_string_lossy().to_string())
+            .collect();
+        assert!(!matched.is_empty(), "{pattern} matches no testcase");
+        matched.sort();
+        names.extend(matched);
+    }
+    names
+}
 
 fn run_test<F>(test_name: &str, relative_path: &std::path::Display, test_fn: F)
 where
@@ -557,9 +551,10 @@ fn main() {
             .map(|n| n.max(1)) // 0 would panic rayon::ThreadPoolBuilder::num_threads
             .unwrap_or_else(|| (num_cpus::get() / 2).clamp(1, 4));
 
+        let testcases = default_testcases(&testcases_dir);
         eprintln!(
             "Running {} testcases with concurrency={}",
-            DEFAULT_TESTS.len(),
+            testcases.len(),
             concurrency
         );
 
@@ -574,14 +569,14 @@ fn main() {
         // had a chance to run (and after their isolated state is cleaned up).
         let failures: Vec<String> = pool.install(|| {
             use rayon::prelude::*;
-            DEFAULT_TESTS
+            testcases
                 .par_iter()
                 .filter_map(|name| {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         run_testcase(&testcases_dir, &results_dir, name, "re");
                     }));
                     if result.is_err() {
-                        Some((*name).to_string())
+                        Some(name.clone())
                     } else {
                         None
                     }
