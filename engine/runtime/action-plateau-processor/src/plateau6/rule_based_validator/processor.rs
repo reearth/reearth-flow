@@ -55,8 +55,6 @@ enum Error {
         #[source]
         source: std::str::Utf8Error,
     },
-    #[error("failed to parse the city GML: {0}")]
-    CityGmlParse(#[source] Box<fastxml::Error>),
     #[error(transparent)]
     Rule(#[from] rule::Error),
 }
@@ -180,7 +178,7 @@ impl Processor for RuleBasedValidator {
                 fw.send(ctx.new_with_feature_and_port(feature, FEATURES_PORT.clone()));
             }
             Err(e) if e.is_rejection() => {
-                tracing::warn!(error = %e, "RuleBasedValidator: rejected the input feature");
+                tracing::debug!(error = %e, "RuleBasedValidator: rejected the input feature");
                 fw.send(ctx.new_with_feature_and_port(ctx.feature.clone(), REJECTED_PORT.clone()));
             }
             Err(e) => {
@@ -327,7 +325,15 @@ impl RuleBasedValidator {
         if let Some(e) = rule_error {
             return Err(e.into());
         }
-        parsed.map_err(|e| Error::CityGmlParse(Box::new(e)))?;
+        // A document that is not well-formed is reported as L01 upstream; the
+        // violations before the stop are kept, as the domain-of-definition
+        // check keeps its findings.
+        if let Err(e) = parsed {
+            tracing::debug!(
+                error = ?e,
+                "RuleBasedValidator: stopped checking the city GML; the violations before the stop are kept"
+            );
+        }
         Ok(violations)
     }
 
@@ -448,17 +454,30 @@ mod tests {
     }
 
     #[test]
-    // A file that cannot be read or is not well-formed goes to `rejected`
-    // without violations.
+    // A file that cannot be read goes to `rejected` without violations.
     fn test_rejected() -> Result<(), BoxedError> {
-        let malformed = city_model(&member("<b:Building></b:BuildingPart>"));
-        for content in [None, Some(malformed.as_str())] {
-            let outputs = run(simple_rule(), content)?;
-            let ports: Vec<_> = outputs.iter().map(|(port, _)| port.as_str()).collect();
-            assert_eq!(ports, vec!["rejected"]);
-            assert_eq!(outputs[0].1["name"], json!("f1.gml"));
-            assert!(outputs[0].1.get("ruleViolations").is_none());
-        }
+        let outputs = run(simple_rule(), None)?;
+        let ports: Vec<_> = outputs.iter().map(|(port, _)| port.as_str()).collect();
+        assert_eq!(ports, vec!["rejected"]);
+        assert_eq!(outputs[0].1["name"], json!("f1.gml"));
+        assert!(outputs[0].1.get("ruleViolations").is_none());
+        Ok(())
+    }
+
+    #[test]
+    // A file that is not well-formed keeps the violations before the stop.
+    fn test_not_well_formed() -> Result<(), BoxedError> {
+        let content = city_model(
+            &[
+                building("bldg1", ""),
+                member("<b:Building></b:BuildingPart>"),
+            ]
+            .concat(),
+        );
+        let outputs = run(simple_rule(), Some(&content))?;
+        let ports: Vec<_> = outputs.iter().map(|(port, _)| port.as_str()).collect();
+        assert_eq!(ports, vec!["violations", "features"]);
+        assert_eq!(rule_violations(&outputs), json!({"R": 1}));
         Ok(())
     }
 

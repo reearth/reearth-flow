@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+use pretty_assertions::assert_eq;
+
 use reearth_flow_runtime::errors::BoxedError;
 use reearth_flow_runtime::event::EventHub;
 use reearth_flow_runtime::forwarder::{NoopChannelForwarder, ProcessorChannelForwarder};
