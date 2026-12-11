@@ -26,6 +26,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
+	"google.golang.org/api/idtoken"
 )
 
 func Start(debug bool, version string) {
@@ -168,7 +169,9 @@ type ServerConfig struct {
 	AccountGateways   *accountgateway.Container // TODO: Remove this field once the migration is complete.
 	AccountGQLClient  *gqlclient.Client
 	HealthChecker     *HealthChecker
-	Debug             bool
+	// IDTokenValidator checks the Google-signed ID tokens of Cloud Scheduler and Pub/Sub push calls; nil means idtoken.Validate.
+	IDTokenValidator func(ctx context.Context, token, audience string) (*idtoken.Payload, error)
+	Debug            bool
 }
 
 func NewServer(ctx context.Context, cfg *ServerConfig) *WebServer {

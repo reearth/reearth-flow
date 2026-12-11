@@ -14,14 +14,14 @@ import (
 )
 
 const (
-	testSchedulerSA       = "reearth-flow-scheduler@project.iam.gserviceaccount.com"
-	testSchedulerAudience = "https://api.flow.example.com"
+	testServiceAccount = "reearth-flow-scheduler@project.iam.gserviceaccount.com"
+	testAudience       = "https://api.flow.example.com"
 )
 
-// testSchedulerAuth accepts the token "good" for claims, as idtoken.Validate
+// testServiceAccountAuth accepts the token "good" for claims, as idtoken.Validate
 // would for a valid token, and records the audience it was asked to check.
-func testSchedulerAuth(claims map[string]any, gotAudience *string) *schedulerAuth {
-	a := newSchedulerAuth(testSchedulerSA, testSchedulerAudience)
+func testServiceAccountAuth(claims map[string]any, gotAudience *string) *serviceAccountAuth {
+	a := newServiceAccountAuth(testServiceAccount, testAudience, nil)
 	a.validate = func(_ context.Context, token, audience string) (*idtoken.Payload, error) {
 		if gotAudience != nil {
 			*gotAudience = audience
@@ -34,47 +34,47 @@ func testSchedulerAuth(claims map[string]any, gotAudience *string) *schedulerAut
 	return a
 }
 
-func schedulerClaims(email string, verified bool) map[string]any {
+func serviceAccountClaims(email string, verified bool) map[string]any {
 	return map[string]any{"email": email, "email_verified": verified}
 }
 
-func TestSchedulerAuth(t *testing.T) {
+func TestServiceAccountAuth(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("a token for the scheduler service account is accepted", func(t *testing.T) {
 		t.Parallel()
 		var audience string
-		a := testSchedulerAuth(schedulerClaims(testSchedulerSA, true), &audience)
+		a := testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), &audience)
 
 		require.NoError(t, a.authenticate(ctx, "Bearer good"))
-		assert.Equal(t, testSchedulerAudience, audience, "the token's audience is checked against Host")
+		assert.Equal(t, testAudience, audience, "the token's audience is checked against Host")
 	})
 
 	for name, tc := range map[string]struct {
-		auth          *schedulerAuth
+		auth          *serviceAccountAuth
 		authorization string
 	}{
-		"no Authorization header":      {testSchedulerAuth(schedulerClaims(testSchedulerSA, true), nil), ""},
-		"not a bearer token":           {testSchedulerAuth(schedulerClaims(testSchedulerSA, true), nil), "Basic good"},
-		"empty bearer token":           {testSchedulerAuth(schedulerClaims(testSchedulerSA, true), nil), "Bearer "},
-		"a token that does not verify": {testSchedulerAuth(schedulerClaims(testSchedulerSA, true), nil), "Bearer forged"},
-		"another service account":      {testSchedulerAuth(schedulerClaims("someone-else@project.iam.gserviceaccount.com", true), nil), "Bearer good"},
-		"an unverified email":          {testSchedulerAuth(schedulerClaims(testSchedulerSA, false), nil), "Bearer good"},
-		"a token with no email":        {testSchedulerAuth(map[string]any{}, nil), "Bearer good"},
+		"no Authorization header":      {testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), nil), ""},
+		"not a bearer token":           {testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), nil), "Basic good"},
+		"empty bearer token":           {testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), nil), "Bearer "},
+		"a token that does not verify": {testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), nil), "Bearer forged"},
+		"another service account":      {testServiceAccountAuth(serviceAccountClaims("someone-else@project.iam.gserviceaccount.com", true), nil), "Bearer good"},
+		"an unverified email":          {testServiceAccountAuth(serviceAccountClaims(testServiceAccount, false), nil), "Bearer good"},
+		"a token with no email":        {testServiceAccountAuth(map[string]any{}, nil), "Bearer good"},
 		"no service account configured": {
-			func() *schedulerAuth {
-				a := testSchedulerAuth(schedulerClaims("", true), nil)
+			func() *serviceAccountAuth {
+				a := testServiceAccountAuth(serviceAccountClaims("", true), nil)
 				a.serviceAccount = ""
 				return a
 			}(),
 			"Bearer good",
 		},
-		"no scheduler auth at all": {nil, "Bearer good"},
+		"no auth at all": {nil, "Bearer good"},
 	} {
 		t.Run(name+" is refused", func(t *testing.T) {
 			t.Parallel()
-			assert.ErrorIs(t, tc.auth.authenticate(ctx, tc.authorization), errSchedulerUnauthorized)
+			assert.ErrorIs(t, tc.auth.authenticate(ctx, tc.authorization), errServiceAccountUnauthorized)
 		})
 	}
 }
@@ -82,7 +82,7 @@ func TestSchedulerAuth(t *testing.T) {
 func TestExecuteScheduledTrigger_RefusesCallersOtherThanTheScheduler(t *testing.T) {
 	t.Parallel()
 	e := echo.New()
-	SetupTriggerRoutes(e, testSchedulerAuth(schedulerClaims(testSchedulerSA, true), nil))
+	SetupTriggerRoutes(e, testServiceAccountAuth(serviceAccountClaims(testServiceAccount, true), nil))
 
 	for name, authorization := range map[string]string{
 		"no token":     "",

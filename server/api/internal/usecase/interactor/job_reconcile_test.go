@@ -151,6 +151,49 @@ func TestJob_Reconcile_FinalizesWithTheEventTimestamp(t *testing.T) {
 	assert.NotNil(t, got.NotifiedAt())
 }
 
+func TestJob_ReconcileEvent_FinalizesWithThePushedEventBeforeTheStoreHasIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := runningTriggerJob(t, jobs, "https://example.com/hook")
+	finishedAt := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	live := &reconcileLiveStore{}
+	i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, &recordingNotifier{})
+
+	got, err := i.ReconcileEvent(ctx, &gateway.JobCompleteEvent{Timestamp: finishedAt, JobID: j.ID().String(), Result: "success"})
+
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusCompleted, got.Status())
+	require.NotNil(t, got.WorkerStatus())
+	assert.Equal(t, job.StatusCompleted, *got.WorkerStatus())
+	require.NotNil(t, got.CompletedAt())
+	assert.True(t, finishedAt.Equal(*got.CompletedAt()), "completedAt %v is the pushed event's finish time %v", got.CompletedAt(), finishedAt)
+}
+
+func TestJob_ReconcileEvent_PrefersTheStoredEvent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := runningTriggerJob(t, jobs, "https://example.com/hook")
+	live := &reconcileLiveStore{event: &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "failed"}}
+	i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, &recordingNotifier{})
+
+	got, err := i.ReconcileEvent(ctx, &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "success"})
+
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.False(t, live.hasEvent(), "the stored event is deleted once handled")
+}
+
+func TestJob_ReconcileEvent_RefusesAnInvalidJobID(t *testing.T) {
+	t.Parallel()
+	i := newReconcileJob(memory.NewJob(), &reconcileLiveStore{}, &reconcileBatch{}, &recordingNotifier{})
+
+	_, err := i.ReconcileEvent(context.Background(), &gateway.JobCompleteEvent{JobID: "not-a-uuid"})
+
+	require.Error(t, err)
+}
+
 func TestJob_Reconcile_IsIdempotent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -452,6 +495,60 @@ func TestJob_Reconcile_RetriesDiagnosticsForAFinishedJob(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, diagRepo.saveCalls)
 	assert.False(t, live.hasEvent(), "the event is deleted once diagnostics are saved")
+}
+
+// finishedFixtureJob is the failed job the completion event fixture reports on.
+func finishedFixtureJob(t *testing.T, jobs repo.Job, event gateway.JobCompleteEvent) *job.Job {
+	t.Helper()
+	failed := job.StatusFailed
+	completedAt := event.Timestamp.Add(time.Minute)
+	j := job.New().ID(id.MustJobID(event.JobID)).Workspace(accountsid.NewWorkspaceID()).
+		Status(job.StatusFailed).WorkerStatus(&failed).StartedAt(completedAt.Add(-time.Hour)).
+		CompletedAt(&completedAt).MustBuild()
+	require.NoError(t, jobs.Save(context.Background(), j))
+	return j
+}
+
+func TestJob_ReconcileEvent_SavesPushedDiagnosticsForAFinishedJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	j := finishedFixtureJob(t, jobs, event)
+	diagRepo := &mockDiagnosticsRepo{}
+	n := &recordingNotifier{}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, n)
+	i.nodeDiagnosticsRepo = diagRepo
+
+	got, err := i.ReconcileEvent(ctx, &event)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, diagRepo.saveCalls)
+	assert.Equal(t, j.ID(), diagRepo.lastJobID)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.True(t, j.CompletedAt().Equal(*got.CompletedAt()), "the finish time is kept")
+	assert.Zero(t, n.count())
+}
+
+func TestJob_ReconcileEvent_PrefersTheStoredEventForAFinishedJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	finishedFixtureJob(t, jobs, event)
+	stored := event
+	stored.WorkflowID = "stored-workflow"
+	live := &reconcileLiveStore{event: &stored}
+	diagRepo := &mockDiagnosticsRepo{}
+	i := newReconcileJob(jobs, live, nil, &recordingNotifier{})
+	i.nodeDiagnosticsRepo = diagRepo
+
+	_, err := i.ReconcileEvent(ctx, &event)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, diagRepo.saveCalls)
+	assert.Equal(t, "stored-workflow", diagRepo.lastWorkflowID)
+	assert.False(t, live.hasEvent(), "the stored event is deleted once its diagnostics are saved")
 }
 
 func TestJob_Reconcile_RetriesArtifactsBeforeTheWebhook(t *testing.T) {

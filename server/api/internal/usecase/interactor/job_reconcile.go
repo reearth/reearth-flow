@@ -17,18 +17,31 @@ func (i *Job) Reconcile(ctx context.Context, jobID id.JobID) (*job.Job, error) {
 	lock.Lock()
 	defer lock.Unlock()
 
-	return i.reconcileLocked(ctx, jobID)
+	return i.reconcileLocked(ctx, jobID, nil)
 }
 
-// reconcileLocked is Reconcile for a caller that holds the job's lock.
-func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID) (*job.Job, error) {
+// ReconcileEvent is Reconcile that uses event when the live store does not hold the job's completion event yet.
+func (i *Job) ReconcileEvent(ctx context.Context, event *gateway.JobCompleteEvent) (*job.Job, error) {
+	jobID, err := id.JobIDFrom(event.JobID)
+	if err != nil {
+		return nil, err
+	}
+	lock := i.getJobLock(jobID.String())
+	lock.Lock()
+	defer lock.Unlock()
+
+	return i.reconcileLocked(ctx, jobID, event)
+}
+
+// reconcileLocked is Reconcile for a caller that holds the job's lock; pushed stands in for a completion event the store lacks.
+func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gateway.JobCompleteEvent) (*job.Job, error) {
 	j, err := i.jobRepo.FindByID(ctx, jobID)
 	if err != nil {
 		return nil, err
 	}
 	if j.Status().IsTerminal() {
 		// Another call, possibly on another instance, finished it.
-		i.catchUpFinished(ctx, j)
+		i.catchUpFinished(ctx, j, pushed)
 		i.subscriptions.Notify(jobID.String(), j.Status())
 		return j, nil
 	}
@@ -54,6 +67,9 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID) (*job.Job, er
 		if eventErr != nil {
 			log.Warnfc(ctx, "job: failed to get the completion event for job %s: %v", jobID, eventErr)
 		}
+	}
+	if event == nil && pushed != nil {
+		event, eventErr = pushed, nil
 	}
 	if ws := workerStatusOf(event); ws != "" && (j.WorkerStatus() == nil || *j.WorkerStatus() != ws) {
 		j.SetWorkerStatus(ws)
@@ -136,15 +152,24 @@ func (i *Job) finalize(ctx context.Context, j *job.Job, event *gateway.JobComple
 }
 
 // catchUpFinished retries what finishing a job left undone: diagnostics, artifact listing and the webhook.
-func (i *Job) catchUpFinished(ctx context.Context, j *job.Job) {
+// Diagnostics come from the stored completion event, or from pushed when the store has none.
+func (i *Job) catchUpFinished(ctx context.Context, j *job.Job, pushed *gateway.JobCompleteEvent) {
+	var stored *gateway.JobCompleteEvent
 	if i.redis != nil {
-		event, err := i.redis.GetJobCompleteEvent(ctx, j.ID())
-		if err != nil {
+		var err error
+		if stored, err = i.redis.GetJobCompleteEvent(ctx, j.ID()); err != nil {
 			log.Warnfc(ctx, "job: failed to get the completion event for finished job %s: %v", j.ID(), err)
-		} else if event != nil {
-			if err := i.persistTerminalDiagnostics(ctx, j.ID(), event); err != nil {
-				log.Warnfc(ctx, "job: failed to persist terminal diagnostics for job %s: %v", j.ID(), err)
-			} else if err := i.redis.DeleteJobCompleteEvent(ctx, j.ID()); err != nil {
+		}
+	}
+	event := stored
+	if event == nil {
+		event = pushed
+	}
+	if event != nil {
+		if err := i.persistTerminalDiagnostics(ctx, j.ID(), event); err != nil {
+			log.Warnfc(ctx, "job: failed to persist terminal diagnostics for job %s: %v", j.ID(), err)
+		} else if stored != nil {
+			if err := i.redis.DeleteJobCompleteEvent(ctx, j.ID()); err != nil {
 				log.Warnfc(ctx, "job: failed to delete the completion event for job %s: %v", j.ID(), err)
 			}
 		}
