@@ -17,10 +17,7 @@ export const useAction = (lang: string) => {
     useGetActionsSegregatedFetch,
   } = useFetch();
 
-  const useGetActions = (filter?: {
-    isMainWorkflow: boolean;
-    searchTerm?: string;
-  }): GetActions => {
+  const useGetActions = (filter?: { isMainWorkflow: boolean }): GetActions => {
     const { data, ...rest } = useGetActionsFetch(lang);
 
     const filteredData = useMemo(() => {
@@ -44,7 +41,6 @@ export const useAction = (lang: string) => {
 
   const useGetActionsSegregated = (filter?: {
     isMainWorkflow: boolean;
-    searchTerm?: string;
     types?: string[];
     categories?: string[];
     tags?: string[];
@@ -58,9 +54,7 @@ export const useAction = (lang: string) => {
       let result = { ...data };
 
       const hasActiveFilter =
-        !!filter?.searchTerm ||
-        !!filter?.categories?.length ||
-        !!filter?.types?.length;
+        !!filter?.categories?.length || !!filter?.types?.length;
 
       result = {
         byCategory: filterActionsByPredicate(
@@ -109,7 +103,6 @@ const combinedFilter = (
   action: Action,
   filter?: {
     isMainWorkflow: boolean;
-    searchTerm?: string;
     types?: string[];
     categories?: string[];
     tags?: string[];
@@ -152,10 +145,6 @@ const combinedFilter = (
     }
   }
 
-  if (filter?.searchTerm) {
-    return filterBySearchTerm(action, filter.searchTerm);
-  }
-
   return true;
 };
 
@@ -163,7 +152,6 @@ const filterActions = (
   actions: Action[],
   filter?: {
     isMainWorkflow: boolean;
-    searchTerm?: string;
   },
 ) => {
   if (actions.length < 1) return [];
@@ -194,14 +182,3 @@ const filterActionsByPredicate = (
       [],
     ),
   );
-
-const filterBySearchTerm = (action: Action, searchTerm?: string) => {
-  return Object.values(action).some((value) => {
-    const strValue = Array.isArray(value)
-      ? value.join(" ")
-      : typeof value === "string"
-        ? value
-        : String(value);
-    return strValue.toLowerCase().includes(searchTerm?.toLowerCase() ?? "");
-  });
-};

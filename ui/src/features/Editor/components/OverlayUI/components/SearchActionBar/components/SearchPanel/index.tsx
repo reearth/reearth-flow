@@ -49,14 +49,14 @@ const SearchPanel = ({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
   const {
-    filteredNodes,
+    searchResults,
     selectedNodeId,
     searchTerm,
     currentActionTypeFilter,
     currentWorkflowFilter,
     actionTypes,
     workflows,
-    nodeSearchOptions,
+    keepAllRows,
     setSearchTerm,
     setCurrentActionTypeFilter,
     setCurrentWorkflowFilter,
@@ -153,10 +153,10 @@ const SearchPanel = ({
   ];
 
   const selectedRowIndex = useMemo(() => {
-    if (!selectedNodeId || !filteredNodes) return -1;
+    if (!selectedNodeId) return -1;
 
-    return filteredNodes.findIndex((row: any) => row.id === selectedNodeId);
-  }, [selectedNodeId, filteredNodes]);
+    return searchResults.findIndex((row) => row.id === selectedNodeId);
+  }, [selectedNodeId, searchResults]);
 
   // Focus search input when panel opens
   useEffect(() => {
@@ -214,12 +214,12 @@ const SearchPanel = ({
         <div className="flex min-h-0 flex-1 flex-col">
           <VirtualizedTable
             columns={searchNodeColumns}
-            data={filteredNodes}
+            data={searchResults}
             searchTerm={searchTerm}
             selectedRowIndex={selectedRowIndex}
             onRowClick={handleRowClick}
             onRowDoubleClick={handleRowDoubleClick}
-            customGlobalFilterFn={nodeSearchOptions}
+            customGlobalFilterFn={keepAllRows}
           />
         </div>
       </div>
