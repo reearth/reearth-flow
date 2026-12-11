@@ -3,7 +3,7 @@ use std::io::Write;
 
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
-use reearth_flow_citygml::schema::{ClassModel, QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet};
 use reearth_flow_types::material::X3DMaterial;
 
 // The seam is geometry-neutral and shared; only the `posList` formatter is
@@ -25,8 +25,6 @@ use crate::errors::SinkError;
 /// Written when the source recorded no theme name; the theme PLATEAU's textured
 /// models use.
 const FALLBACK_THEME: &str = "rgbTexture";
-
-const GML: &str = "http://www.opengis.net/gml";
 
 /// Collected per-surface appearance info, built while writing geometry.
 struct SurfaceAppearance {
@@ -51,6 +49,10 @@ pub struct WriteOutcome {
     /// it because a `gml:Triangle` patch cannot be a texture target, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub tin_appearance_dropped: BTreeMap<usize, usize>,
+    /// Appearances, terrain objects and `core:pointCloud` properties left out
+    /// of a CityGML 3.0 document, which this writer does not write in 3.0 yet,
+    /// per [`ObjectNode::source`]. A source with none has no entry.
+    pub not_yet_written_in_3_0: BTreeMap<usize, usize>,
 }
 
 /// The state one [`CityGmlXmlWriter::write_object_tree`] call threads through
@@ -78,68 +80,14 @@ impl TreeWrite<'_, '_> {
     }
 }
 
-/// Shared with `classes`, which resolves feature types against these prefixes.
-pub(super) const CITYGML_2_NAMESPACES: &[(&str, &str)] = &[
-    ("xmlns:core", "http://www.opengis.net/citygml/2.0"),
-    ("xmlns:gml", "http://www.opengis.net/gml"),
-    ("xmlns:bldg", "http://www.opengis.net/citygml/building/2.0"),
-    (
-        "xmlns:tran",
-        "http://www.opengis.net/citygml/transportation/2.0",
-    ),
-    ("xmlns:brid", "http://www.opengis.net/citygml/bridge/2.0"),
-    ("xmlns:tun", "http://www.opengis.net/citygml/tunnel/2.0"),
-    ("xmlns:wtr", "http://www.opengis.net/citygml/waterbody/2.0"),
-    ("xmlns:luse", "http://www.opengis.net/citygml/landuse/2.0"),
-    ("xmlns:veg", "http://www.opengis.net/citygml/vegetation/2.0"),
-    (
-        "xmlns:frn",
-        "http://www.opengis.net/citygml/cityfurniture/2.0",
-    ),
-    ("xmlns:dem", "http://www.opengis.net/citygml/relief/2.0"),
-    ("xmlns:gen", "http://www.opengis.net/citygml/generics/2.0"),
-    ("xmlns:app", "http://www.opengis.net/citygml/appearance/2.0"),
-    ("xmlns:xlink", "http://www.w3.org/1999/xlink"),
-    ("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance"),
-];
-
-/// Paired namespace and schema URLs, in the `http://` spelling PLATEAU's own
-/// documents use. Lets the `XML Validator` action resolve our output.
-const CITYGML_2_SCHEMA_LOCATION: &str = concat!(
-    "http://www.opengis.net/gml http://schemas.opengis.net/gml/3.1.1/base/gml.xsd ",
-    "http://www.opengis.net/citygml/2.0 ",
-    "http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd ",
-    "http://www.opengis.net/citygml/building/2.0 ",
-    "http://schemas.opengis.net/citygml/building/2.0/building.xsd ",
-    "http://www.opengis.net/citygml/transportation/2.0 ",
-    "http://schemas.opengis.net/citygml/transportation/2.0/transportation.xsd ",
-    "http://www.opengis.net/citygml/bridge/2.0 ",
-    "http://schemas.opengis.net/citygml/bridge/2.0/bridge.xsd ",
-    "http://www.opengis.net/citygml/tunnel/2.0 ",
-    "http://schemas.opengis.net/citygml/tunnel/2.0/tunnel.xsd ",
-    "http://www.opengis.net/citygml/waterbody/2.0 ",
-    "http://schemas.opengis.net/citygml/waterbody/2.0/waterBody.xsd ",
-    "http://www.opengis.net/citygml/landuse/2.0 ",
-    "http://schemas.opengis.net/citygml/landuse/2.0/landUse.xsd ",
-    "http://www.opengis.net/citygml/vegetation/2.0 ",
-    "http://schemas.opengis.net/citygml/vegetation/2.0/vegetation.xsd ",
-    "http://www.opengis.net/citygml/cityfurniture/2.0 ",
-    "http://schemas.opengis.net/citygml/cityfurniture/2.0/cityFurniture.xsd ",
-    "http://www.opengis.net/citygml/relief/2.0 ",
-    "http://schemas.opengis.net/citygml/relief/2.0/relief.xsd ",
-    "http://www.opengis.net/citygml/generics/2.0 ",
-    "http://schemas.opengis.net/citygml/generics/2.0/generics.xsd ",
-    "http://www.opengis.net/citygml/appearance/2.0 ",
-    "http://schemas.opengis.net/citygml/appearance/2.0/appearance.xsd",
-);
-
 pub struct CityGmlXmlWriter<'a, W: Write> {
     writer: Writer<W>,
     srs_name: String,
-    /// The schemas classes are written against; `None` is the core CityGML 2.0
-    /// set.
+    /// The schemas classes are written against; `None` is the core set of
+    /// `prefixes`' CityGML version.
     schema: Option<&'a SchemaSet>,
-    /// Names the namespace each geometry property is declared in.
+    /// Names the namespace each geometry property is declared in, and the
+    /// CityGML version written.
     prefixes: Prefixes,
     /// One running count per prefix, so numbering a city object never shifts
     /// the `poly_N` ids beneath it.
@@ -195,6 +143,19 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         self.prefixes = prefixes;
     }
 
+    /// Whether the version written carries appearance; CityGML 3.0 output does
+    /// not yet.
+    fn writes_appearance(&self) -> bool {
+        writes_appearance(&self.prefixes)
+    }
+
+    /// Whether an object of `class` is left out, with everything nested in it,
+    /// because this writer does not write it in CityGML 3.0 yet: terrain, whose
+    /// `dem:tin` has no 3.0 writer.
+    fn not_written_in_3_0(&self, class: &CityClass) -> bool {
+        not_written_in_3_0(&self.prefixes, class)
+    }
+
     fn generate_gml_id(&mut self, prefix: &str) -> String {
         let counter = self.id_counters.entry(prefix.to_string()).or_insert(0);
         *counter += 1;
@@ -230,14 +191,15 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), None)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
+        let profile = self.prefixes.profile();
         let mut city_model = BytesStart::new("core:CityModel");
-        for (prefix, uri) in CITYGML_2_NAMESPACES {
+        for (prefix, uri) in profile.namespaces {
             city_model.push_attribute((*prefix, *uri));
         }
         for (prefix, uri) in self.prefixes.ade() {
             city_model.push_attribute((format!("xmlns:{prefix}").as_str(), uri));
         }
-        let mut schema_location = CITYGML_2_SCHEMA_LOCATION.to_string();
+        let mut schema_location = profile.schema_location.to_string();
         for (namespace, location) in ade_locations {
             schema_location.push_str(&format!(" {namespace} {location}"));
         }
@@ -311,7 +273,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     ///
     /// `appearances` is indexed by [`ObjectNode::source`]: an object's
     /// surfaces resolve against its own source's palettes, and each source
-    /// gets its own `app:appearanceMember`, in the order its objects are
+    /// gets its own appearance member, in the order its objects are
     /// first met.
     pub fn write_object_tree(
         &mut self,
@@ -320,9 +282,15 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     ) -> Result<WriteOutcome, SinkError> {
         let schema = match self.schema {
             Some(schema) => schema,
-            None => SchemaSet::core().map_err(|e| {
-                SinkError::CityGmlWriter(format!("the CityGML 2.0 schemas failed to load: {e}"))
-            })?,
+            None => {
+                let version = self.prefixes.version();
+                SchemaSet::core_of(version).map_err(|e| {
+                    SinkError::CityGmlWriter(format!(
+                        "the CityGML {} schemas failed to load: {e}",
+                        version.as_str()
+                    ))
+                })?
+            }
         };
 
         let mut tree = TreeWrite {
@@ -331,6 +299,11 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             surfaces: Vec::new(),
             outcome: WriteOutcome::default(),
         };
+
+        if self.not_written_in_3_0(&object.class) {
+            record_left_out(&object, &mut tree.outcome.not_yet_written_in_3_0);
+            return Ok(tree.outcome);
+        }
 
         // Geometry is settled for the whole tree before anything is written,
         // so the shared-geometry plan sees exactly the surfaces that reach the
@@ -364,7 +337,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         self.shared = SharedSurfaces::default();
 
-        // Appearance is written at CityModel level, as `app:appearanceMember`.
+        // Appearance is written at CityModel level, in an appearance member.
         for (source, surfaces) in tree.surfaces {
             if surfaces.is_empty() {
                 continue;
@@ -390,11 +363,37 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             class,
             gml_id,
             geometries,
-            properties,
-            children: nested,
+            mut properties,
+            children: mut nested,
             source,
             ..
         } = object;
+
+        if self.prefixes.version() == CityGmlVersion::V3 {
+            let core = self.prefixes.profile().core;
+            let left_out_names = [
+                QName::new(core, "pointCloud"),
+                QName::new(core, "appearance"),
+            ];
+            let before = properties.len();
+            properties
+                .retain(|placed| !left_out_names.contains(&placed.property.qname(&self.prefixes)));
+            let left_out = before - properties.len();
+            if left_out > 0 {
+                *tree
+                    .outcome
+                    .not_yet_written_in_3_0
+                    .entry(source)
+                    .or_insert(0) += left_out;
+            }
+            nested.retain(|child| {
+                let keep = !self.not_written_in_3_0(&child.object.class);
+                if !keep {
+                    record_left_out(&child.object, &mut tree.outcome.not_yet_written_in_3_0);
+                }
+                keep
+            });
+        }
 
         // CityGML declares each class's properties as an `xs:sequence`, so
         // arrival order is not good enough: geometry, attribute properties and
@@ -484,12 +483,20 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         // Registered before anything inside is written, so a parent's source
         // comes before its children's.
         let surfaces_at = tree.surfaces_of(source);
-        let need_appearance = tree
+        let has_appearance = tree
             .appearances
             .get(source)
             .copied()
             .flatten()
             .is_some_and(|a| a.has_content());
+        let need_appearance = has_appearance && self.writes_appearance();
+        if has_appearance && !need_appearance {
+            *tree
+                .outcome
+                .not_yet_written_in_3_0
+                .entry(source)
+                .or_insert(0) += 1;
+        }
 
         let model = tree.schema.class_for_element(&class.element);
 
@@ -710,7 +717,8 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     }
 
     /// One shell of a solid: `wrapper` (`gml:exterior` or `gml:interior`)
-    /// around the `gml:CompositeSurface` of the shell's faces.
+    /// around the element holding its faces, `gml:CompositeSurface` in
+    /// CityGML 2.0 and `gml:Shell` in 3.0.
     fn write_shell(
         &mut self,
         wrapper: &str,
@@ -719,11 +727,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         site: Site,
         surface_appearances: &mut Vec<SurfaceAppearance>,
     ) -> Result<(), SinkError> {
+        let shell = self.prefixes.profile().shell;
         self.writer
             .write_event(Event::Start(BytesStart::new(wrapper)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
-            .write_event(Event::Start(BytesStart::new("gml:CompositeSurface")))
+            .write_event(Event::Start(BytesStart::new(shell)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         for surface in surfaces {
@@ -731,7 +740,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         }
 
         self.writer
-            .write_event(Event::End(BytesEnd::new("gml:CompositeSurface")))
+            .write_event(Event::End(BytesEnd::new(shell)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
             .write_event(Event::End(BytesEnd::new(wrapper)))
@@ -808,6 +817,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     /// its exterior ring alone, closed. A patch has no `gml:id`, so no triangle
     /// takes part in sharing or appearance, and the surface itself carries no id.
     fn write_triangulated_surface(&mut self, triangles: &GmlTriangles) -> Result<(), SinkError> {
+        let patches = self.prefixes.profile().triangle_patches;
         let mut surface = BytesStart::new("gml:TriangulatedSurface");
         surface.push_attribute(("srsName", self.srs_name.as_str()));
         surface.push_attribute(("srsDimension", "3"));
@@ -815,7 +825,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::Start(surface))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
-            .write_event(Event::Start(BytesStart::new("gml:trianglePatches")))
+            .write_event(Event::Start(BytesStart::new(patches)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         for [a, b, c] in triangles.corners() {
@@ -835,7 +845,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         }
 
         self.writer
-            .write_event(Event::End(BytesEnd::new("gml:trianglePatches")))
+            .write_event(Event::End(BytesEnd::new(patches)))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         self.writer
             .write_event(Event::End(BytesEnd::new("gml:TriangulatedSurface")))
@@ -904,7 +914,8 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
 
         // Exterior ring — gets a gml:id when texture is present
-        let ext_ring_id = if surface.texture_idx.is_some() {
+        let textured = surface.texture_idx.is_some() && self.writes_appearance();
+        let ext_ring_id = if textured {
             poly_id.as_ref().map(|id| format!("{id}_e"))
         } else {
             None
@@ -919,7 +930,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         // Interior rings
         for (n, interior) in surface.interiors.iter().enumerate() {
-            let int_ring_id = if surface.texture_idx.is_some() {
+            let int_ring_id = if textured {
                 poly_id.as_ref().map(|id| format!("{id}_i{n}"))
             } else {
                 None
@@ -942,6 +953,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         // Record appearance info using the generated ID
         if let Some(id) = poly_id
+            && self.writes_appearance()
             && (surface.material_idx.is_some() || surface.texture_idx.is_some())
         {
             surface_appearances.push(SurfaceAppearance {
@@ -1209,13 +1221,14 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
     pub fn flush_appearances(&mut self) -> Result<(), SinkError> {
         let pending = std::mem::take(&mut self.pending_appearances);
+        let member = self.prefixes.profile().appearance_member;
         for (bundle, surfaces) in &pending {
             self.writer
-                .write_event(Event::Start(BytesStart::new("app:appearanceMember")))
+                .write_event(Event::Start(BytesStart::new(member)))
                 .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
             self.write_appearance(bundle, surfaces)?;
             self.writer
-                .write_event(Event::End(BytesEnd::new("app:appearanceMember")))
+                .write_event(Event::End(BytesEnd::new(member)))
                 .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         }
         Ok(())
@@ -1227,6 +1240,26 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .write_event(Event::End(BytesEnd::new("core:CityModel")))
             .map_err(|e| SinkError::CityGmlWriter(e.to_string()))?;
         Ok(())
+    }
+}
+
+/// Whether a document in `prefixes`' version carries appearance; CityGML 3.0
+/// output does not yet.
+pub(super) fn writes_appearance(prefixes: &Prefixes) -> bool {
+    prefixes.version() == CityGmlVersion::V2
+}
+
+/// Whether a top-level object of `class` is left out of a document written
+/// with `prefixes`, with everything nested in it: terrain under CityGML 3.0.
+pub(super) fn not_written_in_3_0(prefixes: &Prefixes, class: &CityClass) -> bool {
+    prefixes.version() == CityGmlVersion::V3 && class.element.namespace == prefixes.profile().relief
+}
+
+/// Count `object` and every object nested in it against its own source.
+fn record_left_out(object: &ObjectNode, left_out: &mut BTreeMap<usize, usize>) {
+    *left_out.entry(object.source).or_insert(0) += 1;
+    for child in &object.children {
+        record_left_out(&child.object, left_out);
     }
 }
 
@@ -1352,7 +1385,7 @@ fn settle_geometry(
     prefixes: &Prefixes,
 ) -> Result<SettledGeometry, SinkError> {
     let (mut settled, not_written) = settle_properties(entries, class, model, schema, prefixes);
-    let tin_appearance_dropped = triangulate_tin(&mut settled, class, schema)?;
+    let tin_appearance_dropped = triangulate_tin(&mut settled, class, schema, prefixes)?;
     let mut entries = merge_duplicate_properties(settled, class);
     let lod1_surfaces_dropped = enforce_lod1_shell(&mut entries, class, schema);
     Ok(SettledGeometry {
@@ -1382,8 +1415,9 @@ fn triangulate_tin(
     entries: &mut [GeometryEntry],
     class: &CityClass,
     schema: &SchemaSet,
+    prefixes: &Prefixes,
 ) -> Result<usize, SinkError> {
-    let tin = relief::tin_property(schema, class).map(|tin| tin.local);
+    let tin = relief::tin_property(schema, prefixes, class).map(|tin| tin.local);
     let mut dropped = 0;
     for entry in entries.iter_mut() {
         let on_tin = tin
@@ -1434,6 +1468,7 @@ fn triangulate_tin(
     _entries: &mut [GeometryEntry],
     _class: &CityClass,
     _schema: &SchemaSet,
+    _prefixes: &Prefixes,
 ) -> Result<usize, SinkError> {
     Ok(0)
 }
@@ -1487,13 +1522,14 @@ fn settle_properties(
     };
     let holds_multi_solid = |local: &str| {
         let property = property_qname(model, class, prefixes, local.to_string());
-        placement::property_type(schema, &class.element, &property)
-            .is_some_and(|ty| ty.namespace == GML && ty.local == "MultiSolidPropertyType")
+        placement::property_type(schema, &class.element, &property).is_some_and(|ty| {
+            ty.namespace == prefixes.profile().gml && ty.local == "MultiSolidPropertyType"
+        })
     };
     // The last resort: a relief class holds geometry only in `dem:tin`, so
     // terrain needs no property name and no LOD that matches.
     #[cfg(feature = "new-geometry")]
-    let tin = relief::tin_property(schema, class).map(|tin| tin.local);
+    let tin = relief::tin_property(schema, prefixes, class).map(|tin| tin.local);
     let mut settled = Vec::with_capacity(entries.len());
     let mut not_written = 0;
     for mut entry in entries {
@@ -1564,6 +1600,7 @@ fn merge_duplicate_properties(
 }
 
 /// The heads whose substitutes carry the LOD1 exclusive-shell rule.
+/// 2.0 only: 3.0 spaces declare no `lod1MultiSurface`, so the XSD already excludes the conflict.
 const EXCLUSIVE_LOD1_SHELL_HEADS: [(&str, &str); 3] = [
     (
         "http://www.opengis.net/citygml/building/2.0",
@@ -1726,7 +1763,7 @@ mod tests {
 
     const SRS: &str = "http://www.opengis.net/def/crs/EPSG/0/6697";
 
-    use reearth_flow_citygml::schema::SchemaSet;
+    use reearth_flow_citygml::schema::{CityGmlVersion, SchemaSet};
 
     use super::super::classes;
 
@@ -1901,16 +1938,19 @@ mod tests {
     /// XML. Separate from `write_entry` because cardinality only shows up with
     /// more than one entry in hand.
     fn write_entries(entries: Vec<GeometryEntry>) -> String {
+        write_entries_as(CityGmlVersion::V2, entries)
+    }
+
+    /// [`write_entries`] against the core schemas of `version`.
+    fn write_entries_as(version: CityGmlVersion, entries: Vec<GeometryEntry>) -> String {
+        let schema = SchemaSet::core_of(version).unwrap();
+        let prefixes = Prefixes::for_version(version);
+        let building = classes::resolve("bldg:Building", &prefixes, schema).unwrap();
         let mut buf = Vec::new();
         let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
-        w.write_city_object(
-            &class("bldg:Building"),
-            entries,
-            Vec::new(),
-            Some("obj-001"),
-            None,
-        )
-        .unwrap();
+        w.set_schema(schema, prefixes);
+        w.write_city_object(&building, entries, Vec::new(), Some("obj-001"), None)
+            .unwrap();
         w.flush_appearances().unwrap();
         String::from_utf8(buf).unwrap()
     }
@@ -2040,6 +2080,90 @@ mod tests {
             2,
             "neither solid may be discarded:\n{xml}"
         );
+    }
+
+    /// GML 3.2 bounds a solid with `gml:Shell`; `gml:CompositeSurface` is
+    /// GML 3.1.1's shell and not allowed there.
+    #[test]
+    fn a_3_0_solid_shell_is_a_gml_shell() {
+        let solid = GmlSolid {
+            id: None,
+            exterior: vec![plain_surface(triangle())],
+            interiors: vec![vec![plain_surface(offset_triangle())]],
+        };
+        let xml = write_entries_as(
+            CityGmlVersion::V3,
+            vec![GeometryEntry {
+                lod: 2,
+                property: Some("lod2Solid".to_string()),
+                owner: Default::default(),
+                element: GmlElement::Solid(solid),
+            }],
+        );
+        assert!(
+            xml.contains("<core:lod2Solid><gml:Solid"),
+            "the solid is written: {xml}"
+        );
+        assert!(
+            xml.contains("<gml:exterior><gml:Shell><gml:surfaceMember>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<gml:interior><gml:Shell><gml:surfaceMember>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("CompositeSurface"), "{xml}");
+    }
+
+    /// GML 3.2 holds a triangulated surface's triangles in `gml:patches`.
+    #[test]
+    fn a_3_0_tin_uses_gml_patches() {
+        let version = CityGmlVersion::V3;
+        let mut buf = Vec::new();
+        let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
+        w.set_schema(
+            SchemaSet::core_of(version).unwrap(),
+            Prefixes::for_version(version),
+        );
+        w.write_triangulated_surface(&tris(&[0.0, 1.0])).unwrap();
+        let xml = String::from_utf8(buf).unwrap();
+        assert!(
+            xml.contains("<gml:TriangulatedSurface srsName=")
+                && xml.contains("<gml:patches><gml:Triangle>"),
+            "{xml}"
+        );
+        assert!(xml.contains("</gml:Triangle></gml:patches>"), "{xml}");
+        assert!(!xml.contains("trianglePatches"), "{xml}");
+    }
+
+    /// In 3.0 a city model holds its appearances in `core:appearanceMember`.
+    #[test]
+    fn a_3_0_appearance_member_is_a_core_property() {
+        let version = CityGmlVersion::V3;
+        let mut buf = Vec::new();
+        let mut w = CityGmlXmlWriter::new(&mut buf, false, SRS.to_string());
+        w.set_schema(
+            SchemaSet::core_of(version).unwrap(),
+            Prefixes::for_version(version),
+        );
+        let appearance = AppearanceBundle {
+            theme: None,
+            materials: vec![X3DMaterial::default()],
+            textures: vec![],
+        };
+        let painted = SurfaceAppearance {
+            surface_id: "poly_1".to_owned(),
+            material_idx: Some(0),
+            texture_idx: None,
+            uv_exterior: vec![],
+            uv_interiors: vec![],
+        };
+        w.pending_appearances.push((appearance, vec![painted]));
+        w.flush_appearances().unwrap();
+        let xml = String::from_utf8(buf).unwrap();
+        assert!(xml.starts_with("<core:appearanceMember>"), "{xml}");
+        assert!(xml.ends_with("</core:appearanceMember>"), "{xml}");
+        assert!(!xml.contains("app:appearanceMember"), "{xml}");
     }
 
     /// Minted ids are numbered per prefix, so a city object and the polygons
@@ -3057,6 +3181,7 @@ mod tests {
     fn nest(parent: &mut ObjectNode, property: &str, child: ObjectNode) {
         let (slot, declared) = super::super::hierarchy::containment_slot(
             SchemaSet::core().unwrap(),
+            &Prefixes::citygml2(),
             &parent.class.element,
             &child.class.element,
         )
@@ -3577,6 +3702,7 @@ mod tests {
             &mut entries,
             &class("dem:TINRelief"),
             SchemaSet::core().unwrap(),
+            &Prefixes::citygml2(),
         )
         .unwrap();
         let GmlElement::TriangulatedSurface { triangles } = &entries[0].element else {

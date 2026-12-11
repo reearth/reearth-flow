@@ -204,7 +204,7 @@ dependencies = ["fetch-plateau-tests"]
 script = ['''
 #!/usr/bin/env bash -eu
 # Validate the CityGML the writer's golden cases expect against the vendored OGC
-# 2.0 schemas. Offline by necessity: libxml2 has no TLS and OGC is HTTPS-only.
+# 2.0 or 3.0 schemas. Offline by necessity: libxml2 has no TLS and OGC is HTTPS-only.
 # Fails both ways, so `known-invalid.txt` has to shrink rather than drift.
 # A case that writes an ADE ships its own `validation.xsd`, which the global
 # driver cannot stand in for because it knows no ADE.
@@ -218,7 +218,9 @@ status=0
 for gml in ../../testing/data/testcases/citygml_writer/*/expected_output.gml; do
   name=$(basename "$(dirname "$gml")")
   schema="$(dirname "$gml")/validation.xsd"
-  [ -f "$schema" ] || schema=citygml-2.0.xsd
+  if [ ! -f "$schema" ]; then
+    if grep -q 'xmlns:core="http://www.opengis.net/citygml/3.0"' "$gml"; then schema=citygml-3.0.xsd; else schema=citygml-2.0.xsd; fi
+  fi
   if grep -qx "$name" known-invalid.txt; then expected_bad=yes; else expected_bad=no; fi
   if xmllint --noout --nonet --schema "$schema" "$gml" 2>/dev/null; then
     if [ "$expected_bad" = yes ]; then
