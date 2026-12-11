@@ -286,7 +286,6 @@ export default ({
     [workflowVariables],
   );
 
-
   const nameMatches = useFuzzySearch(
     filteredNodes,
     searchTerm,
