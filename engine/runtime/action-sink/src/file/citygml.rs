@@ -814,8 +814,7 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
 }
 
 /// Whether `feature`'s class or one of its own property names is one only
-/// CityGML 2.0 has, or a property value holds a 2.0 external reference or
-/// xAL 2.0 address.
+/// CityGML 2.0 has, or a property value holds 2.0 content at any depth.
 ///
 /// A feature without the configured feature-type key is checked by the class
 /// a CityGML reader recorded, if any, so naming another key cannot hide it.
@@ -840,7 +839,7 @@ fn holds_2_0_content(
         .is_empty()
         || properties
             .iter()
-            .any(|(key, value)| names.value_holds_2_0_content(key, value))
+            .any(|(key, value)| names.value_holds_2_0_content(class.as_deref(), key, value))
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -5408,6 +5407,44 @@ mod hierarchy_tests {
         let (xml, diagnostics) = write(features, json!({}));
         assert!(xml.contains("<xAL:AddressDetails "), "{xml}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_2_0_attribute_nested_in_a_3_0_building_leaves_it_out() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut marked = one_lod2_building();
+        marked[0].insert(
+            "core:genericAttribute",
+            AttributeValue::from(json!({
+                "gen:GenericAttributeSet": {
+                    "gen:name": "s",
+                    "gen:genericAttribute": { "gen:stringAttribute": { "gen:value": "x" } }
+                }
+            })),
+        );
+        let id = marked[0].id.to_string();
+        let mut clean = one_lod2_building();
+        clean[0].insert(
+            reearth_flow_types::CITYGML_GML_ID_KEY,
+            AttributeValue::String("clean_building".into()),
+        );
+        let mut features = marked;
+        features.extend(clean);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
+        assert!(xml.contains(r#"gml:id="clean_building""#), "{xml}");
+        assert!(!xml.contains("GenericAttributeSet"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [id]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
     }
 
     /// A 3.0 building `b3` with an LOD 2 surface and `content` before it.
