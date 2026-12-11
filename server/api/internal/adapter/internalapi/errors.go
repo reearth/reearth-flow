@@ -42,6 +42,7 @@ func toStatus(ctx context.Context, err error) error {
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, interfaces.ErrPrivateProjectNotAllowed),
 		errors.Is(err, interfaces.ErrTriggerNotCMS),
+		errors.Is(err, interfaces.ErrDeploymentNotInWorkspace),
 		errors.Is(err, interfaces.ErrTriggerDisabled),
 		errors.Is(err, interfaces.ErrJobNotCancellable),
 		errors.Is(err, interfaces.ErrProjectLocked):

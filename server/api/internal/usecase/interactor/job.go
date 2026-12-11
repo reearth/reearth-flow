@@ -544,6 +544,9 @@ func (i *Job) sendCompletionNotification(
 		Logs:         logs,
 		Outputs:      j.OutputURLs(),
 	}
+	if r := j.FailureReason(); r != nil {
+		payload.FailureReason = *r
+	}
 
 	log.Debugfc(ctx, "job: sending notification for jobID=%s to URL=%s", jobID, notificationURL)
 

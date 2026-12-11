@@ -38,9 +38,10 @@ type ExecuteAPITriggerParam struct {
 
 // ExecuteCMSTriggerParam is a run of a CMS trigger for one CMS item.
 type ExecuteCMSTriggerParam struct {
-	Variables map[string]any
-	Origin    job.Origin
-	TriggerID id.TriggerID
+	NotificationURL *string
+	Variables       map[string]any
+	Origin          job.Origin
+	TriggerID       id.TriggerID
 }
 
 type ExecuteTimeDrivenTriggerParam struct {

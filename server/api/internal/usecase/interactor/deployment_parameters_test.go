@@ -41,6 +41,15 @@ type workflowFile struct {
 	workflows map[string]string
 }
 
+// No job has logs.
+func (workflowFile) CheckJobLogExists(context.Context, string) (bool, error) { return false, nil }
+func (workflowFile) CheckJobWorkerLogExists(context.Context, string) (bool, error) {
+	return false, nil
+}
+func (workflowFile) CheckJobUserFacingLogExists(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func (f workflowFile) ReadWorkflow(_ context.Context, name string) (io.ReadCloser, int64, error) {
 	w, ok := f.workflows[name]
 	if !ok {
@@ -527,6 +536,25 @@ func TestTrigger_RequiredVariables(t *testing.T) {
 		assert.ErrorIs(t, err, interfaces.ErrRequiredVariableMissing)
 		assert.Empty(t, f.plan.asked)
 		assert.Empty(t, f.batch.submitted)
+	})
+
+	t.Run("an API run Batch refuses sends its webhook", func(t *testing.T) {
+		t.Parallel()
+		f := newParamFixture(t)
+		f.batch.err = errNotSubmitted
+		d := f.deployment(t)
+		tr := trigger.New().NewID().Workspace(f.ws).Deployment(d.ID()).Description("t").Enabled(true).
+			EventSource("API_DRIVEN").AuthTokenHash(trigger.HashAuthToken("secret")).CreatedAt(time.Now()).UpdatedAt(time.Now()).MustBuild()
+		require.NoError(t, f.repo.Trigger.Save(f.ctx, tr))
+		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+		url, bodies := webhookReceiver(t)
+
+		_, err := i.ExecuteAPITrigger(f.ctx, interfaces.ExecuteAPITriggerParam{
+			TriggerID: tr.ID(), AuthenticationToken: "secret", NotificationURL: &url,
+		})
+
+		assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+		assertRefusedRunWebhook(t, f, bodies)
 	})
 
 	t.Run("an API call can fill a required variable", func(t *testing.T) {

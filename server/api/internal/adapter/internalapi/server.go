@@ -367,9 +367,10 @@ func (s *Server) RunTrigger(ctx context.Context, req *flowv1.RunTriggerRequest) 
 		vars[k] = v.AsInterface()
 	}
 	j, err := adapter.Usecases(ctx).Trigger.ExecuteCMSTrigger(ctx, interfaces.ExecuteCMSTriggerParam{
-		TriggerID: tid,
-		Variables: vars,
-		Origin:    *origin,
+		TriggerID:       tid,
+		Variables:       vars,
+		Origin:          *origin,
+		NotificationURL: req.NotificationUrl,
 	})
 	if err != nil {
 		return nil, toStatus(ctx, err)
