@@ -3174,6 +3174,24 @@ mod attributes_tests {
         assert!(generic < height && height < solid, "{gml}");
     }
 
+    #[test]
+    fn a_2_0_generic_city_object_writes_its_class() {
+        let job = Job::new();
+        let handle = diagnostics();
+        let feature = lod1_building(attributes(json!({
+            "__citygml_feature_type": "gen:GenericCityObject",
+            "gen:class": "1000",
+            "gen:class@codeSpace": "../codelists/class.xml",
+        })));
+
+        let gml = job.write(feature, &ResolvedKeys::default(), Some(&handle));
+
+        let class = position(&gml, "<gen:class codeSpace=");
+        let geometry = position(&gml, "<gen:lod1");
+        assert!(class < geometry, "{gml}");
+        assert!(handle.inner.drain_summaries().is_empty());
+    }
+
     /// A workflow writes a value it computed as a generic attribute by giving
     /// it the shape the reader gives one: a map with `gen:value`, a sibling
     /// `{element}@name`, and `gen:value@uom` for a measure.
