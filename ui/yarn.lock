@@ -3612,6 +3612,7 @@ __metadata:
     eslint-plugin-storybook: "npm:11.0.2"
     fake-indexeddb: "npm:6.2.9"
     file-saver: "npm:2.0.5"
+    fuse.js: "npm:7.5.0"
     fzstd: "npm:0.1.1"
     graphql: "npm:17.1.0"
     graphql-request: "npm:7.4.0"
@@ -9332,6 +9333,13 @@ __metadata:
   version: 1.2.3
   resolution: "functions-have-names@npm:1.2.3"
   checksum: 10c0/33e77fd29bddc2d9bb78ab3eb854c165909201f88c75faa8272e35899e2d35a8a642a15e7420ef945e1f64a9670d6aa3ec744106b2aa42be68ca5114025954ca
+  languageName: node
+  linkType: hard
+
+"fuse.js@npm:7.5.0":
+  version: 7.5.0
+  resolution: "fuse.js@npm:7.5.0"
+  checksum: 10c0/1fa51a66063b9b0579921ed1d774864e5e027719d3a4fdb469e6636befa4a9f2f7da626c07da757c6e1ef8a761c7bd3a217e6ecc8e16f0276e1a0f8dd941ff77
   languageName: node
   linkType: hard
 
