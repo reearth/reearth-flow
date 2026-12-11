@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:bldg="http://www.opengis.net/citygml/building/3.0" xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gen="http://www.opengis.net/citygml/generics/3.0" xmlns:xAL="urn:oasis:names:tc:ciq:xal:3" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <gml:boundedBy>
+    <gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3">
+      <gml:lowerCorner>35.7 139.8 0</gml:lowerCorner>
+      <gml:upperCorner>35.701 139.801 12</gml:upperCorner>
+    </gml:Envelope>
+  </gml:boundedBy>
+  <core:cityObjectMember>
+    <bldg:Building gml:id="bldg_attr_1">
+      <core:creationDate>2025-06-01T09:30:00+09:00</core:creationDate>
+      <core:validFrom>2025-07-01T00:00:00+09:00</core:validFrom>
+      <core:externalReference>
+        <core:ExternalReference>
+          <core:targetResource>https://example.com/registry/buildings/A-0042</core:targetResource>
+          <core:informationSystem>https://example.com/registry</core:informationSystem>
+          <core:relationType>http://www.w3.org/2002/07/owl#sameAs</core:relationType>
+        </core:ExternalReference>
+      </core:externalReference>
+      <core:genericAttribute>
+        <gen:StringAttribute>
+          <gen:name>管理番号</gen:name>
+          <gen:value>A-0042</gen:value>
+        </gen:StringAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:IntAttribute>
+          <gen:name>改修回数</gen:name>
+          <gen:value>2</gen:value>
+        </gen:IntAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:DoubleAttribute>
+          <gen:name>容積充足率</gen:name>
+          <gen:value>0.75</gen:value>
+        </gen:DoubleAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:DateAttribute>
+          <gen:name>調査日</gen:name>
+          <gen:value>2025-04-01</gen:value>
+        </gen:DateAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:UriAttribute>
+          <gen:name>参照資料</gen:name>
+          <gen:value>https://example.com/survey/A-0042</gen:value>
+        </gen:UriAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:MeasureAttribute>
+          <gen:name>敷地標高</gen:name>
+          <gen:value uom="m">12.5</gen:value>
+        </gen:MeasureAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:CodeAttribute>
+          <gen:name>旧建物区分</gen:name>
+          <gen:value codeSpace="codelists/Building_class.xml">5002</gen:value>
+        </gen:CodeAttribute>
+      </core:genericAttribute>
+      <core:genericAttribute>
+        <gen:GenericAttributeSet>
+          <gen:name>現地調査</gen:name>
+          <gen:codeSpace>https://example.com/survey</gen:codeSpace>
+          <gen:genericAttribute>
+            <gen:StringAttribute>
+              <gen:name>調査者</gen:name>
+              <gen:value>試験班</gen:value>
+            </gen:StringAttribute>
+          </gen:genericAttribute>
+          <gen:genericAttribute>
+            <gen:IntAttribute>
+              <gen:name>評点</gen:name>
+              <gen:value>85</gen:value>
+            </gen:IntAttribute>
+          </gen:genericAttribute>
+        </gen:GenericAttributeSet>
+      </core:genericAttribute>
+      <core:spaceType>closed</core:spaceType>
+      <core:lod1Solid>
+        <gml:Solid>
+          <gml:exterior>
+            <gml:Shell>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.701 139.8 0 35.701 139.801 0 35.7 139.801 0 35.7 139.8 0 35.701 139.8 0</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.7 139.8 12 35.7 139.801 12 35.701 139.801 12 35.701 139.8 12 35.7 139.8 12</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.7 139.801 0 35.7 139.801 12 35.7 139.8 12 35.7 139.8 0 35.7 139.801 0</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.701 139.801 0 35.701 139.801 12 35.7 139.801 12 35.7 139.801 0 35.701 139.801 0</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.701 139.8 0 35.701 139.8 12 35.701 139.801 12 35.701 139.801 0 35.701 139.8 0</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+              <gml:surfaceMember>
+                <gml:Polygon>
+                  <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList>35.7 139.8 0 35.7 139.8 12 35.701 139.8 12 35.701 139.8 0 35.7 139.8 0</gml:posList>
+                    </gml:LinearRing>
+                  </gml:exterior>
+                </gml:Polygon>
+              </gml:surfaceMember>
+            </gml:Shell>
+          </gml:exterior>
+        </gml:Solid>
+      </core:lod1Solid>
+      <con:dateOfConstruction>1998-10-15</con:dateOfConstruction>
+      <con:height>
+        <con:Height>
+          <con:highReference>highestRoofEdge</con:highReference>
+          <con:lowReference>lowestGroundPoint</con:lowReference>
+          <con:status>measured</con:status>
+          <con:value uom="m">12.0</con:value>
+        </con:Height>
+      </con:height>
+      <bldg:class codeSpace="codelists/Building_class.xml">5001</bldg:class>
+      <bldg:function>0421</bldg:function>
+      <bldg:storeysAboveGround>3</bldg:storeysAboveGround>
+      <bldg:address>
+        <core:Address>
+          <core:xalAddress>
+            <xAL:Address>
+              <xAL:Country>
+                <xAL:NameElement>日本</xAL:NameElement>
+              </xAL:Country>
+              <xAL:Locality>
+                <xAL:NameElement>架空市見本町</xAL:NameElement>
+              </xAL:Locality>
+              <xAL:Thoroughfare>
+                <xAL:NameElement>試験通り</xAL:NameElement>
+              </xAL:Thoroughfare>
+            </xAL:Address>
+          </core:xalAddress>
+        </core:Address>
+      </bldg:address>
+    </bldg:Building>
+  </core:cityObjectMember>
+</core:CityModel>

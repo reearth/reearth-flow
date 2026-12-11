@@ -2869,7 +2869,7 @@
     {
       "name": "CityGML 3 Writer",
       "type": "sink",
-      "description": "Escribe las entidades en archivos CityGML 3.0, o en un archivo zip que los contiene, con los atributos con prefijo como propiedades CityGML y los objetos anidados bajo sus padres. Esta versión preliminar omite las apariencias, las nubes de puntos y el terreno, y todo objeto de nivel superior cuya clase, propiedades, geometría, referencias externas o dirección, o las de un objeto anidado, sean contenido de CityGML 2.0, con una advertencia para cada uno; otro contenido 2.0 anidado aún no se detecta, así que convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade.",
+      "description": "Escribe las entidades en archivos CityGML 3.0, o en un archivo zip que los contiene, con los atributos con prefijo como propiedades CityGML y los objetos anidados bajo sus padres. Esta versión preliminar omite las apariencias, las nubes de puntos y el terreno, y todo objeto de nivel superior cuya clase, propiedades, geometría o valores anidados en sus propiedades, o los de un objeto anidado, sean contenido de CityGML 2.0, con una advertencia para cada uno. Convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade.",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "CityGmlWriterParam",

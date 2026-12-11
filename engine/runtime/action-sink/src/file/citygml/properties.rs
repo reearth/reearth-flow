@@ -158,12 +158,7 @@ pub fn from_attributes(
     let mut out = Converted::default();
     for (key, value) in attributes {
         let key = key.as_str();
-        if excluded.contains(key)
-            || key.starts_with("__")
-            || key == "$"
-            || NEVER_WRITTEN.contains(&key)
-            || is_sibling(key, attributes)
-        {
+        if excluded.contains(key) || is_never_written(key, attributes) {
             continue;
         }
         let Some((prefix, local)) = key.split_once(':') else {
@@ -187,9 +182,7 @@ pub fn from_attributes(
             &mut out,
         );
         for element in elements {
-            // `name` is required on every generic attribute, and a reader that
-            // does not hoist `name` drops it.
-            if element.prefix == "gen" && element.attr("name").is_none() {
+            if is_nameless_2_0_generic_attribute(&element, prefixes) {
                 out.skipped.push(Skip::NotPlaced);
             } else {
                 out.properties.push(element);
@@ -197,6 +190,26 @@ pub fn from_attributes(
         }
     }
     out
+}
+
+/// The CityGML 2.0 generic attributes, each of which requires a `name` attribute.
+const GENERIC_ATTRIBUTES_2_0: [&str; 7] = [
+    "stringAttribute",
+    "intAttribute",
+    "doubleAttribute",
+    "dateAttribute",
+    "uriAttribute",
+    "measureAttribute",
+    "genericAttributeSet",
+];
+
+/// Whether `element` is a CityGML 2.0 generic attribute without its required
+/// `name`, which a reader that does not hoist `name` drops.
+fn is_nameless_2_0_generic_attribute(element: &XmlProperty, prefixes: &Prefixes) -> bool {
+    prefixes.version() == CityGmlVersion::V2
+        && prefixes.namespace(&element.prefix) == Some(prefixes.profile().generics)
+        && GENERIC_ATTRIBUTES_2_0.contains(&element.local.as_str())
+        && element.attr("name").is_none()
 }
 
 /// Whether `prefix:local` is a name the writer can bind and write.
@@ -241,6 +254,12 @@ pub(super) fn with_gml_ids(map: &Attributes) -> Vec<(&str, &AttributeValue, Opti
         }
     }
     out
+}
+
+/// Whether `key` of `map` is never written as a property of its own: a key
+/// internal to Flow, one of [`NEVER_WRITTEN`], or a sibling of another key.
+pub(super) fn is_never_written(key: &str, map: &Attributes) -> bool {
+    key.starts_with("__") || key == "$" || NEVER_WRITTEN.contains(&key) || is_sibling(key, map)
 }
 
 /// Whether `key` is a hoisted `@{attribute}` or `_code` sibling of a key in `map`.
@@ -902,6 +921,43 @@ mod tests {
         let address = &out.properties[0].children[0];
         assert_eq!(names(&address.children), ["core:xalAddress"]);
         assert_eq!(out.skipped, vec![Skip::NotPlaced]);
+    }
+
+    #[test]
+    fn a_2_0_generic_object_keeps_its_class_function_and_usage() {
+        let out = convert(json!({
+            "gen:class": "1000",
+            "gen:function": ["a", "b"],
+            "gen:usage": "c"
+        }));
+        assert_eq!(
+            names(&out.properties),
+            ["gen:class", "gen:function", "gen:function", "gen:usage"]
+        );
+        assert!(out.skipped.is_empty(), "{:?}", out.skipped);
+    }
+
+    #[test]
+    fn under_3_0_no_gen_property_needs_a_name_attribute() {
+        let out = convert_3_0(json!({ "gen:class": "1000" }));
+        assert_eq!(out.properties.len(), 1);
+        assert!(out.skipped.is_empty(), "{:?}", out.skipped);
+    }
+
+    #[test]
+    fn the_2_0_generic_attributes_are_the_schemas() {
+        let schema = reearth_flow_citygml::schema::SchemaSet::core_of(CityGmlVersion::V2).unwrap();
+        let generics = Prefixes::citygml2().profile().generics;
+        let head = QName::new(generics, "_genericAttribute");
+        let mut found: Vec<&str> = schema
+            .global_elements()
+            .filter(|e| e.namespace == generics && **e != head && schema.substitutes_for(e, &head))
+            .map(|e| e.local.as_str())
+            .collect();
+        found.sort_unstable();
+        let mut expected = GENERIC_ATTRIBUTES_2_0.to_vec();
+        expected.sort_unstable();
+        assert_eq!(found, expected);
     }
 
     #[test]

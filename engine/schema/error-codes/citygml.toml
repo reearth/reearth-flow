@@ -167,7 +167,7 @@ code = "citygml.v2_content_in_v3"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content"
-help = "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer."
+help = "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer. The check also looks inside nested property values and at the class the CityGML reader recorded in `__citygml_feature_type`, even when `attributeKeys.featureType` names another class."
 
 [[codes]]
 code = "citygml.invalid_output_path"

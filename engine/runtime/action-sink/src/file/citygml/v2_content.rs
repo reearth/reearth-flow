@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet};
 use reearth_flow_types::AttributeValue;
 
 use super::classes::{self, CityClass, Prefixes};
@@ -18,15 +18,52 @@ struct Version {
     prefixes: Prefixes,
     /// Each class value resolved so far.
     classes: RefCell<HashMap<String, Option<CityClass>>>,
+    /// Every global element of `schema`.
+    globals: HashSet<&'static QName>,
 }
 
 impl Version {
     fn new(version: CityGmlVersion) -> Result<Self, SinkError> {
+        let schema = core_schema(version)?;
         Ok(Self {
-            schema: core_schema(version)?,
+            schema,
             prefixes: Prefixes::for_version(version),
             classes: RefCell::new(HashMap::new()),
+            globals: schema.global_elements().collect(),
         })
+    }
+
+    /// The content model of `class`, or of the generic fallback class when
+    /// `class` is `None` or does not resolve.
+    fn model(&self, class: Option<&str>) -> Option<&'static ClassModel> {
+        let element = match class.and_then(|value| self.class(value)) {
+            Some(class) => class.element,
+            None => CityClass::generic(self.prefixes.version()).element,
+        };
+        self.schema.class_for_element(&element)
+    }
+
+    /// `key` as a qualified name, when its prefix is bound in this version.
+    fn qname(&self, key: &str) -> Option<QName> {
+        let (prefix, local) = key.split_once(':')?;
+        Some(QName::new(self.prefixes.namespace(prefix)?, local))
+    }
+
+    /// The content model of the value of `property` in `model`: the type of a
+    /// global element, else the type `model` declares `property` with.
+    fn child(
+        &self,
+        model: Option<&'static ClassModel>,
+        property: &QName,
+    ) -> Option<&'static ClassModel> {
+        if self.globals.contains(property) {
+            return self.schema.class_for_element(property);
+        }
+        let slot = model?
+            .slots()
+            .iter()
+            .find(|slot| slot.declared.as_ref() == Some(property))?;
+        self.schema.class_for_type(slot.property_type.as_ref()?)
     }
 
     fn class(&self, value: &str) -> Option<CityClass> {
@@ -53,22 +90,6 @@ impl Version {
             .namespace(prefix)
             .is_some_and(|namespace| self.accepts(class, &QName::new(namespace, local)))
     }
-
-    /// The local names of the global elements in `namespace`.
-    fn global_locals(&self, namespace: &str) -> HashSet<String> {
-        self.schema
-            .global_elements()
-            .filter(|element| element.namespace == namespace)
-            .map(|element| element.local.clone())
-            .collect()
-    }
-
-    /// Whether `key` is `prefix:local` with `prefix` bound to `namespace`.
-    fn is(&self, key: &str, namespace: &str, local: &str) -> bool {
-        key.split_once(':').is_some_and(|(prefix, name)| {
-            name == local && self.prefixes.namespace(prefix) == Some(namespace)
-        })
-    }
 }
 
 /// Verdicts by `(class, property)`, each computed once.
@@ -91,32 +112,47 @@ impl Verdicts {
 pub(crate) struct V2Names {
     v2: Version,
     v3: Version,
-    /// The xAL 2.0 elements that can root an address, which xAL 3 does not
-    /// have, such as `AddressDetails`.
-    xal_2_0_roots: HashSet<String>,
     /// Each `(class, property name)` verdict of [`Self::names_only_in_2_0`].
     name_verdicts: Verdicts,
     /// Each `(class, bare geometry property)` verdict of
     /// [`Self::geometry_property_only_in_2_0`].
     geometry_verdicts: Verdicts,
+    /// Each nested key's verdict on its own, by key.
+    global_verdicts: RefCell<HashMap<String, bool>>,
+    /// Each nested key's step through a pair of content models, by the pair's
+    /// addresses, then the key.
+    steps: RefCell<StepCache>,
+    /// Each top-level key's [`Context`], by class value, then the key. A missing
+    /// class is stored as `""`, which resolves to the same fallback class.
+    contexts: RefCell<HashMap<String, HashMap<String, Context>>>,
 }
+
+/// The content models a nested value is read against: the 2.0 one, then the
+/// 3.0 one, each `None` where that version has no model for the value.
+type Context = (Option<&'static ClassModel>, Option<&'static ClassModel>);
+
+/// What one key means inside a [`Context`].
+#[derive(Clone, Copy)]
+struct Step {
+    /// Whether the key is 2.0 content here.
+    only_in_2_0: bool,
+    /// The context of the key's value.
+    next: Context,
+}
+
+/// A key's cached [`Step`], by content-model pair addresses, then key; `None` for a key the walk skips.
+type StepCache = HashMap<(usize, usize), HashMap<String, Option<Step>>>;
 
 impl V2Names {
     pub(crate) fn new() -> Result<Self, SinkError> {
-        let v2 = Version::new(CityGmlVersion::V2)?;
-        let v3 = Version::new(CityGmlVersion::V3)?;
-        let xal_3_roots = v3.global_locals(v3.prefixes.profile().xal);
-        let xal_2_0_roots = v2
-            .global_locals(v2.prefixes.profile().xal)
-            .into_iter()
-            .filter(|local| !xal_3_roots.contains(local))
-            .collect();
         Ok(Self {
-            v2,
-            v3,
-            xal_2_0_roots,
+            v2: Version::new(CityGmlVersion::V2)?,
+            v3: Version::new(CityGmlVersion::V3)?,
             name_verdicts: Verdicts::default(),
             geometry_verdicts: Verdicts::default(),
+            global_verdicts: RefCell::new(HashMap::new()),
+            steps: RefCell::new(HashMap::new()),
+            contexts: RefCell::new(HashMap::new()),
         })
     }
 
@@ -172,53 +208,130 @@ impl V2Names {
         })
     }
 
-    /// Whether the property `key` holding `value`, or any property nested in
-    /// it, is a 2.0 `core:externalReference`, one without the 3.0
-    /// `core:ExternalReference` wrapper, or an address holding xAL 2.0 content.
-    /// No other 2.0 content nested in values is looked for.
-    pub(crate) fn value_holds_2_0_content(&self, key: &str, value: &AttributeValue) -> bool {
-        let core = self.v3.prefixes.profile().core;
-        let xal = self.v3.prefixes.profile().xal;
-        let maps = || -> Vec<&reearth_flow_types::Attributes> {
-            match value {
-                AttributeValue::Map(map) => vec![map],
-                AttributeValue::Array(items) => items
+    /// Whether `value`, the value of `key` on an object of `class`, holds a key
+    /// that is a 2.0 global element with no 3.0 global of its name, unless the
+    /// enclosing 3.0 content model names it. It also does when the enclosing 2.0
+    /// and 3.0 models are both known and only the 2.0 one names a key; an
+    /// unprefixed `key`, GML names and prefixes bound in neither version never count.
+    pub(crate) fn value_holds_2_0_content(
+        &self,
+        class: Option<&str>,
+        key: &str,
+        value: &AttributeValue,
+    ) -> bool {
+        if !matches!(value, AttributeValue::Map(_) | AttributeValue::Array(_)) || !key.contains(':')
+        {
+            return false;
+        }
+        let class = class.unwrap_or_default();
+        let cached = self
+            .contexts
+            .borrow()
+            .get(class)
+            .and_then(|contexts| contexts.get(key).copied());
+        let context = cached.unwrap_or_else(|| {
+            let value_model = |version: &Version| {
+                let owner = version.model(Some(class));
+                version
+                    .qname(key)
+                    .and_then(|name| version.child(owner, &name))
+            };
+            let context = (value_model(&self.v2), value_model(&self.v3));
+            self.contexts
+                .borrow_mut()
+                .entry(class.to_string())
+                .or_default()
+                .insert(key.to_string(), context);
+            context
+        });
+        self.holds_2_0_content_in(context, value)
+    }
+
+    /// Whether a key of a map in `value`, or nested under one, is 2.0 content
+    /// read against `context`.
+    fn holds_2_0_content_in(&self, context: Context, value: &AttributeValue) -> bool {
+        match value {
+            AttributeValue::Map(map) => map.iter().any(|(key, value)| {
+                self.step(context, key.as_str()).is_some_and(|step| {
+                    step.only_in_2_0 || self.holds_2_0_content_in(step.next, value)
+                })
+            }),
+            AttributeValue::Array(items) => items
+                .iter()
+                .any(|item| self.holds_2_0_content_in(context, item)),
+            _ => false,
+        }
+    }
+
+    /// What `key` means inside `context`; `None` for a key the walk skips: an
+    /// XML attribute, an unprefixed key or a GML name.
+    fn step(&self, context: Context, key: &str) -> Option<Step> {
+        if key.contains('@') {
+            return None;
+        }
+        let (prefix, _) = key.split_once(':')?;
+        let address = |model: Option<&'static ClassModel>| {
+            model.map_or(0, |model| model as *const _ as usize)
+        };
+        let (m2, m3) = context;
+        let pair = (address(m2), address(m3));
+        if let Some(step) = self
+            .steps
+            .borrow()
+            .get(&pair)
+            .and_then(|steps| steps.get(key))
+        {
+            return *step;
+        }
+        let is_gml = |version: &Version| {
+            version.prefixes.namespace(prefix) == Some(version.prefixes.profile().gml)
+        };
+        if is_gml(&self.v2) || is_gml(&self.v3) {
+            self.steps
+                .borrow_mut()
+                .entry(pair)
+                .or_default()
+                .insert(key.to_string(), None);
+            return None;
+        }
+        let (q2, q3) = (self.v2.qname(key), self.v3.qname(key));
+        let names = |model: &ClassModel, name: &Option<QName>| {
+            name.as_ref().is_some_and(|name| {
+                model
+                    .slots()
                     .iter()
-                    .filter_map(|item| match item {
-                        AttributeValue::Map(map) => Some(map),
-                        _ => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            }
+                    .any(|slot| slot.accepts.elements.contains(name))
+            })
         };
-        let shaped_as_2_0 = if self.v3.is(key, core, "externalReference") {
-            maps().iter().any(|map| {
-                map.keys().any(|child| {
-                    self.v3.is(child.as_str(), core, "informationSystem")
-                        || self.v3.is(child.as_str(), core, "externalObject")
-                })
-            })
-        } else if self.v3.is(key, core, "xalAddress") {
-            maps().iter().any(|map| {
-                map.keys().any(|child| {
-                    child
-                        .as_str()
-                        .split_once(':')
-                        .is_some_and(|(prefix, local)| {
-                            self.v3.prefixes.namespace(prefix) == Some(xal)
-                                && self.xal_2_0_roots.contains(local)
-                        })
-                })
-            })
-        } else {
-            false
-        };
-        shaped_as_2_0
-            || maps().iter().any(|map| {
-                map.iter()
-                    .any(|(child, value)| self.value_holds_2_0_content(child.as_str(), value))
-            })
+        let named_in_3_0 = m3.is_some_and(|m3| names(m3, &q3));
+        let global_only_in_2_0 = self.is_global_only_in_2_0(key, &q2, &q3);
+        let named_only_in_2_0 = m3.is_some() && m2.is_some_and(|m2| names(m2, &q2));
+        let only_in_2_0 = (global_only_in_2_0 || named_only_in_2_0) && !named_in_3_0;
+        let next = (
+            q2.as_ref().and_then(|q2| self.v2.child(m2, q2)),
+            q3.as_ref().and_then(|q3| self.v3.child(m3, q3)),
+        );
+        let step = Step { only_in_2_0, next };
+        self.steps
+            .borrow_mut()
+            .entry(pair)
+            .or_default()
+            .insert(key.to_string(), Some(step));
+        Some(step)
+    }
+
+    /// Whether `key`, bound to `q2` in 2.0 and `q3` in 3.0, is a 2.0 global
+    /// element with no 3.0 global element of its name.
+    fn is_global_only_in_2_0(&self, key: &str, q2: &Option<QName>, q3: &Option<QName>) -> bool {
+        if let Some(&verdict) = self.global_verdicts.borrow().get(key) {
+            return verdict;
+        }
+        let verdict = q2.as_ref().is_some_and(|q2| self.v2.globals.contains(q2))
+            && !q3.as_ref().is_some_and(|q3| self.v3.globals.contains(q3));
+        self.global_verdicts
+            .borrow_mut()
+            .insert(key.to_string(), verdict);
+        verdict
     }
 
     /// Whether `object`, or any object nested in it, is `marked` or has a
@@ -298,6 +411,8 @@ mod tests {
         AttributeValue::from(json)
     }
 
+    const BUILDING: Option<&str> = Some("bldg:Building");
+
     #[test]
     fn a_2_0_external_reference_or_address_is_2_0_content() {
         let names = names();
@@ -305,16 +420,17 @@ mod tests {
             "core:informationSystem": "http://example.org/",
             "core:externalObject": { "core:name": "abc" }
         }));
-        assert!(names.value_holds_2_0_content("core:externalReference", &reference));
-        let repeated = AttributeValue::Array(vec![reference]);
-        assert!(names.value_holds_2_0_content("core:externalReference", &repeated));
-
+        let repeated = AttributeValue::Array(vec![reference.clone()]);
         let address = value(serde_json::json!({
             "core:Address": { "core:xalAddress": { "xAL:AddressDetails": {
                 "xAL:Country": { "xAL:CountryName": "日本" }
             } } }
         }));
-        assert!(names.value_holds_2_0_content("bldg:address", &address));
+        for class in [BUILDING, None] {
+            assert!(names.value_holds_2_0_content(class, "core:externalReference", &reference));
+            assert!(names.value_holds_2_0_content(class, "core:externalReference", &repeated));
+            assert!(names.value_holds_2_0_content(class, "bldg:address", &address));
+        }
     }
 
     #[test]
@@ -326,15 +442,141 @@ mod tests {
                 "core:informationSystem": "http://example.org/"
             }
         }));
-        assert!(!names.value_holds_2_0_content("core:externalReference", &reference));
+        assert!(!names.value_holds_2_0_content(BUILDING, "core:externalReference", &reference));
 
         let address = value(serde_json::json!({
             "core:Address": { "core:xalAddress": { "xAL:Address": {
                 "xAL:Country": { "xAL:NameElement": "日本" }
             } } }
         }));
-        assert!(!names.value_holds_2_0_content("bldg:address", &address));
-        assert!(!names.value_holds_2_0_content("bldg:class", &value(serde_json::json!("1000"))));
+        assert!(!names.value_holds_2_0_content(BUILDING, "bldg:address", &address));
+        assert!(!names.value_holds_2_0_content(
+            BUILDING,
+            "bldg:class",
+            &value(serde_json::json!("1000"))
+        ));
+    }
+
+    #[test]
+    fn a_3_0_address_with_a_locality_is_not_2_0_content() {
+        let names = names();
+        let address = value(serde_json::json!({
+            "core:Address": { "core:xalAddress": { "xAL:Address": {
+                "xAL:FreeTextAddress": { "xAL:AddressLine": "東京都千代田区1-1" },
+                "xAL:Country": { "xAL:NameElement": "日本" },
+                "xAL:AdministrativeArea": { "xAL:NameElement": "東京都" },
+                "xAL:Locality": { "xAL:NameElement": "千代田区" },
+                "xAL:Thoroughfare": { "xAL:NameElement": "大通り" },
+                "xAL:PostOffice": { "xAL:NameElement": "千代田郵便局" }
+            } } }
+        }));
+        for class in [BUILDING, None] {
+            assert!(!names.value_holds_2_0_content(class, "bldg:address", &address));
+        }
+    }
+
+    #[test]
+    fn a_2_0_class_nested_under_a_3_0_property_is_2_0_content() {
+        let boundary = value(serde_json::json!({
+            "bldg:WallSurface": { "gml:name": "w" }
+        }));
+        assert!(names().value_holds_2_0_content(BUILDING, "core:boundary", &boundary));
+    }
+
+    #[test]
+    fn a_2_0_generic_attribute_nested_in_a_3_0_set_is_2_0_content() {
+        let set = value(serde_json::json!({
+            "gen:GenericAttributeSet": {
+                "gen:name": "s",
+                "gen:value": { "gen:stringAttribute": { "gen:value": "x" } }
+            }
+        }));
+        assert!(names().value_holds_2_0_content(BUILDING, "core:genericAttribute", &set));
+    }
+
+    #[test]
+    fn a_3_0_generic_attribute_is_not_2_0_content() {
+        let names = names();
+        for attribute in [
+            serde_json::json!({
+                "gen:StringAttribute": { "gen:name": "a", "gen:value": "x" }
+            }),
+            serde_json::json!({
+                "gen:MeasureAttribute": {
+                    "gen:name": "h",
+                    "gen:value": 1.5,
+                    "gen:value@uom": "m"
+                }
+            }),
+            serde_json::json!({
+                "gen:GenericAttributeSet": {
+                    "gen:name": "s",
+                    "gen:codeSpace": "http://example.org/codes",
+                    "gen:genericAttribute": {
+                        "gen:IntAttribute": { "gen:name": "n", "gen:value": 3 }
+                    }
+                }
+            }),
+        ] {
+            assert!(
+                !names.value_holds_2_0_content(
+                    BUILDING,
+                    "core:genericAttribute",
+                    &value(attribute.clone())
+                ),
+                "{attribute}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_3_0_height_is_not_2_0_content() {
+        let height = value(serde_json::json!({
+            "con:Height": {
+                "con:highReference": "highestRoofEdge",
+                "con:lowReference": "lowestGroundPoint",
+                "con:status": "measured",
+                "con:value": 10.5,
+                "con:value@uom": "m"
+            }
+        }));
+        assert!(!names().value_holds_2_0_content(BUILDING, "con:height", &height));
+    }
+
+    #[test]
+    fn a_gml_name_is_never_2_0_content() {
+        // `gml:version` binds to a GML 3.1.1 global element that GML 3.2 lacks.
+        let reference = value(serde_json::json!({
+            "core:ExternalReference": {
+                "core:targetResource": "http://example.org/abc",
+                "gml:version": "1",
+                "gml:metaDataProperty": { "gml:version": "1", "foo:bar": "x" }
+            }
+        }));
+        assert!(!names().value_holds_2_0_content(BUILDING, "core:externalReference", &reference));
+    }
+
+    #[test]
+    fn an_unprefixed_key_is_never_2_0_content() {
+        let flow_data = value(serde_json::json!({
+            "gen:stringAttribute": { "gen:value": "x" }
+        }));
+        assert!(!names().value_holds_2_0_content(BUILDING, "flowData", &flow_data));
+    }
+
+    #[test]
+    fn an_unclassed_feature_is_checked_inside_values_only() {
+        let names = names();
+        assert!(
+            names
+                .names_only_in_2_0(None, ["gen:stringAttribute"])
+                .is_empty()
+        );
+        let reference = value(serde_json::json!({
+            "core:informationSystem": "http://example.org/",
+            "core:externalObject": { "core:name": "abc" }
+        }));
+        assert!(names.value_holds_2_0_content(None, "core:externalReference", &reference));
     }
 
     #[test]
