@@ -138,8 +138,8 @@ const DEFAULT_TESTS: &[&str] = &[
 #[cfg(feature = "new-geometry")]
 const DEFAULT_TESTS: &[&str] = &["data-convert/plateau6/*/*"];
 
-/// Expands `DEFAULT_TESTS` into sorted testcase names; panics when a pattern matches no testcase,
-/// so a mistyped path fails the run.
+/// Expands `DEFAULT_TESTS` into sorted testcase names. Panics when a directory cannot be listed or
+/// a pattern matches no testcase, so a broken checkout or mistyped path fails the run.
 fn default_testcases(testcases_dir: &Path) -> Vec<String> {
     let mut names = Vec::new();
     for pattern in DEFAULT_TESTS {
@@ -151,11 +151,14 @@ fn default_testcases(testcases_dir: &Path) -> Vec<String> {
                     if segment != "*" {
                         return vec![dir.join(segment)];
                     }
-                    let Ok(entries) = fs::read_dir(testcases_dir.join(&dir)) else {
-                        return Vec::new();
-                    };
-                    entries
-                        .filter_map(|e| e.ok())
+                    let path = testcases_dir.join(&dir);
+                    fs::read_dir(&path)
+                        .unwrap_or_else(|e| panic!("cannot list {}: {e}", path.display()))
+                        .map(|e| {
+                            e.unwrap_or_else(|e| {
+                                panic!("cannot read an entry of {}: {e}", path.display())
+                            })
+                        })
                         .filter(|e| e.path().is_dir())
                         .map(|e| dir.join(e.file_name()))
                         .collect()
