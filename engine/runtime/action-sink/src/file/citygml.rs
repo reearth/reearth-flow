@@ -831,9 +831,17 @@ fn holds_2_0_content(
     let read = feature
         .get(CITYGML_FEATURE_TYPE_KEY)
         .and_then(|value| value.as_string());
-    let mut classes = vec![configured.as_deref()];
-    if read != configured {
-        classes.push(read.as_deref());
+    let mut classes: Vec<Option<&str>> = Vec::new();
+    for class in [configured.as_deref(), read.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if !classes.contains(&Some(class)) {
+            classes.push(Some(class));
+        }
+    }
+    if classes.is_empty() {
+        classes.push(None);
     }
     let attributes = own_properties(feature, keys);
     let properties: Vec<(&str, &AttributeValue)> = attributes
@@ -4424,7 +4432,7 @@ mod hierarchy_tests {
     use reearth_flow_citygml::parser::{CityGmlVersion, Parser};
     use reearth_flow_citygml::pipeline::build_features;
     use reearth_flow_diagnostics::{Diagnostic, ErrorCode};
-    use reearth_flow_types::Feature;
+    use reearth_flow_types::{AttributeValue, Feature};
     use serde_json::{Value, json};
     use tempfile::tempdir;
     use url::Url;
@@ -5608,8 +5616,6 @@ mod hierarchy_tests {
 
     #[test]
     fn a_configured_feature_type_does_not_hide_the_read_2_0_class() {
-        use reearth_flow_types::AttributeValue;
-
         let mut building = one_lod2_building();
         building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
         building[0].insert(
@@ -5629,8 +5635,6 @@ mod hierarchy_tests {
 
     #[test]
     fn a_configured_feature_type_does_not_hide_2_0_properties() {
-        use reearth_flow_types::AttributeValue;
-
         let mut building = one_lod2_building();
         building[0].insert("kind", AttributeValue::String("foo:Thing".into()));
         building[0].insert("bldg:measuredHeight", AttributeValue::String("10".into()));
@@ -5642,6 +5646,50 @@ mod hierarchy_tests {
         assert_eq!(
             codes(&diagnostics),
             HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    #[test]
+    fn a_single_configured_feature_type_is_checked_against_its_own_class() {
+        let mut building = one_lod2_building();
+        building[0].remove(reearth_flow_types::CITYGML_FEATURE_TYPE_KEY);
+        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
+        building[0].insert(
+            "bldg:address",
+            serde_json::from_value(json!({
+                "core:Address": { "core:xalAddress": { "xAL:Address": {
+                    "xAL:Locality": { "xAL:NameElement": "千代田区" }
+                } } }
+            }))
+            .unwrap(),
+        );
+
+        let (xml, diagnostics) =
+            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
+
+        assert!(xml.contains("<bldg:Building"), "{xml}");
+        assert!(
+            !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn two_different_3_0_classes_do_not_leave_a_feature_out() {
+        let mut building = one_lod2_building();
+        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
+        building[0].insert(
+            reearth_flow_types::CITYGML_FEATURE_TYPE_KEY,
+            AttributeValue::String("bldg:BuildingPart".into()),
+        );
+
+        let (xml, diagnostics) =
+            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
+
+        assert!(xml.contains("<bldg:Building"), "{xml}");
+        assert!(
+            !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
+            "{diagnostics:?}"
         );
     }
 
