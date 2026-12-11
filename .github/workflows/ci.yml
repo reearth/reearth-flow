@@ -31,7 +31,7 @@ jobs:
         uses: step-security/harden-runner@v2.16.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - name: changed files for api
@@ -155,7 +155,7 @@ jobs:
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       - name: Fetch tags
         run: git fetch --prune --unshallow --tags
       - name: Get info
