@@ -497,6 +497,60 @@ func TestJob_Reconcile_RetriesDiagnosticsForAFinishedJob(t *testing.T) {
 	assert.False(t, live.hasEvent(), "the event is deleted once diagnostics are saved")
 }
 
+// finishedFixtureJob is the failed job the completion event fixture reports on.
+func finishedFixtureJob(t *testing.T, jobs repo.Job, event gateway.JobCompleteEvent) *job.Job {
+	t.Helper()
+	failed := job.StatusFailed
+	completedAt := event.Timestamp.Add(time.Minute)
+	j := job.New().ID(id.MustJobID(event.JobID)).Workspace(accountsid.NewWorkspaceID()).
+		Status(job.StatusFailed).WorkerStatus(&failed).StartedAt(completedAt.Add(-time.Hour)).
+		CompletedAt(&completedAt).MustBuild()
+	require.NoError(t, jobs.Save(context.Background(), j))
+	return j
+}
+
+func TestJob_ReconcileEvent_SavesPushedDiagnosticsForAFinishedJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	j := finishedFixtureJob(t, jobs, event)
+	diagRepo := &mockDiagnosticsRepo{}
+	n := &recordingNotifier{}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, n)
+	i.nodeDiagnosticsRepo = diagRepo
+
+	got, err := i.ReconcileEvent(ctx, &event)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, diagRepo.saveCalls)
+	assert.Equal(t, j.ID(), diagRepo.lastJobID)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.True(t, j.CompletedAt().Equal(*got.CompletedAt()), "the finish time is kept")
+	assert.Zero(t, n.count())
+}
+
+func TestJob_ReconcileEvent_PrefersTheStoredEventForAFinishedJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	finishedFixtureJob(t, jobs, event)
+	stored := event
+	stored.WorkflowID = "stored-workflow"
+	live := &reconcileLiveStore{event: &stored}
+	diagRepo := &mockDiagnosticsRepo{}
+	i := newReconcileJob(jobs, live, nil, &recordingNotifier{})
+	i.nodeDiagnosticsRepo = diagRepo
+
+	_, err := i.ReconcileEvent(ctx, &event)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, diagRepo.saveCalls)
+	assert.Equal(t, "stored-workflow", diagRepo.lastWorkflowID)
+	assert.False(t, live.hasEvent(), "the stored event is deleted once its diagnostics are saved")
+}
+
 func TestJob_Reconcile_RetriesArtifactsBeforeTheWebhook(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
