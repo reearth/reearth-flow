@@ -12,6 +12,7 @@ mod error;
 mod model;
 mod slots;
 
+pub use crate::utils::CityGmlVersion;
 pub use error::SchemaError;
 pub use model::{AdeSource, ClassModel, Placement, SchemaSet, Slot, SlotAccepts};
 
@@ -28,6 +29,12 @@ impl QName {
             namespace: namespace.into(),
             local: local.into(),
         }
+    }
+
+    /// Whether this names an anonymous complex type, modelled under CityGML
+    /// 3.0 as `Owner/element`, rather than a declared one.
+    pub fn is_anonymous(&self) -> bool {
+        self.local.contains('/')
     }
 }
 
