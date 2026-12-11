@@ -149,11 +149,25 @@ export default ({
     );
   }, [currentActionByTypes, segregatedActions]);
 
-  const actionsList = useFuzzySearch(
+  // Names match fuzzily; descriptions only match exactly, after the name matches.
+  const nameMatches = useFuzzySearch(
     filteredActions,
     searchTerm,
     ACTION_SEARCH_KEYS,
   );
+
+  const actionsList = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return nameMatches;
+
+    const nameMatchNames = new Set(nameMatches.map((action) => action.name));
+    const descriptionMatches = filteredActions.filter(
+      (action) =>
+        !nameMatchNames.has(action.name) &&
+        action.description.toLowerCase().includes(q),
+    );
+    return [...nameMatches, ...descriptionMatches];
+  }, [searchTerm, filteredActions, nameMatches]);
 
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [selected, setSelected] = useState<string | undefined>();
