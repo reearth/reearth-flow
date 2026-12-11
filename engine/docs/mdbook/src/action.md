@@ -2800,7 +2800,7 @@ Reads CityGML 3.0 files as 3D city models, resolving `gml:id` references within 
 ### Type
 * sink
 ### Description
-Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry, external references or address, or a nested object's, are CityGML 2.0 content, each with a warning; other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.
+Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning, so convert 2.0 data first, for example with citygml-tools upgrade.
 ### Parameters
 ```json
 {
