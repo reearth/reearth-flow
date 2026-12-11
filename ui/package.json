@@ -60,6 +60,7 @@
     "embla-carousel-react": "8.6.0",
     "eslint-plugin-better-tailwindcss": "4.11.0",
     "file-saver": "2.0.5",
+    "fuse.js": "7.5.0",
     "fzstd": "0.1.1",
     "graphql": "17.1.0",
     "graphql-request": "7.4.0",

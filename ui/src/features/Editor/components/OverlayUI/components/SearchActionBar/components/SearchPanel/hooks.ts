@@ -4,6 +4,8 @@ import { useMemo, useCallback, useState, useRef } from "react";
 
 import { DEFAULT_ENTRY_GRAPH_ID } from "@flow/global-constants";
 import { useDoubleClick } from "@flow/hooks";
+import { useFuzzySearch } from "@flow/lib/fuzzySearch";
+import type { FuzzySearchKeys } from "@flow/lib/fuzzySearch";
 import { useWorkflowVariables } from "@flow/lib/gql";
 import { useT } from "@flow/lib/i18n";
 import { getNodeCenter } from "@flow/lib/reactFlow";
@@ -25,6 +27,13 @@ export type SearchNodeResult = {
   content?: string;
   params?: Record<string, any>;
 };
+
+const NODE_NAME_SEARCH_KEYS: FuzzySearchKeys<SearchNodeResult> = [
+  "displayName",
+  "officialName",
+];
+
+const keepAllRows: AppFilterFn<SearchNodeResult> = () => true;
 
 const checkParamsContainWorkflowVariableNames = (
   params: Record<string, any> | undefined,
@@ -277,45 +286,43 @@ export default ({
     [workflowVariables],
   );
 
-  const nodeSearchOptions: AppFilterFn<any> = (row, _columnId, filterValue) => {
-    const q = String(filterValue ?? "")
-      .trim()
-      .toLowerCase();
-    if (!q) return true;
+  const nameMatches = useFuzzySearch(
+    filteredNodes,
+    searchTerm,
+    NODE_NAME_SEARCH_KEYS,
+  );
 
-    const filteredVariableNames = variableNames.filter((name) =>
+  const searchResults: SearchNodeResult[] = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return filteredNodes;
+
+    const matchedVariableNames = variableNames.filter((name) =>
       name.includes(q),
     );
-
-    return (
-      String(row.original.id ?? "")
-        .toLowerCase()
-        .includes(q) ||
-      String(row.original.displayName ?? "")
-        .toLowerCase()
-        .includes(q) ||
-      String(row.original.officialName ?? "")
-        .toLowerCase()
-        .includes(q) ||
-      String(row.original.content ?? "")
-        .toLowerCase()
-        .includes(q) ||
-      (filteredVariableNames.length > 0 &&
-        checkParamsContainWorkflowVariableNames(
-          row.original.params,
-          filteredVariableNames,
-        ))
+    const nameMatchIds = new Set(nameMatches.map((node) => node.id));
+    const exactMatches = filteredNodes.filter(
+      (node) =>
+        !nameMatchIds.has(node.id) &&
+        (node.id.toLowerCase().includes(q) ||
+          (node.content ?? "").toLowerCase().includes(q) ||
+          (matchedVariableNames.length > 0 &&
+            checkParamsContainWorkflowVariableNames(
+              node.params,
+              matchedVariableNames,
+            ))),
     );
-  };
+    return [...nameMatches, ...exactMatches];
+  }, [searchTerm, filteredNodes, nameMatches, variableNames]);
+
   return {
-    filteredNodes,
+    searchResults,
     selectedNodeId,
     searchTerm,
     currentActionTypeFilter,
     currentWorkflowFilter,
     actionTypes,
     workflows,
-    nodeSearchOptions,
+    keepAllRows,
     setSearchTerm,
     setCurrentActionTypeFilter,
     setCurrentWorkflowFilter,

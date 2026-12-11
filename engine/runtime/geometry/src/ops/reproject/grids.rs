@@ -369,11 +369,10 @@ mod tests {
     fn embedded_geoids_drive_vertical_transformations() {
         // (label, source CRS, target CRS, point, expected height)
         let cases = [
-            // JGD2011 + height -> WGS84 3D, central Tokyo. Both Japanese models
-            // are embedded and PROJ picks GSIGEO2024, the only one of the two
-            // whose operation states an accuracy; GSIGEO2011 puts the same point
-            // at 46.59.
-            ("japan", 6697u16, 4979u16, [35.6586, 139.7454, 10.0], 46.69),
+            // JGD2011 + JGD2011 (vertical) height -> WGS84 3D, central Tokyo:
+            // GSIGEO2011, the geoid that defines JGD2011 (vertical) heights.
+            // JPGEO2024 would put the same point at 46.69.
+            ("japan", 6697u16, 4979u16, [35.6586, 139.7454, 10.0], 46.59),
             // RD New + NAP -> WGS84 3D: nlgeo2018.
             (
                 "netherlands",
