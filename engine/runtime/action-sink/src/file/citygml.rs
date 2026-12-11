@@ -817,18 +817,24 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
 /// CityGML 2.0 has, or the value of a property the writer writes holds 2.0
 /// content at any depth.
 ///
-/// A feature without the configured feature-type key is checked by the class
-/// a CityGML reader recorded, if any, so naming another key cannot hide it.
+/// The check runs against both the configured feature-type value and the class
+/// a CityGML reader recorded, so naming another key cannot hide a 2.0 class.
 fn holds_2_0_content(
     names: &V2Names,
     feature: &Feature,
     keys: &ResolvedKeys,
     excluded: &HashSet<&str>,
 ) -> bool {
-    let class = feature
+    let configured = feature
         .get(keys.feature_type.as_str())
-        .or_else(|| feature.get(CITYGML_FEATURE_TYPE_KEY))
         .and_then(|value| value.as_string());
+    let read = feature
+        .get(CITYGML_FEATURE_TYPE_KEY)
+        .and_then(|value| value.as_string());
+    let mut classes = vec![configured.as_deref()];
+    if read != configured {
+        classes.push(read.as_deref());
+    }
     let attributes = own_properties(feature, keys);
     let properties: Vec<(&str, &AttributeValue)> = attributes
         .into_iter()
@@ -836,13 +842,15 @@ fn holds_2_0_content(
         .map(|(key, value)| (key.as_str(), value))
         .filter(|(key, _)| !excluded.contains(key))
         .collect();
-    !names
-        .names_only_in_2_0(class.as_deref(), properties.iter().map(|(key, _)| *key))
-        .is_empty()
-        || properties.iter().any(|(key, value)| {
-            attributes.is_some_and(|map| !properties::is_never_written(key, map))
-                && names.value_holds_2_0_content(class.as_deref(), key, value)
-        })
+    classes.into_iter().any(|class| {
+        !names
+            .names_only_in_2_0(class, properties.iter().map(|(key, _)| *key))
+            .is_empty()
+            || properties.iter().any(|(key, value)| {
+                attributes.is_some_and(|map| !properties::is_never_written(key, map))
+                    && names.value_holds_2_0_content(class, key, value)
+            })
+    })
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -5592,6 +5600,45 @@ mod hierarchy_tests {
             reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
             [root]
         );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    #[test]
+    fn a_configured_feature_type_does_not_hide_the_read_2_0_class() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = one_lod2_building();
+        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
+        building[0].insert(
+            reearth_flow_types::CITYGML_FEATURE_TYPE_KEY,
+            AttributeValue::String("bldg:WallSurface".into()),
+        );
+
+        let (xml, diagnostics) =
+            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
+
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    #[test]
+    fn a_configured_feature_type_does_not_hide_2_0_properties() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = one_lod2_building();
+        building[0].insert("kind", AttributeValue::String("foo:Thing".into()));
+        building[0].insert("bldg:measuredHeight", AttributeValue::String("10".into()));
+
+        let (xml, diagnostics) =
+            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
+
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
         assert_eq!(
             codes(&diagnostics),
             HashSet::from([ErrorCode::CitygmlV2ContentInV3])
