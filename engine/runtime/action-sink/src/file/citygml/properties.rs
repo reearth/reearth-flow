@@ -158,12 +158,7 @@ pub fn from_attributes(
     let mut out = Converted::default();
     for (key, value) in attributes {
         let key = key.as_str();
-        if excluded.contains(key)
-            || key.starts_with("__")
-            || key == "$"
-            || NEVER_WRITTEN.contains(&key)
-            || is_sibling(key, attributes)
-        {
+        if excluded.contains(key) || is_never_written(key, attributes) {
             continue;
         }
         let Some((prefix, local)) = key.split_once(':') else {
@@ -262,6 +257,12 @@ pub(super) fn with_gml_ids(map: &Attributes) -> Vec<(&str, &AttributeValue, Opti
 }
 
 /// Whether `key` is a hoisted `@{attribute}` or `_code` sibling of a key in `map`.
+/// Whether `key` of `map` is never written as a property of its own: a key
+/// internal to Flow, one of [`NEVER_WRITTEN`], or a sibling of another key.
+pub(super) fn is_never_written(key: &str, map: &Attributes) -> bool {
+    key.starts_with("__") || key == "$" || NEVER_WRITTEN.contains(&key) || is_sibling(key, map)
+}
+
 fn is_sibling(key: &str, map: &Attributes) -> bool {
     key.split_once('@')
         .map(|(base, _)| base)

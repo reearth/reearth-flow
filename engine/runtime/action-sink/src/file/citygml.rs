@@ -814,7 +814,8 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
 }
 
 /// Whether `feature`'s class or one of its own property names is one only
-/// CityGML 2.0 has, or a property value holds 2.0 content at any depth.
+/// CityGML 2.0 has, or the value of a property the writer writes holds 2.0
+/// content at any depth.
 ///
 /// A feature without the configured feature-type key is checked by the class
 /// a CityGML reader recorded, if any, so naming another key cannot hide it.
@@ -828,7 +829,8 @@ fn holds_2_0_content(
         .get(keys.feature_type.as_str())
         .or_else(|| feature.get(CITYGML_FEATURE_TYPE_KEY))
         .and_then(|value| value.as_string());
-    let properties: Vec<(&str, &AttributeValue)> = own_properties(feature, keys)
+    let attributes = own_properties(feature, keys);
+    let properties: Vec<(&str, &AttributeValue)> = attributes
         .into_iter()
         .flat_map(|attributes| attributes.iter())
         .map(|(key, value)| (key.as_str(), value))
@@ -837,9 +839,10 @@ fn holds_2_0_content(
     !names
         .names_only_in_2_0(class.as_deref(), properties.iter().map(|(key, _)| *key))
         .is_empty()
-        || properties
-            .iter()
-            .any(|(key, value)| names.value_holds_2_0_content(class.as_deref(), key, value))
+        || properties.iter().any(|(key, value)| {
+            attributes.is_some_and(|map| !properties::is_never_written(key, map))
+                && names.value_holds_2_0_content(class.as_deref(), key, value)
+        })
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -5407,6 +5410,22 @@ mod hierarchy_tests {
         let (xml, diagnostics) = write(features, json!({}));
         assert!(xml.contains("<xAL:AddressDetails "), "{xml}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_2_0_name_in_unprefixed_flow_data_does_not_leave_a_3_0_building_out() {
+        use reearth_flow_types::AttributeValue;
+
+        let mut building = one_lod2_building();
+        building[0].insert(
+            "flowData",
+            AttributeValue::from(json!({ "gen:stringAttribute": { "gen:value": "x" } })),
+        );
+
+        let (xml, diagnostics) = write3(building, json!({}));
+
+        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
     }
 
     #[test]

@@ -120,8 +120,11 @@ pub(crate) struct V2Names {
     /// Each nested key's verdict on its own, by key.
     global_verdicts: RefCell<HashMap<String, bool>>,
     /// Each nested key's step through a pair of content models, by the pair's
-    /// addresses and the key.
-    steps: RefCell<HashMap<(usize, usize, String), Step>>,
+    /// addresses, then the key.
+    steps: RefCell<HashMap<(usize, usize), HashMap<String, Step>>>,
+    /// Each top-level key's [`Context`], by class value, then the key. A missing
+    /// class is stored as `""`, which resolves to the same fallback class.
+    contexts: RefCell<HashMap<String, HashMap<String, Context>>>,
 }
 
 /// The content models a nested value is read against: the 2.0 one, then the
@@ -146,6 +149,7 @@ impl V2Names {
             geometry_verdicts: Verdicts::default(),
             global_verdicts: RefCell::new(HashMap::new()),
             steps: RefCell::new(HashMap::new()),
+            contexts: RefCell::new(HashMap::new()),
         })
     }
 
@@ -204,22 +208,39 @@ impl V2Names {
     /// Whether `value`, the value of `key` on an object of `class`, holds a key
     /// that is a 2.0 global element with no 3.0 global of its name, unless the
     /// enclosing 3.0 content model names it. It also does when the enclosing 2.0
-    /// and 3.0 models are both known and only the 2.0 one names a key; GML names
-    /// and keys with an unbound prefix never count.
+    /// and 3.0 models are both known and only the 2.0 one names a key; an
+    /// unprefixed `key`, GML names and prefixes bound in neither version never count.
     pub(crate) fn value_holds_2_0_content(
         &self,
         class: Option<&str>,
         key: &str,
         value: &AttributeValue,
     ) -> bool {
-        let context = (
-            self.v2
-                .qname(key)
-                .and_then(|q2| self.v2.child(self.v2.model(class), &q2)),
-            self.v3
-                .qname(key)
-                .and_then(|q3| self.v3.child(self.v3.model(class), &q3)),
-        );
+        if !matches!(value, AttributeValue::Map(_) | AttributeValue::Array(_)) || !key.contains(':')
+        {
+            return false;
+        }
+        let class = class.unwrap_or_default();
+        let cached = self
+            .contexts
+            .borrow()
+            .get(class)
+            .and_then(|contexts| contexts.get(key).copied());
+        let context = cached.unwrap_or_else(|| {
+            let value_model = |version: &Version| {
+                let owner = version.model(Some(class));
+                version
+                    .qname(key)
+                    .and_then(|name| version.child(owner, &name))
+            };
+            let context = (value_model(&self.v2), value_model(&self.v3));
+            self.contexts
+                .borrow_mut()
+                .entry(class.to_string())
+                .or_default()
+                .insert(key.to_string(), context);
+            context
+        });
         self.holds_2_0_content_in(context, value)
     }
 
@@ -256,8 +277,13 @@ impl V2Names {
             model.map_or(0, |model| model as *const _ as usize)
         };
         let (m2, m3) = context;
-        let cache_key = (address(m2), address(m3), key.to_string());
-        if let Some(step) = self.steps.borrow().get(&cache_key) {
+        let pair = (address(m2), address(m3));
+        if let Some(step) = self
+            .steps
+            .borrow()
+            .get(&pair)
+            .and_then(|steps| steps.get(key))
+        {
             return Some(*step);
         }
         let (q2, q3) = (self.v2.qname(key), self.v3.qname(key));
@@ -278,7 +304,11 @@ impl V2Names {
             q3.as_ref().and_then(|q3| self.v3.child(m3, q3)),
         );
         let step = Step { only_in_2_0, next };
-        self.steps.borrow_mut().insert(cache_key, step);
+        self.steps
+            .borrow_mut()
+            .entry(pair)
+            .or_default()
+            .insert(key.to_string(), step);
         Some(step)
     }
 
@@ -424,9 +454,12 @@ mod tests {
         let names = names();
         let address = value(serde_json::json!({
             "core:Address": { "core:xalAddress": { "xAL:Address": {
+                "xAL:FreeTextAddress": { "xAL:AddressLine": "東京都千代田区1-1" },
                 "xAL:Country": { "xAL:NameElement": "日本" },
                 "xAL:AdministrativeArea": { "xAL:NameElement": "東京都" },
-                "xAL:Locality": { "xAL:NameElement": "千代田区" }
+                "xAL:Locality": { "xAL:NameElement": "千代田区" },
+                "xAL:Thoroughfare": { "xAL:NameElement": "大通り" },
+                "xAL:PostOffice": { "xAL:NameElement": "千代田郵便局" }
             } } }
         }));
         for class in [BUILDING, None] {
@@ -513,6 +546,14 @@ mod tests {
             }
         }));
         assert!(!names().value_holds_2_0_content(BUILDING, "core:externalReference", &reference));
+    }
+
+    #[test]
+    fn an_unprefixed_key_is_never_2_0_content() {
+        let flow_data = value(serde_json::json!({
+            "gen:stringAttribute": { "gen:value": "x" }
+        }));
+        assert!(!names().value_holds_2_0_content(BUILDING, "flowData", &flow_data));
     }
 
     #[test]
