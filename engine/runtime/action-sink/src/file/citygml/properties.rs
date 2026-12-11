@@ -256,13 +256,13 @@ pub(super) fn with_gml_ids(map: &Attributes) -> Vec<(&str, &AttributeValue, Opti
     out
 }
 
-/// Whether `key` is a hoisted `@{attribute}` or `_code` sibling of a key in `map`.
 /// Whether `key` of `map` is never written as a property of its own: a key
 /// internal to Flow, one of [`NEVER_WRITTEN`], or a sibling of another key.
 pub(super) fn is_never_written(key: &str, map: &Attributes) -> bool {
     key.starts_with("__") || key == "$" || NEVER_WRITTEN.contains(&key) || is_sibling(key, map)
 }
 
+/// Whether `key` is a hoisted `@{attribute}` or `_code` sibling of a key in `map`.
 fn is_sibling(key: &str, map: &Attributes) -> bool {
     key.split_once('@')
         .map(|(base, _)| base)

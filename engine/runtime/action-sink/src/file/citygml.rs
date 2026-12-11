@@ -1189,7 +1189,7 @@ impl CityGmlWriterFactory {
 /// The action descriptions of the CityGML Writer and the CityGML 3 Writer.
 const CITYGML_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
 
-const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning, so convert 2.0 data first, for example with citygml-tools upgrade.";
+const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning. Convert 2.0 data first, for example with citygml-tools upgrade.";
 
 /// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
 /// parameter schema, whose own docs describe CityGML 2.0.
@@ -3207,6 +3207,10 @@ mod attributes_tests {
         let class = position(&gml, "<gen:class codeSpace=");
         let geometry = position(&gml, "<gen:lod1");
         assert!(class < geometry, "{gml}");
+        assert!(
+            gml.contains(r#"<gen:class codeSpace="../codelists/class.xml">1000</gen:class>"#),
+            "{gml}"
+        );
         assert!(handle.inner.drain_summaries().is_empty());
     }
 
@@ -5430,8 +5434,6 @@ mod hierarchy_tests {
 
     #[test]
     fn a_2_0_name_in_unprefixed_flow_data_does_not_leave_a_3_0_building_out() {
-        use reearth_flow_types::AttributeValue;
-
         let mut building = one_lod2_building();
         building[0].insert(
             "flowData",
@@ -5446,8 +5448,6 @@ mod hierarchy_tests {
 
     #[test]
     fn a_2_0_attribute_nested_in_a_3_0_building_leaves_it_out() {
-        use reearth_flow_types::AttributeValue;
-
         let mut marked = one_lod2_building();
         marked[0].insert(
             "core:genericAttribute",
@@ -5667,7 +5667,7 @@ mod hierarchy_tests {
         let (xml, diagnostics) =
             write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
 
-        assert!(xml.contains("<bldg:Building"), "{xml}");
+        assert!(xml.contains("<bldg:Building "), "{xml}");
         assert!(
             !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
             "{diagnostics:?}"
@@ -5686,7 +5686,7 @@ mod hierarchy_tests {
         let (xml, diagnostics) =
             write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
 
-        assert!(xml.contains("<bldg:Building"), "{xml}");
+        assert!(xml.contains("<bldg:Building "), "{xml}");
         assert!(
             !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
             "{diagnostics:?}"

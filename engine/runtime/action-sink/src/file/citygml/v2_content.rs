@@ -121,7 +121,7 @@ pub(crate) struct V2Names {
     global_verdicts: RefCell<HashMap<String, bool>>,
     /// Each nested key's step through a pair of content models, by the pair's
     /// addresses, then the key.
-    steps: RefCell<HashMap<(usize, usize), HashMap<String, Step>>>,
+    steps: RefCell<StepCache>,
     /// Each top-level key's [`Context`], by class value, then the key. A missing
     /// class is stored as `""`, which resolves to the same fallback class.
     contexts: RefCell<HashMap<String, HashMap<String, Context>>>,
@@ -139,6 +139,9 @@ struct Step {
     /// The context of the key's value.
     next: Context,
 }
+
+/// A key's cached [`Step`], by content-model pair addresses, then key; `None` for a key the walk skips.
+type StepCache = HashMap<(usize, usize), HashMap<String, Option<Step>>>;
 
 impl V2Names {
     pub(crate) fn new() -> Result<Self, SinkError> {
@@ -267,12 +270,6 @@ impl V2Names {
             return None;
         }
         let (prefix, _) = key.split_once(':')?;
-        let is_gml = |version: &Version| {
-            version.prefixes.namespace(prefix) == Some(version.prefixes.profile().gml)
-        };
-        if is_gml(&self.v2) || is_gml(&self.v3) {
-            return None;
-        }
         let address = |model: Option<&'static ClassModel>| {
             model.map_or(0, |model| model as *const _ as usize)
         };
@@ -284,7 +281,18 @@ impl V2Names {
             .get(&pair)
             .and_then(|steps| steps.get(key))
         {
-            return Some(*step);
+            return *step;
+        }
+        let is_gml = |version: &Version| {
+            version.prefixes.namespace(prefix) == Some(version.prefixes.profile().gml)
+        };
+        if is_gml(&self.v2) || is_gml(&self.v3) {
+            self.steps
+                .borrow_mut()
+                .entry(pair)
+                .or_default()
+                .insert(key.to_string(), None);
+            return None;
         }
         let (q2, q3) = (self.v2.qname(key), self.v3.qname(key));
         let names = |model: &ClassModel, name: &Option<QName>| {
@@ -308,7 +316,7 @@ impl V2Names {
             .borrow_mut()
             .entry(pair)
             .or_default()
-            .insert(key.to_string(), step);
+            .insert(key.to_string(), Some(step));
         Some(step)
     }
 
