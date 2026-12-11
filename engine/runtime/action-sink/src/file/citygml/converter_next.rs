@@ -74,7 +74,7 @@ use super::appearance_next::{
 use super::attribute_keys::ResolvedKeys;
 use super::model::{
     BoundingEnvelope, ConvertedCityObject, EntryOwner, GeometryEntry, GeometryOmission, GmlElement,
-    GmlSolid, GmlSurface, GmlTriangles,
+    GmlSolid, GmlSurface, GmlTriangles, POINT_CLOUD_OMISSION,
 };
 use super::writer::is_ncname;
 use crate::errors::SinkError;
@@ -87,7 +87,8 @@ const DEFAULT_LOD: u8 = 0;
 /// fixed rather than configurable.
 const RELIEF_LOD_KEY: &str = "dem:lod";
 
-/// The highest LOD [`LodMask`] can represent; larger is rejected, not written.
+/// The highest LOD any CityGML version defines; larger is rejected, not written. A level
+/// the written version lacks, such as 4 in 3.0, is reported where no property takes it.
 const MAX_LOD: u8 = 4;
 
 /// An unstageable texture aborts the write: this path knows exactly which images
@@ -164,7 +165,8 @@ pub fn srs_name(
                 ));
             }
         },
-        // Unreachable: the shell returns early when nothing was emitted.
+        // No written object has coordinates, as when every tree was left out of
+        // a CityGML 3.0 document.
         CrsCoverage::NoCoordinates => epsg_code.unwrap_or(DEFAULT_EPSG),
     };
     Ok(format!("http://www.opengis.net/def/crs/EPSG/0/{code}"))
@@ -628,7 +630,7 @@ impl Conversion {
                 out.push(Piece::Solid(solid));
             }
             Euclidean3DGeometry::Point(_) => self.omit("Point", POINT_REASON),
-            Euclidean3DGeometry::PointCloud(_) => self.omit("PointCloud", POINT_REASON),
+            Euclidean3DGeometry::PointCloud(_) => self.omit(POINT_CLOUD_OMISSION, POINT_REASON),
             Euclidean3DGeometry::Csg(_) => self.omit(
                 "Csg",
                 "a boolean tree has no CityGML counterpart until it is evaluated, which the \
@@ -912,14 +914,14 @@ fn close_ring(ring: &mut Vec<[f64; 3]>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use pretty_assertions::assert_eq;
 
     use super::super::attribute_keys::AttributeKeys;
     use super::*;
 
     /// No gating needed: this module compiles only under `new-geometry`.
-    mod fixture {
+    pub(crate) mod fixture {
         use std::str::FromStr;
         use std::sync::Arc;
 

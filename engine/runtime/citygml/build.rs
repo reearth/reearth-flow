@@ -1,4 +1,4 @@
-//! Embeds the CityGML 2.0 schema bundle in `schemas/` into the crate.
+//! Embeds the CityGML 2.0 and 3.0 schema bundles in `schemas/` into the crate.
 //!
 //! `schemas/MANIFEST.tsv` lists every file with its size and SHA-256. The build
 //! fails if a listed file is missing or changed, or if a schema file is present

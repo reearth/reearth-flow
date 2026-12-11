@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Debug, Clone, Default, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AttributeKeys {
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS` in citygml.rs.
     /// # Feature Type
     /// Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `uro:UndergroundBuilding`, or a CityGML 2.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericCityObject` and reported. Defaults to `__citygml_feature_type`.
     #[serde(default)]
@@ -28,6 +29,7 @@ pub struct AttributeKeys {
     /// Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`.
     #[serde(default)]
     pub lod: Option<Attribute>,
+    // Its CityGML 3.0 text is in `CITYGML_3_PARAMETER_DOCS` in citygml.rs.
     /// # Geometry Property Name
     /// Attribute holding the geometry property's own name, such as `lod0RoofEdge`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`.
     #[serde(default)]

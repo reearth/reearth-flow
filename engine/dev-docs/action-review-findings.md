@@ -462,23 +462,24 @@ not, and every preliminary finding gathered but not acted on. Read this before r
 
 ### Where the palette stands
 
-`server/api/internal/app/base_actions.go` exposes **114** actions: **89** under this standard and
+`server/api/internal/app/base_actions.go` exposes **115** actions: **90** under this standard and
 25 `PLATEAU4.*`/`PLATEAU6.*` actions exposed in #2470, which belong to PLATEAU Flow and sit outside
-this audit's settled scope. Recounted after the CZML audit with `grep -c 'true,'
-base_actions.go`, cross-checked per section comment (Input 13, Output 13, Geometry 27, Attribute
+this audit's settled scope. Recounted after the CityGML 3 Writer was added with `grep -c 'true,'
+base_actions.go`, cross-checked per section comment (Input 13, Output 14, Geometry 27, Attribute
 13, Feature / Flow 16, Utility 7, PLATEAU 25), with no duplicate keys. The table had said 80 since
 #2437 (Spatial Filter), down from 105 before that; #2470 (+27: CityGML 2 and 3 Reader plus the 25
 PLATEAU actions) and #2471 (+2: Feature Writer, Geometry Filter) changed the file without updating
 it, so the 80 and the pending 5 below were stale until this correction. #2562 then added the
 JP Mesh Code Extractor (+1), #2577 added Extruder (+1), the CityGML Writer audit added the
-CityGML Writer (+1) and the CZML audit adds the CZML Reader and CZML Writer (+2). For the actions under
+CityGML Writer (+1) and the CZML audit adds the CZML Reader and CZML Writer (+2). #2872 adds the
+CityGML 3 Writer (+1). For the actions under
 this standard the gate is now strict: an action is listed only if it **runs in the shipped build** (§7.1) **and** has passed an
 engine-side review. Nothing below is a deletion — every hidden action still executes in a
 workflow that names it, so no existing workflow broke.
 
 | Bucket | Count | Trigger to re-expose |
 |---|---|---|
-| Exposed and audited | 89 | — |
+| Exposed and audited | 90 | — |
 | Exposed, PLATEAU (outside this audit's settled scope) | 25 | n/a |
 | Does not run in the shipped build | 15 (stale upper bound, see below) | Its new-geometry port landing (Notion FLOW-DEV-182) |
 | **Pending audit** | **3** | An engine-side §8 pass — the list below |
@@ -2475,3 +2476,13 @@ Four codes were added for this round — `czml.unparsable_time`, `czml.areal_sam
 `czml.untimed_sample`'s help text now covers the static shape as well as the time-dynamic one.
 Every fix is pinned by a test that was mutation-checked: each one was re-run with its fix reverted
 and observed to fail.
+
+## Addendum: CityGML 3 Writer added to the palette
+
+#2872 adds `CityGML 3 Writer`, which writes CityGML 3.0 through the audited `CityGML Writer` sink
+with the version fixed by the action, and is refused at build without new-geometry. Its 3.0 path
+was reviewed engine-side in #2872's review rounds, which is what counts it as audited.
+`CityGML Writer` is unchanged and stays exposed and audited.
+
+**Bucket arithmetic.** Exposed and audited rises from 89 to 90 and the palette from 114 to 115
+(Output 13 to 14). No other bucket moves.

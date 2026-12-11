@@ -4,7 +4,7 @@
 //! The rules are pure; the converter and the writer call them, and the sink
 //! runs [`settle_terrain`] over the joined trees.
 
-use reearth_flow_citygml::schema::{QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet};
 use reearth_flow_diagnostics::ErrorCode;
 
 use super::classes::{CityClass, Prefixes};
@@ -12,8 +12,6 @@ use super::hierarchy::TopLevel;
 use super::model::{GeometryEntry, GmlElement, GmlSurface, ObjectNode};
 use super::placement::Placed;
 use super::properties::XmlProperty;
-
-pub(super) const RELIEF_NS: &str = "http://www.opengis.net/citygml/relief/2.0";
 
 /// Why a set of geometry entries cannot be written as terrain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,8 +54,16 @@ pub(super) fn terrain_fault(entries: &[GeometryEntry]) -> Option<TerrainFault> {
 
 /// The element `class` declares for a `dem:tinPropertyType` slot, which is how
 /// a class says it holds terrain (`dem:tin`).
-pub(super) fn tin_property(schema: &SchemaSet, class: &CityClass) -> Option<QName> {
-    let tin_type = QName::new(RELIEF_NS, "tinPropertyType");
+pub(super) fn tin_property(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    class: &CityClass,
+) -> Option<QName> {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return None;
+    }
+    let tin_type = QName::new(prefixes.profile().relief, "tinPropertyType");
     schema
         .class_for_element(&class.element)?
         .slots()
@@ -68,15 +74,33 @@ pub(super) fn tin_property(schema: &SchemaSet, class: &CityClass) -> Option<QNam
 }
 
 /// Whether `class` is a `dem:_ReliefComponent`, such as `dem:TINRelief`.
-pub(super) fn is_relief_component(schema: &SchemaSet, class: &CityClass) -> bool {
-    schema.substitutes_for(&class.element, &QName::new(RELIEF_NS, "_ReliefComponent"))
+pub(super) fn is_relief_component(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    class: &CityClass,
+) -> bool {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return false;
+    }
+    let head = QName::new(prefixes.profile().relief, "_ReliefComponent");
+    schema.substitutes_for(&class.element, &head)
 }
 
 /// Whether `class` is `dem:ReliefFeature`, which groups components and has no
 /// geometry property of its own. Found through the schema's substitution
 /// groups like the components, so an element that substitutes for it counts.
-pub(super) fn is_relief_feature(schema: &SchemaSet, class: &CityClass) -> bool {
-    schema.substitutes_for(&class.element, &QName::new(RELIEF_NS, "ReliefFeature"))
+pub(super) fn is_relief_feature(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    class: &CityClass,
+) -> bool {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return false;
+    }
+    let head = QName::new(prefixes.profile().relief, "ReliefFeature");
+    schema.substitutes_for(&class.element, &head)
 }
 
 /// The terrain pass, run over the joined trees before the sink decides what is
@@ -96,9 +120,9 @@ pub(super) fn settle_terrain(
 ) -> Vec<(usize, ErrorCode)> {
     let mut reports = Vec::new();
     for tree in top.iter_mut() {
-        reject_terrain(&mut tree.object, schema, &mut reports);
+        reject_terrain(&mut tree.object, schema, prefixes, &mut reports);
     }
-    top.retain(|tree| !nothing_to_write(&tree.object, schema));
+    top.retain(|tree| !nothing_to_write(&tree.object, schema, prefixes));
     // A feature whose own object was pruned is no longer held by its tree, so
     // the sink reports it empty. Every object a feature builds carries the
     // feature's `source`, and the join only moves whole feature roots, so a
@@ -121,14 +145,19 @@ pub(super) fn settle_terrain(
 /// the reader gave no geometry, is left as it was, as are the objects that
 /// already hold a `dem:lod`.
 fn fill_lod(object: &mut ObjectNode, schema: &SchemaSet, prefixes: &Prefixes) {
+    // 3.0 relief is not written yet.
+    if prefixes.version() != CityGmlVersion::V2 {
+        return;
+    }
     for child in &mut object.children {
         fill_lod(&mut child.object, schema, prefixes);
     }
-    let relief_feature = is_relief_feature(schema, &object.class);
-    if !relief_feature && !is_relief_component(schema, &object.class) {
+    let relief_feature = is_relief_feature(schema, prefixes, &object.class);
+    if !relief_feature && !is_relief_component(schema, prefixes, &object.class) {
         return;
     }
-    let lod = QName::new(RELIEF_NS, "lod");
+    let relief = prefixes.profile().relief;
+    let lod = QName::new(relief, "lod");
     if find_lod(object, &lod, prefixes).is_some() {
         return;
     }
@@ -136,13 +165,13 @@ fn fill_lod(object: &mut ObjectNode, schema: &SchemaSet, prefixes: &Prefixes) {
         object
             .children
             .iter()
-            .filter(|child| is_relief_component(schema, &child.object.class))
+            .filter(|child| is_relief_component(schema, prefixes, &child.object.class))
             .filter_map(|child| find_lod(&child.object, &lod, prefixes)?.parse::<u8>().ok())
             .max()
     } else {
         object.geometries.iter().map(|entry| entry.lod).max()
     };
-    let (Some(value), Some(prefix)) = (value, prefixes.prefix_of(RELIEF_NS)) else {
+    let (Some(value), Some(prefix)) = (value, prefixes.prefix_of(relief)) else {
         return;
     };
     let Some(slot) = schema
@@ -180,23 +209,24 @@ fn holds_source(object: &ObjectNode, source: usize) -> bool {
 fn reject_terrain(
     object: &mut ObjectNode,
     schema: &SchemaSet,
+    prefixes: &Prefixes,
     reports: &mut Vec<(usize, ErrorCode)>,
 ) {
     for child in &mut object.children {
-        reject_terrain(&mut child.object, schema, reports);
+        reject_terrain(&mut child.object, schema, prefixes, reports);
     }
     object
         .children
-        .retain(|child| !nothing_to_write(&child.object, schema));
+        .retain(|child| !nothing_to_write(&child.object, schema, prefixes));
 
-    let code = if tin_property(schema, &object.class).is_some() {
+    let code = if tin_property(schema, prefixes, &object.class).is_some() {
         // All of an object's entries merge onto its one `tin`, so one bad
         // entry rejects them all: terrain is never written with holes.
         terrain_fault(&object.geometries).map(|fault| match fault {
             TerrainFault::NotTriangles => ErrorCode::CitygmlTinNotTriangles,
             TerrainFault::NotSurface => ErrorCode::CitygmlTinNotSurface,
         })
-    } else if is_relief_feature(schema, &object.class) && !object.geometries.is_empty() {
+    } else if is_relief_feature(schema, prefixes, &object.class) && !object.geometries.is_empty() {
         // It declares no geometry property, so settling would drop it anyway.
         Some(ErrorCode::CitygmlReliefFeatureGeometry)
     } else {
@@ -215,14 +245,14 @@ fn reject_terrain(
 /// `dem:ReliefFeature` with no relief component left (`reliefComponent` has
 /// `minOccurs` 1). Other relief components, such as a `dem:BreaklineRelief`,
 /// are written as before.
-fn nothing_to_write(object: &ObjectNode, schema: &SchemaSet) -> bool {
-    if tin_property(schema, &object.class).is_some() {
+fn nothing_to_write(object: &ObjectNode, schema: &SchemaSet, prefixes: &Prefixes) -> bool {
+    if tin_property(schema, prefixes, &object.class).is_some() {
         !object.has_geometry()
-    } else if is_relief_feature(schema, &object.class) {
+    } else if is_relief_feature(schema, prefixes, &object.class) {
         !object
             .children
             .iter()
-            .any(|child| is_relief_component(schema, &child.object.class))
+            .any(|child| is_relief_component(schema, prefixes, &child.object.class))
     } else {
         false
     }
@@ -237,6 +267,8 @@ mod tests {
     use crate::file::citygml::properties::XmlProperty;
     use crate::file::citygml::writer::CityGmlXmlWriter;
     use reearth_flow_citygml::schema::SchemaSet;
+
+    const RELIEF_NS: &str = "http://www.opengis.net/citygml/relief/2.0";
 
     fn class(value: &str) -> CityClass {
         classes::resolve(value, &Prefixes::citygml2(), SchemaSet::core().unwrap()).unwrap()
@@ -332,10 +364,13 @@ mod tests {
     fn tin_relief_declares_tin_and_a_building_declares_none() {
         let schema = SchemaSet::core().unwrap();
         assert_eq!(
-            tin_property(schema, &class("dem:TINRelief")),
+            tin_property(schema, &Prefixes::citygml2(), &class("dem:TINRelief")),
             Some(QName::new(RELIEF_NS, "tin"))
         );
-        assert_eq!(tin_property(schema, &class("bldg:Building")), None);
+        assert_eq!(
+            tin_property(schema, &Prefixes::citygml2(), &class("bldg:Building")),
+            None
+        );
     }
 
     fn triangle() -> GeometryEntry {
@@ -760,11 +795,12 @@ mod tests {
         let tin = class("dem:TINRelief");
         let feature = class("dem:ReliefFeature");
         let building = class("bldg:Building");
-        assert!(is_relief_component(schema, &tin));
-        assert!(!is_relief_component(schema, &feature));
-        assert!(!is_relief_component(schema, &building));
-        assert!(is_relief_feature(schema, &feature));
-        assert!(!is_relief_feature(schema, &tin));
-        assert!(!is_relief_feature(schema, &building));
+        let p = Prefixes::citygml2();
+        assert!(is_relief_component(schema, &p, &tin));
+        assert!(!is_relief_component(schema, &p, &feature));
+        assert!(!is_relief_component(schema, &p, &building));
+        assert!(is_relief_feature(schema, &p, &feature));
+        assert!(!is_relief_feature(schema, &p, &tin));
+        assert!(!is_relief_feature(schema, &p, &building));
     }
 }
