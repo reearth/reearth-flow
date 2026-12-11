@@ -1,0 +1,11 @@
+{
+  "description": "CityGML 3.0 authored from GeoJSON through attributeKeys: one LOD 0 polygon with no class and one typed bldg:Building. The golden pins a 3.0 document in which the first is a gen:GenericOccupiedSpace and both carry core:lod0MultiSurface.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_geojson.yml",
+  "workflowVariables": [
+    { "name": "geojsonPath", "value": "input.geojson" }
+  ],
+  "expectedOutput": {
+    "expectedFile": "expected_output.gml"
+  }
+}
