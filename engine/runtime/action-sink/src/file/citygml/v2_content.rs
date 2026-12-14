@@ -6,10 +6,10 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet};
-use reearth_flow_types::AttributeValue;
 
 use super::classes::{self, CityClass, Prefixes};
 use super::model::ObjectNode;
+use super::properties::XmlProperty;
 use super::{SinkError, core_schema};
 
 /// One CityGML version's core schemas, without ADEs, and its prefixes.
@@ -208,21 +208,21 @@ impl V2Names {
         })
     }
 
-    /// Whether `value`, the value of `key` on an object of `class`, holds a key
-    /// that is a 2.0 global element with no 3.0 global of its name, unless the
-    /// enclosing 3.0 content model names it. It also does when the enclosing 2.0
-    /// and 3.0 models are both known and only the 2.0 one names a key; an
-    /// unprefixed `key`, GML names and prefixes bound in neither version never count.
-    pub(crate) fn value_holds_2_0_content(
+    /// Whether an element nested in `property`, a property of an object of
+    /// `class` as the writer would write it, is a 2.0 global element with no 3.0
+    /// global of its name, unless the enclosing 3.0 content model names it. It
+    /// also is when the enclosing 2.0 and 3.0 models are both known and only the
+    /// 2.0 one names it; GML names and prefixes bound in neither version never count.
+    pub(crate) fn property_holds_2_0_content(
         &self,
         class: Option<&str>,
-        key: &str,
-        value: &AttributeValue,
+        property: &XmlProperty,
     ) -> bool {
-        if !matches!(value, AttributeValue::Map(_) | AttributeValue::Array(_)) || !key.contains(':')
-        {
+        if property.children.is_empty() {
             return false;
         }
+        let key = format!("{}:{}", property.prefix, property.local);
+        let key = key.as_str();
         let class = class.unwrap_or_default();
         let cached = self
             .contexts
@@ -244,23 +244,18 @@ impl V2Names {
                 .insert(key.to_string(), context);
             context
         });
-        self.holds_2_0_content_in(context, value)
+        self.holds_2_0_content_in(context, &property.children)
     }
 
-    /// Whether a key of a map in `value`, or nested under one, is 2.0 content
+    /// Whether one of `children`, or an element nested in one, is 2.0 content
     /// read against `context`.
-    fn holds_2_0_content_in(&self, context: Context, value: &AttributeValue) -> bool {
-        match value {
-            AttributeValue::Map(map) => map.iter().any(|(key, value)| {
-                self.step(context, key.as_str()).is_some_and(|step| {
-                    step.only_in_2_0 || self.holds_2_0_content_in(step.next, value)
-                })
-            }),
-            AttributeValue::Array(items) => items
-                .iter()
-                .any(|item| self.holds_2_0_content_in(context, item)),
-            _ => false,
-        }
+    fn holds_2_0_content_in(&self, context: Context, children: &[XmlProperty]) -> bool {
+        children.iter().any(|child| {
+            let key = format!("{}:{}", child.prefix, child.local);
+            self.step(context, &key).is_some_and(|step| {
+                step.only_in_2_0 || self.holds_2_0_content_in(step.next, &child.children)
+            })
+        })
     }
 
     /// What `key` means inside `context`; `None` for a key the walk skips: an
@@ -352,6 +347,10 @@ impl V2Names {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+    use reearth_flow_types::AttributeValue;
+
+    use super::super::properties::from_attributes;
     use super::*;
 
     fn names() -> V2Names {
@@ -411,6 +410,21 @@ mod tests {
         AttributeValue::from(json)
     }
 
+    /// Whether `key` holding `value`, converted as the CityGML 3 Writer converts
+    /// a feature's attributes, holds 2.0 content on an object of `class`.
+    fn holds(names: &V2Names, class: Option<&str>, key: &str, value: &AttributeValue) -> bool {
+        let AttributeValue::Map(attributes) =
+            AttributeValue::from(serde_json::json!({ key: value }))
+        else {
+            unreachable!("a JSON object converts to a map");
+        };
+        let prefixes = Prefixes::for_version(CityGmlVersion::V3);
+        from_attributes(&attributes, &HashSet::new(), &prefixes, &|_, _| false)
+            .properties
+            .iter()
+            .any(|property| names.property_holds_2_0_content(class, property))
+    }
+
     const BUILDING: Option<&str> = Some("bldg:Building");
 
     #[test]
@@ -427,9 +441,9 @@ mod tests {
             } } }
         }));
         for class in [BUILDING, None] {
-            assert!(names.value_holds_2_0_content(class, "core:externalReference", &reference));
-            assert!(names.value_holds_2_0_content(class, "core:externalReference", &repeated));
-            assert!(names.value_holds_2_0_content(class, "bldg:address", &address));
+            assert!(holds(&names, class, "core:externalReference", &reference));
+            assert!(holds(&names, class, "core:externalReference", &repeated));
+            assert!(holds(&names, class, "bldg:address", &address));
         }
     }
 
@@ -442,15 +456,21 @@ mod tests {
                 "core:informationSystem": "http://example.org/"
             }
         }));
-        assert!(!names.value_holds_2_0_content(BUILDING, "core:externalReference", &reference));
+        assert!(!holds(
+            &names,
+            BUILDING,
+            "core:externalReference",
+            &reference
+        ));
 
         let address = value(serde_json::json!({
             "core:Address": { "core:xalAddress": { "xAL:Address": {
                 "xAL:Country": { "xAL:NameElement": "日本" }
             } } }
         }));
-        assert!(!names.value_holds_2_0_content(BUILDING, "bldg:address", &address));
-        assert!(!names.value_holds_2_0_content(
+        assert!(!holds(&names, BUILDING, "bldg:address", &address));
+        assert!(!holds(
+            &names,
             BUILDING,
             "bldg:class",
             &value(serde_json::json!("1000"))
@@ -471,7 +491,7 @@ mod tests {
             } } }
         }));
         for class in [BUILDING, None] {
-            assert!(!names.value_holds_2_0_content(class, "bldg:address", &address));
+            assert!(!holds(&names, class, "bldg:address", &address));
         }
     }
 
@@ -480,7 +500,7 @@ mod tests {
         let boundary = value(serde_json::json!({
             "bldg:WallSurface": { "gml:name": "w" }
         }));
-        assert!(names().value_holds_2_0_content(BUILDING, "core:boundary", &boundary));
+        assert!(holds(&names(), BUILDING, "core:boundary", &boundary));
     }
 
     #[test]
@@ -491,7 +511,7 @@ mod tests {
                 "gen:value": { "gen:stringAttribute": { "gen:value": "x" } }
             }
         }));
-        assert!(names().value_holds_2_0_content(BUILDING, "core:genericAttribute", &set));
+        assert!(holds(&names(), BUILDING, "core:genericAttribute", &set));
     }
 
     #[test]
@@ -519,7 +539,8 @@ mod tests {
             }),
         ] {
             assert!(
-                !names.value_holds_2_0_content(
+                !holds(
+                    &names,
                     BUILDING,
                     "core:genericAttribute",
                     &value(attribute.clone())
@@ -540,7 +561,7 @@ mod tests {
                 "con:value@uom": "m"
             }
         }));
-        assert!(!names().value_holds_2_0_content(BUILDING, "con:height", &height));
+        assert!(!holds(&names(), BUILDING, "con:height", &height));
     }
 
     #[test]
@@ -553,7 +574,12 @@ mod tests {
                 "gml:metaDataProperty": { "gml:version": "1", "foo:bar": "x" }
             }
         }));
-        assert!(!names().value_holds_2_0_content(BUILDING, "core:externalReference", &reference));
+        assert!(!holds(
+            &names(),
+            BUILDING,
+            "core:externalReference",
+            &reference
+        ));
     }
 
     #[test]
@@ -561,7 +587,58 @@ mod tests {
         let flow_data = value(serde_json::json!({
             "gen:stringAttribute": { "gen:value": "x" }
         }));
-        assert!(!names().value_holds_2_0_content(BUILDING, "flowData", &flow_data));
+        assert!(!holds(&names(), BUILDING, "flowData", &flow_data));
+    }
+
+    #[test]
+    fn content_the_writer_cannot_bind_is_never_2_0_content() {
+        let names = names();
+        let flow_data = value(serde_json::json!({
+            "gen:stringAttribute": { "gen:value": "x" }
+        }));
+        assert!(!holds(&names, BUILDING, "foo:data", &flow_data));
+        let reference = value(serde_json::json!({
+            "core:ExternalReference": {
+                "core:targetResource": "http://example.org/abc",
+                "foo:data": { "xAL:AddressDetails": { "xAL:Country": "x" } }
+            }
+        }));
+        assert!(!holds(
+            &names,
+            BUILDING,
+            "core:externalReference",
+            &reference
+        ));
+    }
+
+    #[test]
+    fn a_value_with_nothing_to_write_is_never_2_0_content() {
+        let names = names();
+        for absent in [
+            serde_json::json!({ "gen:stringAttribute": null }),
+            serde_json::json!({ "gen:stringAttribute": { "gen:value": "" } }),
+            serde_json::json!({ "gen:stringAttribute": [null, { "gen:value": null }] }),
+        ] {
+            assert!(
+                !holds(
+                    &names,
+                    BUILDING,
+                    "core:genericAttribute",
+                    &value(absent.clone())
+                ),
+                "{absent}"
+            );
+        }
+        let reference = value(serde_json::json!({
+            "core:informationSystem": null,
+            "core:externalObject": { "core:name": null }
+        }));
+        assert!(!holds(
+            &names,
+            BUILDING,
+            "core:externalReference",
+            &reference
+        ));
     }
 
     #[test]
@@ -576,7 +653,7 @@ mod tests {
             "core:informationSystem": "http://example.org/",
             "core:externalObject": { "core:name": "abc" }
         }));
-        assert!(names.value_holds_2_0_content(None, "core:externalReference", &reference));
+        assert!(holds(&names, None, "core:externalReference", &reference));
     }
 
     #[test]

@@ -277,7 +277,7 @@ pub fn write_citygml_documents(
 
     for (source, feature) in features.iter().enumerate() {
         if let Some(names) = &v2_names {
-            marked[source] = holds_2_0_content(names, feature, keys, &excluded);
+            marked[source] = holds_2_0_content(names, feature, keys, &excluded, prefixes);
         }
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
         if prefixes.version() == CityGmlVersion::V3
@@ -814,8 +814,9 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
 }
 
 /// Whether `feature`'s class or one of its own property names is one only
-/// CityGML 2.0 has, or the value of a property the writer writes holds 2.0
-/// content at any depth.
+/// CityGML 2.0 has, or a property holds 2.0 content at any depth. Properties
+/// are judged as `prefixes` converts them, so content the writer would not
+/// write, such as a `null` or an unbound prefix, never counts.
 ///
 /// The check runs against both the configured feature-type value and the class
 /// a CityGML reader recorded, so naming another key cannot hide a 2.0 class.
@@ -824,6 +825,7 @@ fn holds_2_0_content(
     feature: &Feature,
     keys: &ResolvedKeys,
     excluded: &HashSet<&str>,
+    prefixes: &Prefixes,
 ) -> bool {
     let configured = feature
         .get(keys.feature_type.as_str())
@@ -843,21 +845,32 @@ fn holds_2_0_content(
     if classes.is_empty() {
         classes.push(None);
     }
-    let attributes = own_properties(feature, keys);
-    let properties: Vec<(&str, &AttributeValue)> = attributes
-        .into_iter()
-        .flat_map(|attributes| attributes.iter())
-        .map(|(key, value)| (key.as_str(), value))
-        .filter(|(key, _)| !excluded.contains(key))
+    let no_attributes = Attributes::new();
+    let attributes = own_properties(feature, keys).unwrap_or(&no_attributes);
+    let converted = properties::from_attributes(attributes, excluded, prefixes, &|_, _| false);
+    // A top-level blank element is the wrapper a reader left for an extracted
+    // nested object, which is written once the object joins.
+    let property_names: Vec<String> = converted
+        .properties
+        .iter()
+        .map(|property| (property.prefix.as_str(), property.local.as_str()))
+        .chain(
+            converted
+                .blank_elements
+                .iter()
+                .filter(|blank| blank.parent.is_none())
+                .map(|blank| (blank.prefix.as_str(), blank.local.as_str())),
+        )
+        .map(|(prefix, local)| format!("{prefix}:{local}"))
         .collect();
     classes.into_iter().any(|class| {
         !names
-            .names_only_in_2_0(class, properties.iter().map(|(key, _)| *key))
+            .names_only_in_2_0(class, property_names.iter().map(String::as_str))
             .is_empty()
-            || properties.iter().any(|(key, value)| {
-                attributes.is_some_and(|map| !properties::is_never_written(key, map))
-                    && names.value_holds_2_0_content(class, key, value)
-            })
+            || converted
+                .properties
+                .iter()
+                .any(|property| names.property_holds_2_0_content(class, property))
     })
 }
 
@@ -1189,7 +1202,7 @@ impl CityGmlWriterFactory {
 /// The action descriptions of the CityGML Writer and the CityGML 3 Writer.
 const CITYGML_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
 
-const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning. Convert 2.0 data first, for example with citygml-tools upgrade.";
+const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.";
 
 /// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
 /// parameter schema, whose own docs describe CityGML 2.0.
@@ -5444,6 +5457,33 @@ mod hierarchy_tests {
 
         assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
+    }
+
+    #[test]
+    fn a_2_0_name_the_writer_would_not_write_does_not_leave_a_3_0_building_out() {
+        for (key, value) in [
+            (
+                "foo:data",
+                json!({ "gen:stringAttribute": { "gen:value": "x" } }),
+            ),
+            (
+                "core:genericAttribute",
+                json!({ "gen:stringAttribute": null }),
+            ),
+            ("bldg:measuredHeight", json!(null)),
+        ] {
+            let mut building = one_lod2_building();
+            building[0].insert(key, AttributeValue::from(value.clone()));
+
+            let (xml, diagnostics) = write3(building, json!({}));
+
+            assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{key}: {value}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+                0,
+                "{key}: {value}"
+            );
+        }
     }
 
     #[test]
