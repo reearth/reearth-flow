@@ -258,7 +258,7 @@ pub(super) fn with_gml_ids(map: &Attributes) -> Vec<(&str, &AttributeValue, Opti
 
 /// Whether `key` of `map` is never written as a property of its own: a key
 /// internal to Flow, one of [`NEVER_WRITTEN`], or a sibling of another key.
-pub(super) fn is_never_written(key: &str, map: &Attributes) -> bool {
+fn is_never_written(key: &str, map: &Attributes) -> bool {
     key.starts_with("__") || key == "$" || NEVER_WRITTEN.contains(&key) || is_sibling(key, map)
 }
 
@@ -668,6 +668,7 @@ pub fn format_number(number: &serde_json::Number) -> String {
 mod tests {
     use std::collections::HashSet;
 
+    use pretty_assertions::assert_eq;
     use reearth_flow_types::{AttributeValue, Attributes};
     use serde_json::json;
 
