@@ -566,13 +566,9 @@ pub fn write_citygml_documents(
         written.sort_unstable();
         written.dedup();
 
-        // Settled before anything is folded or written. Settling is the last
-        // place an entry can be dropped on its own, by the LOD1 exclusive-shell
-        // rule or for want of a property the class declares, so the envelope,
-        // the `srsName` and the staged images are folded over the settled trees
-        // rather than over what the converter offered. The writer is built from
-        // the `srsName` those folds decide, which is why settling cannot wait
-        // for it.
+        // Settling drops entries on its own, so the envelope, `srsName` and
+        // staged images are folded over the settled trees. The writer needs the
+        // `srsName` those folds decide when it is built, so settling comes first.
         let mut settled: Vec<SettledNode> = Vec::with_capacity(top.len());
         let mut outcomes: Vec<writer::WriteOutcome> = Vec::with_capacity(top.len());
         for object in top {
@@ -710,7 +706,7 @@ pub fn write_citygml_documents(
                 {
                     xml_writer.reserve_link_target(target);
                 }
-                let claimed = xml_writer.claim_object_ids(&mut settled);
+                let claimed = xml_writer.claim_object_ids(&mut settled, &link_targets);
                 let mut unresolved = std::collections::BTreeSet::new();
                 let mut ambiguous = std::collections::BTreeSet::new();
                 for object in &mut settled {
@@ -1185,6 +1181,7 @@ mod written_geometry_tests {
         AppearanceBundle, ConvertedCityObject, EntryOwner, GeometryEntry, GmlElement, GmlSurface,
         ObjectNode, TextureRef, TextureSource,
     };
+    use pretty_assertions::assert_eq;
     use reearth_flow_geometry::coordinate::EpsgCode;
 
     fn epsg(code: u16) -> EpsgCode {
@@ -1439,6 +1436,7 @@ mod envelope_tests {
     use crate::file::citygml::model::{
         EntryOwner, GeometryEntry, GmlElement, GmlSolid, GmlSurface, NestedObject, ObjectNode,
     };
+    use pretty_assertions::assert_eq;
 
     fn ring(points: &[[f64; 3]]) -> GmlSurface {
         GmlSurface {
@@ -1594,13 +1592,34 @@ mod envelope_tests {
     }
 }
 
-/// Whether `object`, or an object nested in it, is a city object group.
+/// Whether `object`'s tree writes anything in the CityObjectGroup namespace: a
+/// group, or a kept data property holding group markup, as an ADE's can.
 fn writes_group(object: &SettledNode, schema: &SchemaSet, prefixes: &Prefixes) -> bool {
     hierarchy::is_group(schema, prefixes, &object.class.element)
+        || object
+            .properties
+            .iter()
+            .any(|placed| uses_group_namespace(&placed.property, prefixes))
         || object
             .children
             .iter()
             .any(|nested| writes_group(&nested.object, schema, prefixes))
+}
+
+/// Whether `property`, an attribute or a descendant names the CityObjectGroup
+/// namespace.
+fn uses_group_namespace(property: &XmlProperty, prefixes: &Prefixes) -> bool {
+    let group = prefixes.profile().group;
+    let is_group = |prefix: &str| prefixes.namespace(prefix) == Some(group);
+    is_group(&property.prefix)
+        || property.attrs.iter().any(|(name, _)| {
+            name.split_once(':')
+                .is_some_and(|(prefix, _)| is_group(prefix))
+        })
+        || property
+            .children
+            .iter()
+            .any(|child| uses_group_namespace(child, prefixes))
 }
 
 /// The `gml:id` an object link in `property` names, if it is one: a
@@ -7256,6 +7275,71 @@ mod hierarchy_tests {
             [group_feature]
         );
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    /// Neither object written from a shared `gml:id` keeps it, so the kept
+    /// link names no element rather than whichever object was claimed first.
+    #[test]
+    fn an_id_two_written_objects_hold_is_written_for_neither() {
+        use reearth_flow_types::CitygmlFeatureExt;
+
+        let other = format!(
+            r##"{HEADER}<bldg:Building gml:id="b1">{own}</bldg:Building>{FOOTER}"##,
+            own = surface("lod2MultiSurface", 7),
+        );
+        let group = format!(
+            r##"{header}<grp:CityObjectGroup gml:id="g1"><grp:groupMember xlink:href="#b1"/></grp:CityObjectGroup></core:cityObjectMember>
+<core:cityObjectMember><bldg:Building gml:id="b1">{own}</bldg:Building>{FOOTER}"##,
+            header = header_with_groups(),
+            own = surface("lod2MultiSurface", 0),
+        );
+        // The other document is read first, so its building is claimed first.
+        let features = read(&[("b.gml", &other), ("a.gml", &group)], &[], true, None);
+        assert_eq!(features.len(), 3);
+        let group_feature = features
+            .iter()
+            .find(|feature| feature.feature_type().as_deref() == Some("grp:CityObjectGroup"))
+            .expect("the group is read")
+            .id
+            .to_string();
+
+        let (xml, diagnostics) = write(features, json!({}));
+
+        assert!(!xml.contains(r#"gml:id="b1""#), "{xml}");
+        assert_eq!(xml.matches("<bldg:Building gml:id=").count(), 2, "{xml}");
+        assert!(
+            xml.contains(r##"<grp:groupMember xlink:href="#b1"/>"##),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlLinkTargetAmbiguous),
+            [group_feature]
+        );
+    }
+
+    /// A data element keeps its source `gml:id` over an id the writer mints
+    /// for an object, since links to it are never rewritten.
+    #[test]
+    fn a_minted_object_id_never_takes_an_address_id() {
+        let gml = format!(
+            r##"{HEADER}<bldg:Building>{own}</bldg:Building></core:cityObjectMember>
+<core:cityObjectMember><bldg:Building gml:id="b2">{other}
+<bldg:address><core:Address gml:id="bldg_1"><core:xalAddress><xAL:AddressDetails><xAL:Country><xAL:CountryName>Japan</xAL:CountryName></xAL:Country></xAL:AddressDetails></core:xalAddress></core:Address></bldg:address>
+</bldg:Building>{FOOTER}"##,
+            own = surface("lod2MultiSurface", 0),
+            other = surface("lod2MultiSurface", 3),
+        )
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:xAL="urn:oasis:names:tc:ciq:xsdschema:xAL:2.0" xmlns:gml="#,
+        );
+        let features = read(&[("address.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+
+        let (xml, _) = write(features, json!({}));
+
+        assert!(xml.contains(r#"<core:Address gml:id="bldg_1">"#), "{xml}");
+        assert!(xml.contains(r#"<bldg:Building gml:id="bldg_2">"#), "{xml}");
     }
 
     #[test]

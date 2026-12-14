@@ -382,9 +382,8 @@ pub fn build_feature_objects(
 
     for entry in geometries {
         let key = entry.owner.key.as_deref();
-        // `matched` is whether the owner named the object the geometry is
-        // written on. It is not whether an owner was named: an owner that
-        // named nothing still leaves its key behind.
+        // `matched` is whether the object the owner names receives the
+        // geometry, which keeps the key; otherwise the key is cleared below.
         let (target, matched) = match (
             key.and_then(|key| index.get(key)),
             key.and_then(|key| data_owners.get(key)),
@@ -413,15 +412,9 @@ pub fn build_feature_objects(
         let repeated = key.is_some_and(|key| repeats.collapsed.contains(key));
         let mut entry = entry;
         if !matched {
-            // The geometry is written on `target`, which is not the object the
-            // owner names. Keeping that key would say the geometry belongs to
-            // an object this tree does not hold, and the document reads the key
-            // back as the place the geometry is written: an owner absent from
-            // the document is taken for geometry the document does not write,
-            // which would leave this geometry out of `gml:boundedBy` and its
-            // CRS and textures out with it. The geometry is the target's own
-            // from here on, so the key goes. It is cleared before the repeat
-            // check below so both sides of that comparison are cleared alike.
+            // Geometry written on another object than its owner's is that
+            // object's own, so it keeps no key that names an object not written.
+            // Cleared before the repeat check so both sides compare alike.
             entry.owner.key = None;
         }
         if repeated && nodes[target].geometries.contains(&entry) {
@@ -443,7 +436,11 @@ pub fn build_feature_objects(
         {
             reports.insert(ErrorCode::CitygmlNestedObjectNotWritten);
         }
-        let entries = std::mem::take(&mut nodes[node].geometries);
+        let mut entries = std::mem::take(&mut nodes[node].geometries);
+        // The geometry is the ancestor's own from here on, as above.
+        for entry in &mut entries {
+            entry.owner.key = None;
+        }
         nodes[target].geometries.extend(entries);
         for other in nodes.iter_mut() {
             if other.parent == Some(node) {
@@ -1711,6 +1708,7 @@ impl Assembly {
 mod tests {
     use std::collections::HashSet;
 
+    use pretty_assertions::assert_eq;
     use reearth_flow_citygml::schema::SchemaSet;
     use reearth_flow_diagnostics::ErrorCode;
     use reearth_flow_types::{AttributeValue, Attributes};

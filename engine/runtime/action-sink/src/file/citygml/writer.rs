@@ -112,6 +112,10 @@ pub struct CityGmlXmlWriter<'a, W: Write> {
     /// City object ids claimed ahead of the write by [`Self::claim_object_ids`],
     /// each taken by the object it was claimed for when that is written.
     reserved_ids: HashSet<String>,
+    /// Source ids of the data elements the document writes, such as an
+    /// address, kept off the object ids [`Self::claim_object_ids`] mints.
+    /// Each is taken by the first element written with it.
+    data_ids: HashSet<String>,
     /// Surfaces dropped by the LOD1 exclusive-shell rule, reported by the sink so
     /// the drop is visible rather than silent.
     dropped_lod1_surfaces: usize,
@@ -140,6 +144,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             id_counters: HashMap::new(),
             used_ids: HashSet::new(),
             reserved_ids: HashSet::new(),
+            data_ids: HashSet::new(),
             dropped_lod1_surfaces: 0,
             pending_appearances: Vec::new(),
             uri_remap: HashMap::new(),
@@ -214,7 +219,41 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     /// Takes settled trees, so the walk follows the children as
     /// [`settle_tree`] sorted them instead of sorting them the same way again:
     /// two orders that have to agree are one order.
-    pub(super) fn claim_object_ids(&mut self, objects: &mut [SettledNode]) -> ClaimedIds {
+    ///
+    /// A key two objects hold that one of `link_targets` names is claimed by
+    /// neither, so the link names no element. The source ids of written data
+    /// elements are kept for those elements, whose links are never rewritten.
+    pub(super) fn claim_object_ids(
+        &mut self,
+        objects: &mut [SettledNode],
+        link_targets: &[String],
+    ) -> ClaimedIds {
+        fn count_keys<'n>(object: &'n SettledNode, counts: &mut HashMap<&'n str, usize>) {
+            if let Some(key) = &object.key {
+                *counts.entry(key.as_str()).or_insert(0) += 1;
+            }
+            for child in &object.children {
+                count_keys(&child.object, counts);
+            }
+        }
+        fn collect_data_ids(property: &XmlProperty, ids: &mut Vec<String>) {
+            if let Some(id) = property.attr("gml:id")
+                && is_ncname(id)
+            {
+                ids.push(id.to_owned());
+            }
+            for child in &property.children {
+                collect_data_ids(child, ids);
+            }
+        }
+        fn collect_tree_data_ids(object: &SettledNode, ids: &mut Vec<String>) {
+            for placed in &object.properties {
+                collect_data_ids(&placed.property, ids);
+            }
+            for child in &object.children {
+                collect_tree_data_ids(&child.object, ids);
+            }
+        }
         fn claim<W: Write>(
             writer: &mut CityGmlXmlWriter<'_, W>,
             object: &mut SettledNode,
@@ -230,6 +269,27 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
                 claim(writer, &mut child.object, claimed);
             }
         }
+        let mut counts = HashMap::new();
+        for object in objects.iter() {
+            count_keys(object, &mut counts);
+        }
+        let linked_shared: Vec<String> = link_targets
+            .iter()
+            .filter(|target| counts.get(target.as_str()).is_some_and(|count| *count > 1))
+            .cloned()
+            .collect();
+        self.used_ids.extend(linked_shared);
+
+        let mut data_ids = Vec::new();
+        for object in objects.iter() {
+            collect_tree_data_ids(object, &mut data_ids);
+        }
+        for id in data_ids {
+            if self.used_ids.insert(id.clone()) {
+                self.data_ids.insert(id);
+            }
+        }
+
         let mut claimed = ClaimedIds::default();
         for object in objects {
             claim(self, object, &mut claimed);
@@ -595,7 +655,11 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         }
         for (key, value) in &property.attrs {
             if key == "gml:id" {
-                let id = self.claim_gml_id(Some(value), &property.local);
+                let id = if self.data_ids.remove(value) {
+                    value.clone()
+                } else {
+                    self.claim_gml_id(Some(value), &property.local)
+                };
                 start.push_attribute(("gml:id", id.as_str()));
             } else {
                 start.push_attribute((key.as_str(), value.as_str()));
