@@ -5316,6 +5316,30 @@ mod hierarchy_tests {
         );
     }
 
+    #[test]
+    fn a_2_0_lod1_multi_surface_alone_is_not_written_and_does_not_mark_the_building() {
+        let gml = ROOF_EDGE_ONLY
+            .replace("re1", "ms1")
+            .replace("bldg:lod0RoofEdge", "bldg:lod1MultiSurface");
+        let features = read(&[("lod1.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(
+            xml.contains(r#"<bldg:Building gml:id="ms1"></bldg:Building>"#),
+            "{xml}"
+        );
+        assert!(!xml.contains("MultiSurface"), "{xml}");
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlGeometryNotWritten),
+            1
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlGeometryNotWritten])
+        );
+    }
+
     /// A 3.0 water body whose LOD 1 surface sits on a water surface with no
     /// gml:id, so the reader keeps the geometry on the water body.
     const WATER_BODY_3_0: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -5379,6 +5403,10 @@ mod hierarchy_tests {
         assert_eq!(
             reported(&diagnostics, ErrorCode::CitygmlParentCannotHold),
             1
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlParentCannotHold])
         );
     }
 
@@ -5608,6 +5636,10 @@ mod hierarchy_tests {
 
         assert!(!xml.contains("<bldg:Building "), "{xml}");
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
     }
 
     /// A 3.0 building `b3` with an LOD 2 surface and `content` before it.
