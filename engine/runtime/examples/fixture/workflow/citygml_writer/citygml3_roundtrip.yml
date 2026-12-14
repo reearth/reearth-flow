@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# The CityGML 3.0 round trip: a document read with the CityGML 3 reader and
+# written back as CityGML 3.0 without any change in between. New-geometry only:
+# CityGML 3.0 output needs it.
+#
+# The input file is a workflow variable, so each case (building hierarchy, road
+# sections, bridge surfaces) reuses this workflow with its own source and
+# expectation.
+id: 7d3f4467-3c12-4a73-b405-ed6fb982b46a
+name: "CityGML 3 Writer round trip"
+entryGraphId: 055ce189-8eb2-44a7-959f-51217f1f0fae
+with:
+  cityGmlPath:
+graphs:
+  - id: 055ce189-8eb2-44a7-959f-51217f1f0fae
+    name: main
+    nodes:
+      - id: ebdf9cd7-0ec5-4bda-ae2d-08c7042264bd
+        name: FeatureCreator
+        type: action
+        action: Feature Creator
+        with:
+          creator:
+            type: flowExpr
+            value: |
+              [
+                {"cityGmlPath": variables["cityGmlPath"]},
+              ]
+
+      - id: 7039b675-d587-4374-8ae8-b4fa09cd94c3
+        name: FeatureCityGml3Reader
+        type: action
+        action: Feature CityGML 3 Reader
+        with:
+          hoistAttributes: [gml:id, xlink:href, xml:lang, name, uom, codeSpace, Type]
+          dataset:
+            type: flowExpr
+            value: attributes["cityGmlPath"]
+
+      - id: b3a766de-dcd1-4c8e-871e-f33a99b5faf4
+        name: CityGml3Writer
+        type: action
+        action: CityGML 3 Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          epsgCode: 6697
+          prettyPrint: true
+    edges:
+      - id: fa5648e3-e670-4719-bd44-73ed2359f077
+        from: ebdf9cd7-0ec5-4bda-ae2d-08c7042264bd
+        to: 7039b675-d587-4374-8ae8-b4fa09cd94c3
+        fromPort: features
+        toPort: features
+      - id: 74f31d31-a33a-4b65-87e7-35efd116d070
+        from: 7039b675-d587-4374-8ae8-b4fa09cd94c3
+        to: b3a766de-dcd1-4c8e-871e-f33a99b5faf4
+        fromPort: features
+        toPort: features

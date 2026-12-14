@@ -5345,6 +5345,43 @@ mod hierarchy_tests {
         );
     }
 
+    /// A 3.0 building holding a part that holds another part.
+    const PART_IN_PART_3_0: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:bldg="http://www.opengis.net/citygml/building/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><bldg:Building gml:id="b1"><gml:name>whole</gml:name><core:lod1Solid><gml:Solid><gml:exterior><gml:Shell><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.001 135.0 0 35.0 135.0 10 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.001 135.0 0 35.0 135.001 0 35.0 135.0 10 35.001 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.001 0 35.0 135.0 0 35.0 135.0 10 35.0 135.001 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:Shell></gml:exterior></gml:Solid></core:lod1Solid><bldg:buildingPart><bldg:BuildingPart gml:id="outer"><gml:name>outer</gml:name><bldg:buildingPart><bldg:BuildingPart gml:id="inner"><gml:name>inner</gml:name></bldg:BuildingPart></bldg:buildingPart></bldg:BuildingPart></bldg:buildingPart></bldg:Building></core:cityObjectMember>
+</core:CityModel>
+"#;
+
+    #[test]
+    fn a_3_0_part_inside_a_part_is_not_placed_and_warns() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("parts.gml", PART_IN_PART_3_0)],
+            &[],
+            true,
+            None,
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let outer = inside(
+            &xml,
+            "<bldg:BuildingPart gml:id=\"outer\"",
+            "</bldg:BuildingPart>",
+        );
+        assert!(!outer.contains("bldg:buildingPart"), "{xml}");
+        assert_eq!(xml.matches("<core:cityObjectMember>").count(), 2, "{xml}");
+        assert!(
+            xml.contains(r#"<bldg:BuildingPart gml:id="inner""#),
+            "{xml}"
+        );
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlParentCannotHold),
+            1
+        );
+    }
+
     #[test]
     fn an_unprefixed_attribute_named_like_a_geometry_does_not_hide_a_roof_edge() {
         use reearth_flow_types::AttributeValue;
