@@ -229,15 +229,17 @@ for gml in ../../testing/data/testcases/citygml_writer/*/expected_output.gml; do
       | grep "Schemas validity error" | head -3
     status=1
   fi
-  # A local `xlink:href="#id"` must name a `gml:id` in the same golden.
-  # Hrefs to other files or URLs are not checked.
-  refs=$( { xmllint --xpath "//@*[local-name()='href']" "$gml" 2>/dev/null || true; } \
-    | grep -o 'href="#[^"]*"' | sed 's/^href="#//; s/"$//' | sort -u || true)
+  # A local reference, an `xlink:href` or a 2.0 texture's `uri` or `ring`
+  # starting with `#`, must name a `gml:id` in the same golden. References to
+  # other files or URLs are not checked.
+  refs=$( { xmllint --xpath "//@*[local-name()='href' or local-name()='uri' or local-name()='ring']" "$gml" 2>/dev/null || true; } \
+    | grep -oE '(href|uri|ring)="#[^"]*"' | sed -E 's/^(href|uri|ring)="#//; s/"$//' | sort -u || true)
   ids=$( { xmllint --xpath "//@*[local-name()='id']" "$gml" 2>/dev/null || true; } \
     | grep -o 'id="[^"]*"' | sed 's/^id="//; s/"$//' | sort -u || true)
   dangling=$(comm -23 <(printf '%s\n' "$refs") <(printf '%s\n' "$ids") | grep -v '^$' || true)
   if [ -n "$dangling" ]; then
-    echo "$name has xlink:href with no matching gml:id: $(echo $dangling | sed 's/ /, /g')"
+    list=$(printf '%s\n' "$dangling" | paste -sd, - | sed 's/,/, /g')
+    echo "$name has a local reference with no matching gml:id: $list"
     status=1
   fi
 done
