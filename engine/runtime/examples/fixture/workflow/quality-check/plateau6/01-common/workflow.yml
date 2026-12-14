@@ -22,6 +22,7 @@ with:
 graphs:
   - !include ../../../../graphs/plateau6/xml_validator.yml
   - !include ../../../../graphs/plateau6/domain_of_definition_validator.yml
+  - !include ../../../../graphs/plateau6/rule_based_validator.yml
   - !include ../../../../graphs/plateau6/quality-check/01-01-common.yml
   - !include ../../../../graphs/plateau6/quality-check/01-02-common.yml
   - id: 8f17417d-5884-46fc-934b-db1168f9e42e

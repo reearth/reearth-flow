@@ -9356,13 +9356,257 @@ Adds the Japanese standard regional mesh code (JIS X 0410) of the mesh each feat
 ### Category
 * Geometry
 
+## JP Mesh Code Replacer
+### Type
+* processor
+### Description
+Replaces each feature's geometry with the Japanese standard regional mesh cell (JIS X 0410) named by an attribute, whatever geometry and coordinate system the feature had before.
+### Parameters
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JP Mesh Code Replacer Parameters",
+  "description": "Which attribute holds the mesh code, and the geometry that replaces each feature's own.",
+  "type": "object",
+  "required": [
+    "meshCodeAttribute"
+  ],
+  "properties": {
+    "meshCodeAttribute": {
+      "title": "Mesh Code Attribute",
+      "description": "Attribute holding the mesh code. Text is recommended, since a number loses leading zeros; a number is accepted only when it is a whole number.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Attribute"
+        }
+      ]
+    },
+    "output": {
+      "title": "Output Geometry",
+      "description": "The geometry each feature receives in place of its own.",
+      "default": "polygon",
+      "allOf": [
+        {
+          "$ref": "#/definitions/CellOutput"
+        }
+      ]
+    },
+    "tenDigitCode": {
+      "title": "Ten-Digit Code",
+      "description": "How a 10-digit code is read, since the digits alone cannot say which mesh it names.",
+      "default": "quarterMesh",
+      "allOf": [
+        {
+          "$ref": "#/definitions/TenDigitCode"
+        }
+      ]
+    },
+    "epsgCode": {
+      "title": "EPSG Code",
+      "description": "The coordinate system of the output geometry, such as 6668 (latitude and longitude) or a plane rectangular system. A 3D code is replaced by its 2D counterpart, since the output is flat: 6697 becomes 6668, and 4979 becomes 4326. The coordinate values are unaffected.",
+      "default": 6668,
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "Attribute": {
+      "type": "string"
+    },
+    "CellOutput": {
+      "oneOf": [
+        {
+          "title": "Polygon",
+          "description": "The cell's outline, its edges following lines of latitude and longitude.",
+          "type": "string",
+          "enum": [
+            "polygon"
+          ]
+        },
+        {
+          "title": "Point",
+          "description": "The cell's center.",
+          "type": "string",
+          "enum": [
+            "point"
+          ]
+        }
+      ]
+    },
+    "TenDigitCode": {
+      "oneOf": [
+        {
+          "title": "1/4 Mesh",
+          "description": "A 10-digit code names a 250 m cell, ending in two digits that each run 1 to 4.",
+          "type": "string",
+          "enum": [
+            "quarterMesh"
+          ]
+        },
+        {
+          "title": "1/10 Mesh",
+          "description": "A 10-digit code names a 100 m cell, ending in two digits that each run 0 to 9.",
+          "type": "string",
+          "enum": [
+            "tenthMesh"
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+### Input Ports
+* features
+### Output Ports
+* features
+* rejected
+### Category
+* Geometry
+
 ## JP Standard Grid Accumulator
 ### Type
 * processor
 ### Description
-Divides geometries into Japanese standard mesh grid (1km) and adds mesh codes to features
+Outputs the Japanese standard regional mesh cells (JIS X 0410) that each group of features touches, one feature per cell, in place of the features themselves. Only the highest dimension a feature has with a positive measure counts: when it mixes surfaces with lines or points, the cells its lines and points touch are left out, unless its surfaces have no area at all. A large feature at a fine mesh level touches many cells, so it can produce very many features.
 ### Parameters
-* No parameters
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JP Standard Grid Accumulator Parameters",
+  "description": "Which mesh cells are collected, how each is output, and how features are grouped.",
+  "type": "object",
+  "properties": {
+    "meshLevel": {
+      "title": "Mesh Level",
+      "description": "The size of the mesh cells collected.",
+      "default": "mesh1km",
+      "allOf": [
+        {
+          "$ref": "#/definitions/MeshLevel"
+        }
+      ]
+    },
+    "output": {
+      "title": "Output Geometry",
+      "description": "The geometry each output cell carries, in the coordinate system of its group's features.",
+      "default": "polygon",
+      "allOf": [
+        {
+          "$ref": "#/definitions/CellOutput"
+        }
+      ]
+    },
+    "outputAttribute": {
+      "title": "Output Attribute",
+      "description": "Attribute that receives each cell's mesh code, written as a string of digits.",
+      "default": "meshCode",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Attribute"
+        }
+      ]
+    },
+    "groupBy": {
+      "title": "Group By Attributes",
+      "description": "Attributes whose values group features together. Each group collects its own cells, and its output carries these attributes; a missing attribute counts as null. None of them may be the output attribute, which would overwrite the group's own value.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/Attribute"
+      }
+    }
+  },
+  "definitions": {
+    "MeshLevel": {
+      "oneOf": [
+        {
+          "title": "80 km (1st Mesh)",
+          "description": "The primary mesh, 40 minutes of latitude by 1 degree of longitude, with a 4-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh80km"
+          ]
+        },
+        {
+          "title": "10 km (2nd Mesh)",
+          "description": "The 1st mesh cut 8 by 8, 5 minutes of latitude by 7.5 minutes of longitude, with a 6-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh10km"
+          ]
+        },
+        {
+          "title": "1 km (3rd Mesh)",
+          "description": "The 2nd mesh cut 10 by 10, 30 seconds of latitude by 45 seconds of longitude, with an 8-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh1km"
+          ]
+        },
+        {
+          "title": "500 m (1/2 Mesh)",
+          "description": "The 3rd mesh cut 2 by 2, with a 9-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh500m"
+          ]
+        },
+        {
+          "title": "250 m (1/4 Mesh)",
+          "description": "The 1/2 mesh cut 2 by 2, with a 10-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh250m"
+          ]
+        },
+        {
+          "title": "125 m (1/8 Mesh)",
+          "description": "The 1/4 mesh cut 2 by 2, with an 11-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh125m"
+          ]
+        },
+        {
+          "title": "100 m (1/10 Mesh)",
+          "description": "The 3rd mesh cut 10 by 10, 3 seconds of latitude by 4.5 seconds of longitude, with a 10-digit code.",
+          "type": "string",
+          "enum": [
+            "mesh100m"
+          ]
+        }
+      ]
+    },
+    "CellOutput": {
+      "oneOf": [
+        {
+          "title": "Polygon",
+          "description": "The cell's outline, its edges following lines of latitude and longitude.",
+          "type": "string",
+          "enum": [
+            "polygon"
+          ]
+        },
+        {
+          "title": "Point",
+          "description": "The cell's center.",
+          "type": "string",
+          "enum": [
+            "point"
+          ]
+        }
+      ]
+    },
+    "Attribute": {
+      "type": "string"
+    }
+  }
+}
+```
 ### Input Ports
 * features
 ### Output Ports
@@ -12753,6 +12997,294 @@ Extract object list
 * features
 ### Output Ports
 * features
+### Category
+* PLATEAU
+
+## PLATEAU6.RuleBasedValidator
+### Type
+* processor
+### Description
+Checks whether the city objects in a CityGML file satisfy the constraints of the conceptual model that its XML schema cannot express, given as rules on XPath selections, and emits each violation as a feature.
+### Parameters
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Rule Based Validator Parameters",
+  "description": "Rules the city objects of each city GML must satisfy.",
+  "type": "object",
+  "required": [
+    "rules"
+  ],
+  "properties": {
+    "rules": {
+      "title": "Rules",
+      "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RuleParam"
+      }
+    }
+  },
+  "definitions": {
+    "RuleParam": {
+      "title": "Rule",
+      "description": "A constraint the elements selected by `context` must satisfy. Every XPath uses the standard prefixes of CityGML 3.0 and i-UR 4.0, whatever prefixes the document binds.",
+      "oneOf": [
+        {
+          "title": "Allowed Children",
+          "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+          "type": "object",
+          "required": [
+            "allowed",
+            "context",
+            "id",
+            "kind",
+            "property"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "allowedChildren"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "property": {
+              "title": "Property",
+              "description": "XPath selecting the properties to check, from each context element.",
+              "type": "string"
+            },
+            "allowed": {
+              "title": "Allowed Types",
+              "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "title": "Count",
+          "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+          "type": "object",
+          "required": [
+            "context",
+            "id",
+            "kind",
+            "select"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "count"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "when": {
+              "title": "Condition",
+              "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "select": {
+              "title": "Select",
+              "description": "XPath selecting the elements or attributes to count, from each context element.",
+              "type": "string"
+            },
+            "min": {
+              "title": "Minimum",
+              "description": "Smallest number allowed. No lower bound when omitted.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0.0
+            },
+            "max": {
+              "title": "Maximum",
+              "description": "Largest number allowed. No upper bound when omitted.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0.0
+            },
+            "reportPer": {
+              "title": "Report Per",
+              "description": "Whether a violation is counted once per context element or once per selected node.",
+              "default": "context",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ReportPer"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "title": "Referenced By",
+          "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+          "type": "object",
+          "required": [
+            "context",
+            "id",
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "referencedBy"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "referrers": {
+              "title": "Referrers",
+              "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly.",
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "via": {
+              "title": "Indirect Referrers",
+              "description": "Paths that reference a context element through an intermediate element.",
+              "default": [],
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/IndirectReference"
+              }
+            }
+          }
+        },
+        {
+          "title": "No Mutual Reference",
+          "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+          "type": "object",
+          "required": [
+            "backward",
+            "context",
+            "forward",
+            "id",
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "noMutualReference"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "forward": {
+              "title": "Forward Property",
+              "description": "XPath selecting, from each context element, the properties that reference the other element.",
+              "type": "string"
+            },
+            "backward": {
+              "title": "Backward Property",
+              "description": "XPath selecting, from the other element, the properties that would reference the context element back.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "ReportPer": {
+      "title": "Report Per",
+      "description": "What one violation of a count rule stands for.",
+      "oneOf": [
+        {
+          "title": "Context Element",
+          "description": "One violation for each context element whose count is out of range.",
+          "type": "string",
+          "enum": [
+            "context"
+          ]
+        },
+        {
+          "title": "Selected Node",
+          "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`.",
+          "type": "string",
+          "enum": [
+            "match"
+          ]
+        }
+      ]
+    },
+    "IndirectReference": {
+      "title": "Indirect Reference",
+      "description": "A reference through an intermediate element.",
+      "type": "object",
+      "required": [
+        "from",
+        "then"
+      ],
+      "properties": {
+        "from": {
+          "title": "From",
+          "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements.",
+          "type": "string"
+        },
+        "then": {
+          "title": "Then",
+          "description": "XPath selecting, from each intermediate element, the properties that reference a context element.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}
+```
+### Input Ports
+* features
+### Output Ports
+* features
+* violations
+* rejected
 ### Category
 * PLATEAU
 

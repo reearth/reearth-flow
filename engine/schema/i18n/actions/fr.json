@@ -3315,8 +3315,120 @@
       }
     },
     {
+      "name": "JP Mesh Code Replacer",
+      "description": "Remplace la géométrie de chaque entité par la cellule de la maille régionale standard japonaise (JIS X 0410) désignée par un attribut, quels que soient la géométrie et le système de coordonnées qu'avait l'entité auparavant.",
+      "parameterI18n": {
+        "": {
+          "title": "Paramètres de JP Mesh Code Replacer",
+          "description": "Quel attribut contient le code de maille, et la géométrie qui remplace celle de chaque entité."
+        },
+        "epsgCode": {
+          "title": "Code EPSG",
+          "description": "Le système de coordonnées de la géométrie de sortie, comme 6668 (latitude et longitude) ou un système de coordonnées planes rectangulaires. Un code 3D est remplacé par son équivalent 2D, la sortie étant plane : 6697 devient 6668 et 4979 devient 4326. Les valeurs des coordonnées sont inchangées."
+        },
+        "meshCodeAttribute": {
+          "title": "Attribut du code de maille",
+          "description": "Attribut contenant le code de maille. Le texte est recommandé, car un nombre perd ses zéros initiaux ; un nombre n'est accepté que s'il est entier."
+        },
+        "output": {
+          "title": "Géométrie de sortie",
+          "description": "La géométrie que reçoit chaque entité à la place de la sienne."
+        },
+        "tenDigitCode": {
+          "title": "Code à 10 chiffres",
+          "description": "Comment un code à 10 chiffres est lu, car les chiffres seuls ne permettent pas de savoir quelle maille il désigne."
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "Point",
+            "description": "Le centre de la cellule."
+          },
+          "polygon": {
+            "title": "Polygone",
+            "description": "Le contour de la cellule, dont les bords suivent des lignes de latitude et de longitude."
+          }
+        },
+        "TenDigitCode": {
+          "quarterMesh": {
+            "title": "Maille 1/4",
+            "description": "Un code à 10 chiffres désigne une cellule de 250 m, se terminant par deux chiffres allant chacun de 1 à 4."
+          },
+          "tenthMesh": {
+            "title": "Maille 1/10",
+            "description": "Un code à 10 chiffres désigne une cellule de 100 m, se terminant par deux chiffres allant chacun de 0 à 9."
+          }
+        }
+      }
+    },
+    {
       "name": "JP Standard Grid Accumulator",
-      "description": "Divides geometries into Japanese standard mesh grid (1km) and adds mesh codes to features"
+      "description": "Produit les cellules de la maille régionale standard japonaise (JIS X 0410) que touche chaque groupe d'entités, une entité par cellule, à la place des entités elles-mêmes. Seule compte la dimension la plus élevée de l'entité dont la mesure est positive : lorsqu'elle mêle des surfaces à des lignes ou à des points, les cellules que touchent ses lignes et ses points sont omises, sauf si ses surfaces n'ont aucune aire. Une grande entité à un niveau de maille fin touche de nombreuses cellules et peut donc produire un très grand nombre d'entités.",
+      "parameterI18n": {
+        "": {
+          "title": "Paramètres de JP Standard Grid Accumulator",
+          "description": "Quelles cellules de maille sont collectées, comment chacune est produite et comment les entités sont regroupées."
+        },
+        "groupBy": {
+          "title": "Attributs de regroupement",
+          "description": "Attributs dont les valeurs regroupent les entités. Chaque groupe collecte ses propres cellules, et sa sortie porte ces attributs ; un attribut absent compte comme nul. Aucun d'eux ne peut être l'attribut de sortie, qui écraserait la valeur du groupe."
+        },
+        "meshLevel": {
+          "title": "Niveau de maille",
+          "description": "La taille des cellules de maille collectées."
+        },
+        "output": {
+          "title": "Géométrie de sortie",
+          "description": "La géométrie de chaque cellule produite, dans le système de coordonnées des entités de son groupe."
+        },
+        "outputAttribute": {
+          "title": "Attribut de sortie",
+          "description": "Attribut qui reçoit le code de maille de chaque cellule, écrit sous forme de chaîne de chiffres."
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "Point",
+            "description": "Le centre de la cellule."
+          },
+          "polygon": {
+            "title": "Polygone",
+            "description": "Le contour de la cellule, dont les bords suivent des lignes de latitude et de longitude."
+          }
+        },
+        "MeshLevel": {
+          "mesh100m": {
+            "title": "100 m (maille 1/10)",
+            "description": "La maille tertiaire découpée en 10 sur 10, de 3 secondes de latitude sur 4,5 secondes de longitude, avec un code à 10 chiffres."
+          },
+          "mesh10km": {
+            "title": "10 km (maille secondaire)",
+            "description": "La maille primaire découpée en 8 sur 8, de 5 minutes de latitude sur 7,5 minutes de longitude, avec un code à 6 chiffres."
+          },
+          "mesh125m": {
+            "title": "125 m (maille 1/8)",
+            "description": "La maille 1/4 découpée en 2 sur 2, avec un code à 11 chiffres."
+          },
+          "mesh1km": {
+            "title": "1 km (maille tertiaire)",
+            "description": "La maille secondaire découpée en 10 sur 10, de 30 secondes de latitude sur 45 secondes de longitude, avec un code à 8 chiffres."
+          },
+          "mesh250m": {
+            "title": "250 m (maille 1/4)",
+            "description": "La maille 1/2 découpée en 2 sur 2, avec un code à 10 chiffres."
+          },
+          "mesh500m": {
+            "title": "500 m (maille 1/2)",
+            "description": "La maille tertiaire découpée en 2 sur 2, avec un code à 9 chiffres."
+          },
+          "mesh80km": {
+            "title": "80 km (maille primaire)",
+            "description": "La maille primaire, de 40 minutes de latitude sur 1 degré de longitude, avec un code à 4 chiffres."
+          }
+        }
+      }
     },
     {
       "name": "JSON Fragmenter",
@@ -4322,6 +4434,145 @@
           "description": "Configuration for extracting object lists from PLATEAU data."
         },
         "objectListPathAttribute": {}
+      }
+    },
+    {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "parameterI18n": {
+        "": {
+          "title": "Rule Based Validator Parameters",
+          "description": "Rules the city objects of each city GML must satisfy."
+        },
+        "rules": {
+          "title": "Rules",
+          "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID."
+        }
+      },
+      "definitionI18n": {
+        "IndirectReference": {
+          "from": {
+            "title": "From",
+            "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements."
+          },
+          "then": {
+            "title": "Then",
+            "description": "XPath selecting, from each intermediate element, the properties that reference a context element."
+          }
+        }
+      },
+      "enumI18n": {
+        "ReportPer": {
+          "context": {
+            "title": "Context Element",
+            "description": "One violation for each context element whose count is out of range."
+          },
+          "match": {
+            "title": "Selected Node",
+            "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`."
+          }
+        },
+        "RuleParam": {
+          "allowedChildren": {
+            "title": "Allowed Children",
+            "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+            "properties": {
+              "allowed": {
+                "title": "Allowed Types",
+                "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "property": {
+                "title": "Property",
+                "description": "XPath selecting the properties to check, from each context element."
+              }
+            }
+          },
+          "count": {
+            "title": "Count",
+            "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "max": {
+                "title": "Maximum",
+                "description": "Largest number allowed. No upper bound when omitted."
+              },
+              "min": {
+                "title": "Minimum",
+                "description": "Smallest number allowed. No lower bound when omitted."
+              },
+              "reportPer": {
+                "title": "Report Per",
+                "description": "Whether a violation is counted once per context element or once per selected node."
+              },
+              "select": {
+                "title": "Select",
+                "description": "XPath selecting the elements or attributes to count, from each context element."
+              },
+              "when": {
+                "title": "Condition",
+                "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted."
+              }
+            }
+          },
+          "noMutualReference": {
+            "title": "No Mutual Reference",
+            "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+            "properties": {
+              "backward": {
+                "title": "Backward Property",
+                "description": "XPath selecting, from the other element, the properties that would reference the context element back."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "forward": {
+                "title": "Forward Property",
+                "description": "XPath selecting, from each context element, the properties that reference the other element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              }
+            }
+          },
+          "referencedBy": {
+            "title": "Referenced By",
+            "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "referrers": {
+                "title": "Referrers",
+                "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly."
+              },
+              "via": {
+                "title": "Indirect Referrers",
+                "description": "Paths that reference a context element through an intermediate element."
+              }
+            }
+          }
+        }
       }
     },
     {
