@@ -4325,6 +4325,145 @@
       }
     },
     {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "parameterI18n": {
+        "": {
+          "title": "Rule Based Validator Parameters",
+          "description": "Rules the city objects of each city GML must satisfy."
+        },
+        "rules": {
+          "title": "Rules",
+          "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID."
+        }
+      },
+      "definitionI18n": {
+        "IndirectReference": {
+          "from": {
+            "title": "From",
+            "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements."
+          },
+          "then": {
+            "title": "Then",
+            "description": "XPath selecting, from each intermediate element, the properties that reference a context element."
+          }
+        }
+      },
+      "enumI18n": {
+        "ReportPer": {
+          "context": {
+            "title": "Context Element",
+            "description": "One violation for each context element whose count is out of range."
+          },
+          "match": {
+            "title": "Selected Node",
+            "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`."
+          }
+        },
+        "RuleParam": {
+          "allowedChildren": {
+            "title": "Allowed Children",
+            "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+            "properties": {
+              "allowed": {
+                "title": "Allowed Types",
+                "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "property": {
+                "title": "Property",
+                "description": "XPath selecting the properties to check, from each context element."
+              }
+            }
+          },
+          "count": {
+            "title": "Count",
+            "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "max": {
+                "title": "Maximum",
+                "description": "Largest number allowed. No upper bound when omitted."
+              },
+              "min": {
+                "title": "Minimum",
+                "description": "Smallest number allowed. No lower bound when omitted."
+              },
+              "reportPer": {
+                "title": "Report Per",
+                "description": "Whether a violation is counted once per context element or once per selected node."
+              },
+              "select": {
+                "title": "Select",
+                "description": "XPath selecting the elements or attributes to count, from each context element."
+              },
+              "when": {
+                "title": "Condition",
+                "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted."
+              }
+            }
+          },
+          "noMutualReference": {
+            "title": "No Mutual Reference",
+            "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+            "properties": {
+              "backward": {
+                "title": "Backward Property",
+                "description": "XPath selecting, from the other element, the properties that would reference the context element back."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "forward": {
+                "title": "Forward Property",
+                "description": "XPath selecting, from each context element, the properties that reference the other element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              }
+            }
+          },
+          "referencedBy": {
+            "title": "Referenced By",
+            "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "referrers": {
+                "title": "Referrers",
+                "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly."
+              },
+              "via": {
+                "title": "Indirect Referrers",
+                "description": "Paths that reference a context element through an intermediate element."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "PLATEAU6.SolidIntersectionTestPairCreator",
       "parameterI18n": {
         "": {
