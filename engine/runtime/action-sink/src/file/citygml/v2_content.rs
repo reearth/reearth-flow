@@ -9,6 +9,7 @@ use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet}
 
 use super::classes::{self, CityClass, Prefixes};
 use super::model::ObjectNode;
+use super::placement::is_city_object;
 use super::properties::XmlProperty;
 use super::{SinkError, core_schema};
 
@@ -112,6 +113,9 @@ impl Verdicts {
 pub(crate) struct V2Names {
     v2: Version,
     v3: Version,
+    /// The 2.0 `AbstractCityObjectType` model, which stands in for a city object
+    /// only 3.0 has.
+    city_object_2_0: &'static ClassModel,
     /// Each `(class, property name)` verdict of [`Self::names_only_in_2_0`].
     name_verdicts: Verdicts,
     /// Each `(class, bare geometry property)` verdict of
@@ -145,9 +149,22 @@ type StepCache = HashMap<(usize, usize), HashMap<String, Option<Step>>>;
 
 impl V2Names {
     pub(crate) fn new() -> Result<Self, SinkError> {
+        let v2 = Version::new(CityGmlVersion::V2)?;
+        let city_object_2_0 = v2
+            .schema
+            .class_for_type(&QName::new(
+                v2.prefixes.profile().core,
+                "AbstractCityObjectType",
+            ))
+            .ok_or_else(|| {
+                SinkError::CityGmlWriter(
+                    "the CityGML 2.0 schemas have no AbstractCityObjectType".to_string(),
+                )
+            })?;
         Ok(Self {
-            v2: Version::new(CityGmlVersion::V2)?,
+            v2,
             v3: Version::new(CityGmlVersion::V3)?,
+            city_object_2_0,
             name_verdicts: Verdicts::default(),
             geometry_verdicts: Verdicts::default(),
             global_verdicts: RefCell::new(HashMap::new()),
@@ -302,10 +319,20 @@ impl V2Names {
         let global_only_in_2_0 = self.is_global_only_in_2_0(key, &q2, &q3);
         let named_only_in_2_0 = m3.is_some() && m2.is_some_and(|m2| names(m2, &q2));
         let only_in_2_0 = (global_only_in_2_0 || named_only_in_2_0) && !named_in_3_0;
-        let next = (
+        let mut next = (
             q2.as_ref().and_then(|q2| self.v2.child(m2, q2)),
             q3.as_ref().and_then(|q3| self.v3.child(m3, q3)),
         );
+        // A city object only 3.0 has is read as a 2.0 city object, so 2.0
+        // content below it is still found.
+        if next.0.is_none()
+            && next.1.is_some()
+            && q3
+                .as_ref()
+                .is_some_and(|q3| is_city_object(self.v3.schema, &self.v3.prefixes, q3))
+        {
+            next.0 = Some(self.city_object_2_0);
+        }
         let step = Step { only_in_2_0, next };
         self.steps
             .borrow_mut()
@@ -501,6 +528,75 @@ mod tests {
             "bldg:WallSurface": { "gml:name": "w" }
         }));
         assert!(holds(&names(), BUILDING, "core:boundary", &boundary));
+    }
+
+    /// A room carrying a 2.0 external reference.
+    fn room_2_0() -> serde_json::Value {
+        serde_json::json!({
+            "bldg:BuildingRoom": {
+                "gml:name": "r",
+                "core:externalReference": {
+                    "core:informationSystem": "http://example.org/",
+                    "core:externalObject": { "core:name": "abc" }
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn a_2_0_local_under_a_3_0_only_object_is_2_0_content() {
+        assert!(holds(
+            &names(),
+            BUILDING,
+            "bldg:buildingRoom",
+            &value(room_2_0())
+        ));
+    }
+
+    #[test]
+    fn a_2_0_local_in_a_room_of_a_part_is_2_0_content() {
+        let part = value(serde_json::json!({
+            "bldg:BuildingPart": { "bldg:buildingRoom": room_2_0() }
+        }));
+        assert!(holds(&names(), BUILDING, "bldg:buildingPart", &part));
+    }
+
+    #[test]
+    fn a_3_0_room_is_not_2_0_content() {
+        let room = value(serde_json::json!({
+            "bldg:BuildingRoom": {
+                "gml:name": "r",
+                "core:externalReference": {
+                    "core:ExternalReference": {
+                        "core:targetResource": "http://example.org/abc",
+                        "core:informationSystem": "http://example.org/"
+                    }
+                },
+                "core:boundary": [
+                    { "con:InteriorWallSurface": { "gml:name": "w" } },
+                    { "con:FloorSurface": { "gml:name": "f" } }
+                ]
+            }
+        }));
+        assert!(!holds(&names(), BUILDING, "bldg:buildingRoom", &room));
+    }
+
+    #[test]
+    fn a_3_0_address_in_a_unit_is_not_2_0_content() {
+        let unit = value(serde_json::json!({
+            "bldg:BuildingUnit": { "bldg:address": { "core:Address": { "core:xalAddress": {
+                "xAL:Address": {
+                    "xAL:Locality": { "xAL:NameElement": "千代田区" },
+                    "xAL:Thoroughfare": { "xAL:NameElement": "大通り" }
+                }
+            } } } }
+        }));
+        assert!(!holds(
+            &names(),
+            BUILDING,
+            "bldg:buildingSubdivision",
+            &unit
+        ));
     }
 
     #[test]

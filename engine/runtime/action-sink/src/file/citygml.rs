@@ -5522,6 +5522,28 @@ mod hierarchy_tests {
         );
     }
 
+    #[test]
+    fn a_2_0_local_in_a_3_0_room_leaves_the_building_out() {
+        let mut features = one_lod2_building();
+        features[0].insert(
+            "bldg:buildingRoom",
+            AttributeValue::from(json!({
+                "bldg:BuildingRoom": {
+                    "gml:name": "r",
+                    "core:externalReference": {
+                        "core:informationSystem": "http://example.org/",
+                        "core:externalObject": { "core:name": "abc" }
+                    }
+                }
+            })),
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("<bldg:Building "), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
+    }
+
     /// A 3.0 building `b3` with an LOD 2 surface and `content` before it.
     fn building_3_0(content: &str) -> String {
         citygml3(&format!(
