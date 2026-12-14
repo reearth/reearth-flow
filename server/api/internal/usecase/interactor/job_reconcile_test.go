@@ -3,10 +3,13 @@ package interactor
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
@@ -651,5 +654,73 @@ func TestFailureReasonOf(t *testing.T) {
 		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "\x00 "}}}
 
 		assert.Equal(t, failureReasonStopped, failureReasonOf(ev))
+	})
+}
+
+func TestTruncateFailureReason(t *testing.T) {
+	t.Parallel()
+
+	t.Run("keeps a short message", func(t *testing.T) {
+		t.Parallel()
+
+		assert.Equal(t, "bad geometry", truncateFailureReason("bad geometry"))
+	})
+
+	t.Run("cuts a long message and marks the cut", func(t *testing.T) {
+		t.Parallel()
+
+		got := truncateFailureReason(strings.Repeat("a", 5000))
+
+		assert.Len(t, got, maxFailureReasonBytes)
+		assert.True(t, strings.HasSuffix(got, "…"))
+	})
+
+	t.Run("cuts on a rune boundary", func(t *testing.T) {
+		t.Parallel()
+
+		got := truncateFailureReason("a" + strings.Repeat("建", 1000))
+
+		assert.True(t, utf8.ValidString(got))
+		assert.LessOrEqual(t, len(got), maxFailureReasonBytes)
+		assert.True(t, strings.HasSuffix(got, "建…"))
+	})
+}
+
+func TestJob_failCloudRunJobNow_Reason(t *testing.T) {
+	t.Parallel()
+
+	fail := func(t *testing.T, runErr error) *string {
+		t.Helper()
+		jobs := memory.NewJob()
+		debug := true
+		j := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Debug(&debug).
+			Status(job.StatusRunning).StartedAt(time.Now()).MustBuild()
+		require.NoError(t, jobs.Save(context.Background(), j))
+		i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, &recordingNotifier{})
+
+		i.failCloudRunJobNow(context.Background(), j.ID(), runErr)
+
+		got, err := jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		require.Equal(t, job.StatusFailed, got.Status())
+		return got.FailureReason()
+	}
+
+	t.Run("a run the worker never started", func(t *testing.T) {
+		t.Parallel()
+
+		got := fail(t, fmt.Errorf("%w: pool stayed full", gateway.ErrRunNotStarted))
+
+		require.NotNil(t, got)
+		assert.Equal(t, failureReasonNotStarted, *got)
+	})
+
+	t.Run("a run that may have started", func(t *testing.T) {
+		t.Parallel()
+
+		got := fail(t, errors.New("connection reset"))
+
+		require.NotNil(t, got)
+		assert.Equal(t, failureReasonStopped, *got)
 	})
 }

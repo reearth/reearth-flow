@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/pkg/id"
@@ -227,11 +228,27 @@ func failureReasonOf(event *gateway.JobCompleteEvent) string {
 		for _, d := range event.FailedNodes {
 			// Postgres text cannot hold NUL.
 			if m := strings.TrimSpace(strings.ReplaceAll(d.Message, "\x00", "")); m != "" {
-				return m
+				return truncateFailureReason(m)
 			}
 		}
 	}
 	return failureReasonStopped
+}
+
+// maxFailureReasonBytes caps a failure reason, which is stored and sent in the webhook.
+const maxFailureReasonBytes = 1024
+
+// truncateFailureReason cuts m to maxFailureReasonBytes on a rune boundary, marking the cut with an ellipsis.
+func truncateFailureReason(m string) string {
+	if len(m) <= maxFailureReasonBytes {
+		return m
+	}
+	const ellipsis = "…"
+	cut := maxFailureReasonBytes - len(ellipsis)
+	for cut > 0 && !utf8.RuneStart(m[cut]) {
+		cut--
+	}
+	return m[:cut] + ellipsis
 }
 
 // workerStatusOf is the status a completion event reports, or "" for none.
