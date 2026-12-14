@@ -133,6 +133,10 @@ jobs:
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v6.19.2
         with:
+          # Build from the checkout. Without a context, the action builds from the
+          # Git URL and BuildKit clones every submodule, including the private
+          # engine/testing/plateau-tests, which this job has no credentials for.
+          context: .
           file: server/subscriber/Dockerfile
           platforms: ${{ steps.options.outputs.platforms }}
           push: true
