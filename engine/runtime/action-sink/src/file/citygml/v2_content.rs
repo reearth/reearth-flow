@@ -179,7 +179,8 @@ impl V2Names {
 
     /// The names among `class` and `properties` that only CityGML 2.0 has, in
     /// input order. A class only 2.0 has is returned alone; a property counts
-    /// when the 2.0 class accepts it and the 3.0 class does not.
+    /// when the 2.0 class accepts it and the 3.0 class does not, a city object
+    /// only 3.0 has standing in as a 2.0 city object.
     pub(crate) fn names_only_in_2_0<'a>(
         &self,
         class: Option<&str>,
@@ -188,19 +189,30 @@ impl V2Names {
         let Some(value) = class else {
             return Vec::new();
         };
-        let Some(v2_class) = self.v2.class(value) else {
-            return Vec::new();
-        };
+        let v2_class = self.v2.class(value);
         let Some(v3_class) = self.v3.class(value) else {
-            return vec![value.to_string()];
+            return match v2_class {
+                Some(_) => vec![value.to_string()],
+                None => Vec::new(),
+            };
+        };
+        let v2_model = match v2_class {
+            Some(v2_class) => self.v2.schema.class_for_element(&v2_class.element),
+            None if is_city_object(self.v3.schema, &self.v3.prefixes, &v3_class.element) => {
+                Some(self.city_object_2_0)
+            }
+            None => return Vec::new(),
         };
         properties
             .into_iter()
             .filter(|name| {
                 self.name_verdicts.get(value, name, || {
                     name.split_once(':').is_some_and(|(prefix, local)| {
-                        self.v2.accepts_name(&v2_class, prefix, local)
-                            && !self.v3.accepts_name(&v3_class, prefix, local)
+                        self.v2.prefixes.namespace(prefix).is_some_and(|namespace| {
+                            v2_model.is_some_and(|model| {
+                                model.slot_index(&QName::new(namespace, local)).is_some()
+                            })
+                        }) && !self.v3.accepts_name(&v3_class, prefix, local)
                     })
                 })
             })

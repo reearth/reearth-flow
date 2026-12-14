@@ -5879,6 +5879,71 @@ mod hierarchy_tests {
         );
     }
 
+    /// A 3.0 building `b3` holding room `r1` with `content`, read with the room
+    /// extracted as its own feature.
+    fn extracted_room_3_0(content: &str) -> Vec<Feature> {
+        let gml = building_3_0(&format!(
+            r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1"><gml:name>r</gml:name>{content}</bldg:BuildingRoom></bldg:buildingRoom>"#
+        ))
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:gen="http://www.opengis.net/citygml/generics/3.0" xmlns:gml="#,
+        );
+        read_as(
+            CityGmlVersion::V3,
+            &[("b3.gml", &gml)],
+            &["bldg:Building", "bldg:BuildingRoom"],
+            true,
+            None,
+        )
+    }
+
+    #[test]
+    fn a_2_0_attribute_on_an_extracted_3_0_room_leaves_the_building_out() {
+        let features = extracted_room_3_0(
+            r#"<gen:stringAttribute name="a"><gen:value>x</gen:value></gen:stringAttribute>"#,
+        );
+        assert_eq!(features.len(), 2);
+        let building = root_id(&features);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("bldg:"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [building]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+    }
+
+    #[test]
+    fn an_extracted_3_0_room_with_only_3_0_content_is_written() {
+        let features = extracted_room_3_0(
+            "<core:creationDate>2020-01-01T00:00:00</core:creationDate><bldg:function>office</bldg:function>",
+        );
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let room = inside(
+            &xml,
+            r#"<bldg:BuildingRoom gml:id="r1""#,
+            "</bldg:BuildingRoom>",
+        );
+        assert!(
+            room.contains("<core:creationDate>2020-01-01T00:00:00</core:creationDate>"),
+            "{xml}"
+        );
+        assert!(
+            room.contains("<bldg:function>office</bldg:function>"),
+            "{xml}"
+        );
+        assert_eq!(codes(&diagnostics), HashSet::new());
+    }
+
     /// The ids of the features `code` was reported for.
     fn reported_for(diagnostics: &[Diagnostic], code: ErrorCode) -> Vec<String> {
         diagnostics
