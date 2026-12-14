@@ -337,9 +337,15 @@ impl V2Names {
                     .any(|slot| slot.accepts.elements.contains(name))
             })
         };
+        let city_object_in_3_0 = q3
+            .as_ref()
+            .is_some_and(|q3| is_city_object(self.v3.schema, &self.v3.prefixes, q3));
         let named_in_3_0 = m3.is_some_and(|m3| names(m3, &q3));
         let global_only_in_2_0 = self.is_global_only_in_2_0(key, &q2, &q3);
-        let named_only_in_2_0 = m3.is_some() && m2.is_some_and(|m2| names(m2, &q2));
+        // A 3.0 city object here is one the reader inlined from a reference,
+        // such as a `core:generalizesTo` target, so it is 3.0 content.
+        let named_only_in_2_0 =
+            m3.is_some() && !city_object_in_3_0 && m2.is_some_and(|m2| names(m2, &q2));
         let only_in_2_0 = (global_only_in_2_0 || named_only_in_2_0) && !named_in_3_0;
         let mut next = (
             q2.as_ref().and_then(|q2| self.v2.child(m2, q2)),
@@ -347,12 +353,7 @@ impl V2Names {
         );
         // A city object only 3.0 has is read as a 2.0 city object, so 2.0
         // content below it is still found.
-        if next.0.is_none()
-            && next.1.is_some()
-            && q3
-                .as_ref()
-                .is_some_and(|q3| is_city_object(self.v3.schema, &self.v3.prefixes, q3))
-        {
+        if next.0.is_none() && next.1.is_some() && city_object_in_3_0 {
             next.0 = Some(self.city_object_2_0);
         }
         let step = Step { only_in_2_0, next };
@@ -601,6 +602,39 @@ mod tests {
             }
         }));
         assert!(!holds(&names(), BUILDING, "bldg:buildingRoom", &room));
+    }
+
+    /// The sibling building `core:generalizesTo` points at, as the reader
+    /// inlines it.
+    fn generalization_target() -> serde_json::Value {
+        serde_json::json!({
+            "bldg:Building": {
+                "gml:name": "g2",
+                "core:creationDate": "2020-01-01",
+                "bldg:function": "office"
+            }
+        })
+    }
+
+    #[test]
+    fn a_referenced_building_in_a_room_is_not_2_0_content() {
+        let room = value(serde_json::json!({
+            "bldg:BuildingRoom": {
+                "gml:name": "r",
+                "core:generalizesTo": generalization_target()
+            }
+        }));
+        assert!(!holds(&names(), BUILDING, "bldg:buildingRoom", &room));
+    }
+
+    #[test]
+    fn a_referenced_building_on_a_building_is_not_2_0_content() {
+        assert!(!holds(
+            &names(),
+            BUILDING,
+            "core:generalizesTo",
+            &value(generalization_target())
+        ));
     }
 
     #[test]
