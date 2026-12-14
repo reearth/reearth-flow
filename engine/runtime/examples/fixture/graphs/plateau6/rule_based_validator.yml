@@ -1,0 +1,91 @@
+id: 37fd31b0-107f-40f8-a8bf-b673565b6e4a
+name: PLATEAU6.RuleBasedValidator
+nodes:
+  - id: c62f78d8-db7c-473a-84b2-7ec19e9f4b12
+    name: InputRouter
+    type: action
+    action: Input Router
+    with:
+      routingPort: features
+
+  - id: 673aa4c0-e045-4f48-b29e-a77ff7f7435d
+    name: PLATEAU6.RuleBasedValidator
+    type: action
+    action: PLATEAU6.RuleBasedValidator
+    with:
+      rules:
+        - kind: allowedChildren
+          id: 建築物の境界面
+          context: .//bldg:Building
+          property: core:boundary
+          allowed:
+            - con:GroundSurface
+            - con:RoofSurface
+            - con:OuterCeilingSurface
+            - con:OuterFloorSurface
+            - con:WallSurface
+            - core:ClosureSurface
+            - gen:GenericThematicSurface
+        - kind: referencedBy
+          id: 階と部屋の包含関係
+          context: .//bldg:BuildingRoom
+          referrers:
+            - .//bldg:Storey/bldg:buildingRoom
+            - .//bldg:BuildingUnit[bldg:storey]/bldg:buildingRoom
+          via:
+            - from: .//bldg:Storey/bldg:buildingUnit
+              then: bldg:buildingRoom
+        - kind: noMutualReference
+          id: 階と区画の相互再帰参照の禁止
+          context: .//bldg:Storey
+          forward: bldg:buildingUnit
+          backward: bldg:storey
+        - kind: count
+          id: 建築物のLOD1モデル必須
+          context: .//bldg:Building
+          when: not(bldg:buildingPart)
+          select: core:lod1Solid
+          min: 1
+
+  - id: 2547e0f0-e807-4ffe-a2a9-2c0ad9a672ac
+    name: FeaturesRouter
+    type: action
+    action: Output Router
+    with:
+      routingPort: features
+
+  - id: d33a8e65-efeb-4d4c-b878-ee1b68e9d398
+    name: ViolationsRouter
+    type: action
+    action: Output Router
+    with:
+      routingPort: violations
+
+  - id: ab7f68a6-7688-4be1-9512-2fca1b97bcf2
+    name: RejectedRouter
+    type: action
+    action: Output Router
+    with:
+      routingPort: rejected
+
+edges:
+  - id: 4b6fcf5d-b8d6-4992-9d1c-61c439377706
+    from: c62f78d8-db7c-473a-84b2-7ec19e9f4b12
+    to: 673aa4c0-e045-4f48-b29e-a77ff7f7435d
+    fromPort: features
+    toPort: features
+  - id: 372d669a-b2be-4019-8b4c-dd3e9f70d379
+    from: 673aa4c0-e045-4f48-b29e-a77ff7f7435d
+    to: 2547e0f0-e807-4ffe-a2a9-2c0ad9a672ac
+    fromPort: features
+    toPort: features
+  - id: fbe900be-e9a2-4cd0-8893-84461d82eac8
+    from: 673aa4c0-e045-4f48-b29e-a77ff7f7435d
+    to: d33a8e65-efeb-4d4c-b878-ee1b68e9d398
+    fromPort: violations
+    toPort: features
+  - id: db2f1eb2-fadd-4578-bfbe-8f1aca26e65d
+    from: 673aa4c0-e045-4f48-b29e-a77ff7f7435d
+    to: ab7f68a6-7688-4be1-9512-2fca1b97bcf2
+    fromPort: rejected
+    toPort: features

@@ -9,6 +9,8 @@ export const useJob = () => {
   const {
     useGetJobsQuery,
     useGetJobQuery,
+    useGetRecentDebugRunsQuery,
+    useGetJobWorkflowQuery,
     useGetJobDiagnosticsQuery,
     cancelJobMutation,
   } = useQueries();
@@ -34,6 +36,22 @@ export const useJob = () => {
     const { data, ...rest } = useGetJobQuery(jobId);
     return {
       job: data,
+      ...rest,
+    };
+  };
+
+  const useGetRecentDebugRuns = (projectId?: string, enabled?: boolean) => {
+    const { data, ...rest } = useGetRecentDebugRunsQuery(projectId, enabled);
+    return {
+      recentDebugRuns: data,
+      ...rest,
+    };
+  };
+
+  const useGetJobWorkflow = (jobId?: string, enabled?: boolean) => {
+    const { data, ...rest } = useGetJobWorkflowQuery(jobId, enabled);
+    return {
+      workflow: data,
       ...rest,
     };
   };
@@ -82,6 +100,8 @@ export const useJob = () => {
 
   return {
     useGetJob,
+    useGetRecentDebugRuns,
+    useGetJobWorkflow,
     useGetJobs,
     useGetJobDiagnostics,
     useJobCancel,

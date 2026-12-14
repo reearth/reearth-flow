@@ -1,3 +1,11 @@
+# The engine workflow a job ran, which the editor compares with the canvas.
+query GetJobWorkflow($id: ID!) {
+  job(id: $id) {
+    id
+    workflow
+  }
+}
+
 query GetJobs(
   $workspaceId: ID!
   $keyword: String
@@ -26,6 +34,12 @@ query GetJob($id: ID!) {
       type
       value
     }
+  }
+}
+
+query GetRecentDebugRuns($projectId: ID!) {
+  recentDebugRuns(projectId: $projectId) {
+    ...Job
   }
 }
 

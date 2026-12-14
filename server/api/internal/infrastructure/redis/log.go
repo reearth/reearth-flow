@@ -93,17 +93,43 @@ func (r *redisLog) readJobStream(ctx context.Context, streamKey string, since ti
 	if ms := since.Add(-streamClockSkew).UnixMilli(); ms > 0 {
 		start = strconv.FormatInt(ms, 10)
 	}
+	_, err := r.readStreamFrom(ctx, streamKey, start, fn)
+	return err
+}
 
+func (r *redisLog) readStreamAfter(ctx context.Context, streamKey, cursor string, fn func(data string)) (string, error) {
+	start := "-"
+	if cursor != "" {
+		next, err := nextStreamID(cursor)
+		if err != nil {
+			return "", fmt.Errorf("invalid live log cursor: %w", err)
+		}
+		start = next
+	}
+	last, err := r.readStreamFrom(ctx, streamKey, start, fn)
+	if err != nil {
+		return "", err
+	}
+	if last == "" {
+		return cursor, nil
+	}
+	return last, nil
+}
+
+// readStreamFrom calls fn once per distinct payload and returns the ID of the last entry read ("" if none).
+func (r *redisLog) readStreamFrom(ctx context.Context, streamKey, start string, fn func(data string)) (string, error) {
 	// Keyed by digest so the map does not keep every payload alive.
 	seen := make(map[[sha256.Size]byte]struct{})
+	last := ""
 	for {
 		// XRANGE on a missing key returns an empty slice, not redis.Nil.
 		msgs, err := r.client.XRangeN(ctx, streamKey, start, "+", streamPageSize).Result()
 		if err != nil {
-			return fmt.Errorf("failed to xrange redis stream=%s: %w", streamKey, err)
+			return "", fmt.Errorf("failed to xrange redis stream=%s: %w", streamKey, err)
 		}
 
 		for _, msg := range msgs {
+			last = msg.ID
 			data, ok := msg.Values["data"].(string)
 			if !ok {
 				reearth_log.Warnfc(ctx, "redis: stream entry %s in %s has no data field", msg.ID, streamKey)
@@ -118,11 +144,11 @@ func (r *redisLog) readJobStream(ctx context.Context, streamKey string, since ti
 		}
 
 		if len(msgs) < streamPageSize {
-			return nil
+			return last, nil
 		}
 		next, err := nextStreamID(msgs[len(msgs)-1].ID)
 		if err != nil {
-			return fmt.Errorf("invalid stream id in %s: %w", streamKey, err)
+			return "", fmt.Errorf("invalid stream id in %s: %w", streamKey, err)
 		}
 		start = next
 	}
@@ -151,21 +177,13 @@ func (r *redisLog) GetLogs(
 	untilUTC := until.UTC()
 
 	var result []*log.Log
-	err := r.readJobStream(ctx, fmt.Sprintf("log:%s", jobID.String()), since, func(val string) {
-		var entry LogEntry
-		if err := json.Unmarshal([]byte(val), &entry); err != nil {
-			reearth_log.Warnfc(ctx, "gql: failed to unmarshal log entry: %s", val)
+	err := r.readJobStream(ctx, logStreamKey(jobID), since, func(val string) {
+		entry, domainLog := decodeLog(ctx, val)
+		if domainLog == nil {
 			return
 		}
-
 		entryTimestampUTC := entry.Timestamp.UTC()
 		if entryTimestampUTC.Before(sinceUTC) || entryTimestampUTC.After(untilUTC) {
-			return
-		}
-
-		domainLog, err := entry.ToDomain()
-		if err != nil {
-			reearth_log.Warnfc(ctx, "gql: failed to convert log entry to domain: %v", err)
 			return
 		}
 		result = append(result, domainLog)
@@ -175,4 +193,35 @@ func (r *redisLog) GetLogs(
 	}
 
 	return result, nil
+}
+
+func (r *redisLog) ReadLogsAfter(ctx context.Context, jobID id.JobID, cursor string) ([]*log.Log, string, error) {
+	var result []*log.Log
+	next, err := r.readStreamAfter(ctx, logStreamKey(jobID), cursor, func(val string) {
+		if _, domainLog := decodeLog(ctx, val); domainLog != nil {
+			result = append(result, domainLog)
+		}
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return result, next, nil
+}
+
+func logStreamKey(jobID id.JobID) string {
+	return fmt.Sprintf("log:%s", jobID.String())
+}
+
+func decodeLog(ctx context.Context, val string) (*LogEntry, *log.Log) {
+	var entry LogEntry
+	if err := json.Unmarshal([]byte(val), &entry); err != nil {
+		reearth_log.Warnfc(ctx, "gql: failed to unmarshal log entry: %s", val)
+		return nil, nil
+	}
+	domainLog, err := entry.ToDomain()
+	if err != nil {
+		reearth_log.Warnfc(ctx, "gql: failed to convert log entry to domain: %v", err)
+		return nil, nil
+	}
+	return &entry, domainLog
 }

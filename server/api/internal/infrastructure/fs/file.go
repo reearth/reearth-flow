@@ -104,11 +104,11 @@ func (f *fileRepo) ListJobArtifacts(ctx context.Context, jobID string) ([]string
 	return artifacts, nil
 }
 
-func (f *fileRepo) ReadArtifact(ctx context.Context, path string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadArtifact(ctx context.Context, path string) (io.ReadCloser, int64, error) {
 	return f.read(ctx, path)
 }
 
-func (f *fileRepo) ReadMetadata(ctx context.Context, name string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadMetadata(ctx context.Context, name string) (io.ReadCloser, int64, error) {
 	return f.read(ctx, filepath.Join(metadataDir, sanitize.Path(name)))
 }
 
@@ -186,12 +186,13 @@ func NewFile(fs afero.Fs, assetUrlBase string, workflowUrlBase string) (gateway.
 	}, nil
 }
 
-func (f *fileRepo) ReadAsset(ctx context.Context, filename string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadAsset(ctx context.Context, filename string) (io.ReadCloser, int64, error) {
 	return f.read(ctx, filepath.Join(assetDir, sanitize.Path(filename)))
 }
 
 func (f *fileRepo) ReadActions(ctx context.Context, filename string) (io.ReadCloser, error) {
-	return f.read(ctx, filepath.Join(actionsDir, sanitize.Path(filename)))
+	r, _, err := f.read(ctx, filepath.Join(actionsDir, sanitize.Path(filename)))
+	return r, err
 }
 
 func (f *fileRepo) UploadAsset(ctx context.Context, file *file.File) (*url.URL, int64, error) {
@@ -214,7 +215,7 @@ func (f *fileRepo) DeleteAsset(ctx context.Context, u *url.URL) error {
 	return f.delete(ctx, filepath.Join(assetDir, filepath.Base(p)))
 }
 
-func (f *fileRepo) ReadWorkflow(ctx context.Context, filename string) (io.ReadCloser, error) {
+func (f *fileRepo) ReadWorkflow(ctx context.Context, filename string) (io.ReadCloser, int64, error) {
 	return f.read(ctx, filepath.Join(workflowsDir, sanitize.Path(filename)))
 }
 
@@ -288,19 +289,24 @@ func (f *fileRepo) GetPublicAssetURL(uuid string, filename string) (*url.URL, er
 
 // helpers
 
-func (f *fileRepo) read(ctx context.Context, filename string) (io.ReadCloser, error) {
+func (f *fileRepo) read(ctx context.Context, filename string) (io.ReadCloser, int64, error) {
 	if filename == "" {
-		return nil, rerror.ErrNotFound
+		return nil, 0, rerror.ErrNotFound
 	}
 
 	file, err := f.fs.Open(filename)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, rerror.ErrNotFound
+			return nil, 0, rerror.ErrNotFound
 		}
-		return nil, rerror.ErrInternalByWithContext(ctx, err)
+		return nil, 0, rerror.ErrInternalByWithContext(ctx, err)
 	}
-	return file, nil
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, 0, rerror.ErrInternalByWithContext(ctx, err)
+	}
+	return file, info.Size(), nil
 }
 
 func (f *fileRepo) upload(ctx context.Context, filename string, content io.Reader) (int64, error) {

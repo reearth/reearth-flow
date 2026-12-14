@@ -8,7 +8,7 @@ import { memo, useMemo, useState } from "react";
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
 import { useLang, useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob } from "@flow/lib/indexedDB";
 import { cn } from "@flow/lib/utils";
 import { useCurrentProject } from "@flow/stores";
 import type { AnyWorkflowVariable, JobStatus } from "@flow/types";
@@ -37,14 +37,8 @@ const DebugRunSummary: React.FC<Props> = ({
   const lang = useLang();
   const [expanded, setExpanded] = useState(true);
   const [currentProject] = useCurrentProject();
-  const { value: debugRunState } = useIndexedDB("debugRun");
+  const { debugJob: debugJobState } = useDebugRunJob(currentProject?.id);
   const { useGetJob } = useJob();
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
-  );
 
   const { job } = useGetJob(debugJobState?.jobId);
   // Reads the status the action bar's subscription keeps up to date.
@@ -97,6 +91,8 @@ const DebugRunSummary: React.FC<Props> = ({
   // Same rule as the action bar: a run still going cannot be out of date yet.
   const isStale = !!debugJobState.isRunStale && !isActive(status);
   const staleCount = debugJobState.staleNodeIds?.length ?? 0;
+  // Without the workflow the run ran, only edits made after opening it show.
+  const isUnchecked = debugJobState.baseline === "unavailable";
 
   const notes = [
     debugJobState.joinedUserName
@@ -169,13 +165,18 @@ const DebugRunSummary: React.FC<Props> = ({
         </div>
       )}
       {/* Short and worth seeing, so not hidden by collapsing. */}
-      {(isStale || notes.length > 0) && (
+      {(isStale || isUnchecked || notes.length > 0) && (
         <div className="flex shrink-0 flex-col gap-0.5 px-2 pb-1.5 text-[10px]">
           {isStale && (
             <p className="truncate">
               <span className="text-warning">{t("Edited since this run")}</span>
               {staleCount > 0 &&
                 ` · ${t("{{count}} actions out of date", { count: staleCount })}`}
+            </p>
+          )}
+          {isUnchecked && (
+            <p className="truncate">
+              {t("Changes from before you opened this run aren't shown")}
             </p>
           )}
           {notes.length > 0 && <p className="truncate">{notes.join(" · ")}</p>}

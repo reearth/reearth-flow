@@ -11,7 +11,7 @@ use url::Url;
 
 use super::bundle;
 use super::slots::{self, ElementInfo, MAX_DEPTH};
-use super::{MaxOccurs, QName, SchemaError, Wildcard};
+use super::{CityGmlVersion, MaxOccurs, QName, SchemaError, Wildcard};
 
 /// Reads the document at a URL, for the schemas the crate cannot read itself.
 type Reader<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
@@ -121,7 +121,7 @@ impl Location {
 }
 
 /// How much one schema set may read through its reader: the bundled
-/// CityGML 2.0 set does not count, and a real ADE needs a handful of
+/// CityGML set does not count, and a real ADE needs a handful of
 /// documents of a few hundred KB each (i-UR: two, about 400 KB).
 #[derive(Debug, Clone, Copy)]
 struct RemoteBudget {
@@ -156,20 +156,76 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The CityGML 2.0 modules: every bundled document under `citygml/*/2.0/`.
-fn core_entry_points() -> Vec<Location> {
+/// The modules of one CityGML version: every bundled document under
+/// `citygml/` whose key holds the version, as in `citygml/building/3.0/`.
+fn core_entry_points(version: CityGmlVersion) -> Vec<Location> {
+    let segment = format!("/{}/", version.as_str());
     bundle::keys()
-        .filter(|key| key.starts_with("schemas.opengis.net/citygml/") && key.contains("/2.0/"))
+        .filter(|key| key.starts_with("schemas.opengis.net/citygml/") && key.contains(&segment))
         .map(|key| Location::Embedded(key.to_owned()))
         .collect()
 }
 
-static CORE: LazyLock<Result<SchemaSet, SchemaError>> =
-    LazyLock::new(|| SchemaSet::load(core_entry_points(), None));
+/// Whether `namespace` is one only CityGML `version` uses: one of its modules'
+/// or the GML version it is built on.
+fn is_namespace_of(version: CityGmlVersion, namespace: &str) -> bool {
+    let gml = match version {
+        CityGmlVersion::V2 => "http://www.opengis.net/gml",
+        CityGmlVersion::V3 => "http://www.opengis.net/gml/3.2",
+    };
+    namespace == gml
+        || namespace
+            .strip_prefix("http://www.opengis.net/citygml/")
+            .is_some_and(|rest| rest.split('/').next_back() == Some(version.as_str()))
+}
+
+/// Refuse a document read for a `version` set that declares or imports a
+/// namespace of the other CityGML version: the two versions' modules declare
+/// clashing GML types, so they never compile together.
+fn refuse_other_version(
+    version: CityGmlVersion,
+    location: &Location,
+    ast: &XsdSchema,
+) -> Result<(), SchemaError> {
+    let needs = match version {
+        CityGmlVersion::V2 => CityGmlVersion::V3,
+        CityGmlVersion::V3 => CityGmlVersion::V2,
+    };
+    let mut namespaces = ast.target_namespace.iter().chain(
+        ast.imports
+            .iter()
+            .filter_map(|import| import.namespace.as_ref()),
+    );
+    if namespaces.any(|namespace| is_namespace_of(needs, namespace)) {
+        return Err(SchemaError::OtherCityGmlVersion {
+            file: location.describe(),
+            needs,
+            version,
+        });
+    }
+    Ok(())
+}
+
+static CORE_2_0: LazyLock<Result<SchemaSet, SchemaError>> = LazyLock::new(|| {
+    SchemaSet::load(
+        CityGmlVersion::V2,
+        core_entry_points(CityGmlVersion::V2),
+        None,
+    )
+});
+
+static CORE_3_0: LazyLock<Result<SchemaSet, SchemaError>> = LazyLock::new(|| {
+    SchemaSet::load(
+        CityGmlVersion::V3,
+        core_entry_points(CityGmlVersion::V3),
+        None,
+    )
+});
 
 /// A compiled set of schemas.
 #[derive(Debug)]
 pub struct SchemaSet {
+    version: CityGmlVersion,
     elements: HashMap<QName, ElementInfo>,
     classes: HashMap<QName, ClassModel>,
 }
@@ -177,7 +233,15 @@ pub struct SchemaSet {
 impl SchemaSet {
     /// The embedded CityGML 2.0 set, compiled once per process.
     pub fn core() -> Result<&'static SchemaSet, &'static SchemaError> {
-        CORE.as_ref()
+        Self::core_of(CityGmlVersion::V2)
+    }
+
+    /// The embedded set of one CityGML version, compiled once per process.
+    pub fn core_of(version: CityGmlVersion) -> Result<&'static SchemaSet, &'static SchemaError> {
+        match version {
+            CityGmlVersion::V2 => CORE_2_0.as_ref(),
+            CityGmlVersion::V3 => CORE_3_0.as_ref(),
+        }
     }
 
     /// The embedded CityGML 2.0 set plus ADE schema documents from disk. An
@@ -185,26 +249,27 @@ impl SchemaSet {
     /// an ADE's published copy, is satisfied by any of `paths` (or any schema
     /// they load) whose target namespace it names; their order does not matter.
     pub fn with_ade(paths: &[PathBuf]) -> Result<SchemaSet, SchemaError> {
-        let mut entries = core_entry_points();
+        let mut entries = core_entry_points(CityGmlVersion::V2);
         entries.extend(paths.iter().map(|path| Location::File(normalize(path))));
-        Self::load(entries, None)
+        Self::load(CityGmlVersion::V2, entries, None)
     }
 
-    /// The embedded CityGML 2.0 set plus ADE schema documents fetched by
+    /// The embedded set of `version` plus ADE schema documents fetched by
     /// `read`, which is given each source's location and the locations
     /// relative to it. An absolute import resolves as in [`Self::with_ade`],
     /// from the bundle or a loaded schema of its namespace, and is never read.
     pub fn with_ade_from(
+        version: CityGmlVersion,
         sources: &[AdeSource],
         read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<SchemaSet, SchemaError> {
-        let mut entries = core_entry_points();
+        let mut entries = core_entry_points(version);
         entries.extend(
             sources
                 .iter()
                 .map(|source| Location::Remote(source.location.clone())),
         );
-        let documents = Self::parse(entries, Some(read), RemoteBudget::DEFAULT)?;
+        let documents = Self::parse(entries, Some(read), RemoteBudget::DEFAULT, Some(version))?;
         for source in sources {
             let location = Location::Remote(source.location.clone());
             let declared = documents
@@ -221,7 +286,12 @@ impl SchemaSet {
                 });
             }
         }
-        Self::compile(documents.into_iter().map(|(_, ast)| ast).collect())
+        Self::compile(version, documents.into_iter().map(|(_, ast)| ast).collect())
+    }
+
+    /// The CityGML version whose embedded schemas the set was built on.
+    pub fn version(&self) -> CityGmlVersion {
+        self.version
     }
 
     /// The content model of a global element's type.
@@ -296,9 +366,14 @@ impl SchemaSet {
         current == head
     }
 
-    fn load(entries: Vec<Location>, read: Option<Reader>) -> Result<SchemaSet, SchemaError> {
-        let documents = Self::parse(entries, read, RemoteBudget::DEFAULT)?;
-        Self::compile(documents.into_iter().map(|(_, ast)| ast).collect())
+    /// The set `entries` load, recorded as built on `version`.
+    fn load(
+        version: CityGmlVersion,
+        entries: Vec<Location>,
+        read: Option<Reader>,
+    ) -> Result<SchemaSet, SchemaError> {
+        let documents = Self::parse(entries, read, RemoteBudget::DEFAULT, None)?;
+        Self::compile(version, documents.into_iter().map(|(_, ast)| ast).collect())
     }
 
     /// Parse `entries` and every document they import, include or redefine,
@@ -309,6 +384,7 @@ impl SchemaSet {
         entries: Vec<Location>,
         read: Option<Reader>,
         budget: RemoteBudget,
+        writing: Option<CityGmlVersion>,
     ) -> Result<Vec<(Location, XsdSchema)>, SchemaError> {
         let mut remote_documents = 0usize;
         let mut remote_bytes = 0usize;
@@ -350,6 +426,11 @@ impl SchemaSet {
                 file: location.describe(),
                 message: e.to_string(),
             })?;
+            // Checked before the imports are followed, so a copy of the other
+            // version that cannot be read is still reported as that version.
+            if let Some(version) = writing {
+                refuse_other_version(version, &location, &ast)?;
+            }
             // An include or redefine shares this schema's namespace, so only
             // an import can fall back to another document of its namespace.
             let imports = ast.imports.iter().filter_map(|import| {
@@ -394,13 +475,17 @@ impl SchemaSet {
         Ok(schemas)
     }
 
-    fn compile(schemas: Vec<XsdSchema>) -> Result<SchemaSet, SchemaError> {
+    fn compile(version: CityGmlVersion, schemas: Vec<XsdSchema>) -> Result<SchemaSet, SchemaError> {
         let mut compiled = compile_schemas(schemas).map_err(|e| SchemaError::Compile {
             message: e.to_string(),
         })?;
         register_builtin_types(&mut compiled);
-        let (elements, classes) = slots::build(&compiled)?;
-        Ok(SchemaSet { elements, classes })
+        let (elements, classes) = slots::build(version, &compiled)?;
+        Ok(SchemaSet {
+            version,
+            elements,
+            classes,
+        })
     }
 }
 
@@ -452,8 +537,10 @@ pub struct Slot {
     /// sequence, `xs:all` or `xs:any`.
     pub declared: Option<QName>,
     /// The type of the declared element: its own for a local declaration, the
-    /// global element's for a reference. `None` where `declared` is, and for
-    /// an inline type or a reference to an element with none.
+    /// global element's for a reference, and under CityGML 3.0 the synthetic
+    /// `<OwningType>/<element>`, not an NCName, for an anonymous complex type.
+    /// `None` where `declared` is, for an inline simple type, and for an
+    /// anonymous complex type under 2.0.
     pub property_type: Option<QName>,
     pub accepts: SlotAccepts,
     pub min: u32,
@@ -507,6 +594,11 @@ mod tests {
     /// Write `files` into a temporary directory and load the first one, which
     /// may import the rest by relative location.
     fn load(files: &[(&str, &str)]) -> Result<SchemaSet, SchemaError> {
+        load_as(CityGmlVersion::V2, files)
+    }
+
+    /// [`load`], recording the set as built on `version`.
+    fn load_as(version: CityGmlVersion, files: &[(&str, &str)]) -> Result<SchemaSet, SchemaError> {
         let dir = tempfile::tempdir().unwrap();
         for (name, body) in files {
             fs::write(
@@ -517,7 +609,11 @@ mod tests {
             )
             .unwrap();
         }
-        SchemaSet::load(vec![Location::File(dir.path().join(files[0].0))], None)
+        SchemaSet::load(
+            version,
+            vec![Location::File(dir.path().join(files[0].0))],
+            None,
+        )
     }
 
     fn t(local: &str) -> QName {
@@ -747,6 +843,54 @@ mod tests {
         assert_eq!(class.slot_index(&t("q")), Some(0));
     }
 
+    /// A whole whose `part` property is typed anonymously, holding a `Part`
+    /// through an extension of `MemberType`, and a type extending the whole.
+    const ANONYMOUS_PART: &str = r#"<xs:element name="Meta" type="xs:string"/>
+               <xs:complexType name="MemberType"><xs:sequence>
+                 <xs:element ref="t:Meta" minOccurs="0"/>
+               </xs:sequence></xs:complexType>
+               <xs:complexType name="PartType"/>
+               <xs:element name="Part" type="t:PartType"/>
+               <xs:complexType name="WholeType"><xs:sequence>
+                 <xs:element name="part" minOccurs="0" maxOccurs="unbounded">
+                   <xs:complexType><xs:complexContent><xs:extension base="t:MemberType">
+                     <xs:sequence minOccurs="0"><xs:element ref="t:Part"/></xs:sequence>
+                   </xs:extension></xs:complexContent></xs:complexType>
+                 </xs:element>
+               </xs:sequence></xs:complexType>
+               <xs:element name="Whole" type="t:WholeType"/>
+               <xs:complexType name="SubType"><xs:complexContent><xs:extension base="t:WholeType"/></xs:complexContent></xs:complexType>
+               <xs:element name="Sub" type="t:SubType"/>"#;
+
+    #[test]
+    fn an_element_with_an_anonymous_complex_type_holds_what_its_extension_holds_under_3_0() {
+        let set = load_as(CityGmlVersion::V3, &[("a.xsd", ANONYMOUS_PART)]).unwrap();
+        let anonymous = t("WholeType/part");
+        for whole in [t("Whole"), t("Sub")] {
+            assert_eq!(set.slots_holding(&whole, &t("Part")), [0], "{whole}");
+            assert_eq!(set.slots_holding(&whole, &t("Meta")), [0], "{whole}");
+            let class = set.class_for_element(&whole).unwrap();
+            assert_eq!(class.slots()[0].property_type.as_ref(), Some(&anonymous));
+        }
+        assert!(
+            set.global_elements()
+                .all(|element| !element.local.contains('/'))
+        );
+    }
+
+    /// CityGML 2.0 sets model no anonymous complex type, so such a property
+    /// holds nothing, as before 3.0 support.
+    #[test]
+    fn an_element_with_an_anonymous_complex_type_has_no_type_under_2_0() {
+        let set = load_as(CityGmlVersion::V2, &[("a.xsd", ANONYMOUS_PART)]).unwrap();
+        assert!(!set.classes.contains_key(&t("WholeType/part")));
+        for whole in [t("Whole"), t("Sub")] {
+            assert!(set.slots_holding(&whole, &t("Part")).is_empty(), "{whole}");
+            let class = set.class_for_element(&whole).unwrap();
+            assert_eq!(class.slots()[0].property_type, None, "{whole}");
+        }
+    }
+
     #[test]
     fn a_wildcard_list_resolves_target_and_local() {
         let set = load(&[(
@@ -842,7 +986,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("broken.xsd");
         fs::write(&path, format!(r#"<xs:schema xmlns:xs="{XS}"><xs:element"#)).unwrap();
-        let err = SchemaSet::load(vec![Location::File(path)], None).unwrap_err();
+        let err =
+            SchemaSet::load(CityGmlVersion::V2, vec![Location::File(path)], None).unwrap_err();
         assert!(
             matches!(&err, SchemaError::Parse { file, .. } if file.ends_with("broken.xsd")),
             "{err}"
@@ -921,7 +1066,12 @@ mod tests {
                 ),
             ],
         );
-        let set = SchemaSet::load(vec![Location::File(paths[1].clone())], None).unwrap();
+        let set = SchemaSet::load(
+            CityGmlVersion::V2,
+            vec![Location::File(paths[1].clone())],
+            None,
+        )
+        .unwrap();
         let class = set
             .class_for_element(&QName::new("urn:y", "Derived"))
             .unwrap();
@@ -1016,6 +1166,7 @@ mod tests {
     fn an_ade_reads_relative_imports_through_the_reader_and_never_absolute_ones() {
         let read = reader(&[("gs://b/ade/ade.xsd", ADE), ("gs://b/ade/part.xsd", PART)]);
         let set = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1045,6 +1196,7 @@ mod tests {
             ("https://example.test/ade/part.xsd", PART),
         ]);
         let set = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/ade/ade.xsd".into(),
@@ -1079,6 +1231,7 @@ mod tests {
     #[test]
     fn an_endless_include_chain_stops_at_the_document_budget() {
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/n0.xsd".into(),
@@ -1101,6 +1254,7 @@ mod tests {
             vec![Location::Remote("https://example.test/n0.xsd".into())],
             Some(&endless_chain),
             budget,
+            None,
         )
         .unwrap_err();
         assert!(err.to_string().contains("more than 1000 bytes"), "{err}");
@@ -1112,7 +1266,7 @@ mod tests {
             documents: 0,
             bytes: 0,
         };
-        SchemaSet::parse(core_entry_points(), None, none).unwrap();
+        SchemaSet::parse(core_entry_points(CityGmlVersion::V2), None, none, None).unwrap();
     }
 
     #[test]
@@ -1129,6 +1283,7 @@ mod tests {
             ("https://other.test/x.xsd", other),
         ]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "https://example.test/ade/ade.xsd".into(),
@@ -1148,6 +1303,7 @@ mod tests {
         let ade: &'static str = Box::leak(ade.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1169,6 +1325,7 @@ mod tests {
         let other: &'static str = Box::leak(other.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade), ("gs://b/other/x.xsd", other)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1193,6 +1350,7 @@ mod tests {
         let other: &'static str = Box::leak(other.into_boxed_str());
         let read = reader(&[("gs://b/ade/ade.xsd", ade), ("gs://other/x.xsd", other)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:ade".into(),
                 location: "gs://b/ade/ade.xsd".into(),
@@ -1203,10 +1361,206 @@ mod tests {
         assert!(matches!(err, SchemaError::MissingImport { .. }), "{err}");
     }
 
+    /// An ADE in `urn:ade` whose one class extends `base`, a type of the
+    /// CityGML module `namespace` imported from `location`.
+    fn ade_on(namespace: &str, location: &str, base: &str) -> &'static str {
+        let xsd = format!(
+            r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:m="{namespace}"
+                targetNamespace="urn:ade" elementFormDefault="qualified">
+              <xs:import namespace="{namespace}" schemaLocation="{location}"/>
+              <xs:element name="Thing" type="m:{base}"/>
+            </xs:schema>"#
+        );
+        Box::leak(xsd.into_boxed_str())
+    }
+
+    fn with_ade_on(version: CityGmlVersion, ade: &'static str) -> Result<SchemaSet, SchemaError> {
+        let read = reader(&[("gs://b/ade/ade.xsd", ade)]);
+        SchemaSet::with_ade_from(
+            version,
+            &[AdeSource {
+                namespace: "urn:ade".into(),
+                location: "gs://b/ade/ade.xsd".into(),
+            }],
+            &read,
+        )
+    }
+
+    #[test]
+    fn an_ade_built_on_3_0_is_refused_for_a_2_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/citygml/3.0",
+            "http://schemas.opengis.net/citygml/3.0/core.xsd",
+            "AbstractCityObjectType",
+        );
+        let err = with_ade_on(CityGmlVersion::V2, ade).unwrap_err();
+        assert!(
+            matches!(&err, SchemaError::OtherCityGmlVersion { file, .. } if file == "gs://b/ade/ade.xsd"),
+            "{err}"
+        );
+        assert!(err.to_string().contains("CityGML 3.0"), "{err}");
+        assert!(
+            err.to_string().ends_with("or use the CityGML 3 Writer"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn an_ade_built_on_2_0_is_refused_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/citygml/2.0",
+            "http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd",
+            "AbstractCityObjectType",
+        );
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(
+            matches!(&err, SchemaError::OtherCityGmlVersion { file, .. } if file == "gs://b/ade/ade.xsd"),
+            "{err}"
+        );
+        assert!(err.to_string().contains("CityGML 2.0"), "{err}");
+        assert!(
+            err.to_string().ends_with("or use the CityGML Writer"),
+            "{err}"
+        );
+    }
+
+    /// Whether `err` refuses `gs://b/ade/ade.xsd` as built on CityGML 2.0.
+    fn refuses_the_ade_as_2_0(err: &SchemaError) -> bool {
+        matches!(err, SchemaError::OtherCityGmlVersion { file, needs: CityGmlVersion::V2, .. }
+            if file == "gs://b/ade/ade.xsd")
+    }
+
+    #[test]
+    fn an_ade_on_its_own_copy_of_2_0_is_refused_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/citygml/2.0",
+            "../citygml/2.0/cityGMLBase.xsd",
+            "AbstractCityObjectType",
+        );
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn an_ade_importing_2_0_by_namespace_alone_is_refused_for_a_3_0_write() {
+        let ade = r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+            targetNamespace="urn:ade" elementFormDefault="qualified">
+          <xs:import namespace="http://www.opengis.net/citygml/building/2.0"/>
+          <xs:element name="Thing" type="xs:string"/>
+        </xs:schema>"#;
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn an_ade_on_gml_3_1_1_is_refused_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/gml",
+            "http://schemas.opengis.net/gml/3.1.1/base/gml.xsd",
+            "AbstractFeatureType",
+        );
+        let err = with_ade_on(CityGmlVersion::V3, ade).unwrap_err();
+        assert!(refuses_the_ade_as_2_0(&err), "{err}");
+    }
+
+    #[test]
+    fn a_3_0_copy_reached_without_a_namespace_is_named_itself() {
+        let read = reader(&[
+            (
+                "gs://b/ade/ade.xsd",
+                r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                    targetNamespace="urn:ade" elementFormDefault="qualified">
+                  <xs:import schemaLocation="copy/core.xsd"/>
+                  <xs:element name="Thing" type="xs:string"/>
+                </xs:schema>"#,
+            ),
+            (
+                "gs://b/ade/copy/core.xsd",
+                r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+                    targetNamespace="http://www.opengis.net/citygml/3.0"/>"#,
+            ),
+        ]);
+        let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
+            &[AdeSource {
+                namespace: "urn:ade".into(),
+                location: "gs://b/ade/ade.xsd".into(),
+            }],
+            &read,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&err, SchemaError::OtherCityGmlVersion { file, needs: CityGmlVersion::V3, .. }
+                if file == "gs://b/ade/copy/core.xsd"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn version_namespaces_are_told_apart() {
+        for (version, namespace) in [
+            (CityGmlVersion::V2, "http://www.opengis.net/gml"),
+            (CityGmlVersion::V2, "http://www.opengis.net/citygml/2.0"),
+            (
+                CityGmlVersion::V2,
+                "http://www.opengis.net/citygml/building/2.0",
+            ),
+            (CityGmlVersion::V3, "http://www.opengis.net/gml/3.2"),
+            (CityGmlVersion::V3, "http://www.opengis.net/citygml/3.0"),
+            (
+                CityGmlVersion::V3,
+                "http://www.opengis.net/citygml/construction/3.0",
+            ),
+        ] {
+            let other = match version {
+                CityGmlVersion::V2 => CityGmlVersion::V3,
+                CityGmlVersion::V3 => CityGmlVersion::V2,
+            };
+            assert!(is_namespace_of(version, namespace), "{namespace}");
+            assert!(!is_namespace_of(other, namespace), "{namespace}");
+        }
+        for namespace in [
+            "http://www.w3.org/1999/xlink",
+            "urn:oasis:names:tc:ciq:xal:3",
+            "https://www.geospatial.jp/iur/uro/3.1",
+        ] {
+            assert!(
+                !is_namespace_of(CityGmlVersion::V2, namespace),
+                "{namespace}"
+            );
+            assert!(
+                !is_namespace_of(CityGmlVersion::V3, namespace),
+                "{namespace}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_ade_built_on_3_0_loads_for_a_3_0_write() {
+        let ade = ade_on(
+            "http://www.opengis.net/citygml/3.0",
+            "http://schemas.opengis.net/citygml/3.0/core.xsd",
+            "AbstractCityObjectType",
+        );
+        let set = with_ade_on(CityGmlVersion::V3, ade).unwrap();
+        assert_eq!(set.version(), CityGmlVersion::V3);
+        assert!(set.element_type(&QName::new("urn:ade", "Thing")).is_some());
+    }
+
+    #[test]
+    fn a_set_records_its_version() {
+        assert_eq!(SchemaSet::core().unwrap().version(), CityGmlVersion::V2);
+        assert_eq!(
+            SchemaSet::core_of(CityGmlVersion::V3).unwrap().version(),
+            CityGmlVersion::V3
+        );
+    }
+
     #[test]
     fn a_source_whose_namespace_does_not_match_its_document_is_rejected() {
         let read = reader(&[("gs://b/ade/ade.xsd", ADE), ("gs://b/ade/part.xsd", PART)]);
         let err = SchemaSet::with_ade_from(
+            CityGmlVersion::V2,
             &[AdeSource {
                 namespace: "urn:wrong".into(),
                 location: "gs://b/ade/ade.xsd".into(),

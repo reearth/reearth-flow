@@ -36,19 +36,29 @@ type ThemeProviderProps = {
   storageKey?: string;
 };
 
+/** A theme as the page shows it: `system` stands for the OS's light or dark. */
+export type ResolvedTheme = Exclude<Theme, "system">;
+
 type ThemeProviderState = {
   theme: Theme;
+  resolvedTheme: ResolvedTheme;
   setTheme: (theme: Theme) => void;
   previewTheme: (theme: Theme) => void;
 };
 
 const initialState: ThemeProviderState = {
   theme: DEFAULT_THEME,
+  resolvedTheme: DEFAULT_THEME,
   setTheme: () => null,
   previewTheme: () => null,
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
+
+const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
+
+const systemTheme = (): ResolvedTheme =>
+  window.matchMedia(SYSTEM_DARK_QUERY).matches ? "dark" : "light";
 
 function ThemeProvider({
   children,
@@ -59,40 +69,35 @@ function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(
     () => (localStorage.getItem(storageKey) as Theme) || defaultTheme,
   );
+  // Read only while the theme is `system`, which is the only time it is watched.
+  const [systemPrefers, setSystemPrefers] = useState<ResolvedTheme>(() =>
+    theme === "system" ? systemTheme() : "dark",
+  );
+  const resolvedTheme = theme === "system" ? systemPrefers : theme;
+
+  useEffect(() => {
+    if (theme !== "system") return;
+    const query = window.matchMedia(SYSTEM_DARK_QUERY);
+    const follow = () => setSystemPrefers(systemTheme());
+    follow();
+    query.addEventListener("change", follow);
+    return () => query.removeEventListener("change", follow);
+  }, [theme]);
 
   useEffect(() => {
     const root = window.document.documentElement;
 
-    // Handle system theme
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light";
-
-      // Set data-theme
-      root.setAttribute("data-theme", systemTheme);
-
-      // Maintain .dark class for backward compatibility
-      root.classList.remove("light", "dark");
-      root.classList.add(systemTheme);
-      return;
-    }
-
     // Set data-theme attribute for CSS [data-theme="..."] selectors
-    root.setAttribute("data-theme", theme);
+    root.setAttribute("data-theme", resolvedTheme);
 
     // Also maintain .dark class for backward compatibility with existing dark: modifiers
     root.classList.remove("light", "dark");
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.add(theme);
-    }
-  }, [theme]);
+    root.classList.add(resolvedTheme);
+  }, [resolvedTheme]);
 
   const value = {
     theme,
+    resolvedTheme,
     setTheme: (theme: Theme) => {
       localStorage.setItem(storageKey, theme);
       setTheme(theme);

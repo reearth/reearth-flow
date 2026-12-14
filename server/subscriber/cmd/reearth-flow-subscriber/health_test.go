@@ -127,9 +127,9 @@ func TestHealthChecker_Handler_PostgresDown(t *testing.T) {
 	t.Parallel()
 
 	conf := &Config{LiveBackend: LiveBackendPostgres}
-	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, func(context.Context) error {
+	hc := NewHealthChecker(conf, "test-version", nil, nil, func(context.Context) error {
 		return errors.New("connection refused")
-	})
+	}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
@@ -137,4 +137,37 @@ func TestHealthChecker_Handler_PostgresDown(t *testing.T) {
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Contains(t, rec.Body.String(), "postgres")
+}
+
+func TestHealthChecker_Handler_NodeDiagnosticsDownIsReportedNotFatal(t *testing.T) {
+	t.Parallel()
+
+	conf := &Config{LiveBackend: LiveBackendRedis, DiagnosticSubscriptionID: "diag-sub"}
+	hc := NewHealthChecker(conf, "test-version", nil, nil, nil, func(context.Context) error {
+		return errors.New("node_diagnostics not ready: node_diagnostics: no SELECT privilege")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	hc.Handler()(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code, "a diagnostics outage must not fail the probe")
+	assert.Contains(t, rec.Body.String(), "Partially Available")
+	assert.Contains(t, rec.Body.String(), "node-diagnostics")
+	assert.Contains(t, rec.Body.String(), errNodeDiagnosticsUnavailable.Error())
+	assert.NotContains(t, rec.Body.String(), "privilege", "the detailed error stays in the logs")
+}
+
+func TestHealthChecker_Handler_LiveStoreAndNodeDiagnosticsUp(t *testing.T) {
+	t.Parallel()
+
+	conf := &Config{LiveBackend: LiveBackendPostgres, DiagnosticSubscriptionID: "diag-sub"}
+	ok := func(context.Context) error { return nil }
+	hc := NewHealthChecker(conf, "test-version", nil, nil, ok, ok)
+
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	hc.Handler()(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
 }

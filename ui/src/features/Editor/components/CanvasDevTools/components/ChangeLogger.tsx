@@ -1,5 +1,5 @@
 import type { NodeChange, OnNodesChange } from "@xyflow/react";
-import { useStore, useStoreApi } from "@xyflow/react";
+import { useOptionsStore, useReactFlowStoreApi } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 
 import { ScrollArea } from "@flow/components";
@@ -38,8 +38,8 @@ function ChangeInfo({ change }: ChangeInfoProps) {
 export default function ChangeLogger({ limit = 20 }: ChangeLoggerProps) {
   const [changes, setChanges] = useState<NodeChange[]>([]);
   const onNodesChangeIntercepted = useRef(false);
-  const onNodesChange = useStore((s) => s.onNodesChange);
-  const store = useStoreApi();
+  const onNodesChange = useOptionsStore((s) => s.onNodesChange);
+  const { optionsStore: store } = useReactFlowStoreApi();
 
   useEffect(() => {
     if (!onNodesChange || onNodesChangeIntercepted.current) {
@@ -52,7 +52,9 @@ export default function ChangeLogger({ limit = 20 }: ChangeLoggerProps) {
     const onNodesChangeLogger: OnNodesChange = (changes) => {
       userOnNodesChange(changes);
 
-      setChanges((oldChanges) => [...changes, ...oldChanges].slice(0, limit));
+      setChanges((oldChanges) =>
+        [...changes.toArray(), ...oldChanges].slice(0, limit),
+      );
     };
 
     store.setState({ onNodesChange: onNodesChangeLogger });

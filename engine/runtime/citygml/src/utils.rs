@@ -7,6 +7,16 @@ use reearth_flow_geometry::coordinate::{CoordinateFrame, EpsgCode};
 use reearth_flow_types::{Attribute, AttributeValue, Attributes};
 use url::Url;
 
+/// Resolve a reference such as `app:imageURI` or `pcl:pointFile` against the
+/// URL of the document it appears in.
+#[cfg(feature = "new-geometry")]
+pub(super) fn resolve_uri(
+    document: &Url,
+    reference: &str,
+) -> Option<reearth_flow_common::uri::Uri> {
+    reearth_flow_common::uri::Uri::try_from(document.join(reference).ok()?).ok()
+}
+
 /// One value per element, or just the value when there is a single element.
 pub(super) fn one_or_array(mut values: Vec<AttributeValue>) -> AttributeValue {
     if values.len() == 1 {
@@ -97,14 +107,21 @@ pub(super) const GML_NS_311_ID: NsId = 3;
 pub(super) const CITYGML_NS_20_ID: NsId = 4;
 pub(super) const CITYGML_NS_30_ID: NsId = 5;
 
-/// Which CityGML edition a `Parser` expects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A CityGML edition: the one a `Parser` expects, or the one a schema set models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CityGmlVersion {
     V2,
     V3,
 }
 
 impl CityGmlVersion {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CityGmlVersion::V2 => "2.0",
+            CityGmlVersion::V3 => "3.0",
+        }
+    }
+
     pub(super) fn core_ns_id(self) -> NsId {
         match self {
             CityGmlVersion::V2 => CITYGML_NS_20_ID,

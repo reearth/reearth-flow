@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Job } from "@flow/types";
+import type { EngineReadyWorkflow, Job } from "@flow/types";
 import { OrderDirection } from "@flow/types/paginationOptions";
 import type { PaginationOptions } from "@flow/types/paginationOptions";
 import { isDefined } from "@flow/utils";
@@ -17,6 +17,8 @@ import {
 export enum JobQueryKeys {
   GetJobs = "getJobs",
   GetJob = "getJob",
+  GetRecentDebugRuns = "getRecentDebugRuns",
+  GetJobWorkflow = "getJobWorkflow",
   GetJobDiagnostics = "getJobDiagnostics",
 }
 
@@ -64,6 +66,34 @@ export const useQueries = () => {
         return { jobs, totalCount, currentPage, totalPages };
       },
       enabled: !!workspaceId,
+    });
+
+  // The project's debug runs from the last day, newest first.
+  const useGetRecentDebugRunsQuery = (projectId?: string, enabled = true) =>
+    useQuery({
+      queryKey: [JobQueryKeys.GetRecentDebugRuns, projectId],
+      queryFn: async () => {
+        const data = await graphQLContext?.GetRecentDebugRuns({
+          projectId: projectId ?? "",
+        });
+        return (data?.recentDebugRuns ?? []).map((job) => toJob(job));
+      },
+      enabled: !!projectId && enabled,
+    });
+
+  // Null when the job has no workflow recorded or its file is gone. A job's
+  // workflow never changes, so it is never refetched.
+  const useGetJobWorkflowQuery = (jobId?: string, enabled = true) =>
+    useQuery({
+      queryKey: [JobQueryKeys.GetJobWorkflow, jobId],
+      queryFn: async (): Promise<EngineReadyWorkflow | null> => {
+        if (!graphQLContext) throw new Error("GraphQL client is not ready");
+        const data = await graphQLContext.GetJobWorkflow({ id: jobId ?? "" });
+        const workflow = data?.job?.workflow;
+        return isEngineWorkflow(workflow) ? workflow : null;
+      },
+      enabled: !!jobId && enabled,
+      staleTime: Infinity,
     });
 
   const useGetJobQuery = (jobId?: string) =>
@@ -144,7 +174,25 @@ export const useQueries = () => {
   return {
     useGetJobsQuery,
     useGetJobQuery,
+    useGetRecentDebugRunsQuery,
+    useGetJobWorkflowQuery,
     useGetJobDiagnosticsQuery,
     cancelJobMutation,
   };
 };
+
+const isEngineWorkflow = (value: unknown): value is EngineReadyWorkflow =>
+  !!value &&
+  typeof value === "object" &&
+  typeof (value as EngineReadyWorkflow).entryGraphId === "string" &&
+  Array.isArray((value as EngineReadyWorkflow).graphs) &&
+  (value as EngineReadyWorkflow).graphs.every(
+    (graph) =>
+      !!graph &&
+      typeof graph === "object" &&
+      typeof graph.id === "string" &&
+      Array.isArray(graph.nodes) &&
+      graph.nodes.every((node) => !!node && typeof node === "object") &&
+      Array.isArray(graph.edges) &&
+      graph.edges.every((edge) => !!edge && typeof edge === "object"),
+  );

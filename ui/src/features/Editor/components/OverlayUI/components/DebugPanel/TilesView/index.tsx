@@ -1,11 +1,10 @@
 import { MapTrifoldIcon, XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
 
 import {
   IconButton,
   Label,
-  LoadingSkeleton,
   RenderFallback,
   Select,
   SelectContent,
@@ -23,15 +22,16 @@ import type {
   MapControls,
   TilesLayer,
 } from "@flow/components/visualizations/TilesViewer";
-import type {
-  BasemapId,
-  Credit,
+import {
+  BASEMAPS,
+  mapFor,
+  SATELLITE,
+  TERRAIN_CREDITS,
 } from "@flow/components/visualizations/TilesViewer/sources";
-import { TERRAIN_CREDITS } from "@flow/components/visualizations/TilesViewer/sources";
-import { useBasemaps } from "@flow/components/visualizations/TilesViewer/useBasemaps";
 import type { IntermediateDataViewError } from "@flow/lib/gql/intermediateDataView";
 import { useIntermediateDataView } from "@flow/lib/gql/intermediateDataView";
 import { useLang, useT } from "@flow/lib/i18n";
+import { useTheme } from "@flow/lib/theme";
 import type {
   IntermediateDataView,
   IntermediateDataViewLayer,
@@ -41,10 +41,12 @@ import type {
 import Legend from "../Legend";
 import { Notice, Rendering } from "../ViewStatus";
 
+import MapCredits from "./MapCredits";
+
 // The map engine is large, so it is fetched only when a map is first opened.
-const TilesViewer = lazy(
-  () => import("@flow/components/visualizations/TilesViewer"),
-);
+const loadTilesViewer = () =>
+  import("@flow/components/visualizations/TilesViewer");
+const TilesViewer = lazy(loadTilesViewer);
 
 type Props = {
   request: IntermediateDataViewRequest;
@@ -64,6 +66,12 @@ const isTilesLayer = (
 ): layer is TilesLayer & IntermediateDataViewLayer =>
   layer.format === "cesium3dTiles" || layer.format === "vectorTiles";
 
+/** What the map is drawn on; which map depends on the theme. */
+const GROUNDS = ["map", "satellite"] as const;
+type Ground = (typeof GROUNDS)[number];
+const isGround = (value: string | null): value is Ground =>
+  GROUNDS.some((ground) => ground === value);
+
 /** What an overlay may want to know of the map under it. */
 export type MapState = {
   view: IntermediateDataView;
@@ -81,22 +89,25 @@ const TilesView: React.FC<Props> = ({
   onControls,
 }) => {
   const t = useT();
-  const basemaps = useBasemaps();
+  const { resolvedTheme } = useTheme();
   const { useView, errorMessage } = useIntermediateDataView();
   const { view, error, isRendering, renderStartedAt } = useView(request);
+  // Fetched while the render runs, so the map appears as soon as it is ready.
+  // A failed fetch here is ignored; the map's own load fetches again and reports it.
+  useEffect(() => {
+    loadTilesViewer().catch(() => undefined);
+  }, []);
   // Kept with the view, so the map is built again only for another view.
   const mapLayers = useMemo(
     () => view?.layers.filter(isTilesLayer) ?? [],
     [view],
   );
   const [terrain, setTerrain] = useState(false);
-  const [basemapId, setBasemapId] = useState<BasemapId>("paper");
-  // The chosen one, or the default while the chosen one is not ready yet.
-  const basemap =
-    basemaps.find((candidate) => candidate.id === basemapId) ?? basemaps[0];
-  const basemapLabels: Record<BasemapId, string> = {
-    // Re:Earth's own map, so not translated.
-    paper: "Paper",
+  const [ground, setGround] = useState<Ground>("map");
+  // The map follows the theme, so it is never a bright patch on a dark page.
+  const basemap = ground === "satellite" ? SATELLITE : mapFor(resolvedTheme);
+  const groundLabels: Record<Ground, string> = {
+    map: t("Map"),
     satellite: t("Satellite"),
   };
   // Kept with the view they came from, so another port's never show.
@@ -148,15 +159,10 @@ const TilesView: React.FC<Props> = ({
             <RenderFallback
               message={t("The map could not be displayed.")}
               textSize="sm">
-              <Suspense
-                fallback={
-                  <div className="flex h-full items-center justify-center">
-                    <LoadingSkeleton />
-                  </div>
-                }>
+              <Suspense fallback={null}>
                 <TilesViewer
                   layers={mapLayers}
-                  basemaps={basemaps}
+                  basemaps={BASEMAPS}
                   basemap={basemap.id}
                   selectedRow={selectedRow}
                   terrain={terrain}
@@ -176,6 +182,16 @@ const TilesView: React.FC<Props> = ({
                 { color: SELECTED_COLOR, label: t("Selected feature") },
               ]}
             />
+            {/* Shown in full again for each newly shown source. Kept clear
+                of the overlay's row card, which is 16rem wide at the left. */}
+            <MapCredits
+              key={`${ground}-${terrain}`}
+              className="absolute right-2 bottom-2 max-w-[calc(100%_-_17rem)]"
+              credits={[
+                ...basemap.credits,
+                ...(terrain ? TERRAIN_CREDITS : []),
+              ]}
+            />
             {overlay?.({ view }) && (
               // Only the overlay itself takes clicks; the map around it
               // stays usable.
@@ -190,12 +206,6 @@ const TilesView: React.FC<Props> = ({
               heights={
                 heightsOf?.viewId === view.id ? heightsOf.heights : undefined
               }
-            />
-            <Credits
-              credits={[
-                ...basemap.credits,
-                ...(terrain ? TERRAIN_CREDITS : []),
-              ]}
             />
           </div>
         </div>
@@ -226,18 +236,15 @@ const TilesView: React.FC<Props> = ({
           <h3 className="text-sm">{t("Map")}</h3>
         </div>
         <div className="flex items-center gap-3">
-          {basemaps.length > 1 && view?.status === "ready" && (
+          {view?.status === "ready" && (
             <Select
-              value={basemap.id}
-              onValueChange={(id) => {
-                const chosen = basemaps.find(
-                  (candidate) => candidate.id === id,
-                );
-                if (chosen) setBasemapId(chosen.id);
+              value={ground}
+              onValueChange={(value) => {
+                if (isGround(value)) setGround(value);
               }}
-              items={basemaps.map(({ id }) => ({
-                value: id,
-                label: basemapLabels[id],
+              items={GROUNDS.map((value) => ({
+                value,
+                label: groundLabels[value],
               }))}>
               <SelectTrigger
                 className="h-[26px] w-auto text-xs"
@@ -245,9 +252,9 @@ const TilesView: React.FC<Props> = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {basemaps.map(({ id }) => (
-                  <SelectItem key={id} value={id}>
-                    {basemapLabels[id]}
+                {GROUNDS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {groundLabels[value]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -337,26 +344,5 @@ const Counts: React.FC<{ view: IntermediateDataView; heights?: Heights }> = ({
     </>
   );
 };
-
-/** Whom the map's ground is owed to, shown where the map is. */
-const Credits: React.FC<{ credits: Credit[] }> = ({ credits }) =>
-  credits.length > 0 && (
-    <span className="ml-auto">
-      {credits.map((credit, index) => (
-        <span key={credit.url + credit.label}>
-          {index > 0 && " · "}
-          {credit.prefix}
-          <a
-            href={credit.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline">
-            {credit.label}
-          </a>
-          {credit.suffix}
-        </span>
-      ))}
-    </span>
-  );
 
 export default memo(TilesView);

@@ -402,11 +402,27 @@
             "description": "The maximum value of the range (exclusive)"
           }
         }
+      },
+      "enumI18n": {
+        "MappedValue": {
+          "boolean": {
+            "title": "True or False",
+            "description": "Written as a true/false value."
+          },
+          "number": {
+            "title": "Number",
+            "description": "Written as a number."
+          },
+          "string": {
+            "title": "Text",
+            "description": "Written as text."
+          }
+        }
       }
     },
     {
       "name": "Attribute Table Extractor",
-      "description": "Déplace des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par un attribut de type d'entité. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
+      "description": "Copie des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par un attribut de type d'entité. Un chemin source traite les listes explicitement avec des étapes comme `[]`, `[*]` et `[n]`. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
       "parameterI18n": {
         "": {
           "title": "Paramètres Attribute Table Extractor",
@@ -414,42 +430,42 @@
         },
         "dataset": {
           "title": "URI du Jeu de Données",
-          "description": "Chemin ou URI du fichier de table d'extraction. Fournissez ceci ou des données en ligne"
+          "description": "Chemin ou URI d'un fichier JSON contenant la table d'extraction. Fournissez ceci ou la Table en Ligne"
         },
         "inline": {
           "title": "Table en Ligne",
-          "description": "Contenu de la table d'extraction fourni directement en JSON. Utilisé lorsqu'aucune URI de jeu de données n'est fournie"
+          "description": "Table d'extraction fournie directement, indexée par type d'entité. Chaque clé est un nom de type d'entité tel qu'il apparaît dans l'attribut de type, et sa valeur est la liste des règles appliquées aux entités de ce type. Fournissez ceci ou l'URI du Jeu de Données"
         },
         "typeAttribute": {
           "title": "Attribut de Type d'Entité",
-          "description": "Attribut dont la valeur sélectionne quel ensemble de règles de la table s'applique à l'entité. Par défaut `__citygml_feature_type`"
+          "description": "Attribut dont la valeur sélectionne quel ensemble de règles de la table s'applique à l'entité. Les entités dont la valeur ne correspond à aucune clé de la table passent sans modification"
         }
       },
       "definitionI18n": {
         "ExtractRule": {
           "dataType": {
-            "title": "Value Type",
-            "description": "Converts the extracted value before writing it. Leave unset to write it unchanged."
+            "title": "Type de Valeur",
+            "description": "Convertit la valeur extraite avant de l'écrire. Laissez non défini pour l'écrire telle quelle."
           },
           "destinationPath": {
-            "title": "Destination Path",
-            "description": "Where the value is written, as a space-separated chain of keys. A single segment writes a top-level attribute; several segments write into a nested map, creating it and any missing intermediate map as needed."
+            "title": "Chemin de Destination",
+            "description": "Où la valeur est écrite, sous forme de chaîne de clés séparées par des espaces. Un seul segment écrit un attribut de premier niveau ; plusieurs segments écrivent dans une carte imbriquée, en la créant ainsi que toute carte intermédiaire manquante si nécessaire."
           },
           "sourcePath": {
-            "title": "Source Path",
-            "description": "Where the value is read from, as a space-separated chain of keys walked from the feature's top level. A segment matches either a key in a map or the first matching element of a list, so it works whether a wrapper element appears once or many times."
+            "title": "Chemin Source",
+            "description": "Où la valeur est lue, sous forme d'étapes séparées par des espaces parcourues depuis le premier niveau de l'entité : `k` prend la clé `k` d'une carte, `[]` transforme une valeur unique en liste d'un élément, `[*]` développe une liste en ses éléments, `[n]` prend l'élément `n` d'une liste (les négatifs comptent depuis la fin) et `[k]` rassemble les valeurs `k` de tous les résultats dans une seule liste. La valeur n'est écrite que s'il reste exactement un résultat, par ex. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`."
           }
         }
       },
       "enumI18n": {
         "ExtractDataType": {
           "float": {
-            "title": "Float",
-            "description": "Parses a string value as a floating point number."
+            "title": "Flottant",
+            "description": "Analyse une valeur de chaîne comme nombre à virgule flottante."
           },
           "int": {
-            "title": "Integer",
-            "description": "Parses a string value as an integer."
+            "title": "Entier",
+            "description": "Analyse une valeur de chaîne comme entier."
           }
         }
       }
@@ -684,6 +700,24 @@
                 "description": "Name of the column containing WKT geometry"
               }
             }
+          },
+          "xColumn+yColumn": {
+            "title": "Coordinate Columns",
+            "description": "Geometry stored as separate X, Y, (optional Z) columns",
+            "properties": {
+              "xColumn": {
+                "title": "X Column Name",
+                "description": "Name of the column containing X coordinate (longitude)"
+              },
+              "yColumn": {
+                "title": "Y Column Name",
+                "description": "Name of the column containing Y coordinate (latitude)"
+              },
+              "zColumn": {
+                "title": "Z Column Name",
+                "description": "Optional name of the column containing Z coordinate (elevation)"
+              }
+            }
           }
         }
       }
@@ -738,6 +772,24 @@
                 "description": "Name of the column to write WKT geometry"
               }
             }
+          },
+          "xColumn+yColumn": {
+            "title": "Coordinate Columns",
+            "description": "Write geometry as separate X, Y, (optional Z) columns\nNote: Only supports Point geometries. Non-point geometries will be skipped with a warning.",
+            "properties": {
+              "xColumn": {
+                "title": "X Column Name",
+                "description": "Name of the column for X coordinate (longitude)"
+              },
+              "yColumn": {
+                "title": "Y Column Name",
+                "description": "Name of the column for Y coordinate (latitude)"
+              },
+              "zColumn": {
+                "title": "Z Column Name",
+                "description": "Optional name of the column for Z coordinate (elevation)"
+              }
+            }
           }
         }
       }
@@ -754,9 +806,9 @@
           "title": "File Path",
           "description": "Expression that returns the path to the input file, either a literal path or a variable reference."
         },
-        "force2d": {
-          "title": "Force 2D",
-          "description": "Supprime les altitudes et lit toute la géométrie en deux dimensions. Un paquet positionné en coordonnées cartésiennes géocentriques est ignoré, car ce système n'a pas de forme bidimensionnelle."
+        "force2D": {
+          "title": "Forcer 2D",
+          "description": "Supprime les altitudes et lit toute la géométrie en deux dimensions. Un paquet positionné en coordonnées cartésiennes géocentriques est ignoré à la place, car ce système n'a pas de forme bidimensionnelle."
         },
         "inline": {
           "title": "Inline Content",
@@ -790,63 +842,74 @@
     },
     {
       "name": "CZML Writer",
-      "description": "Exporte les entités au format CZML pour la visualisation Cesium, avec prise en charge des entités dynamiques dans le temps et des positions de séries temporelles",
+      "description": "Écrit les entités dans un fichier CZML, ou dans un fichier par groupe lorsque `groupBy` est défini. Avec `timeField` et `groupTimeseriesBy` ensemble, chaque groupe devient une entité dont la position est écrite sous forme d'échantillons horodatés, sauf les entités surfaciques, qui conservent une seule emprise. Avec `timeField` seul, chaque entité devient une entité à part entière, avec une position statique et sa propre fenêtre de disponibilité. Les entités sans attribut de temps sont écrites comme entités statiques.",
       "parameterI18n": {
         "": {
-          "title": "CZML Writer Parameters",
-          "description": "Configuration for writing geographic features to CZML files. Supports both static entities and time-dynamic entities with interpolated position samples.\n\n## Timeseries Configuration\n\nTo create time-animated entities in Cesium, configure at least the first two parameters below; configure `epoch` only when using numeric time offsets: 1. `timeField` - Attribute containing time values 2. `groupTimeseriesBy` - Attribute to group features into entities 3. `epoch` (optional) - Base time used when `timeField` contains numeric offsets\n\n### Example with ISO 8601 timestamps: ```yaml - action: CZML Writer with: output: \"vehicles.czml\" timeField: \"timestamp\"           # Contains \"2024-01-01T00:00:00Z\", etc. groupTimeseriesBy: \"vehicleId\"   # Groups by vehicle ID interpolationAlgorithm: \"LAGRANGE\" interpolationDegree: 5 ```\n\n### Example with numeric time offsets: ```yaml - action: CZML Writer with: output: \"sensors.czml\" timeField: \"timeOffset\"          # Contains numeric values: 0, 60, 120, etc. groupTimeseriesBy: \"sensorId\" epoch: \"2024-01-01T00:00:00Z\"    # Base time for offsets interpolationAlgorithm: \"LINEAR\" ```"
-        },
-        "colorAttribute": {
-          "title": "Color Attribute",
-          "description": "Attribute containing a hex color string (e.g., \"#ffd8c0\") for polygon fill. Used when polygon geometry is auto-converted from the feature geometry."
+          "title": "Paramètres de CZML Writer",
+          "description": "Configure où le CZML est écrit, comment les entités sont regroupées en fichiers et en entités CZML, et comment un polygone dérivé est stylisé."
         },
         "epoch": {
-          "title": "Epoch",
-          "description": "Reference time (ISO 8601 format) used as the base for numeric time offsets.\n\n**When to use:** - Optional but recommended when `timeField` contains numeric values (e.g., \"0\", \"60\", \"3600\") - Not needed when `timeField` contains ISO 8601 datetime strings\n\n**Format:** ISO 8601 datetime string with timezone - Examples: \"2024-01-01T00:00:00Z\", \"2024-06-15T09:00:00+09:00\"\n\n**Auto-detection:** If omitted and all time values are numeric, automatically defaults to Unix epoch \"1970-01-01T00:00:00Z\". For custom time ranges, explicitly set this parameter to your desired base time.\n\n**Example:** ```yaml epoch: \"2024-01-01T00:00:00Z\"  # Time value \"60\" means 2024-01-01T00:01:00Z ```"
+          "title": "Époque",
+          "description": "Temps de référence à partir duquel les valeurs numériques de `timeField` sont comptées, sous forme d'horodatage RFC 3339 comportant une date, une heure et un fuseau, par exemple `2024-01-01T00:00:00Z` ; une date seule comme `2024-01-01` est refusée. S'il est omis et que toutes les valeurs de temps sont numériques, l'époque Unix `1970-01-01T00:00:00Z` est utilisée."
         },
         "groupBy": {
-          "title": "Group By Attributes",
-          "description": "Attributes used to group features into separate CZML files"
+          "title": "Attributs de regroupement",
+          "description": "Attributs selon lesquels regrouper les entités, en écrivant un fichier par groupe distinct sous le chemin `output` et en le nommant d'après une empreinte des valeurs du groupe. S'il est omis, toutes les entités vont dans le fichier unique désigné par `output`."
         },
         "groupTimeseriesBy": {
-          "title": "Group Timeseries By",
-          "description": "Attribute used to group features into a single time-dynamic CZML entity. Features with the same value for this attribute are merged into one packet with time-tagged positions."
-        },
-        "heightAttribute": {
-          "title": "Height Attribute",
-          "description": "Attribute containing a numeric value for polygon extrusion height. When set, polygons are extruded from ground to this height value."
+          "title": "Regrouper la série temporelle par",
+          "description": "Attribut dont la valeur fusionne les entités en une seule entité dynamique dans le temps, une entité par valeur distincte. Sans effet si `timeField` n'est pas défini."
         },
         "interpolationAlgorithm": {
-          "title": "Interpolation Algorithm",
-          "description": "Algorithm used by Cesium to interpolate between time-tagged samples."
+          "title": "Algorithme d'interpolation",
+          "description": "Manière dont une visionneuse interpole entre les échantillons horodatés. Écrit dans la sortie à titre indicatif ; le moteur lui-même n'interpole jamais. Ne s'applique qu'aux entités fusionnées par `groupTimeseriesBy`."
         },
         "interpolationDegree": {
-          "title": "Interpolation Degree",
-          "description": "Degree of interpolation (1 for LINEAR, 5 typical for LAGRANGE)."
-        },
-        "opacity": {
-          "title": "Opacity",
-          "description": "Alpha value (0–255) for polygon fill color. Default: 180."
+          "title": "Degré d'interpolation",
+          "description": "Degré du polynôme d'interpolation, écrit à côté de l'algorithme. L'interpolation linéaire prend 1 ; 5 est courant pour Lagrange. Ne s'applique qu'aux entités fusionnées par `groupTimeseriesBy`."
         },
         "output": {
-          "title": "Output File Path",
-          "description": "Path where the CZML file will be written"
+          "title": "Chemin du fichier de sortie",
+          "description": "Chemin du fichier CZML à écrire. Évalué une seule fois au démarrage du workflow, avec les seules variables du workflow, il ne peut donc pas dépendre des attributs des entités."
+        },
+        "polygonStyle": {
+          "title": "Style de polygone",
+          "description": "Couleur de remplissage et extrusion de l'unique polygone que l'écrivain dérive de la géométrie d'une entité. S'applique aux entités fusionnées par `groupTimeseriesBy` et aux entités relues depuis le CZML ; une entité écrite directement depuis sa géométrie reçoit à la place un paquet par face, sans couleur de remplissage, sans extrusion et sans contour."
         },
         "timeField": {
-          "title": "Time Field",
-          "description": "Attribute containing the timestamp for each feature. Supports two formats: - **ISO 8601 strings**: e.g., \"2024-01-01T00:00:00Z\", \"2024-01-01T12:30:45+09:00\" - **Numeric values**: Seconds as offset from epoch (e.g., \"0\", \"60\", \"120.5\")\n\nWhen set together with `groupTimeseriesBy`, features sharing the same group key are combined into a single CZML entity with time-tagged position samples for animation in Cesium.\n\n**Example workflow configuration:** ```yaml - action: CZML Writer with: output: \"output.czml\" timeField: \"timestamp\" groupTimeseriesBy: \"vehicleId\" epoch: \"2024-01-01T00:00:00Z\"  # Optional for numeric times (auto-defaults to Unix epoch) ```"
+          "title": "Champ de temps",
+          "description": "Attribut portant le temps de chaque entité, soit un horodatage ISO 8601, soit un nombre de secondes comptées depuis `epoch`. Défini avec `groupTimeseriesBy`, un groupe est fusionné en une seule entité dont la position est écrite sous forme d'échantillons horodatés, sauf les entités surfaciques, qui conservent une seule emprise. Défini seul, chaque entité devient une entité à part entière, limitée à l'intervalle où tombe son temps, et ne fournit que la temporisation plutôt que de quoi dessiner : une entité surfacique est dessinée comme son polygone, tandis que toute autre a besoin de son propre graphique via un attribut `czml.*`, car une position seule ne dessine rien."
+        }
+      },
+      "definitionI18n": {
+        "PolygonStyleParam": {
+          "colorAttribute": {
+            "title": "Attribut de couleur",
+            "description": "Attribut portant la couleur de remplissage sous forme de chaîne hexadécimale, par exemple `#ffd8c0`. S'il est omis, ou si l'attribut ne peut pas être interprété, le polygone reste sans couleur de remplissage."
+          },
+          "heightAttribute": {
+            "title": "Attribut de hauteur",
+            "description": "Attribut portant la hauteur d'extrusion en mètres. S'il est défini, le polygone est extrudé du sol jusqu'à cette hauteur et fermé en haut comme en bas."
+          },
+          "opacity": {
+            "title": "Opacité",
+            "description": "Alpha appliqué à la couleur de remplissage, de 0 pour transparent à 255 pour opaque. Sans effet en l'absence de `colorAttribute`."
+          }
         }
       },
       "enumI18n": {
         "InterpolationAlgorithm": {
-          "HERMITE": {
-            "description": "Hermite spline interpolation using tangent data."
+          "hermite": {
+            "title": "Hermite",
+            "description": "Interpolation par spline qui lit aussi les données de tangente lorsque les échantillons en portent."
           },
-          "LAGRANGE": {
-            "description": "Lagrange polynomial interpolation for smooth curves (typical degree 5)."
+          "lagrange": {
+            "title": "Lagrange",
+            "description": "Interpolation polynomiale passant par les échantillons, donnant un tracé lisse. Prend un degré d'interpolation plus élevé, typiquement 5."
           },
-          "LINEAR": {
-            "description": "Linear interpolation between samples (degree 1)."
+          "linear": {
+            "title": "Linéaire",
+            "description": "Interpolation en ligne droite entre échantillons voisins. Prend un degré d'interpolation de 1."
           }
         }
       }
@@ -1043,6 +1106,98 @@
           "preserve": {
             "title": "Preserve",
             "description": "Keeps positions exactly as written, so malformed input such as a wrong vertex count or an unclosed ring stays visible to a later check."
+          }
+        }
+      }
+    },
+    {
+      "name": "CityGML 3 Writer",
+      "description": "Écrit les entités dans des fichiers CityGML 3.0, ou dans une archive zip qui les contient, avec les attributs préfixés comme propriétés CityGML et les objets imbriqués sous leurs parents. Cette préversion omet les apparences, les nuages de points et le terrain, ainsi que tout objet de premier niveau dont la classe, les propriétés, la géométrie, les références externes ou l'adresse, ou celles d'un objet imbriqué, relèvent de CityGML 2.0, avec un avertissement pour chacun ; les autres contenus 2.0 imbriqués ne sont pas encore détectés, convertissez donc d'abord les données 2.0, par exemple avec citygml-tools upgrade.",
+      "parameterI18n": {
+        "": {
+          "title": "CityGmlWriterParam",
+          "description": "Configuration de l'écriture des entités dans des fichiers CityGML 3.0."
+        },
+        "adeSchemas": {
+          "title": "ADE Schemas",
+          "description": "Extensions de domaine d'application (ADE) fondées sur CityGML 3.0 dont les classes et propriétés peuvent être écrites, chacune indiquant son préfixe, son espace de noms et l'emplacement de son XSD. Listez toutes les ADE utilisées par les entités : une classe d'une ADE non listée est écrite comme `gen:GenericOccupiedSpace`, et les objets imbriqués comme objets de premier niveau."
+        },
+        "attributeKeys": {
+          "title": "Attribute Keys",
+          "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
+        },
+        "epsgCode": {
+          "title": "EPSG Code",
+          "description": "Code EPSG à déclarer lorsque la géométrie ne porte pas de CRS propre. Sinon, le CRS est pris de la géométrie, et un code différent ici est une erreur, car l'écrivain ne reprojette pas."
+        },
+        "lodFilter": {
+          "title": "LOD Filter",
+          "description": "Niveaux de détail à écrire, chacun de 0 à 3, par exemple [0, 1, 2]. Tous les niveaux sont écrits si ce paramètre est vide ou omis, et la géométrie LOD 4, qui n'existe pas en CityGML 3.0, est omise avec un avertissement."
+        },
+        "output": {
+          "title": "Output File",
+          "description": "Chemin du fichier CityGML à créer, sous forme de texte ou d'expression sur les variables du workflow et les attributs de l'entité, par exemple `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille, chaque objet imbriqué allant avec l'objet de premier niveau auquel il appartient. Un chemin se terminant par `.zip` est une archive zip unique contenant les fichiers CityGML avec leurs listes de codes, écrite en entier par cette action, donc toutes les entités de cette archive doivent parvenir à cette action."
+        },
+        "pathInArchive": {
+          "title": "Chemin dans l'archive",
+          "description": "Utilisé uniquement lorsque Output File se termine par `.zip` : emplacement du fichier CityGML dans l'archive, sous forme de chemin depuis sa racine avec `/` entre les dossiers, donné comme texte ou expression sur les variables du workflow et les attributs de l'entité, par exemple `\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille. Par défaut, le nom de l'archive elle-même avec `.gml`, à la racine de l'archive."
+        },
+        "prettyPrint": {
+          "title": "Pretty Print",
+          "description": "Whether to format output with indentation (default: true)"
+        }
+      },
+      "definitionI18n": {
+        "AdeSchema": {
+          "declaredLocation": {
+            "title": "Declared Location",
+            "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`."
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`."
+          },
+          "prefix": {
+            "title": "Prefix",
+            "description": "Préfixe de l'ADE. Il ne peut pas reprendre un préfixe de CityGML 3.0."
+          },
+          "schemaLocation": {
+            "title": "Schema Location",
+            "description": "Chemin ou expression indiquant où lire le XSD de l'ADE, sous forme d'URL `https://` ou de chemin `file://` ou `gs://`. Les schémas qu'il importe par chemin relatif sont lus au même endroit. Les imports des schémas OGC utilisent la copie intégrée à Flow."
+          }
+        },
+        "AttributeKeys": {
+          "cityGmlAttributes": {
+            "title": "CityGML Attributes",
+            "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default."
+          },
+          "featureType": {
+            "title": "Feature Type",
+            "description": "Attribut de l'entité contenant la classe à écrire, sous forme de nom qualifié tel que `bldg:Building` ou `tran:Road`, ou d'un nom de classe CityGML 3.0 seul, tel que `Building`, comparé sans tenir compte de la casse. Une classe d'ADE nécessite que son ADE figure dans `adeSchemas`. Une valeur qui ne désigne aucune classe est écrite comme `gen:GenericOccupiedSpace` et signalée. Valeur par défaut : `__citygml_feature_type`."
+          },
+          "gmlId": {
+            "title": "gml:id",
+            "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`."
+          },
+          "gmlPropertyName": {
+            "title": "Geometry Property Name",
+            "description": "Attribut contenant le nom de la propriété de géométrie elle-même, tel que `lod0MultiSurface`. Doit être un nom d'élément valide ; une valeur qui n'en est pas un est une erreur. Lu sur chaque membre de géométrie, et aussi sur l'entité lorsque cette clé est définie. Valeur par défaut : `gmlPropertyName`."
+          },
+          "lod": {
+            "title": "LOD",
+            "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`."
+          },
+          "ownerFeatureType": {
+            "title": "Owner Feature Type",
+            "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`."
+          },
+          "ownerGmlId": {
+            "title": "gml:id du propriétaire",
+            "description": "Attribut du membre de géométrie contenant le gml:id de l'objet auquel appartient cette partie de la géométrie. Les objets imbriqués sont associés uniquement par gml:id : la géométrie est écrite sur l'objet imbriqué des attributs de l'entité qui porte ce gml:id, ou sur l'entité elle-même lorsque la valeur est le gml:id de l'entité. La géométrie dont le propriétaire n'a pas de gml:id, ou dont le gml:id ne correspond à aucun objet, est écrite sur l'entité et signalée sous `citygml.nested_data_not_matched`. Par défaut à `__citygml_geometry_gml_id`."
+          },
+          "parentGmlId": {
+            "title": "gml:id du parent",
+            "description": "Attribut de l'entité contenant le gml:id de l'objet sous lequel l'entité s'imbrique : une autre entité, ou un objet imbriqué dans celle-ci, associé par gml:id. Une entité dont le parent est introuvable ou ne peut pas la contenir est écrite comme objet de premier niveau et signalée. Par défaut à `__citygml_parent_gml_id`."
           }
         }
       }
@@ -3160,8 +3315,120 @@
       }
     },
     {
+      "name": "JP Mesh Code Replacer",
+      "description": "Remplace la géométrie de chaque entité par la cellule de la maille régionale standard japonaise (JIS X 0410) désignée par un attribut, quels que soient la géométrie et le système de coordonnées qu'avait l'entité auparavant.",
+      "parameterI18n": {
+        "": {
+          "title": "Paramètres de JP Mesh Code Replacer",
+          "description": "Quel attribut contient le code de maille, et la géométrie qui remplace celle de chaque entité."
+        },
+        "epsgCode": {
+          "title": "Code EPSG",
+          "description": "Le système de coordonnées de la géométrie de sortie, comme 6668 (latitude et longitude) ou un système de coordonnées planes rectangulaires. Un code 3D est remplacé par son équivalent 2D, la sortie étant plane : 6697 devient 6668 et 4979 devient 4326. Les valeurs des coordonnées sont inchangées."
+        },
+        "meshCodeAttribute": {
+          "title": "Attribut du code de maille",
+          "description": "Attribut contenant le code de maille. Le texte est recommandé, car un nombre perd ses zéros initiaux ; un nombre n'est accepté que s'il est entier."
+        },
+        "output": {
+          "title": "Géométrie de sortie",
+          "description": "La géométrie que reçoit chaque entité à la place de la sienne."
+        },
+        "tenDigitCode": {
+          "title": "Code à 10 chiffres",
+          "description": "Comment un code à 10 chiffres est lu, car les chiffres seuls ne permettent pas de savoir quelle maille il désigne."
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "Point",
+            "description": "Le centre de la cellule."
+          },
+          "polygon": {
+            "title": "Polygone",
+            "description": "Le contour de la cellule, dont les bords suivent des lignes de latitude et de longitude."
+          }
+        },
+        "TenDigitCode": {
+          "quarterMesh": {
+            "title": "Maille 1/4",
+            "description": "Un code à 10 chiffres désigne une cellule de 250 m, se terminant par deux chiffres allant chacun de 1 à 4."
+          },
+          "tenthMesh": {
+            "title": "Maille 1/10",
+            "description": "Un code à 10 chiffres désigne une cellule de 100 m, se terminant par deux chiffres allant chacun de 0 à 9."
+          }
+        }
+      }
+    },
+    {
       "name": "JP Standard Grid Accumulator",
-      "description": "Divides geometries into Japanese standard mesh grid (1km) and adds mesh codes to features"
+      "description": "Produit les cellules de la maille régionale standard japonaise (JIS X 0410) que touche chaque groupe d'entités, une entité par cellule, à la place des entités elles-mêmes. Seule compte la dimension la plus élevée de l'entité dont la mesure est positive : lorsqu'elle mêle des surfaces à des lignes ou à des points, les cellules que touchent ses lignes et ses points sont omises, sauf si ses surfaces n'ont aucune aire. Une grande entité à un niveau de maille fin touche de nombreuses cellules et peut donc produire un très grand nombre d'entités.",
+      "parameterI18n": {
+        "": {
+          "title": "Paramètres de JP Standard Grid Accumulator",
+          "description": "Quelles cellules de maille sont collectées, comment chacune est produite et comment les entités sont regroupées."
+        },
+        "groupBy": {
+          "title": "Attributs de regroupement",
+          "description": "Attributs dont les valeurs regroupent les entités. Chaque groupe collecte ses propres cellules, et sa sortie porte ces attributs ; un attribut absent compte comme nul. Aucun d'eux ne peut être l'attribut de sortie, qui écraserait la valeur du groupe."
+        },
+        "meshLevel": {
+          "title": "Niveau de maille",
+          "description": "La taille des cellules de maille collectées."
+        },
+        "output": {
+          "title": "Géométrie de sortie",
+          "description": "La géométrie de chaque cellule produite, dans le système de coordonnées des entités de son groupe."
+        },
+        "outputAttribute": {
+          "title": "Attribut de sortie",
+          "description": "Attribut qui reçoit le code de maille de chaque cellule, écrit sous forme de chaîne de chiffres."
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "Point",
+            "description": "Le centre de la cellule."
+          },
+          "polygon": {
+            "title": "Polygone",
+            "description": "Le contour de la cellule, dont les bords suivent des lignes de latitude et de longitude."
+          }
+        },
+        "MeshLevel": {
+          "mesh100m": {
+            "title": "100 m (maille 1/10)",
+            "description": "La maille tertiaire découpée en 10 sur 10, de 3 secondes de latitude sur 4,5 secondes de longitude, avec un code à 10 chiffres."
+          },
+          "mesh10km": {
+            "title": "10 km (maille secondaire)",
+            "description": "La maille primaire découpée en 8 sur 8, de 5 minutes de latitude sur 7,5 minutes de longitude, avec un code à 6 chiffres."
+          },
+          "mesh125m": {
+            "title": "125 m (maille 1/8)",
+            "description": "La maille 1/4 découpée en 2 sur 2, avec un code à 11 chiffres."
+          },
+          "mesh1km": {
+            "title": "1 km (maille tertiaire)",
+            "description": "La maille secondaire découpée en 10 sur 10, de 30 secondes de latitude sur 45 secondes de longitude, avec un code à 8 chiffres."
+          },
+          "mesh250m": {
+            "title": "250 m (maille 1/4)",
+            "description": "La maille 1/2 découpée en 2 sur 2, avec un code à 10 chiffres."
+          },
+          "mesh500m": {
+            "title": "500 m (maille 1/2)",
+            "description": "La maille tertiaire découpée en 2 sur 2, avec un code à 9 chiffres."
+          },
+          "mesh80km": {
+            "title": "80 km (maille primaire)",
+            "description": "La maille primaire, de 40 minutes de latitude sur 1 degré de longitude, avec un code à 4 chiffres."
+          }
+        }
+      }
     },
     {
       "name": "JSON Fragmenter",
@@ -4170,6 +4437,145 @@
       }
     },
     {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "parameterI18n": {
+        "": {
+          "title": "Rule Based Validator Parameters",
+          "description": "Rules the city objects of each city GML must satisfy."
+        },
+        "rules": {
+          "title": "Rules",
+          "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID."
+        }
+      },
+      "definitionI18n": {
+        "IndirectReference": {
+          "from": {
+            "title": "From",
+            "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements."
+          },
+          "then": {
+            "title": "Then",
+            "description": "XPath selecting, from each intermediate element, the properties that reference a context element."
+          }
+        }
+      },
+      "enumI18n": {
+        "ReportPer": {
+          "context": {
+            "title": "Context Element",
+            "description": "One violation for each context element whose count is out of range."
+          },
+          "match": {
+            "title": "Selected Node",
+            "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`."
+          }
+        },
+        "RuleParam": {
+          "allowedChildren": {
+            "title": "Allowed Children",
+            "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+            "properties": {
+              "allowed": {
+                "title": "Allowed Types",
+                "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "property": {
+                "title": "Property",
+                "description": "XPath selecting the properties to check, from each context element."
+              }
+            }
+          },
+          "count": {
+            "title": "Count",
+            "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "max": {
+                "title": "Maximum",
+                "description": "Largest number allowed. No upper bound when omitted."
+              },
+              "min": {
+                "title": "Minimum",
+                "description": "Smallest number allowed. No lower bound when omitted."
+              },
+              "reportPer": {
+                "title": "Report Per",
+                "description": "Whether a violation is counted once per context element or once per selected node."
+              },
+              "select": {
+                "title": "Select",
+                "description": "XPath selecting the elements or attributes to count, from each context element."
+              },
+              "when": {
+                "title": "Condition",
+                "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted."
+              }
+            }
+          },
+          "noMutualReference": {
+            "title": "No Mutual Reference",
+            "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+            "properties": {
+              "backward": {
+                "title": "Backward Property",
+                "description": "XPath selecting, from the other element, the properties that would reference the context element back."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "forward": {
+                "title": "Forward Property",
+                "description": "XPath selecting, from each context element, the properties that reference the other element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              }
+            }
+          },
+          "referencedBy": {
+            "title": "Referenced By",
+            "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "referrers": {
+                "title": "Referrers",
+                "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly."
+              },
+              "via": {
+                "title": "Indirect Referrers",
+                "description": "Paths that reference a context element through an intermediate element."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "PLATEAU6.SolidIntersectionTestPairCreator",
       "parameterI18n": {
         "": {
@@ -4847,6 +5253,34 @@
         "": {
           "title": "XML Fragmenter Parameters",
           "description": "Configures where the XML document comes from and which of its elements become features."
+        },
+        "attribute": {
+          "title": "XML Attribute",
+          "description": "Attribute holding the XML document: the file path or URL to read when the source is a file, or the XML text itself when the source is text."
+        },
+        "elementsToExclude": {
+          "title": "Elements to Exclude",
+          "description": "Expression returning the list of element names to skip even when they also appear in the matched elements. Return an empty list to match everything."
+        },
+        "elementsToMatch": {
+          "title": "Elements to Match",
+          "description": "Expression returning the list of element names whose subtrees are emitted as fragments. Names include the namespace prefix as written in the document, such as `bldg:Building`."
+        },
+        "source": {
+          "title": "Source",
+          "description": "Whether the XML attribute holds a file path or URL to read, or the XML text itself."
+        }
+      },
+      "enumI18n": {
+        "XmlSource": {
+          "file": {
+            "title": "XML File",
+            "description": "Reads the XML document from the file path or URL held in the attribute."
+          },
+          "text": {
+            "title": "XML Text",
+            "description": "Uses the attribute value itself as the XML document."
+          }
         }
       }
     },

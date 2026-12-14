@@ -1086,16 +1086,19 @@
     {
       "name": "Attribute Table Extractor",
       "type": "processor",
-      "description": "Mueve valores entre rutas de atributos de tipo mapa o lista anidados, siguiendo una tabla de pares de rutas origen/destino indexada por un atributo de tipo de entidad. Una ruta de destino con más de un segmento crea mapas anidados según sea necesario",
+      "description": "Copia valores entre rutas de atributos de tipo mapa o lista anidados, siguiendo una tabla de pares de rutas origen/destino indexada por un atributo de tipo de entidad. Una ruta de origen trata las listas de forma explícita con pasos como `[]`, `[*]` y `[n]`. Una ruta de destino con más de un segmento crea mapas anidados según sea necesario",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "Parámetros de Attribute Table Extractor",
         "description": "Configura la tabla de pares de rutas origen/destino usada para mover valores de atributos anidados",
         "type": "object",
+        "required": [
+          "typeAttribute"
+        ],
         "properties": {
           "dataset": {
             "title": "URI del Conjunto de Datos",
-            "description": "Ruta o URI del archivo de tabla de extracción. Proporcione esto o datos en línea",
+            "description": "Ruta o URI de un archivo JSON con la tabla de extracción. Proporcione esto o la Tabla en Línea",
             "type": [
               "object",
               "null"
@@ -1120,7 +1123,7 @@
           },
           "inline": {
             "title": "Tabla en Línea",
-            "description": "Contenido de la tabla de extracción proporcionado directamente como JSON. Se usa cuando no se proporciona una URI de conjunto de datos",
+            "description": "Tabla de extracción proporcionada directamente, indexada por tipo de entidad. Cada clave es un nombre de tipo de entidad tal como aparece en el atributo de tipo, y su valor es la lista de reglas aplicada a las entidades de ese tipo. Proporcione esto o la URI del Conjunto de Datos",
             "type": [
               "object",
               "null"
@@ -1134,11 +1137,8 @@
           },
           "typeAttribute": {
             "title": "Atributo de Tipo de Entidad",
-            "description": "Atributo cuyo valor selecciona qué conjunto de reglas de la tabla se aplica a la entidad. Por defecto `__citygml_feature_type`",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "Atributo cuyo valor selecciona qué conjunto de reglas de la tabla se aplica a la entidad. Las entidades cuyo valor no coincide con ninguna clave de la tabla pasan sin cambios",
+            "type": "string"
           }
         },
         "definitions": {
@@ -1152,18 +1152,18 @@
             ],
             "properties": {
               "destinationPath": {
-                "title": "Destination Path",
-                "description": "Where the value is written, as a space-separated chain of keys. A single segment writes a top-level attribute; several segments write into a nested map, creating it and any missing intermediate map as needed.",
+                "title": "Ruta de Destino",
+                "description": "Dónde se escribe el valor, como una cadena de claves separadas por espacios. Un solo segmento escribe un atributo de nivel superior; varios segmentos escriben en un mapa anidado, creándolo junto con cualquier mapa intermedio que falte según sea necesario.",
                 "type": "string"
               },
               "sourcePath": {
-                "title": "Source Path",
-                "description": "Where the value is read from, as a space-separated chain of keys walked from the feature's top level. A segment matches either a key in a map or the first matching element of a list, so it works whether a wrapper element appears once or many times.",
+                "title": "Ruta de Origen",
+                "description": "Dónde se lee el valor, como pasos separados por espacios recorridos desde el nivel superior de la entidad: `k` toma la clave `k` de un mapa, `[]` convierte un valor único en una lista de un elemento, `[*]` expande una lista en sus elementos, `[n]` toma el elemento `n` de una lista (los negativos cuentan desde el final) y `[k]` reúne los valores `k` de todos los resultados en una lista. El valor solo se escribe cuando queda exactamente un resultado, p. ej. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`.",
                 "type": "string"
               },
               "dataType": {
-                "title": "Value Type",
-                "description": "Converts the extracted value before writing it. Leave unset to write it unchanged.",
+                "title": "Tipo de Valor",
+                "description": "Convierte el valor extraído antes de escribirlo. Déjelo sin definir para escribirlo sin cambios.",
                 "default": null,
                 "anyOf": [
                   {
@@ -1179,16 +1179,16 @@
           "ExtractDataType": {
             "oneOf": [
               {
-                "title": "Integer",
-                "description": "Parses a string value as an integer.",
+                "title": "Entero",
+                "description": "Interpreta un valor de cadena como número entero.",
                 "type": "string",
                 "enum": [
                   "int"
                 ]
               },
               {
-                "title": "Float",
-                "description": "Parses a string value as a floating point number.",
+                "title": "Decimal",
+                "description": "Interpreta un valor de cadena como número de punto flotante.",
                 "type": "string",
                 "enum": [
                   "float"
@@ -2016,9 +2016,9 @@
         "description": "Configuration for reading CZML files as geographic features.",
         "type": "object",
         "properties": {
-          "force2d": {
-            "title": "Force 2D",
-            "description": "Descarta las elevaciones y lee toda la geometría en dos dimensiones. Los paquetes situados en coordenadas cartesianas geocéntricas se omiten, porque ese sistema no tiene forma bidimensional.",
+          "force2D": {
+            "title": "Forzar 2D",
+            "description": "Descarta las elevaciones y lee toda la geometría en dos dimensiones. Un paquete situado en coordenadas cartesianas geocéntricas se omite en su lugar, porque ese sistema no tiene forma bidimensional.",
             "default": false,
             "type": "boolean"
           },
@@ -2137,19 +2137,19 @@
     {
       "name": "CZML Writer",
       "type": "sink",
-      "description": "Exporta características como CZML para visualización en Cesium, con soporte para entidades dinámicas en el tiempo y posiciones de series temporales",
+      "description": "Escribe entidades en un archivo CZML, o en un archivo por grupo cuando se define `groupBy`. Con `timeField` y `groupTimeseriesBy` juntos, cada grupo se convierte en una entidad cuya posición se escribe como muestras marcadas en el tiempo, salvo las entidades de superficie, que conservan un único contorno. Con `timeField` en solitario, cada entidad se convierte en una entidad propia con una posición estática y su propia ventana de disponibilidad. Las entidades sin atributo de tiempo se escriben como entidades estáticas.",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "CZML Writer Parameters",
-        "description": "Configuration for writing geographic features to CZML files. Supports both static entities and time-dynamic entities with interpolated position samples.\n\n## Timeseries Configuration\n\nTo create time-animated entities in Cesium, configure at least the first two parameters below; configure `epoch` only when using numeric time offsets: 1. `timeField` - Attribute containing time values 2. `groupTimeseriesBy` - Attribute to group features into entities 3. `epoch` (optional) - Base time used when `timeField` contains numeric offsets\n\n### Example with ISO 8601 timestamps: ```yaml - action: CZML Writer with: output: \"vehicles.czml\" timeField: \"timestamp\"           # Contains \"2024-01-01T00:00:00Z\", etc. groupTimeseriesBy: \"vehicleId\"   # Groups by vehicle ID interpolationAlgorithm: \"LAGRANGE\" interpolationDegree: 5 ```\n\n### Example with numeric time offsets: ```yaml - action: CZML Writer with: output: \"sensors.czml\" timeField: \"timeOffset\"          # Contains numeric values: 0, 60, 120, etc. groupTimeseriesBy: \"sensorId\" epoch: \"2024-01-01T00:00:00Z\"    # Base time for offsets interpolationAlgorithm: \"LINEAR\" ```",
+        "title": "Parámetros de CZML Writer",
+        "description": "Configura dónde se escribe el CZML, cómo se agrupan las entidades en archivos y entidades CZML, y cómo se aplica estilo a un polígono derivado.",
         "type": "object",
         "required": [
           "output"
         ],
         "properties": {
           "output": {
-            "title": "Output File Path",
-            "description": "Path where the CZML file will be written",
+            "title": "Ruta del archivo de salida",
+            "description": "Ruta del archivo CZML que se va a escribir. Se evalúa una sola vez al iniciar el flujo de trabajo, únicamente con variables del flujo, por lo que no puede depender de atributos de las entidades.",
             "type": "object",
             "format": "code",
             "required": [
@@ -2170,8 +2170,8 @@
             }
           },
           "groupBy": {
-            "title": "Group By Attributes",
-            "description": "Attributes used to group features into separate CZML files",
+            "title": "Atributos de agrupación",
+            "description": "Atributos por los que agrupar las entidades, escribiendo un archivo por grupo distinto bajo la ruta `output` y nombrándolo con un hash de los valores del grupo. Si se omite, todas las entidades van al único archivo que indica `output`.",
             "type": [
               "array",
               "null"
@@ -2181,8 +2181,20 @@
             }
           },
           "timeField": {
-            "title": "Time Field",
-            "description": "Attribute containing the timestamp for each feature. Supports two formats: - **ISO 8601 strings**: e.g., \"2024-01-01T00:00:00Z\", \"2024-01-01T12:30:45+09:00\" - **Numeric values**: Seconds as offset from epoch (e.g., \"0\", \"60\", \"120.5\")\n\nWhen set together with `groupTimeseriesBy`, features sharing the same group key are combined into a single CZML entity with time-tagged position samples for animation in Cesium.\n\n**Example workflow configuration:** ```yaml - action: CZML Writer with: output: \"output.czml\" timeField: \"timestamp\" groupTimeseriesBy: \"vehicleId\" epoch: \"2024-01-01T00:00:00Z\"  # Optional for numeric times (auto-defaults to Unix epoch) ```",
+            "title": "Campo de tiempo",
+            "description": "Atributo que contiene el tiempo de cada entidad, ya sea una marca de tiempo ISO 8601 o un número de segundos contados desde `epoch`. Definido junto con `groupTimeseriesBy`, un grupo se fusiona en una sola entidad cuya posición se escribe como muestras marcadas en el tiempo, salvo las entidades de superficie, que conservan un único contorno. Definido en solitario, cada entidad se convierte en una entidad propia, limitada al intervalo en que cae su tiempo, y aporta solo la temporización en lugar de algo que dibujar: una entidad de superficie se dibuja como su polígono, mientras que cualquier otra necesita su propio gráfico mediante un atributo `czml.*`, porque una posición por sí sola no dibuja nada.",
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groupTimeseriesBy": {
+            "title": "Agrupar serie temporal por",
+            "description": "Atributo cuyo valor fusiona las entidades en una sola entidad dinámica en el tiempo, una por cada valor distinto. No tiene efecto si no se define también `timeField`.",
             "anyOf": [
               {
                 "$ref": "#/definitions/Attribute"
@@ -2193,17 +2205,17 @@
             ]
           },
           "epoch": {
-            "title": "Epoch",
-            "description": "Reference time (ISO 8601 format) used as the base for numeric time offsets.\n\n**When to use:** - Optional but recommended when `timeField` contains numeric values (e.g., \"0\", \"60\", \"3600\") - Not needed when `timeField` contains ISO 8601 datetime strings\n\n**Format:** ISO 8601 datetime string with timezone - Examples: \"2024-01-01T00:00:00Z\", \"2024-06-15T09:00:00+09:00\"\n\n**Auto-detection:** If omitted and all time values are numeric, automatically defaults to Unix epoch \"1970-01-01T00:00:00Z\". For custom time ranges, explicitly set this parameter to your desired base time.\n\n**Example:** ```yaml epoch: \"2024-01-01T00:00:00Z\"  # Time value \"60\" means 2024-01-01T00:01:00Z ```",
+            "title": "Época",
+            "description": "Tiempo base desde el que se cuentan los valores numéricos de `timeField`, como marca de tiempo RFC 3339 con fecha, hora y zona, por ejemplo `2024-01-01T00:00:00Z`; una fecha sola como `2024-01-01` se rechaza. Si se omite y todos los valores de tiempo son numéricos, se usa la época Unix `1970-01-01T00:00:00Z`.",
             "type": [
               "string",
               "null"
             ]
           },
           "interpolationAlgorithm": {
-            "title": "Interpolation Algorithm",
-            "description": "Algorithm used by Cesium to interpolate between time-tagged samples.",
-            "default": "LINEAR",
+            "title": "Algoritmo de interpolación",
+            "description": "Cómo interpola un visor entre las muestras marcadas en el tiempo. Se escribe en la salida como indicación; el motor nunca interpola por sí mismo. Solo se aplica a las entidades fusionadas por `groupTimeseriesBy`.",
+            "default": "linear",
             "allOf": [
               {
                 "$ref": "#/definitions/InterpolationAlgorithm"
@@ -2211,51 +2223,20 @@
             ]
           },
           "interpolationDegree": {
-            "title": "Interpolation Degree",
-            "description": "Degree of interpolation (1 for LINEAR, 5 typical for LAGRANGE).",
+            "title": "Grado de interpolación",
+            "description": "Grado del polinomio de interpolación, escrito junto al algoritmo. La interpolación lineal usa 1; 5 es habitual para Lagrange. Solo se aplica a las entidades fusionadas por `groupTimeseriesBy`.",
             "default": 1,
             "type": "integer",
             "format": "uint32",
-            "minimum": 0.0
+            "minimum": 1.0
           },
-          "groupTimeseriesBy": {
-            "title": "Group Timeseries By",
-            "description": "Attribute used to group features into a single time-dynamic CZML entity. Features with the same value for this attribute are merged into one packet with time-tagged positions.",
+          "polygonStyle": {
+            "title": "Estilo de polígono",
+            "description": "Color de relleno y extrusión del único polígono que el escritor deriva de la geometría de una entidad. Se aplica a las entidades fusionadas por `groupTimeseriesBy` y a las entidades releídas desde CZML; una entidad escrita directamente desde su geometría obtiene en cambio un paquete por cara, sin color de relleno, extrusión ni contorno.",
+            "default": null,
             "anyOf": [
               {
-                "$ref": "#/definitions/Attribute"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "colorAttribute": {
-            "title": "Color Attribute",
-            "description": "Attribute containing a hex color string (e.g., \"#ffd8c0\") for polygon fill. Used when polygon geometry is auto-converted from the feature geometry.",
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Attribute"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "title": "Opacity",
-            "description": "Alpha value (0–255) for polygon fill color. Default: 180.",
-            "default": 180,
-            "type": "integer",
-            "format": "uint8",
-            "minimum": 0.0
-          },
-          "heightAttribute": {
-            "title": "Height Attribute",
-            "description": "Attribute containing a numeric value for polygon extrusion height. When set, polygons are extruded from ground to this height value.",
-            "anyOf": [
-              {
-                "$ref": "#/definitions/Attribute"
+                "$ref": "#/definitions/PolygonStyleParam"
               },
               {
                 "type": "null"
@@ -2268,30 +2249,72 @@
             "type": "string"
           },
           "InterpolationAlgorithm": {
-            "description": "Interpolation algorithm for Cesium time-dynamic properties.",
+            "description": "Interpolation algorithm for time-dynamic properties, written into the output for the viewer to apply.",
             "oneOf": [
               {
-                "description": "Linear interpolation between samples (degree 1).",
+                "title": "Lineal",
+                "description": "Interpolación en línea recta entre muestras contiguas. Usa un grado de interpolación de 1.",
                 "type": "string",
                 "enum": [
-                  "LINEAR"
+                  "linear"
                 ]
               },
               {
-                "description": "Lagrange polynomial interpolation for smooth curves (typical degree 5).",
+                "title": "Lagrange",
+                "description": "Interpolación polinómica a través de las muestras, que produce una trayectoria suave. Usa un grado de interpolación mayor, normalmente 5.",
                 "type": "string",
                 "enum": [
-                  "LAGRANGE"
+                  "lagrange"
                 ]
               },
               {
-                "description": "Hermite spline interpolation using tangent data.",
+                "title": "Hermite",
+                "description": "Interpolación por splines que además lee datos de tangente cuando las muestras los llevan.",
                 "type": "string",
                 "enum": [
-                  "HERMITE"
+                  "hermite"
                 ]
               }
             ]
+          },
+          "PolygonStyleParam": {
+            "title": "Polygon Style",
+            "description": "Fill colour and extrusion for a derived polygon.",
+            "type": "object",
+            "properties": {
+              "colorAttribute": {
+                "title": "Atributo de color",
+                "description": "Atributo que contiene el color de relleno como cadena hexadecimal, por ejemplo `#ffd8c0`. Si se omite, o si el atributo no se puede interpretar, el polígono queda sin color de relleno.",
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "opacity": {
+                "title": "Opacidad",
+                "description": "Alfa aplicado al color de relleno, de 0 para transparente a 255 para opaco. No tiene efecto sin `colorAttribute`.",
+                "default": 180,
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0.0
+              },
+              "heightAttribute": {
+                "title": "Atributo de altura",
+                "description": "Atributo que contiene la altura de extrusión en metros. Si se define, el polígono se extruye desde el suelo hasta esa altura y se cierra por arriba y por abajo.",
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
           }
         }
       },
@@ -2301,9 +2324,12 @@
       ],
       "outputPorts": [],
       "categories": [
-        "File"
+        "Output"
       ],
-      "tags": []
+      "tags": [
+        "czml",
+        "3d"
+      ]
     },
     {
       "name": "Center Point Replacer",
@@ -2834,6 +2860,311 @@
       ],
       "categories": [
         "Input"
+      ],
+      "tags": [
+        "citygml",
+        "3d"
+      ]
+    },
+    {
+      "name": "CityGML 3 Writer",
+      "type": "sink",
+      "description": "Escribe las entidades en archivos CityGML 3.0, o en un archivo zip que los contiene, con los atributos con prefijo como propiedades CityGML y los objetos anidados bajo sus padres. Esta versión preliminar omite las apariencias, las nubes de puntos y el terreno, y todo objeto de nivel superior cuya clase, propiedades, geometría, referencias externas o dirección, o las de un objeto anidado, sean contenido de CityGML 2.0, con una advertencia para cada uno; otro contenido 2.0 anidado aún no se detecta, así que convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CityGmlWriterParam",
+        "description": "Configuración para escribir entidades en archivos CityGML 3.0.",
+        "type": "object",
+        "required": [
+          "output"
+        ],
+        "properties": {
+          "output": {
+            "title": "Output File",
+            "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción.",
+            "type": "object",
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "pathInArchive": {
+            "title": "Ruta en el archivo zip",
+            "description": "Solo se usa cuando Output File termina en `.zip`: dónde se coloca el archivo CityGML dentro del archivo zip, como una ruta desde su raíz con `/` entre carpetas, dada como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla. De forma predeterminada, el nombre del propio archivo zip con `.gml`, en la raíz del archivo.",
+            "default": null,
+            "type": [
+              "object",
+              "null"
+            ],
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "prettyPrint": {
+            "title": "Pretty Print",
+            "description": "Whether to format output with indentation (default: true)",
+            "default": true,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lodFilter": {
+            "title": "LOD Filter",
+            "description": "Niveles de detalle que se escriben, cada uno de 0 a 3, por ejemplo [0, 1, 2]. Si está vacío o se omite, se escriben todos los niveles, y la geometría LOD 4, que CityGML 3.0 no tiene, se omite con una advertencia.",
+            "default": null,
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 3.0,
+              "minimum": 0.0
+            }
+          },
+          "epsgCode": {
+            "title": "EPSG Code",
+            "description": "Código EPSG que se declara cuando la geometría no tiene un CRS propio. En otro caso se usa el CRS de la geometría, y un código distinto aquí es un error, ya que el escritor no reproyecta.",
+            "default": null,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "attributeKeys": {
+            "title": "Attribute Keys",
+            "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name.",
+            "default": null,
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AttributeKeys"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adeSchemas": {
+            "title": "ADE Schemas",
+            "description": "Extensiones de dominio de aplicación (ADE) basadas en CityGML 3.0 cuyas clases y propiedades se pueden escribir; cada una indica su prefijo, su espacio de nombres y la ubicación de su XSD. Incluya todas las ADE que usan las entidades: una clase de una ADE no incluida se escribe como `gen:GenericOccupiedSpace`, y los objetos anidados en ella como objetos de nivel superior.",
+            "default": null,
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/definitions/AdeSchema"
+            }
+          }
+        },
+        "definitions": {
+          "AttributeKeys": {
+            "title": "Attribute Keys",
+            "description": "Names of the attributes the writer reads its CityGML inputs from. Any key left out uses the name the CityGML readers write.",
+            "type": "object",
+            "properties": {
+              "featureType": {
+                "title": "Feature Type",
+                "description": "Atributo de la entidad que contiene la clase que se escribe, como nombre calificado, por ejemplo `bldg:Building` o `tran:Road`, o solo como nombre de clase de CityGML 3.0, por ejemplo `Building`, que se compara sin distinguir mayúsculas de minúsculas. Una clase de ADE requiere que su ADE figure en `adeSchemas`. Un valor que no nombra ninguna clase se escribe como `gen:GenericOccupiedSpace` y se notifica. Valor predeterminado: `__citygml_feature_type`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gmlId": {
+                "title": "gml:id",
+                "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lod": {
+                "title": "LOD",
+                "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gmlPropertyName": {
+                "title": "Geometry Property Name",
+                "description": "Atributo que contiene el nombre de la propia propiedad de geometría, por ejemplo `lod0MultiSurface`. Debe ser un nombre de elemento válido; un valor que no lo sea es un error. Se lee de cada miembro de geometría y, cuando se define esta clave, también de la entidad. Valor predeterminado: `gmlPropertyName`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cityGmlAttributes": {
+                "title": "CityGML Attributes",
+                "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ownerGmlId": {
+                "title": "gml:id del propietario",
+                "description": "Atributo del miembro de geometría que contiene el gml:id del objeto al que pertenece esa parte de la geometría. Los objetos anidados se emparejan solo por gml:id: la geometría se escribe en el objeto anidado de los atributos de la entidad que tiene ese gml:id, o en la propia entidad cuando el valor es el gml:id de la entidad. La geometría cuyo propietario no tiene gml:id, o cuyo gml:id no coincide con ningún objeto, se escribe en la entidad y se notifica como `citygml.nested_data_not_matched`. Por defecto es `__citygml_geometry_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ownerFeatureType": {
+                "title": "Owner Feature Type",
+                "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parentGmlId": {
+                "title": "gml:id del padre",
+                "description": "Atributo de la entidad que contiene el gml:id del objeto bajo el que se anida la entidad: otra entidad, o un objeto anidado dentro de ella, emparejado por gml:id. Una entidad cuyo padre no se encuentra o no puede contenerla se escribe como objeto de nivel superior y se notifica. Por defecto es `__citygml_parent_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "Attribute": {
+            "type": "string"
+          },
+          "AdeSchema": {
+            "title": "ADE Schema",
+            "description": "An Application Domain Extension the writer can write classes from.",
+            "type": "object",
+            "required": [
+              "namespace",
+              "prefix",
+              "schemaLocation"
+            ],
+            "properties": {
+              "prefix": {
+                "title": "Prefix",
+                "description": "Prefijo de la ADE. No puede reutilizar un prefijo de CityGML 3.0.",
+                "type": "string"
+              },
+              "namespace": {
+                "title": "Namespace",
+                "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`.",
+                "type": "string"
+              },
+              "schemaLocation": {
+                "title": "Schema Location",
+                "description": "Ruta o expresión de dónde leer el XSD de la ADE, como URL `https://` o como ruta `file://` o `gs://`. Los esquemas que importa por ruta relativa se leen desde su misma ubicación. Las importaciones de los esquemas OGC usan la copia incluida en Flow.",
+                "type": "object",
+                "format": "code",
+                "required": [
+                  "type",
+                  "value"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "flowExpr",
+                      "string"
+                    ]
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              },
+              "declaredLocation": {
+                "title": "Declared Location",
+                "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`.",
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "builtin": true,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [],
+      "categories": [
+        "Output"
       ],
       "tags": [
         "citygml",
@@ -9264,10 +9595,253 @@
       "tags": []
     },
     {
+      "name": "JP Mesh Code Replacer",
+      "type": "processor",
+      "description": "Sustituye la geometría de cada entidad por la celda de la malla regional estándar de Japón (JIS X 0410) indicada por un atributo, sean cuales sean la geometría y el sistema de coordenadas que tuviera antes la entidad.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Parámetros de JP Mesh Code Replacer",
+        "description": "Qué atributo contiene el código de malla y la geometría que sustituye a la de cada entidad.",
+        "type": "object",
+        "required": [
+          "meshCodeAttribute"
+        ],
+        "properties": {
+          "meshCodeAttribute": {
+            "title": "Atributo de código de malla",
+            "description": "Atributo que contiene el código de malla. Se recomienda texto, ya que un número pierde los ceros iniciales; un número solo se acepta si es entero.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              }
+            ]
+          },
+          "output": {
+            "title": "Geometría de salida",
+            "description": "La geometría que recibe cada entidad en lugar de la suya.",
+            "default": "polygon",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CellOutput"
+              }
+            ]
+          },
+          "tenDigitCode": {
+            "title": "Código de 10 dígitos",
+            "description": "Cómo se interpreta un código de 10 dígitos, ya que los dígitos por sí solos no indican qué malla designan.",
+            "default": "quarterMesh",
+            "allOf": [
+              {
+                "$ref": "#/definitions/TenDigitCode"
+              }
+            ]
+          },
+          "epsgCode": {
+            "title": "Código EPSG",
+            "description": "El sistema de coordenadas de la geometría de salida, como 6668 (latitud y longitud) o un sistema de coordenadas planas rectangulares. Un código 3D se sustituye por su equivalente 2D, ya que la salida es plana: 6697 pasa a ser 6668 y 4979 pasa a ser 4326. Los valores de las coordenadas no cambian.",
+            "default": 6668,
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          }
+        },
+        "definitions": {
+          "Attribute": {
+            "type": "string"
+          },
+          "CellOutput": {
+            "oneOf": [
+              {
+                "title": "Polígono",
+                "description": "El contorno de la celda, con los bordes a lo largo de líneas de latitud y longitud.",
+                "type": "string",
+                "enum": [
+                  "polygon"
+                ]
+              },
+              {
+                "title": "Punto",
+                "description": "El centro de la celda.",
+                "type": "string",
+                "enum": [
+                  "point"
+                ]
+              }
+            ]
+          },
+          "TenDigitCode": {
+            "oneOf": [
+              {
+                "title": "Malla 1/4",
+                "description": "Un código de 10 dígitos designa una celda de 250 m y termina en dos dígitos que van cada uno del 1 al 4.",
+                "type": "string",
+                "enum": [
+                  "quarterMesh"
+                ]
+              },
+              {
+                "title": "Malla 1/10",
+                "description": "Un código de 10 dígitos designa una celda de 100 m y termina en dos dígitos que van cada uno del 0 al 9.",
+                "type": "string",
+                "enum": [
+                  "tenthMesh"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "builtin": true,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [
+        "features",
+        "rejected"
+      ],
+      "categories": [
+        "Geometry"
+      ],
+      "tags": []
+    },
+    {
       "name": "JP Standard Grid Accumulator",
       "type": "processor",
-      "description": "Acumula características en la cuadrícula estándar japonesa",
-      "parameter": null,
+      "description": "Genera las celdas de la malla regional estándar de Japón (JIS X 0410) que toca cada grupo de entidades, una entidad por celda, en lugar de las propias entidades. Solo cuenta la dimensión más alta que tiene la entidad con una medida positiva: cuando mezcla superficies con líneas o puntos, las celdas que tocan sus líneas y puntos quedan excluidas, salvo que sus superficies no tengan área alguna. Una entidad grande con un nivel de malla fino toca muchas celdas, por lo que puede generar muchísimas entidades.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Parámetros de JP Standard Grid Accumulator",
+        "description": "Qué celdas de malla se recopilan, cómo se genera cada una y cómo se agrupan las entidades.",
+        "type": "object",
+        "properties": {
+          "meshLevel": {
+            "title": "Nivel de malla",
+            "description": "El tamaño de las celdas de malla recopiladas.",
+            "default": "mesh1km",
+            "allOf": [
+              {
+                "$ref": "#/definitions/MeshLevel"
+              }
+            ]
+          },
+          "output": {
+            "title": "Geometría de salida",
+            "description": "La geometría de cada celda de salida, en el sistema de coordenadas de las entidades de su grupo.",
+            "default": "polygon",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CellOutput"
+              }
+            ]
+          },
+          "outputAttribute": {
+            "title": "Atributo de salida",
+            "description": "Atributo que recibe el código de malla de cada celda, escrito como una cadena de dígitos.",
+            "default": "meshCode",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              }
+            ]
+          },
+          "groupBy": {
+            "title": "Atributos de agrupación",
+            "description": "Atributos cuyos valores agrupan las entidades. Cada grupo recopila sus propias celdas y su salida lleva estos atributos; un atributo ausente cuenta como nulo. Ninguno de ellos puede ser el atributo de salida, que sobrescribiría el valor del grupo.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/definitions/Attribute"
+            }
+          }
+        },
+        "definitions": {
+          "MeshLevel": {
+            "oneOf": [
+              {
+                "title": "80 km (malla primaria)",
+                "description": "La malla primaria, de 40 minutos de latitud por 1 grado de longitud, con un código de 4 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh80km"
+                ]
+              },
+              {
+                "title": "10 km (malla secundaria)",
+                "description": "La malla primaria dividida en 8 por 8, de 5 minutos de latitud por 7,5 minutos de longitud, con un código de 6 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh10km"
+                ]
+              },
+              {
+                "title": "1 km (malla terciaria)",
+                "description": "La malla secundaria dividida en 10 por 10, de 30 segundos de latitud por 45 segundos de longitud, con un código de 8 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh1km"
+                ]
+              },
+              {
+                "title": "500 m (malla 1/2)",
+                "description": "La malla terciaria dividida en 2 por 2, con un código de 9 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh500m"
+                ]
+              },
+              {
+                "title": "250 m (malla 1/4)",
+                "description": "La malla 1/2 dividida en 2 por 2, con un código de 10 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh250m"
+                ]
+              },
+              {
+                "title": "125 m (malla 1/8)",
+                "description": "La malla 1/4 dividida en 2 por 2, con un código de 11 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh125m"
+                ]
+              },
+              {
+                "title": "100 m (malla 1/10)",
+                "description": "La malla terciaria dividida en 10 por 10, de 3 segundos de latitud por 4,5 segundos de longitud, con un código de 10 dígitos.",
+                "type": "string",
+                "enum": [
+                  "mesh100m"
+                ]
+              }
+            ]
+          },
+          "CellOutput": {
+            "oneOf": [
+              {
+                "title": "Polígono",
+                "description": "El contorno de la celda, con los bordes a lo largo de líneas de latitud y longitud.",
+                "type": "string",
+                "enum": [
+                  "polygon"
+                ]
+              },
+              {
+                "title": "Punto",
+                "description": "El centro de la celda.",
+                "type": "string",
+                "enum": [
+                  "point"
+                ]
+              }
+            ]
+          },
+          "Attribute": {
+            "type": "string"
+          }
+        }
+      },
       "builtin": true,
       "inputPorts": [
         "features"
@@ -12773,6 +13347,295 @@
       "tags": []
     },
     {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "type": "processor",
+      "description": "Checks whether the city objects in a CityGML file satisfy the constraints of the conceptual model that its XML schema cannot express, given as rules on XPath selections, and emits each violation as a feature.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Rule Based Validator Parameters",
+        "description": "Rules the city objects of each city GML must satisfy.",
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "rules": {
+            "title": "Rules",
+            "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID.",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/RuleParam"
+            }
+          }
+        },
+        "definitions": {
+          "RuleParam": {
+            "title": "Rule",
+            "description": "A constraint the elements selected by `context` must satisfy. Every XPath uses the standard prefixes of CityGML 3.0 and i-UR 4.0, whatever prefixes the document binds.",
+            "oneOf": [
+              {
+                "title": "Allowed Children",
+                "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+                "type": "object",
+                "required": [
+                  "allowed",
+                  "context",
+                  "id",
+                  "kind",
+                  "property"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "allowedChildren"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "property": {
+                    "title": "Property",
+                    "description": "XPath selecting the properties to check, from each context element.",
+                    "type": "string"
+                  },
+                  "allowed": {
+                    "title": "Allowed Types",
+                    "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Count",
+                "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+                "type": "object",
+                "required": [
+                  "context",
+                  "id",
+                  "kind",
+                  "select"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "count"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "title": "Condition",
+                    "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "select": {
+                    "title": "Select",
+                    "description": "XPath selecting the elements or attributes to count, from each context element.",
+                    "type": "string"
+                  },
+                  "min": {
+                    "title": "Minimum",
+                    "description": "Smallest number allowed. No lower bound when omitted.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint",
+                    "minimum": 0.0
+                  },
+                  "max": {
+                    "title": "Maximum",
+                    "description": "Largest number allowed. No upper bound when omitted.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint",
+                    "minimum": 0.0
+                  },
+                  "reportPer": {
+                    "title": "Report Per",
+                    "description": "Whether a violation is counted once per context element or once per selected node.",
+                    "default": "context",
+                    "allOf": [
+                      {
+                        "$ref": "#/definitions/ReportPer"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "title": "Referenced By",
+                "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+                "type": "object",
+                "required": [
+                  "context",
+                  "id",
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "referencedBy"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "referrers": {
+                    "title": "Referrers",
+                    "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly.",
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "via": {
+                    "title": "Indirect Referrers",
+                    "description": "Paths that reference a context element through an intermediate element.",
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/IndirectReference"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "No Mutual Reference",
+                "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+                "type": "object",
+                "required": [
+                  "backward",
+                  "context",
+                  "forward",
+                  "id",
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "noMutualReference"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "forward": {
+                    "title": "Forward Property",
+                    "description": "XPath selecting, from each context element, the properties that reference the other element.",
+                    "type": "string"
+                  },
+                  "backward": {
+                    "title": "Backward Property",
+                    "description": "XPath selecting, from the other element, the properties that would reference the context element back.",
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "ReportPer": {
+            "title": "Report Per",
+            "description": "What one violation of a count rule stands for.",
+            "oneOf": [
+              {
+                "title": "Context Element",
+                "description": "One violation for each context element whose count is out of range.",
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              {
+                "title": "Selected Node",
+                "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`.",
+                "type": "string",
+                "enum": [
+                  "match"
+                ]
+              }
+            ]
+          },
+          "IndirectReference": {
+            "title": "Indirect Reference",
+            "description": "A reference through an intermediate element.",
+            "type": "object",
+            "required": [
+              "from",
+              "then"
+            ],
+            "properties": {
+              "from": {
+                "title": "From",
+                "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements.",
+                "type": "string"
+              },
+              "then": {
+                "title": "Then",
+                "description": "XPath selecting, from each intermediate element, the properties that reference a context element.",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "builtin": false,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [
+        "features",
+        "violations",
+        "rejected"
+      ],
+      "categories": [
+        "PLATEAU"
+      ],
+      "tags": []
+    },
+    {
       "name": "PLATEAU6.SolidIntersectionTestPairCreator",
       "type": "processor",
       "description": "Creates pairs of features from Area On Area Overlayer output for solid intersection testing",
@@ -14967,149 +15830,97 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "XML Fragmenter Parameters",
         "description": "Configures where the XML document comes from and which of its elements become features.",
-        "oneOf": [
-          {
-            "title": "XML File",
-            "description": "Reads the XML document from the file path or URL held in the attribute.",
+        "type": "object",
+        "required": [
+          "attribute",
+          "elementsToExclude",
+          "elementsToMatch",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "title": "Source",
+            "description": "Whether the XML attribute holds a file path or URL to read, or the XML text itself.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/XmlSource"
+              }
+            ]
+          },
+          "attribute": {
+            "title": "XML Attribute",
+            "description": "Attribute holding the XML document: the file path or URL to read when the source is a file, or the XML text itself when the source is text.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              }
+            ]
+          },
+          "elementsToMatch": {
+            "title": "Elements to Match",
+            "description": "Expression returning the list of element names whose subtrees are emitted as fragments. Names include the namespace prefix as written in the document, such as `bldg:Building`.",
             "type": "object",
+            "format": "code",
             "required": [
-              "attribute",
-              "elementsToExclude",
-              "elementsToMatch",
-              "source"
+              "type",
+              "value"
             ],
             "properties": {
-              "source": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "elementsToExclude": {
+            "title": "Elements to Exclude",
+            "description": "Expression returning the list of element names to skip even when they also appear in the matched elements. Return an empty list to match everything.",
+            "type": "object",
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "definitions": {
+          "XmlSource": {
+            "description": "Where the XML document is read from.",
+            "oneOf": [
+              {
+                "title": "XML File",
+                "description": "Reads the XML document from the file path or URL held in the attribute.",
                 "type": "string",
                 "enum": [
                   "file"
                 ]
               },
-              "elementsToMatch": {
-                "title": "Elements to Match",
-                "description": "Expression returning the list of element names whose subtrees are emitted as fragments. Names include the namespace prefix as written in the document, such as `bldg:Building`.",
-                "type": "object",
-                "format": "code",
-                "required": [
-                  "type",
-                  "value"
-                ],
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "flowExpr"
-                    ]
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                }
-              },
-              "elementsToExclude": {
-                "title": "Elements to Exclude",
-                "description": "Expression returning the list of element names to skip even when they also appear in the matched elements. Return an empty list to match everything.",
-                "type": "object",
-                "format": "code",
-                "required": [
-                  "type",
-                  "value"
-                ],
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "flowExpr"
-                    ]
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                }
-              },
-              "attribute": {
-                "title": "XML Attribute",
-                "description": "Attribute holding the XML document: the file path or URL to read when the source is a file, or the XML text itself when the source is text.",
-                "allOf": [
-                  {
-                    "$ref": "#/definitions/Attribute"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "title": "XML Text",
-            "description": "Uses the attribute value itself as the XML document.",
-            "type": "object",
-            "required": [
-              "attribute",
-              "elementsToExclude",
-              "elementsToMatch",
-              "source"
-            ],
-            "properties": {
-              "source": {
+              {
+                "title": "XML Text",
+                "description": "Uses the attribute value itself as the XML document.",
                 "type": "string",
                 "enum": [
                   "text"
                 ]
-              },
-              "elementsToMatch": {
-                "title": "Elements to Match",
-                "description": "Expression returning the list of element names whose subtrees are emitted as fragments. Names include the namespace prefix as written in the document, such as `bldg:Building`.",
-                "type": "object",
-                "format": "code",
-                "required": [
-                  "type",
-                  "value"
-                ],
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "flowExpr"
-                    ]
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                }
-              },
-              "elementsToExclude": {
-                "title": "Elements to Exclude",
-                "description": "Expression returning the list of element names to skip even when they also appear in the matched elements. Return an empty list to match everything.",
-                "type": "object",
-                "format": "code",
-                "required": [
-                  "type",
-                  "value"
-                ],
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "flowExpr"
-                    ]
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                }
-              },
-              "attribute": {
-                "title": "XML Attribute",
-                "description": "Attribute holding the XML document: the file path or URL to read when the source is a file, or the XML text itself when the source is text.",
-                "allOf": [
-                  {
-                    "$ref": "#/definitions/Attribute"
-                  }
-                ]
               }
-            }
-          }
-        ],
-        "definitions": {
+            ]
+          },
           "Attribute": {
             "type": "string"
           }

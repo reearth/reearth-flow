@@ -12,6 +12,10 @@ import BasicBoiler from "@flow/components/BasicBoiler";
 import ErrorPage from "@flow/components/errors/ErrorPage";
 import { ProjectCorruptionError } from "@flow/errors";
 import AuthenticationWrapper from "@flow/features/AuthenticationWrapper";
+import {
+  ConnectionBanner,
+  ConnectionFailedPage,
+} from "@flow/features/ConnectionStatus";
 import NotFound from "@flow/features/NotFound";
 import SharedCanvas from "@flow/features/SharedCanvas";
 import {
@@ -48,7 +52,7 @@ const SharedRoute = () => {
   return accessToken ? (
     <AuthenticationWrapper>
       <ThemeProvider>
-        <GraphQLProvider gqlAccessToken={accessToken}>
+        <GraphQLProvider getAccessToken={getAccessToken}>
           <I18nProvider>
             <TooltipProvider>
               <ReactFlowProvider>
@@ -108,28 +112,39 @@ const EditorComponent = ({ accessToken }: { accessToken?: string }) => {
 
   const { sharedProject, isError } = useGetSharedProject(sharedToken);
 
-  const { yWorkflows, yDocState, isSynced, undoTrackerActionWrapper } =
-    useYjsSetup({
-      projectId: sharedProject?.id,
-      workflowId: DEFAULT_ENTRY_GRAPH_ID,
-      shareToken: sharedToken,
-    });
+  const {
+    yWorkflows,
+    yDocState,
+    isSynced,
+    undoTrackerActionWrapper,
+    connectionStatus,
+    retryConnection,
+  } = useYjsSetup({
+    projectId: sharedProject?.id,
+    workflowId: DEFAULT_ENTRY_GRAPH_ID,
+    shareToken: sharedToken,
+  });
 
   return isError ? (
     <ErrorPage errorMessage={t("Please check the shared URL is correct.")} />
+  ) : !isSynced && connectionStatus === "failed" ? (
+    <ConnectionFailedPage onRetry={retryConnection} />
   ) : !yWorkflows ||
     !isSynced ||
     !undoTrackerActionWrapper ||
     !sharedProject ? (
     <LoadingSplashscreen />
   ) : (
-    <SharedCanvas
-      yWorkflows={yWorkflows}
-      yDoc={yDocState}
-      project={sharedProject}
-      accessToken={accessToken}
-      undoTrackerActionWrapper={undoTrackerActionWrapper}
-    />
+    <>
+      <SharedCanvas
+        yWorkflows={yWorkflows}
+        yDoc={yDocState}
+        project={sharedProject}
+        accessToken={accessToken}
+        undoTrackerActionWrapper={undoTrackerActionWrapper}
+      />
+      <ConnectionBanner status={connectionStatus} onRetry={retryConnection} />
+    </>
   );
 };
 

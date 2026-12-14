@@ -65,3 +65,24 @@ func TestConfig_Validate_LiveBackend(t *testing.T) {
 		assert.Error(t, (&Config{LiveBackend: "memcached"}).validate())
 	})
 }
+
+func TestConfig_Validate_DiagnosticSubscription(t *testing.T) {
+	t.Parallel()
+
+	t.Run("requires DB_PG", func(t *testing.T) {
+		t.Parallel()
+		err := (&Config{LiveBackend: LiveBackendRedis, DiagnosticSubscriptionID: "diag-sub"}).validate()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "REEARTH_FLOW_SUBSCRIBER_DB_PG")
+	})
+
+	t.Run("with DB_PG", func(t *testing.T) {
+		t.Parallel()
+		assert.NoError(t, (&Config{LiveBackend: LiveBackendRedis, DiagnosticSubscriptionID: "diag-sub", DBPG: "postgres://localhost/db"}).validate())
+	})
+
+	t.Run("no subscription needs no Postgres", func(t *testing.T) {
+		t.Parallel()
+		assert.NoError(t, (&Config{LiveBackend: LiveBackendRedis}).validate())
+	})
+}

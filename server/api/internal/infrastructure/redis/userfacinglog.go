@@ -77,21 +77,13 @@ func (r *redisLog) GetUserFacingLogs(
 	untilUTC := until.UTC()
 
 	var result []*userfacinglog.UserFacingLog
-	err := r.readJobStream(ctx, fmt.Sprintf("userfacinglog:%s", jobID.String()), since, func(val string) {
-		var entry UserFacingLogEntry
-		if err := json.Unmarshal([]byte(val), &entry); err != nil {
-			reearth_log.Warnfc(ctx, "gql: failed to unmarshal user-facing log entry: %s", val)
+	err := r.readJobStream(ctx, userFacingLogStreamKey(jobID), since, func(val string) {
+		entry, domainLog := decodeUserFacingLog(ctx, val)
+		if domainLog == nil {
 			return
 		}
-
 		entryTimestampUTC := entry.Timestamp.UTC()
 		if entryTimestampUTC.Before(sinceUTC) || entryTimestampUTC.After(untilUTC) {
-			return
-		}
-
-		domainLog, err := entry.ToDomain()
-		if err != nil {
-			reearth_log.Warnfc(ctx, "gql: failed to convert user-facing log entry to domain: %v", err)
 			return
 		}
 		result = append(result, domainLog)
@@ -101,4 +93,35 @@ func (r *redisLog) GetUserFacingLogs(
 	}
 
 	return result, nil
+}
+
+func (r *redisLog) ReadUserFacingLogsAfter(ctx context.Context, jobID id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	var result []*userfacinglog.UserFacingLog
+	next, err := r.readStreamAfter(ctx, userFacingLogStreamKey(jobID), cursor, func(val string) {
+		if _, domainLog := decodeUserFacingLog(ctx, val); domainLog != nil {
+			result = append(result, domainLog)
+		}
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return result, next, nil
+}
+
+func userFacingLogStreamKey(jobID id.JobID) string {
+	return fmt.Sprintf("userfacinglog:%s", jobID.String())
+}
+
+func decodeUserFacingLog(ctx context.Context, val string) (*UserFacingLogEntry, *userfacinglog.UserFacingLog) {
+	var entry UserFacingLogEntry
+	if err := json.Unmarshal([]byte(val), &entry); err != nil {
+		reearth_log.Warnfc(ctx, "gql: failed to unmarshal user-facing log entry: %s", val)
+		return nil, nil
+	}
+	domainLog, err := entry.ToDomain()
+	if err != nil {
+		reearth_log.Warnfc(ctx, "gql: failed to convert user-facing log entry to domain: %v", err)
+		return nil, nil
+	}
+	return &entry, domainLog
 }

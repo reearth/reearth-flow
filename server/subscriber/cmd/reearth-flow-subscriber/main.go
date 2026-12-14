@@ -15,22 +15,15 @@ import (
 	"cloud.google.com/go/pubsub/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
-	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo"
 
 	flow_pubsub "github.com/reearth/reearth-flow/subscriber/internal/adapter/pubsub"
 	"github.com/reearth/reearth-flow/subscriber/internal/infrastructure"
-	flow_mongo "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/mongo"
 	flow_postgres "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/postgres"
 	flow_redis "github.com/reearth/reearth-flow/subscriber/internal/infrastructure/redis"
 	"github.com/reearth/reearth-flow/subscriber/internal/telemetry"
 	"github.com/reearth/reearth-flow/subscriber/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/subscriber/internal/usecase/interactor"
-	"github.com/reearth/reearthx/mongox"
 )
-
-const databaseName = "reearth-flow"
 
 func main() {
 
@@ -119,14 +112,27 @@ func main() {
 		redisClient  *redis.Client
 		postgresPing func(context.Context) error
 		liveStore    infrastructure.LiveStore
+		pgPool       *pgxpool.Pool
 	)
+	// The live store and the diagnostic store share one pool when both are on Postgres.
+	postgresPool := func() *pgxpool.Pool {
+		if pgPool == nil {
+			p, err := pgxpool.New(ctx, conf.DBPG)
+			if err != nil {
+				log.Fatalf("Failed to create Postgres pool: %v", err)
+			}
+			pgPool = p
+		}
+		return pgPool
+	}
+	defer func() {
+		if pgPool != nil {
+			pgPool.Close()
+		}
+	}()
 	switch conf.LiveBackend {
 	case LiveBackendPostgres:
-		pool, err := pgxpool.New(ctx, conf.DBPG)
-		if err != nil {
-			log.Fatalf("Failed to create Postgres pool: %v", err)
-		}
-		defer pool.Close()
+		pool := postgresPool()
 
 		pgStorage := flow_postgres.NewStorage(pool)
 		// Don't consume events until the live tables exist and are writable.
@@ -158,40 +164,28 @@ func main() {
 		log.Println("[subscriber] Live backend: redis")
 	}
 
-	// Initialize health checker with the clients we have so far
-	// MongoDB client will be nil if not needed
-	healthChecker = NewHealthChecker(conf, "dev", redisClient, nil, pubsubClient, postgresPing)
-	http.HandleFunc("/health", healthChecker.Handler())
-
 	// Initialize storage components
 	logStorage := infrastructure.NewLogStorageImpl(liveStore)
 	userFacingLogStorage := infrastructure.NewUserFacingLogStorageImpl(liveStore)
 
-	// Initialize the MongoDB client and diagnostic storage if needed
-	var mongoClient *mongo.Client
 	var diagnosticStorage gateway.DiagnosticStorage
-
+	var diagnosticsPing func(context.Context) error
 	if conf.DiagnosticSubscriptionID != "" {
-		mongoClient, err = mongo.Connect(ctx, options.Client().ApplyURI(conf.DB).SetMonitor(otelmongo.NewMonitor()))
+		nodeDiagnostics := flow_postgres.NewNodeDiagnostics(postgresPool())
+		// Don't consume diagnostics until node_diagnostics exists and is writable.
+		readyCtx, readyCancel := context.WithTimeout(ctx, 10*time.Second)
+		err = nodeDiagnostics.Ping(readyCtx)
+		readyCancel()
 		if err != nil {
-			log.Fatalf("Failed to connect to MongoDB: %v", err)
+			log.Fatalf("Postgres diagnostic store not ready: %v", err)
 		}
-		if err := mongoClient.Ping(ctx, nil); err != nil {
-			log.Fatalf("Failed to ping MongoDB: %v", err)
-		}
-
-		defer func() {
-			if merr := mongoClient.Disconnect(context.Background()); merr != nil {
-				log.Printf("failed to disconnet mongo client: %v", merr)
-			}
-		}()
-
-		mongoStorage := flow_mongo.NewMongoStorage(mongox.NewClient(databaseName, mongoClient))
-		if err := mongoStorage.Init(ctx); err != nil {
-			log.Printf("[subscriber] failed to ensure nodeDiagnostics indexes: %v", err)
-		}
-		diagnosticStorage = infrastructure.NewDiagnosticStorageImpl(liveStore, mongoStorage)
+		diagnosticsPing = nodeDiagnostics.Ping
+		diagnosticStorage = infrastructure.NewDiagnosticStorageImpl(liveStore, nodeDiagnostics)
 	}
+
+	// Built after the stores so it can check each one in use.
+	healthChecker = NewHealthChecker(conf, "dev", redisClient, pubsubClient, postgresPing, diagnosticsPing)
+	http.HandleFunc("/health", healthChecker.Handler())
 
 	// Set up subscribers with respective subscriptions
 	var wg sync.WaitGroup

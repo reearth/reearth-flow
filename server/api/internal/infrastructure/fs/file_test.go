@@ -25,18 +25,19 @@ func TestNewFile(t *testing.T) {
 func TestFile_ReadAsset(t *testing.T) {
 	f, _ := NewFile(mockFs(), "", "")
 
-	r, err := f.ReadAsset(context.Background(), "xxx.txt")
+	r, size, err := f.ReadAsset(context.Background(), "xxx.txt")
 	assert.NoError(t, err)
+	assert.Equal(t, int64(5), size)
 	c, err := io.ReadAll(r)
 	assert.NoError(t, err)
 	assert.Equal(t, "hello", string(c))
 	assert.NoError(t, r.Close())
 
-	r, err = f.ReadAsset(context.Background(), "aaa.txt")
+	r, _, err = f.ReadAsset(context.Background(), "aaa.txt")
 	assert.ErrorIs(t, err, rerror.ErrNotFound)
 	assert.Nil(t, r)
 
-	r, err = f.ReadAsset(context.Background(), "../published/s.json")
+	r, _, err = f.ReadAsset(context.Background(), "../published/s.json")
 	assert.ErrorIs(t, err, rerror.ErrNotFound)
 	assert.Nil(t, r)
 }
@@ -142,14 +143,15 @@ func TestGetAssetFileURL(t *testing.T) {
 func TestFile_ReadWorkflow(t *testing.T) {
 	f, _ := NewFile(mockFs(), "", "")
 
-	r, err := f.ReadWorkflow(context.Background(), "xxx.txt")
+	r, size, err := f.ReadWorkflow(context.Background(), "xxx.txt")
 	assert.NoError(t, err)
+	assert.Equal(t, int64(5), size)
 	c, err := io.ReadAll(r)
 	assert.NoError(t, err)
 	assert.Equal(t, "hello", string(c))
 	assert.NoError(t, r.Close())
 
-	r, err = f.ReadWorkflow(context.Background(), "aaa.txt")
+	r, _, err = f.ReadWorkflow(context.Background(), "aaa.txt")
 	assert.ErrorIs(t, err, rerror.ErrNotFound)
 	assert.Nil(t, r)
 }

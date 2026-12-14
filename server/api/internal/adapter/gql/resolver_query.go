@@ -64,6 +64,10 @@ func (r *queryResolver) Jobs(ctx context.Context, workspaceID gqlmodel.ID, keywo
 	return loaders(ctx).Job.FindByWorkspacePage(ctx, workspaceID, keyword, pagination)
 }
 
+func (r *queryResolver) RecentDebugRuns(ctx context.Context, projectID gqlmodel.ID) ([]*gqlmodel.Job, error) {
+	return loaders(ctx).Job.FindRecentDebugRuns(ctx, projectID)
+}
+
 func (r *queryResolver) Node(ctx context.Context, i gqlmodel.ID, typeArg gqlmodel.NodeType) (gqlmodel.Node, error) {
 	dataloaders := dataloaders(ctx)
 	switch typeArg {

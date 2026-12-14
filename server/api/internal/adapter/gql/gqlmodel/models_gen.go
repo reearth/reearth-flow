@@ -428,6 +428,8 @@ type Job struct {
 	DroppedEventCount *int          `json:"droppedEventCount,omitempty"`
 	// Diagnostics for one node. Pass an empty nodeId for the job-level bucket.
 	NodeDiagnostics []*Diagnostic `json:"nodeDiagnostics,omitempty"`
+	// The engine workflow the job ran. Null for jobs from before it was recorded and when its file no longer exists.
+	Workflow JSON `json:"workflow,omitempty"`
 	// The trigger that started the job.
 	TriggerID *ID      `json:"triggerId,omitempty"`
 	Trigger   *Trigger `json:"trigger,omitempty"`
@@ -967,6 +969,7 @@ type Workspace struct {
 	Assets   *AssetConnection   `json:"assets"`
 	ID       ID                 `json:"id"`
 	Members  []*WorkspaceMember `json:"members"`
+	Metadata *WorkspaceMetadata `json:"metadata"`
 	Name     string             `json:"name"`
 	Personal bool               `json:"personal"`
 	Projects *ProjectConnection `json:"projects"`
@@ -979,6 +982,10 @@ type WorkspaceMember struct {
 	Role   Role  `json:"role"`
 	User   *User `json:"user,omitempty"`
 	UserID ID    `json:"userId"`
+}
+
+type WorkspaceMetadata struct {
+	PhotoURL *string `json:"photoURL,omitempty"`
 }
 
 // What the workspace's plan allows.

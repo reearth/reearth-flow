@@ -9,7 +9,6 @@ use tracing::Level;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::time::UtcTime;
 use tracing_subscriber::prelude::*;
-use yaml_include::Transformer;
 
 use reearth_flow_action_log::factory::{LoggerFactory, create_root_logger};
 use reearth_flow_action_plateau_processor::mapping::ACTION_FACTORY_MAPPINGS as PLATEAU_MAPPINGS;
@@ -138,8 +137,9 @@ pub fn create_workflow(workflow: &str) -> Workflow {
     let path =
         absolute_path.unwrap_or_else(|_| panic!("Failed to get absolute path for {workflow}"));
     tracing::info!("workflow_path: {:?}", path);
-    let yaml = Transformer::new(path, false).unwrap();
-    let yaml = yaml.to_string();
+    let content = fs::read_to_string(&path).expect("Failed to read workflow.");
+    let yaml = reearth_flow_common::serde::expand_yaml_includes(&content, path.parent())
+        .expect("Failed to expand !include.");
     let mut workflow = Workflow::try_from(yaml.as_str()).expect("Failed to parse workflow.");
     let curent_dir = current_dir.to_str().unwrap().to_string();
     workflow

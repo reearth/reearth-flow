@@ -9,7 +9,6 @@ import (
 // The Postgres DSN reached Cloud Logging in cleartext because it was not masked.
 func TestConfig_Print_MasksCredentials(t *testing.T) {
 	c := &Config{
-		DB:                  "mongodb+srv://muser:mpass@cluster.example.net/db",
 		DBPG:                "postgres://puser:pgpass@10.0.0.2:5432/db",
 		RedisURL:            "redis://:redispass@10.0.0.1:6379",
 		HealthCheckPassword: "hcpass",
@@ -18,7 +17,7 @@ func TestConfig_Print_MasksCredentials(t *testing.T) {
 
 	out := c.Print()
 
-	for _, leaked := range []string{"mpass", "pgpass", "redispass", "hcpass"} {
+	for _, leaked := range []string{"pgpass", "redispass", "hcpass"} {
 		if strings.Contains(out, leaked) {
 			t.Errorf("Print leaked %q", leaked)
 		}

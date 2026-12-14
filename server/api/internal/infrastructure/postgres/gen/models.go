@@ -80,29 +80,34 @@ type EdgeExecution struct {
 }
 
 type Job struct {
-	ID                string
-	WorkspaceID       string
-	DeploymentID      *string
-	ProjectID         *string
-	ProjectVersion    *int32
-	GcpJobID          string
-	LogsUrl           string
-	WorkerLogsUrl     string
-	UserFacingLogsUrl string
-	Status            string
-	BatchStatus       *string
-	WorkerStatus      *string
-	StartedAt         time.Time
-	CompletedAt       *time.Time
-	MetadataUrl       string
-	OutputUrls        []byte
-	Debug             *bool
-	Parameters        []byte
-	Mode              string
-	TriggerID         *string
-	ScheduledAt       *time.Time
-	Origin            []byte
-	RunBy             *string
+	ID                 string
+	WorkspaceID        string
+	DeploymentID       *string
+	ProjectID          *string
+	ProjectVersion     *int32
+	GcpJobID           string
+	LogsUrl            string
+	WorkerLogsUrl      string
+	UserFacingLogsUrl  string
+	Status             string
+	BatchStatus        *string
+	WorkerStatus       *string
+	StartedAt          time.Time
+	CompletedAt        *time.Time
+	MetadataUrl        string
+	OutputUrls         []byte
+	Debug              *bool
+	Parameters         []byte
+	Mode               string
+	TriggerID          *string
+	ScheduledAt        *time.Time
+	Origin             []byte
+	RunBy              *string
+	NotificationUrl    *string
+	NotifiedAt         *time.Time
+	ArtifactsPending   bool
+	NotifyClaimedUntil *time.Time
+	WorkflowUrl        *string
 }
 
 type JobCompleteEvent struct {
@@ -119,6 +124,12 @@ type JobDiagnostic struct {
 	NodeID    *string
 	Data      []byte
 	CreatedAt time.Time
+}
+
+type JobDiagnosticSummary struct {
+	JobID             string
+	Ts                time.Time
+	DroppedEventCount int64
 }
 
 type JobLog struct {
@@ -147,6 +158,31 @@ type JobUserFacingLog struct {
 	// sha256 of the serialized event; dedupes Pub/Sub redelivery
 	PayloadHash []byte
 	CreatedAt   time.Time
+}
+
+type NodeDiagnostic struct {
+	// deterministic, so Pub/Sub redeliveries and repeated terminal merges upsert
+	ID         string
+	JobID      string
+	WorkflowID string
+	// NULL for job-level diagnostics
+	NodeID *string
+	Ts     time.Time
+	// job-complete.v1 marks a terminal row
+	Schema   string
+	Code     string
+	Category string
+	Severity string
+	// bytea so a U+0000 from feature data round-trips
+	Message                    []byte
+	EffectiveDisposition       *string
+	ActionType                 *string
+	FeatureID                  *string
+	Help                       *string
+	SourceSpanOffset           *int64
+	SourceSpanLength           *int64
+	AggregatedCount            *int64
+	AggregatedSampleFeatureIds []string
 }
 
 type NodeExecution struct {
@@ -219,6 +255,16 @@ type Trigger struct {
 	LastRefusedAt         *time.Time
 	LastRefusalCode       *string
 	LastRefusalRetryUntil *time.Time
+}
+
+type ViewRenderClaim struct {
+	JobID   string
+	FileID  string
+	ViewKey string
+	// random per render; only the holder releases the claim
+	Holder    string
+	StartedAt time.Time
+	ExpiresAt time.Time
 }
 
 type WorkerConfig struct {

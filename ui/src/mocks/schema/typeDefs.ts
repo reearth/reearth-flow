@@ -88,12 +88,17 @@ export const typeDefs = `
     assets(pagination: Pagination): AssetConnection!
     id: ID!
     members: [WorkspaceMember!]!
+    metadata: WorkspaceMetadata!
     name: String!
     personal: Boolean!
     projects(
       includeArchived: Boolean
       pagination: Pagination
     ): ProjectConnection!
+  }
+
+  type WorkspaceMetadata {
+    photoURL: String
   }
 
   type WorkspaceMember {
@@ -271,6 +276,7 @@ export const typeDefs = `
     failedNodes: [Diagnostic!]
     droppedEventCount: Int
     nodeDiagnostics(nodeId: String!): [Diagnostic!]
+    workflow: JSON
     variables: [Variable!]!
     triggerId: ID
     trigger: Trigger
@@ -843,6 +849,7 @@ export const typeDefs = `
     # Job queries
     jobs(workspaceId: ID!, pagination: PageBasedPagination!): JobConnection!
     job(id: ID!): Job
+    recentDebugRuns(projectId: ID!): [Job!]!
 
     # Node execution queries
 

@@ -9,7 +9,10 @@ export { default as usePagination } from "./usePagination";
 export { default as useProjectPagination } from "./useProjectPagination";
 export { default as useWorkflowFileUpload } from "./useWorkflowFileUpload";
 export { default as useWorkflowImport } from "./useWorkflowImport";
-export { default as useJobSubscriptionsSetup } from "./useJobSubscriptionsSetup";
+export {
+  default as useJobSubscriptionsSetup,
+  useJobStatusSync,
+} from "./useJobSubscriptionsSetup";
 export { default as useProjectSave } from "./useProjectSave";
 export { default as useDebouncedSearch } from "./useDebouncedSearch";
 export { useDebouncedCallback } from "./useDebouncedCallback";

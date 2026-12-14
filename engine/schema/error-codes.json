@@ -24,14 +24,14 @@
     "code": "citygml.attribute_not_placed",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "left out an attribute that could not be written as a CityGML 2.0 property",
-    "help": "Give the attribute a CityGML 2.0 property name of the feature's class as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value."
+    "message": "left out an attribute that could not be written as a property in the CityGML version written",
+    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate, core:terminationDate, core:validFrom and core:validTo, such as 2020-01-01T00:00:00, so a date alone is left out there."
   },
   {
     "code": "citygml.attribute_over_limit",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "left out values beyond the number the CityGML 2.0 schema allows",
+    "message": "left out values beyond the number the schema of the CityGML version written allows",
     "help": "The property allows fewer values than the attribute holds; most allow one. Keep only the values to write."
   },
   {
@@ -130,7 +130,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "wrote a nested city object as a top-level object because its parent's class has no property for it",
-    "help": "CityGML 2.0 nests each class only under certain parents, such as a window under a wall surface's bldg:opening, not under the building. Check the parent key and the owner's feature type."
+    "help": "Each CityGML version nests a class only under certain parents, such as a building part under a building, not under a wall surface. Check the parent key and the owner's feature type."
   },
   {
     "code": "citygml.parent_cycle",
@@ -185,8 +185,22 @@
     "code": "citygml.unknown_feature_type",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "wrote a feature as gen:GenericCityObject because its feature type names no CityGML class",
-    "help": "Give the feature type as a class's qualified name, such as bldg:Building or uro:UndergroundBuilding, or a CityGML 2.0 class name alone, such as Building. A name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
+    "message": "wrote a feature as the generic class because its feature type names no CityGML class",
+    "help": "The generic class is gen:GenericCityObject in CityGML 2.0 and gen:GenericOccupiedSpace in 3.0. Give the feature type as a class's qualified name, such as bldg:Building or tran:Road, or a class name alone from the CityGML version written, such as Building. In CityGML 2.0 a name found in several modules, such as WallSurface or Door, needs its prefix. An ADE class needs its ADE listed in adeSchemas."
+  },
+  {
+    "code": "citygml.v2_content_in_v3",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content",
+    "help": "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer."
+  },
+  {
+    "code": "citygml.v3_not_yet_written",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet",
+    "help": "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
   },
   {
     "code": "csv.no_data_rows",
@@ -194,6 +208,13 @@
     "defaultDisposition": "warn_drop",
     "message": "the file contained no data rows",
     "help": "Check the file path, and check the header row settings if the file does have data."
+  },
+  {
+    "code": "czml.areal_samples_dropped",
+    "category": "geometry",
+    "defaultDisposition": "warn_drop",
+    "message": "wrote an areal entity's first footprint and dropped its time samples",
+    "help": "A CZML polygon carries its own coordinates, so an entity drawn as a polygon cannot be moved by its position samples. A group whose features are areal is therefore written as one static footprint, taken from the first feature that could be placed. Group the features as points to animate them, or write one entity per feature."
   },
   {
     "code": "czml.empty_geometry",
@@ -231,11 +252,32 @@
     "help": "CZML Writer only converts CityGML geometry to polygons; route other geometry types to a different writer."
   },
   {
+    "code": "czml.parse_failed",
+    "category": "parse",
+    "defaultDisposition": "fatal",
+    "message": "could not parse the CZML file",
+    "help": "The file is not valid CZML: it must be a JSON array of packets whose first packet has id \"document\". Check that the file is CZML rather than GeoJSON or another JSON format, and that it is not truncated."
+  },
+  {
+    "code": "czml.style_not_applied",
+    "category": "config",
+    "defaultDisposition": "warn_drop",
+    "message": "polygonStyle was set but this batch is written straight from geometry, which it does not reach",
+    "help": "polygonStyle colours and extrudes the single polygon the writer derives for a time-dynamic entity or for a feature read back from CZML. A feature written straight from its geometry gets one packet per face instead, and those faces are not styled. Set timeField, or read the features back through the CZML Reader, to get a styled entity."
+  },
+  {
     "code": "czml.too_many_faces",
     "category": "geometry",
     "defaultDisposition": "warn_drop",
     "message": "skipped feature with more faces than the writer will emit",
     "help": "Each face becomes its own CZML entity, so a finely tessellated surface such as a terrain mesh produces an unusably large file. Simplify or split the geometry before the CZML Writer."
+  },
+  {
+    "code": "czml.unparsable_time",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "dropped position whose time value is neither a timestamp nor a number",
+    "help": "CZML writes times as ISO 8601 timestamps, or as numbers of seconds counted from an epoch. A timeField value that is neither cannot be written, and writing it unchanged produced a file no viewer could load. Correct the attribute, or point timeField at one that holds a time."
   },
   {
     "code": "czml.unplaceable_frame",
@@ -250,6 +292,13 @@
     "defaultDisposition": "warn_drop",
     "message": "skipped packet with a position this reader cannot interpret",
     "help": "Interval-scoped property arrays, `reference`/`references` positions and time-tagged `cartesian` positions are not read yet. Use a static `cartographicDegrees`, `cartographicRadians` or `cartesian` value."
+  },
+  {
+    "code": "czml.untimed_sample",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "dropped position with no time value from a grouped entity",
+    "help": "Features grouped by groupTimeseriesBy share one entity. When some of them carry a value in timeField, the entity's positions are written as time-tagged samples and a feature without one has no place on that timeline. When none of them do, the entity is static and holds a single position, so only the first can be written. Either way the rest are dropped. Give every feature in the group a time value, or group it separately."
   },
   {
     "code": "expr.attribute_operation_failed",
@@ -438,14 +487,21 @@
     "category": "geometry",
     "defaultDisposition": "warn_drop",
     "message": "skipped feature whose mesh code could not be computed",
-    "help": "Reprojecting the feature or intersecting it with the mesh failed. Check that the coordinate system is a valid EPSG code and that the geometry is valid."
+    "help": "Reprojecting to or from the mesh's coordinate system, or intersecting the feature with the mesh, failed. Check that the coordinate system is a valid EPSG code and that the geometry is valid."
+  },
+  {
+    "code": "mesh.invalid_code",
+    "category": "geometry",
+    "defaultDisposition": "warn_drop",
+    "message": "skipped feature whose mesh code could not be read",
+    "help": "The mesh code must have 4, 6, 8, 9, 10 or 11 digits, and may use '-', a space or '_' as separators. The 5th and 6th digits must be 0-7, and the quadrant digits of the 1/2, 1/4 and 1/8 meshes (the 9th digit onward) must be 1-4. A code stored as a number must be a non-negative whole number, and a code with leading zeros should be stored as text. A 10-digit code is read as a 1/4 mesh or a 1/10 mesh according to the ten-digit setting."
   },
   {
     "code": "mesh.mixed_frames",
     "category": "geometry",
     "defaultDisposition": "warn_drop",
-    "message": "skipped feature whose parts are in different coordinate systems",
-    "help": "One mesh code is assigned to a whole feature, so every part of it must share a coordinate system. Reproject the parts to a single system first."
+    "message": "skipped feature whose coordinate systems do not match",
+    "help": "Every part of a feature must share one coordinate system. In JP Standard Grid Accumulator, every feature in a group must also share the coordinate system of the group's first accepted feature. Reproject them to a single system first."
   },
   {
     "code": "mesh.no_crs",
@@ -466,7 +522,7 @@
     "category": "geometry",
     "defaultDisposition": "warn_drop",
     "message": "skipped feature that overlaps no mesh by a measurable amount",
-    "help": "Overlaps are rounded to two decimal places, so a feature whose overlap with every mesh is under 0.005 square metres (areas) or 0.005 metres (lengths) measures zero. Choose a representative point as the location for very small features."
+    "help": "Fix or remove a feature with no area, length or point inside any mesh, such as a zero-length line or a collapsed polygon. JP Mesh Code Extractor also rounds overlaps to two decimal places, so for a feature under 0.005 square metres (areas) or 0.005 metres (lengths) in every mesh, choose a representative point as the location."
   },
   {
     "code": "mesh.out_of_range",
@@ -479,15 +535,22 @@
     "code": "mesh.three_dimensional",
     "category": "geometry",
     "defaultDisposition": "warn_drop",
-    "message": "skipped 3D feature for largest overlap",
-    "help": "Largest overlap measures a flat footprint. Flatten the feature first, with Footprint Replacer for surfaces or Two Dimension Forcer, or choose a representative point as the location."
+    "message": "skipped 3D feature that must be flattened first",
+    "help": "Flatten the feature first, with Footprint Replacer for surfaces or Two Dimension Forcer, since meshes are matched against a flat footprint. In JP Mesh Code Extractor, choosing a representative point as the location also works."
+  },
+  {
+    "code": "mesh.too_many_cells",
+    "category": "geometry",
+    "defaultDisposition": "warn_drop",
+    "message": "skipped feature whose extent covers too many mesh cells",
+    "help": "The feature's extent at the chosen mesh level implies more cells than a run can hold. Choose a coarser mesh level, or split the feature so each part covers a smaller area. The whole of Japan fits at the 1 km mesh; finer levels need a smaller extent."
   },
   {
     "code": "mesh.unsupported_geometry",
     "category": "geometry",
     "defaultDisposition": "warn_drop",
     "message": "skipped feature with no usable geometry",
-    "help": "The feature has no geometry, or a geometry with no position to read, such as a point cloud or an unevaluated boolean solid. Largest overlap also needs a feature that is wholly 2D or wholly 3D, so a collection mixing 2D and 3D parts is skipped: flatten it with Footprint Replacer first, or choose a representative point as the location."
+    "help": "The feature has no geometry, or a geometry with no position to read, such as a point cloud or an unevaluated boolean solid. In JP Mesh Code Extractor, largest overlap also needs a feature that is wholly 2D or wholly 3D, so a collection mixing 2D and 3D parts is skipped: flatten it with Footprint Replacer first, or choose a representative point as the location."
   },
   {
     "code": "mvt.geometry_skipped",
@@ -514,8 +577,8 @@
     "code": "plateau.application_schema_unavailable",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "could not read or compile the XSDs the city GML names; checked the objectlist without them",
-    "help": "Without the XSDs, a nested city object the objectlist does not define is not reported. Check that the xsi:schemaLocation of the city GML points to schemas that can be read, such as the schemas folder of the package."
+    "message": "could not read or compile the XSDs the city GML names; checked the objectlist and the xlink targets without them",
+    "help": "Without the XSDs, a nested city object the objectlist does not define is not reported, and for CityGML 3.0 the type of an xlink target is not checked. Check that the xsi:schemaLocation of the city GML points to schemas that can be read, such as the schemas folder of the package."
   },
   {
     "code": "plateau.objectlist_prefix_unknown",
@@ -523,6 +586,13 @@
     "defaultDisposition": "warn_drop",
     "message": "objectlist rows use a prefix with no namespace URI, so no element matches them",
     "help": "The prefix is not one of the CityGML or i-UR prefixes of the PLATEAU generation the workflow checks. Check the prefix in the objectlist, or use the workflow for the generation the objectlist is written for."
+  },
+  {
+    "code": "plateau.xlink_target_unresolved",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "the XSDs give no target type of an association an xlink uses; did not check the type of its targets",
+    "help": "The type of the property holding the xlink:href has no element content, and the association is not one whose target the check knows. Check that the property is one of the CityGML 3.0 or i-UR application schema."
   },
   {
     "code": "raster.image_save_failed",

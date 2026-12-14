@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { EditorProvider } from "@flow/features/Editor/editorContext";
 import type { EditorContextType } from "@flow/features/Editor/editorContext";
+import type * as PermissionsModule from "@flow/lib/permissions";
+import { Role } from "@flow/types";
 import type { Node } from "@flow/types";
 
 import DebugActionBar from "./index";
@@ -13,16 +15,33 @@ const state = {
   nodes: [] as Node[],
 };
 
+vi.mock("@flow/lib/permissions", async (importOriginal) => {
+  const actual = await importOriginal<typeof PermissionsModule>();
+  return {
+    ...actual,
+    usePermissions: () => actual.permissionsFor(Role.Writer),
+  };
+});
+
 vi.mock("@flow/stores", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useCurrentProject: () => [{ id: "p1" }, vi.fn()],
 }));
 
 vi.mock("@flow/lib/indexedDB", () => ({
-  useIndexedDB: () => ({
-    value: { jobs: state.jobs },
-    updateValue: vi.fn(),
+  useDebugRunJob: (projectId?: string) => ({
+    debugJob: state.jobs.find((job) => job.projectId === projectId),
+    loaded: true,
+    updateDebugJob: vi.fn(),
   }),
+  useDebugRuns: (projectId?: string) => {
+    const own = state.jobs.find((job) => job.projectId === projectId);
+    return { ownRun: own, otherRuns: [], activeJobId: own?.jobId };
+  },
+}));
+
+vi.mock("@flow/lib/gql", () => ({
+  useUser: () => ({ useGetMe: () => ({ me: undefined }) }),
 }));
 
 vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
@@ -31,6 +50,7 @@ vi.mock("@flow/lib/gql/subscriptions/useSubscription", () => ({
 
 vi.mock("@flow/lib/gql/job", () => ({
   useJob: () => ({
+    useGetRecentDebugRuns: () => ({ recentDebugRuns: [], refetch: vi.fn() }),
     useGetJob: () => ({ job: undefined, refetch: vi.fn() }),
   }),
 }));

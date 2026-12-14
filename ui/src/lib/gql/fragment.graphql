@@ -25,6 +25,9 @@ fragment Workspace on Workspace {
   name
   alias
   personal
+  metadata {
+    photoURL
+  }
   members {
     userId
     role

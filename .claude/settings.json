@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(cargo make check)",
+      "Bash(cargo make clippy)",
+      "Bash(cargo make format -- --check)",
+      "Bash(cargo make format-taplo -- --check)",
+      "Bash(cargo make check-action-tracing)",
+      "Bash(cargo make check-schema)",
+      "Bash(cargo make schema-base)",
+      "Bash(cargo make schema-translated)",
+      "Bash(cargo make test-rs *)",
+      "Bash(cargo make test-qc *)",
+      "Bash(yarn lint)",
+      "Bash(yarn type)",
+      "Bash(yarn format:check)",
+      "Bash(yarn test *)",
+      "Bash(go vet *)",
+      "Bash(go test *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh run view *)"
+    ],
+    "deny": [
+      "Edit(/engine/schema/actions*.json)",
+      "Edit(/engine/schema/*_event.json)",
+      "Edit(/engine/schema/error-codes.json)",
+      "Edit(/engine/schema/feature-intermediate.schema.json)",
+      "Edit(/engine/schema/workflow.json)",
+      "Edit(/engine/docs/mdbook/src/action.md)",
+      "Edit(/engine/runtime/examples/fixture/workflow/data-convert/plateau4/*.yml)",
+      "Edit(/engine/runtime/examples/fixture/workflow/quality-check/plateau4/*.yml)",
+      "Edit(/engine/runtime/examples/fixture/workflow/solar-radiation/solar-radiation.yml)",
+      "Edit(/engine/runtime/geometry/grids/NOTICE.md)",
+      "Edit(/server/api/internal/adapter/gql/generated.go)",
+      "Edit(/server/api/internal/adapter/gql/gqlmodel/models_gen.go)",
+      "Edit(/server/api/internal/adapter/gql/gqldataloader/*_gen.go)",
+      "Edit(/server/api/internal/infrastructure/postgres/gen/**)",
+      "Edit(/server/api/internal/app/docs/**)",
+      "Edit(/server/db/migrations/atlas.sum)",
+      "Edit(/server/db/ws-migrations/atlas.sum)",
+      "Edit(/ui/src/lib/gql/__gen__/**)",
+      "Edit(/ui/src/routeTree.gen.ts)"
+    ]
+  }
+}

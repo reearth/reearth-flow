@@ -16,6 +16,10 @@ type Job interface {
 	FindByID(context.Context, id.JobID) (*job.Job, error)
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *interfaces.PaginationParam, *string) ([]*job.Job, *interfaces.PageBasedInfo, error)
 	FindByProject(context.Context, id.ProjectID) ([]*job.Job, error)
+	// FindRecentDebugByProject returns each user's latest debug run on the
+	// project, newest first and at most limit. Runs with no recorded user count
+	// as one user's. Preview-schema probes are not runs.
+	FindRecentDebugByProject(ctx context.Context, pid id.ProjectID, limit int) ([]*job.Job, error)
 	// CountRunningByWorkspace counts the workspace's pending and running debug
 	// runs started at or after since. Deployment and trigger runs and
 	// preview-schema probes are not counted: the plan caps debug runs at a
@@ -38,6 +42,12 @@ type Job interface {
 	// Save saves a job, and returns interfaces.ErrScheduledRunInProgress when
 	// another job already has its scheduled run.
 	Save(context.Context, *job.Job) error
+	// SaveIfNotTerminal saves atomically unless the stored job is terminal, and reports whether it saved.
+	SaveIfNotTerminal(context.Context, *job.Job) (bool, error)
+	// ClaimNotification takes the job's webhook delivery until until, unless it was sent or a claim is live at now.
+	ClaimNotification(ctx context.Context, jid id.JobID, now, until time.Time) (bool, error)
+	// MarkNotified records the webhook as sent at at, touching nothing else.
+	MarkNotified(ctx context.Context, jid id.JobID, at time.Time) error
 	Remove(context.Context, id.JobID) error
 }
 

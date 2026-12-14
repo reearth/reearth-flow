@@ -18,6 +18,8 @@ type Job implements Node {
   droppedEventCount: Int
   "Diagnostics for one node. Pass an empty nodeId for the job-level bucket."
   nodeDiagnostics(nodeId: String!): [Diagnostic!]
+  "The engine workflow the job ran. Null for jobs from before it was recorded and when its file no longer exists."
+  workflow: JSON
   "The trigger that started the job."
   triggerId: ID
   trigger: Trigger
@@ -92,6 +94,8 @@ extend type Query {
     pagination: PageBasedPagination!
   ): JobConnection!
   job(id: ID!): Job
+  "Each user's latest debug run on the project, however old, newest first and at most 10."
+  recentDebugRuns(projectId: ID!): [Job!]!
 }
 
 extend type Mutation {

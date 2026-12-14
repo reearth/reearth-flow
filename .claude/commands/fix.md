@@ -46,7 +46,7 @@ Help diagnose and fix the current issue systematically.
 - Check thread safety and ownership issues
 
 **Server (Go)**:
-- Review MongoDB queries and indexes
+- Review Postgres queries (sqlc) and indexes (`server/db/schema.hcl`)
 - Check GraphQL resolver logic
 - Verify authentication/authorization
 - Look for N+1 query patterns
@@ -63,4 +63,4 @@ Help diagnose and fix the current issue systematically.
 - If the issue spans components, identify the integration point
 - Check data flow: UI → Server → Engine
 - Verify environment variables are set correctly
-- Review service startup order (MongoDB → API → WebSocket → UI)
+- Review service startup order (Postgres and MongoDB (accounts) → API → WebSocket → UI)

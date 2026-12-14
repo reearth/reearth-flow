@@ -282,7 +282,7 @@ impl Processor for AttributeAggregator {
     }
 
     fn num_threads(&self) -> usize {
-        2
+        1
     }
 
     fn process(

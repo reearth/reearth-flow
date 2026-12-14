@@ -15,8 +15,8 @@ Re:Earth Flow is a monorepo containing a comprehensive geospatial workflow platf
 - **UI** creates workflow definitions using visual editor (ReactFlow)
 - **Yjs** (UI) syncs changes in real-time across collaborative clients
 - **WebSocket Server** (Server/Go) manages Y-WebSocket protocol
-- **GraphQL mutations** (UI → Server) persist workflow state to MongoDB
-- **Server** stores workflow definitions in database
+- **WebSocket Server** persists document updates and snapshots to Cloud Storage
+- **Server** stores workflow definitions in Postgres
 
 ### 2. Workflow Execution
 
@@ -30,7 +30,7 @@ Re:Earth Flow is a monorepo containing a comprehensive geospatial workflow platf
 
 - **Engine** publishes logs and status to Google Pub/Sub
 - **Subscriber Service** (Server) consumes Pub/Sub events
-- **Subscriber** writes logs to MongoDB and Redis
+- **Subscriber** writes logs and events to Redis (or Postgres), and durable diagnostics to Postgres when configured
 - **Server** streams updates via GraphQL subscriptions
 - **UI** displays real-time job progress and logs
 
@@ -44,7 +44,7 @@ Re:Earth Flow is a monorepo containing a comprehensive geospatial workflow platf
 ## Service Dependencies
 
 ```
-MongoDB (required by Server API and Subscriber)
+Postgres + MongoDB (accounts), required by Server API
   ↓
 Server API (provides authentication for WebSocket)
   ↓
@@ -57,7 +57,7 @@ Engine (standalone, coordinated by Server via GCP Batch)
 
 **Critical Startup Order:**
 
-1. **MongoDB** - Database must be running first
+1. **Databases** - Postgres and MongoDB must be running first
 2. **Server API** - Provides authentication service
 3. **WebSocket Server** - Depends on API for auth
 4. **UI** - Connects to both API and WebSocket

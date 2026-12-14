@@ -1,8 +1,14 @@
-import { DownloadIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, DownloadIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { IconButton } from "@flow/components";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  IconButton,
+} from "@flow/components";
 import { LogsTable } from "@flow/components/LogsTable";
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
@@ -13,6 +19,7 @@ import { formatTimestamp } from "@flow/utils";
 import { parseJSONL } from "@flow/utils/jsonl";
 
 import { downloadLogs } from "./downloadLogs";
+import type { LogCsvHeaders } from "./downloadLogs";
 
 type LogsConsoleProps = {
   jobId: string;
@@ -21,27 +28,34 @@ type LogsConsoleProps = {
 
 const LogsConsole: React.FC<LogsConsoleProps> = ({ jobId, leadingActions }) => {
   const t = useT();
+  const headers: LogCsvHeaders = {
+    timestamp: t("Timestamp"),
+    nodeId: t("Action Id"),
+    nodeName: t("Action Name"),
+    level: t("Status"),
+    message: t("Message"),
+  };
   const columns: AppColumnDef<UserFacingLog>[] = [
     {
       accessorKey: "timestamp",
-      header: t("Timestamp"),
+      header: headers.timestamp,
       cell: ({ getValue }) => formatTimestamp(getValue<string>()),
     },
     {
       accessorKey: "nodeId",
-      header: t("Action Id"),
+      header: headers.nodeId,
     },
     {
       accessorKey: "nodeName",
-      header: t("Action Name"),
+      header: headers.nodeName,
     },
     {
       accessorKey: "level",
-      header: t("Status"),
+      header: headers.level,
     },
     {
       accessorKey: "message",
-      header: t("Message"),
+      header: headers.message,
     },
   ];
 
@@ -71,6 +85,7 @@ const LogsConsole: React.FC<LogsConsoleProps> = ({ jobId, leadingActions }) => {
 
   const urlLogs = fetchedLogs?.jobId === jobId ? fetchedLogs.logs : null;
   const hasFetched = urlLogs !== null;
+  const canDownload = !!urlLogs?.length;
 
   const isFetchingLogsUrl = !!logsUrl && !hasFetched && failedJobId !== jobId;
 
@@ -134,15 +149,51 @@ const LogsConsole: React.FC<LogsConsoleProps> = ({ jobId, leadingActions }) => {
       leadingActions={
         <>
           {leadingActions}
-          <IconButton
-            size="icon"
-            variant="outline"
-            tooltipText={t("Download Logs")}
-            aria-label={t("Download Logs")}
-            disabled={!urlLogs?.length}
-            onClick={() => urlLogs && downloadLogs(jobId, urlLogs)}
-            icon={<DownloadIcon />}
-          />
+          <div className="flex">
+            <IconButton
+              className="rounded-r-none"
+              size="icon"
+              variant="outline"
+              tooltipText={t("Download Logs")}
+              aria-label={t("Download Logs")}
+              disabled={!canDownload}
+              onClick={() =>
+                urlLogs &&
+                downloadLogs(jobId, urlLogs, { format: "csv", headers })
+              }
+              icon={<DownloadIcon />}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={!canDownload}
+                render={
+                  <IconButton
+                    className="w-5 rounded-l-none border-l-0"
+                    size="icon"
+                    variant="outline"
+                    aria-label={t("Download Format")}
+                    disabled={!canDownload}
+                    icon={<CaretDownIcon size={10} />}
+                  />
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() =>
+                    urlLogs &&
+                    downloadLogs(jobId, urlLogs, { format: "csv", headers })
+                  }>
+                  {t("Download as CSV")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    urlLogs && downloadLogs(jobId, urlLogs, { format: "json" })
+                  }>
+                  {t("Download as JSON")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </>
       }
       selectColumns

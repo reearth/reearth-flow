@@ -76,7 +76,7 @@ fn default_raster3d_size() -> RasterSize {
 pub struct ConvRaster3dEntry {
     /// Path to 3D Tiles directory, relative to flow_extracted/truth_extracted.
     pub path: String,
-    /// Path to rendered-depth-PNG output directory, relative to flow_extracted/truth.
+    /// Path to rendered-PNG output directory, relative to flow_extracted/truth.
     pub truth_path: String,
     pub generate_truth: bool,
     #[serde(default = "default_raster3d_size")]
@@ -107,4 +107,32 @@ pub struct Convs {
     pub cesium_statistics: HashMap<String, ConvCesiumStatisticsEntry>,
     #[serde(default)]
     pub raster3d: HashMap<String, ConvRaster3dEntry>,
+    #[serde(default)]
+    pub raster3d_texture: HashMap<String, ConvRaster3dEntry>,
+}
+
+/// What a 3D raster renders: depth, or unlit textured color.
+#[derive(Debug, Clone, Copy)]
+pub enum Raster3dKind {
+    Depth,
+    Texture,
+}
+
+impl Raster3dKind {
+    pub const ALL: [Self; 2] = [Self::Depth, Self::Texture];
+
+    /// The profile section name, under both `convs` and `tests`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Depth => "raster3d",
+            Self::Texture => "raster3d_texture",
+        }
+    }
+
+    pub fn entries(self, convs: &Convs) -> &HashMap<String, ConvRaster3dEntry> {
+        match self {
+            Self::Depth => &convs.raster3d,
+            Self::Texture => &convs.raster3d_texture,
+        }
+    }
 }

@@ -57,18 +57,20 @@ func (p IssueUploadAssetParam) GetOrGuessContentType() string {
 	return mime.TypeByExtension(path.Ext(p.Filename))
 }
 
+// ReadAsset, ReadWorkflow, ReadMetadata and ReadArtifact return the content and
+// its size in bytes, or -1 if the size is unknown.
 type File interface {
-	ReadAsset(context.Context, string) (io.ReadCloser, error)
+	ReadAsset(context.Context, string) (io.ReadCloser, int64, error)
 	ReadActions(context.Context, string) (io.ReadCloser, error)
 	UploadAsset(context.Context, *file.File) (*url.URL, int64, error)
 	DeleteAsset(context.Context, *url.URL) error
-	ReadWorkflow(context.Context, string) (io.ReadCloser, error)
+	ReadWorkflow(context.Context, string) (io.ReadCloser, int64, error)
 	UploadWorkflow(context.Context, *file.File) (*url.URL, error)
 	RemoveWorkflow(context.Context, *url.URL) error
-	ReadMetadata(context.Context, string) (io.ReadCloser, error)
+	ReadMetadata(context.Context, string) (io.ReadCloser, int64, error)
 	UploadMetadata(context.Context, string, []string) (*url.URL, error)
 	RemoveMetadata(context.Context, *url.URL) error
-	ReadArtifact(context.Context, string) (io.ReadCloser, error)
+	ReadArtifact(context.Context, string) (io.ReadCloser, int64, error)
 	ListJobArtifacts(context.Context, string) ([]string, error)
 	GetJobLogURL(string) string
 	CheckJobLogExists(context.Context, string) (bool, error)

@@ -229,14 +229,14 @@ func TestReadsRefuseANameThatLeavesTheirPrefix(t *testing.T) {
 	f := &fileRepo{bucketName: "flow-bucket"}
 	ctx := context.Background()
 
-	for name, read := range map[string]func(context.Context, string) (io.ReadCloser, error){
+	for name, read := range map[string]func(context.Context, string) (io.ReadCloser, int64, error){
 		"artifact": f.ReadArtifact,
 		"asset":    f.ReadAsset,
 		"workflow": f.ReadWorkflow,
 		"metadata": f.ReadMetadata,
 	} {
 		for _, p := range []string{"../workflows/x.yml", "a/../../workflows/x.yml", ".."} {
-			_, err := read(ctx, p)
+			_, _, err := read(ctx, p)
 			assert.ErrorIs(t, err, rerror.ErrNotFound, "%s read of %q", name, p)
 		}
 	}

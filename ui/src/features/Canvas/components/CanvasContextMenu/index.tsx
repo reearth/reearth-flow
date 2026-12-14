@@ -21,7 +21,8 @@ import {
   useIsReadOnly,
 } from "@flow/features/Editor/editorContext";
 import { useT } from "@flow/lib/i18n";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob, useIndexedDB } from "@flow/lib/indexedDB";
+import { usePermissions } from "@flow/lib/permissions";
 import { useCurrentProject } from "@flow/stores";
 import type { Node, NodeChange } from "@flow/types";
 
@@ -79,14 +80,9 @@ const CanvasContextMenu: React.FC<Props> = ({
   const [currentProject] = useCurrentProject();
   const disabled = useIsReadOnly();
   const { canDebugRunFromNode } = useEditorContext();
+  const { runDebug } = usePermissions();
 
-  const { value: debugRunState } = useIndexedDB("debugRun");
-
-  const debugRunJob = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
-  );
+  const { debugJob: debugRunJob } = useDebugRunJob(currentProject?.id);
 
   const freshData = useMemo(() => {
     if (!data) return undefined;
@@ -175,6 +171,7 @@ const CanvasContextMenu: React.FC<Props> = ({
                   onDebugRunStartFromSelectedNode?.(node, nodes),
                 ),
                 disabled:
+                  !runDebug ||
                   !debugRunJob ||
                   debugRunJob.status !== "completed" ||
                   (nodes?.length ?? 0) > 1 ||
@@ -207,6 +204,7 @@ const CanvasContextMenu: React.FC<Props> = ({
                   onDebugRunStartToSelectedNode?.(node, nodes),
                 ),
                 disabled:
+                  !runDebug ||
                   (nodes?.length ?? 0) > 1 ||
                   !node ||
                   node.type === "batch" ||
@@ -376,6 +374,7 @@ const CanvasContextMenu: React.FC<Props> = ({
     return items;
   }, [
     t,
+    runDebug,
     node,
     nodes,
     clipboardHasReadersOrWriters,

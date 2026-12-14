@@ -20,7 +20,7 @@ homepage = "https://github.com/reearth/reearth-flow"
 license = "Apache-2.0"
 repository = "https://github.com/reearth/reearth-flow"
 rust-version = "1.99.1" # Remember to update clippy.toml as well
-version = "0.0.677"
+version = "0.0.707"
 
 [profile.dev]
 opt-level = 0
@@ -146,6 +146,8 @@ json-subscriber = "0.3.1"
 jsonpath_lib = "0.3.0"
 kiddo = "6.3.0"
 ktx2-rw = "0.2.4"
+las = { version = "0.11.2", features = ["laz"] }
+libc = "0.2.191"
 nalgebra = "0.35.0"
 num-traits = "0.2.19"
 num_cpus = "1.17.0"
@@ -181,8 +183,8 @@ parking_lot = "0.13.0"
 percent-encoding = "2.3.2"
 petgraph = "0.8.3"
 pretty_assertions = "1.4.1"
-proj = { version = "0.31.0" }
-proj-sys = { version = "0.27.0", features = ["tiff"] }
+proj = { version = "0.32.0" }
+proj-sys = { version = "0.28.0", features = ["tiff"] }
 prost = "0.13.5"
 quick-xml = { version = "0.37.5", features = ["serialize"] }
 rayon = "1.11.0"
@@ -268,6 +270,5 @@ uuid = { version = "1.21.0", features = [
 wait-timeout = "0.2"
 walkdir = "2.5.0"
 wkt = "0.14.0"
-yaml-include = "0.8.1"
 zip = "9.0.5"
 zstd = "0.14.3"

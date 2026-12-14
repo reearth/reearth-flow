@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
@@ -14,6 +14,7 @@ import { connectionParams } from "./connectionParams";
 import { initializeProjectDoc } from "./initializeProjectDoc";
 import { reconnectOnProjectLockChange } from "./projectLock";
 import type { YWorkflow } from "./types";
+import { manageReconnect, type WsConnectionStatus } from "./wsReconnect";
 
 export default ({
   workflowId,
@@ -27,12 +28,17 @@ export default ({
   shareToken?: string;
 }) => {
   const { getAccessToken } = useAuth();
+  const getAccessTokenRef = useRef(getAccessToken);
+  getAccessTokenRef.current = getAccessToken;
 
   const [undoManager, setUndoManager] = useState<Y.UndoManager | null>(null);
 
   const [yDocState, setYDocState] = useState<Y.Doc | null>(null);
   const [isSynced, setIsSynced] = useState(false);
   const [yAwareness, setYAwareness] = useState<Awareness | null>(null);
+  const [connectionStatus, setConnectionStatus] =
+    useState<WsConnectionStatus>("connecting");
+  const retryConnectionRef = useRef<() => void>(() => {});
   const { useGetMe } = useUser();
   const { me } = useGetMe();
 
@@ -41,20 +47,33 @@ export default ({
     const { websocket } = config();
     let yWebSocketProvider: WebsocketProvider | null = null;
     let stopLockReconnect: (() => void) | undefined;
+    let stopReconnect: (() => void) | undefined;
+    let cancelled = false;
 
     if (workflowId && websocket && projectId) {
       (async () => {
-        const params = await connectionParams({
-          isProtected,
-          shareToken,
-          getAccessToken,
-        });
+        const getParams = () =>
+          connectionParams({
+            isProtected,
+            shareToken,
+            getAccessToken: () => getAccessTokenRef.current(),
+          });
+        const params = await getParams().catch(() => ({}));
+        if (cancelled) return;
 
         const roomName = `${projectId}:${workflowId}`;
 
         yWebSocketProvider = new WebsocketProvider(websocket, roomName, yDoc, {
           params,
         });
+
+        const reconnect = manageReconnect({
+          provider: yWebSocketProvider,
+          getParams,
+          onStatus: setConnectionStatus,
+        });
+        stopReconnect = reconnect.stop;
+        retryConnectionRef.current = reconnect.retry;
 
         if (
           yWebSocketProvider.awareness &&
@@ -82,7 +101,8 @@ export default ({
         const docMetadata: YDocMetadataMap =
           yDoc.getMap<YDocMetadataValue>("metadata");
 
-        yWebSocketProvider.on("sync", () => {
+        yWebSocketProvider.on("sync", (synced: boolean) => {
+          if (!synced) return;
           initializeProjectDoc(yDoc);
           setIsSynced(true); // Mark as synced
         });
@@ -130,6 +150,10 @@ export default ({
     });
 
     return () => {
+      cancelled = true;
+      stopReconnect?.();
+      retryConnectionRef.current = () => {};
+      setConnectionStatus("connecting");
       stopLockReconnect?.();
       setIsSynced(false);
       // Clear awareness state before destroying
@@ -139,7 +163,9 @@ export default ({
       yWebSocketProvider?.destroy();
       setYAwareness(null);
     };
-  }, [projectId, workflowId, isProtected, shareToken, me, getAccessToken]);
+  }, [projectId, workflowId, isProtected, shareToken, me]);
+
+  const retryConnection = useCallback(() => retryConnectionRef.current(), []);
 
   const currentUserClientId = yDocState?.clientID;
 
@@ -209,5 +235,7 @@ export default ({
     undoTrackerActionWrapper,
     yDocState,
     yAwareness,
+    connectionStatus,
+    retryConnection,
   };
 };

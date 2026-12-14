@@ -58,23 +58,33 @@ func (e *UsageLimitError) Error() string { return e.Err.Error() }
 
 func (e *UsageLimitError) Unwrap() error { return e.Err }
 
+const RecentDebugRunLimit = 10
+
 type Job interface {
 	Cancel(context.Context, id.JobID) (*job.Job, error)
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
 	FindByID(context.Context, id.JobID) (*job.Job, error)
 	FindByWorkspace(context.Context, accountsid.WorkspaceID, *PaginationParam, *string) ([]*job.Job, *PageBasedInfo, error)
+	// FindRecentDebugRuns returns each user's latest debug run on the project,
+	// however old, newest first and at most RecentDebugRunLimit.
+	FindRecentDebugRuns(context.Context, id.ProjectID) ([]*job.Job, error)
+	// FindWorkflow returns the engine workflow the job ran. It is nil when the
+	// job has none recorded or the file no longer exists.
+	FindWorkflow(context.Context, id.JobID) (map[string]any, error)
 	GetStatus(context.Context, id.JobID) (job.Status, error)
 	// Refresh brings a job's stored status up to date with the worker, as the
 	// monitoring loop would, and returns the job as stored afterwards. It is
 	// for jobs no monitoring loop is watching, such as ones left behind by a
 	// server restart.
 	Refresh(context.Context, *job.Job) (*job.Job, error)
+	// Reconcile syncs a job with Batch and its completion event; side effects run once across instances.
+	Reconcile(context.Context, id.JobID) (*job.Job, error)
 	// RunCloudRunWorker runs j on the Cloud Run worker in the background.
 	// notStarted, when set, is called if the worker is known not to have
 	// started the run.
 	RunCloudRunWorker(j *job.Job, p gateway.RunJobParam, notStarted func())
 	PreviewSchemaCloudRunWorker(j *job.Job, p gateway.ProbeSchemaParam)
-	StartMonitoring(context.Context, *job.Job, *string) error
+	StartMonitoring(context.Context, *job.Job) error
 	Subscribe(context.Context, id.JobID) (chan job.Status, error)
 	Unsubscribe(id.JobID, chan job.Status)
 }

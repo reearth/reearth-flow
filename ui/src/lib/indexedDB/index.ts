@@ -1,83 +1,84 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { AppState, InitialStateKeys } from "@flow/stores";
-import { openDatabase, STORE_NAME } from "@flow/stores";
+import type {
+  AppState,
+  DebugRunsState,
+  InitialStateKeys,
+  JobState,
+  StoreKey,
+  StoreValue,
+} from "@flow/stores";
+import {
+  debugRunsKey,
+  readStoredValue,
+  subscribeToStoredValue,
+  updateStoredValue,
+} from "@flow/stores";
 
-// Simple type for subscribers
-type Subscriber<T> = (value: T) => void;
-type Subscription = {
-  unsubscribe: () => void;
+import {
+  activeRun,
+  openRun,
+  setOwnRun,
+  showRun,
+  updateActiveRun,
+  updateRunById,
+} from "./debugRuns";
+
+type Loaded<K extends StoreKey> = {
+  key: K | undefined;
+  value: StoreValue<K> | undefined;
+  loaded: boolean;
+  error: Error | null;
 };
 
-// Global subscribers object
-const subscribers: Record<string, Subscriber<any>[]> = {};
-
-// Simple update queues for each key
-const updateQueues: Record<string, Promise<any>> = {};
-
-// Publish changes to subscribers
-export function publishChange<T>(key: string | number, value: T): void {
-  const id = `${STORE_NAME}-${key}`;
-  if (subscribers[id]) {
-    subscribers[id].forEach((callback) => callback(value));
-  }
-}
-
-// Subscribe to changes
-export function subscribeToChanges<T>(
-  key: string | number,
-  callback: Subscriber<T>,
-): Subscription {
-  const id = `${STORE_NAME}-${key}`;
-  if (!subscribers[id]) {
-    subscribers[id] = [];
-  }
-  subscribers[id].push(callback);
-
-  return {
-    unsubscribe: () => {
-      subscribers[id] = subscribers[id].filter((cb) => cb !== callback);
-    },
-  };
-}
-
-// Get from DB with standard pattern
-async function getFromDB<T extends InitialStateKeys>(
-  key: T,
-): Promise<AppState[T]> {
-  const db = await openDatabase();
-  const transaction = db.transaction(STORE_NAME, "readonly");
-  const store = transaction.objectStore(STORE_NAME);
-  return new Promise((resolve, reject) => {
-    const request = store.get(key);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+// Follows one record, including writes made to it in other tabs.
+function useStoredValue<K extends StoreKey>(key: K | undefined) {
+  const [state, setState] = useState<Loaded<K>>({
+    key,
+    value: undefined,
+    loaded: false,
+    error: null,
   });
-}
 
-// Update in DB with standard pattern
-async function updateInDB<T>(key: string | number, value: T): Promise<void> {
-  const db = await openDatabase();
-  const transaction = db.transaction(STORE_NAME, "readwrite");
-  const store = transaction.objectStore(STORE_NAME);
+  useEffect(() => {
+    if (!key) return;
+    let active = true;
 
-  return new Promise<void>((resolve, reject) => {
-    const request = store.put(value, key);
+    const unsubscribe = subscribeToStoredValue(key, (value) => {
+      if (active) setState({ key, value, loaded: true, error: null });
+    });
 
-    request.onsuccess = () => {
-      publishChange(key, value);
-      resolve();
+    readStoredValue(key)
+      .then((value) => {
+        if (active) setState({ key, value, loaded: true, error: null });
+      })
+      .catch((err) => {
+        if (active) {
+          setState({
+            key,
+            value: undefined,
+            loaded: true,
+            error: err instanceof Error ? err : new Error(String(err)),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
     };
+  }, [key]);
 
-    request.onerror = () => reject(request.error);
-  });
+  // A record loaded for the previous key never shows under the current one.
+  return state.key === key
+    ? state
+    : { key, value: undefined, loaded: false, error: null };
 }
 
-// The main hook
 export function useIndexedDB<T extends InitialStateKeys>(
   key: T,
 ): {
-  value: Partial<AppState[T]> | null;
+  value: AppState[T] | null;
   loading: boolean;
   error: Error | null;
   updateValue: (
@@ -85,104 +86,90 @@ export function useIndexedDB<T extends InitialStateKeys>(
       Partial<AppState[T]> | ((prevState: AppState[T]) => AppState[T]),
   ) => Promise<void>;
 } {
-  const [value, setValue] = useState<Partial<AppState[T]> | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<Error | null>(null);
+  const { value, loaded, error } = useStoredValue<T>(key);
 
-  // Initial data fetch
-  useEffect(() => {
-    let isMounted = true;
+  const updateValue = useCallback(
+    async (
+      newValueOrUpdater:
+        Partial<AppState[T]> | ((prevState: AppState[T]) => AppState[T]),
+    ) => {
+      await updateStoredValue<InitialStateKeys>(key, (prev) => {
+        const current = (prev ?? {}) as AppState[T];
+        return typeof newValueOrUpdater === "function"
+          ? newValueOrUpdater(current)
+          : { ...current, ...newValueOrUpdater };
+      });
+    },
+    [key],
+  );
 
-    const fetchData = async (): Promise<void> => {
-      try {
-        const data = await getFromDB(key);
-        if (isMounted) {
-          setValue(data);
-          setLoading(false);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError(err instanceof Error ? err : new Error(String(err)));
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchData();
-
-    // Set up listener for database changes
-    const subscription = subscribeToChanges<Partial<AppState[T]>>(
-      key,
-      (newValue) => {
-        if (isMounted) {
-          setValue(newValue);
-        }
-      },
-    );
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
-  }, [key]);
-
-  // Function to update value with queuing
-  const updateValue = async (
-    newValueOrUpdater:
-      Partial<AppState[T]> | ((prevState: AppState[T]) => AppState[T]),
-  ): Promise<void> => {
-    // Queue per store key so concurrent writes to the same key are serialized.
-    const queueKey = `${STORE_NAME}-${key}`;
-    if (!updateQueues[queueKey]) {
-      updateQueues[queueKey] = Promise.resolve();
-    }
-
-    // Create a new promise that will execute after the current queue
-    const updatePromise = updateQueues[queueKey].then(async () => {
-      try {
-        // Get the current value from DB
-        const currentValue = await getFromDB(key);
-
-        // Determine the final value to store
-        let finalValue: AppState[T];
-
-        // Use type predicate to help TypeScript distinguish function from object
-        const isUpdaterFunction = (
-          val: Partial<AppState[T]> | ((prevState: AppState[T]) => AppState[T]),
-        ): val is (prevState: AppState[T]) => AppState[T] => {
-          return typeof val === "function";
-        };
-
-        // Check if the updater is a function using the type predicate
-        if (isUpdaterFunction(newValueOrUpdater)) {
-          // Call the updater function with the current value
-          finalValue = newValueOrUpdater(currentValue);
-        } else {
-          // If it's a direct value, merge with current value
-          finalValue = {
-            ...currentValue,
-            ...newValueOrUpdater,
-          } as AppState[T];
-        }
-
-        // Update the database with the final value
-        await updateInDB(key, finalValue);
-        // Don't return the value, to match Promise<void> return type
-      } catch (err) {
-        setError(err instanceof Error ? err : new Error(String(err)));
-        throw err;
-      }
-    });
-
-    // Update the queue reference to include this operation
-    updateQueues[queueKey] = updatePromise.catch(() => {
-      // Catch errors to allow the queue to continue
-      return;
-    });
-
-    // Return the promise for this specific update
-    return updatePromise;
+  return {
+    value: (value as AppState[T] | undefined) ?? null,
+    loading: !loaded,
+    error,
+    updateValue,
   };
+}
 
-  return { value, loading, error, updateValue };
+/**
+ * The debug run the canvas shows for the project, as this browser last saved
+ * it. `updateDebugJob` receives that stored run (not this tab's copy of it),
+ * and returning `undefined` closes it.
+ */
+export function useDebugRunJob(projectId: string | undefined) {
+  const key = projectId ? debugRunsKey(projectId) : undefined;
+  const { value, loaded } = useStoredValue(key);
+
+  const updateDebugJob = useCallback(
+    async (update: (prev: JobState | undefined) => JobState | undefined) => {
+      if (!key) return;
+      await updateStoredValue(key, (prev) => updateActiveRun(prev, update));
+    },
+    [key],
+  );
+
+  return { debugJob: activeRun(value), loaded, updateDebugJob };
+}
+
+const NO_RUNS: JobState[] = [];
+
+/**
+ * Every debug run this browser keeps for the project: the user's own and the
+ * ones opened to look at, with which of them the canvas shows.
+ */
+export function useDebugRuns(projectId: string | undefined) {
+  const key = projectId ? debugRunsKey(projectId) : undefined;
+  const { value, loaded } = useStoredValue(key);
+
+  const update = useCallback(
+    async (
+      transition: (
+        prev: DebugRunsState | undefined,
+      ) => DebugRunsState | undefined,
+    ) => {
+      if (!key) return;
+      await updateStoredValue(key, transition);
+    },
+    [key],
+  );
+
+  const actions = useMemo(
+    () => ({
+      setOwnRun: (job: JobState) => update((prev) => setOwnRun(prev, job)),
+      openRun: (job: JobState) => update((prev) => openRun(prev, job)),
+      showRun: (jobId: string | undefined) =>
+        update((prev) => showRun(prev, jobId)),
+      updateRun: (jobId: string, patch: (prev: JobState) => JobState) =>
+        update((prev) => updateRunById(prev, jobId, patch)),
+    }),
+    [update],
+  );
+
+  return {
+    ownRun: value?.own,
+    otherRuns: value?.others ?? NO_RUNS,
+    activeJobId: activeRun(value)?.jobId,
+    loaded,
+    ...actions,
+  };
 }

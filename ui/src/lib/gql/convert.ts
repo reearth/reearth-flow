@@ -103,6 +103,7 @@ export const toWorkspace = (workspace: WorkspaceFragment): Workspace => ({
   name: workspace.name,
   alias: workspace.alias,
   personal: workspace.personal,
+  photoURL: workspace.metadata.photoURL ?? undefined,
   members: workspace.members.map((m): Member => ({
     userId: m.userId,
     role: m.role as Role,

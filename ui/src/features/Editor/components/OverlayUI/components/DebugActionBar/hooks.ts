@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import useJobStarter from "@flow/features/WorkspaceJobs/useJobStarter";
+import { useUser } from "@flow/lib/gql";
 import { useJob } from "@flow/lib/gql/job";
 import { useSubscription } from "@flow/lib/gql/subscriptions/useSubscription";
-import { useIndexedDB } from "@flow/lib/indexedDB";
+import { useDebugRunJob, useDebugRuns } from "@flow/lib/indexedDB";
 import { useCurrentProject } from "@flow/stores";
-import type { AnyWorkflowVariable } from "@flow/types";
+import type { AnyWorkflowVariable, AwarenessUser } from "@flow/types";
+
+import type { DebugRunRunner } from "./components/debugRunRows";
 
 export default ({
+  activeUsersDebugRuns,
   onDebugRunStart,
   onDebugRunStop,
   onResetDebugRunWorkflowVariables,
@@ -14,6 +19,7 @@ export default ({
   onUserFocusedElement,
   customDebugRunWorkflowVariables,
 }: {
+  activeUsersDebugRuns?: AwarenessUser[];
   onDebugRunStart: () => Promise<void>;
   onDebugRunStop: () => Promise<void>;
   onResetDebugRunWorkflowVariables: () => void;
@@ -55,18 +61,51 @@ export default ({
 
   const { useGetJob } = useJob();
 
-  const { value: debugRunState, updateValue: updateDebugRunState } =
-    useIndexedDB("debugRun");
-
-  const debugJobState = useMemo(
-    () =>
-      debugRunState?.jobs?.find((job) => job.projectId === currentProject?.id),
-    [debugRunState, currentProject],
+  const { debugJob: debugJobState, updateDebugJob } = useDebugRunJob(
+    currentProject?.id,
   );
 
   const { job, refetch } = useGetJob(debugJobState?.jobId);
 
   const debugJob = job;
+
+  const { ownRun } = useDebugRuns(currentProject?.id);
+  const { useGetMe } = useUser();
+  const { me } = useGetMe();
+  const { runBy } = useJobStarter();
+
+  // Who started the run the canvas shows, when it is not the user's own.
+  const shownRunRunner = useMemo((): DebugRunRunner | undefined => {
+    const jobId = debugJobState?.jobId;
+    if (!jobId || jobId === ownRun?.jobId) return undefined;
+    const live = activeUsersDebugRuns?.find(
+      (user) => user.debugRun?.jobId === jobId,
+    );
+    if (live) {
+      return {
+        name: live.userName,
+        photoURL: live.photoURL,
+        color: live.color,
+      };
+    }
+    if (debugJob?.id === jobId && debugJob.runById) {
+      if (debugJob.runById === me?.id) {
+        return { name: me.name, photoURL: me.photoURL };
+      }
+      return runBy(debugJob);
+    }
+    return debugJobState.joinedUserName
+      ? { name: debugJobState.joinedUserName }
+      : undefined;
+  }, [
+    debugJobState?.jobId,
+    debugJobState?.joinedUserName,
+    ownRun?.jobId,
+    activeUsersDebugRuns,
+    debugJob,
+    me,
+    runBy,
+  ]);
 
   const { data: realTimeJobStatus } = useSubscription(
     "GetSubscribedJobStatus",
@@ -125,13 +164,13 @@ export default ({
     handlePopoverClose();
   };
 
+  const isShowingOwnRun =
+    !debugJobState || debugJobState.jobId === ownRun?.jobId;
+
+  // Clearing someone else's run only closes it; the user's own variables stay.
   const handleDebugRunReset = async () => {
-    const jobState = debugRunState?.jobs?.filter(
-      (job) => job.projectId !== currentProject?.id,
-    );
-    if (!jobState) return;
-    await updateDebugRunState({ jobs: jobState });
-    onResetDebugRunWorkflowVariables();
+    await updateDebugJob(() => undefined);
+    if (isShowingOwnRun) onResetDebugRunWorkflowVariables();
   };
 
   useEffect(() => {
@@ -150,6 +189,8 @@ export default ({
     debugRunStarted,
     jobStatus,
     debugJob,
+    shownRunRunner,
+    isShowingOwnRun,
     handleDebugRunStart,
     handleDebugRunStop,
     handleShowDebugStartPopover,

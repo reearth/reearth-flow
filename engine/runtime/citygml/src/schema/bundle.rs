@@ -67,7 +67,19 @@ mod tests {
     }
 
     #[test]
+    fn the_citygml_3_0_core_and_its_imports_are_bundled() {
+        for key in [
+            "schemas.opengis.net/citygml/3.0/core.xsd",
+            "schemas.opengis.net/citygml/construction/3.0/construction.xsd",
+            "schemas.opengis.net/citygml/xAL/3.0/xAL.xsd",
+            "schemas.opengis.net/gml/3.2.1/gml.xsd",
+        ] {
+            assert!(get(key).is_some(), "{key} is not bundled");
+        }
+    }
+
+    #[test]
     fn keys_list_every_manifest_row() {
-        assert_eq!(keys().count(), 49);
+        assert_eq!(keys().count(), 123);
     }
 }

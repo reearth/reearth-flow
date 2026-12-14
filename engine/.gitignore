@@ -29,3 +29,12 @@ logs/
 # Test-generated temporary files
 testing/data/testcases/quality-check/**/*.zip
 testing/data/results/
+
+# Links into the PLATEAU test data, made by `cargo make fetch-plateau-tests`.
+# No trailing slash: git treats a symlink as a file, not a directory.
+/testing/data/fixtures/plateau-citymodel
+/testing/data/fixtures/plateau6-citymodel
+/testing/data/testcases/data-convert
+/testing/data/testcases/quality-check
+/testing/data/testcases/examples/citygml-roundtrip/tun/53393690_tun_6697_40_op/codelists
+/testing/data/testcases/examples/citygml-roundtrip/tun/53393690_tun_6697_40_op/schemas

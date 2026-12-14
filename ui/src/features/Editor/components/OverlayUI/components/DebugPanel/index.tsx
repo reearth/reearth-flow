@@ -39,7 +39,7 @@ import OutputDataDownload from "./OutputDataDownload";
 import TableViewer from "./TableViewer";
 import FeatureDetails from "./TableViewer/FeatureDetails";
 import TilesView from "./TilesView";
-import { flyTargetOf } from "./TilesView/flyTarget";
+import { canFlyTo, flyTargetOf } from "./TilesView/flyTarget";
 import RowCard from "./TilesView/RowCard";
 import UnloadedRowCard from "./TilesView/UnloadedRowCard";
 
@@ -87,15 +87,22 @@ const DebugPanel: React.FC = () => {
   // details take the map's place until the user goes back to it.
   const [rowOverMap, setRowOverMap] = useState(false);
   const [mapControls, setMapControls] = useState<MapControls>();
+  const mapControlsRef = useRef(mapControls);
+  useEffect(() => {
+    mapControlsRef.current = mapControls;
+  }, [mapControls]);
 
-  // Flies the map to a row, where its coordinates place it on the globe.
-  const flyToRow = useCallback(
-    (row: any) => {
-      const target = flyTargetOf(row);
-      if (target) mapControls?.flyTo(target);
-    },
-    [mapControls],
-  );
+  // Flies the map to a row, where its coordinates place it on the globe. The
+  // map open once the target is worked out is the one flown, if any.
+  const flyToRow = useCallback((row: any) => {
+    flyTargetOf(row)
+      .then((target) => {
+        if (target) mapControlsRef.current?.flyTo(target);
+      })
+      .catch((error) => {
+        console.warn("Failed to place the row on the map:", error);
+      });
+  }, []);
   const flyOnLoadRow = useRef<number | null>(null);
   useEffect(() => {
     const pending = flyOnLoadRow.current;
@@ -375,8 +382,7 @@ const DebugPanel: React.FC = () => {
                                     feature={selectedFeature}
                                     layers={view.layers}
                                     onZoomTo={
-                                      mapControls &&
-                                      flyTargetOf(selectedFeature)
+                                      mapControls && canFlyTo(selectedFeature)
                                         ? () => flyToRow(selectedFeature)
                                         : undefined
                                     }

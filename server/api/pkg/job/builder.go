@@ -85,6 +85,11 @@ func (b *JobBuilder) MetadataURL(metadataURL string) *JobBuilder {
 	return b
 }
 
+func (b *JobBuilder) WorkflowURL(workflowURL string) *JobBuilder {
+	b.j.workflowURL = workflowURL
+	return b
+}
+
 func (b *JobBuilder) Mode(mode Mode) *JobBuilder {
 	b.j.mode = mode
 	return b
@@ -147,5 +152,20 @@ func (b *JobBuilder) RunBy(uid *UserID) *JobBuilder {
 
 func (b *JobBuilder) Parameters(parameters []*parameter.Parameter) *JobBuilder {
 	b.j.parameters = parameters
+	return b
+}
+
+func (b *JobBuilder) NotificationURL(url *string) *JobBuilder {
+	b.j.SetNotificationURL(url)
+	return b
+}
+
+func (b *JobBuilder) NotifiedAt(t *time.Time) *JobBuilder {
+	b.j.notifiedAt = t
+	return b
+}
+
+func (b *JobBuilder) ArtifactsPending(pending bool) *JobBuilder {
+	b.j.artifactsPending = pending
 	return b
 }

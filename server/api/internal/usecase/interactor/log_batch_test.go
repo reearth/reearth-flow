@@ -179,3 +179,11 @@ func TestLogInteractor_GetLogsBatch_UsesBatchReaderForAllowedJobsOnly(t *testing
 	assert.Equal(t, "batched", res[allowedA][0].Message())
 	assert.NotContains(t, res, deniedJob)
 }
+
+func (m *countingRedisGateway) ReadLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*log.Log, string, error) {
+	return nil, cursor, nil
+}
+
+func (m *countingRedisGateway) ReadUserFacingLogsAfter(_ context.Context, _ id.JobID, cursor string) ([]*userfacinglog.UserFacingLog, string, error) {
+	return nil, cursor, nil
+}

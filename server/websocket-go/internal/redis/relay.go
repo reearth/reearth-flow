@@ -13,6 +13,7 @@ import (
 	"github.com/reearth/ygo/cluster"
 
 	"github.com/reearth/reearth-flow/websocket-go/internal/latency"
+	"github.com/reearth/reearth-flow/websocket-go/internal/relaypolicy"
 )
 
 // ErrRelayClosed is returned by Publish after Close.
@@ -35,6 +36,11 @@ const (
 	streamRetention = 10 * time.Minute
 	streamTrimEvery = time.Minute
 )
+
+// selfReplayWindow is how long after a room is activated onto a live relay
+// state, or a deactivation leaves the state in use, the live reader also applies
+// this instance's own sync entries; see roomState.selfApplyUntil.
+const selfReplayWindow = 30 * time.Second
 
 // evictTimeout bounds the last-instance durability I/O (heartbeat removal, active
 // re-check, GCS flush, stream delete). It runs on a fresh context so a cancelled
@@ -79,8 +85,12 @@ type Relay struct {
 	log      *slog.Logger
 	flusher  Flusher
 
-	// droppedWrites counts outbound updates dropped on a full write queue.
+	// droppedWrites counts outbound updates dropped on a full write queue, or
+	// arriving for a room that is no longer active here and could not be written.
 	droppedWrites atomic.Uint64
+	// lateWrites counts updates written after their room stopped being active
+	// here; see publishLate.
+	lateWrites atomic.Uint64
 
 	latency *latency.Recorder
 
@@ -90,16 +100,63 @@ type Relay struct {
 	bgWG     sync.WaitGroup
 	bgCancel context.CancelFunc
 
+	// beforeEnqueue, when set, runs in Publish just before an update is queued.
+	// Tests use it to interleave RoomDeactivated.
+	beforeEnqueue func()
+	// beforeFenceIO, when set, runs in LoadStarting between finding the room's fence
+	// state and locking it (test injection only).
+	beforeFenceIO func()
+	// beforeRestore, when set, runs in restoreSuccessor between finding the
+	// successor and writing its heartbeat (test injection only).
+	beforeRestore func()
+
+	// presenceMu makes a restore for a successor and that successor's own removal
+	// of the heartbeat happen one after the other. It is taken before mu, never after.
+	presenceMu sync.Mutex
+
 	mu     sync.Mutex
 	sink   cluster.Sink
 	ctx    context.Context // delivery lifetime, set in Start
 	rooms  map[string]*roomState
 	closed bool
+
+	// fences holds the room loads this instance has fenced (see loadfence.go),
+	// and loadSeq numbers loads across rooms. Both under mu.
+	fences  map[string]*loadFence
+	loadSeq uint64
+	// now is the relay's clock for load fences; tests replace it.
+	now func() time.Time
 }
 
 type roomState struct {
 	cancel context.CancelFunc // stops reader + heartbeat + writer goroutines
 	wg     sync.WaitGroup
+
+	// activations counts the ygo rooms using this state. ygo can activate a new
+	// room under the same name before deactivating the old one.
+	activations int
+	// replay asks the reader to replay the stream: a room activated onto this
+	// state loaded from storage, which can lack entries the reader already applied
+	// to the room it replaces.
+	replay bool
+	// replayed is closed once a replay finishes with none asked for since it
+	// began; nil when no replay is pending.
+	replayed chan struct{}
+	// replayAsks counts replay requests, so a trim can tell that one was asked
+	// for and finished while it was flushing.
+	replayAsks uint64
+	// selfApplyUntil: until then the live reader applies this instance's own sync
+	// entries too. A room activated onto this state, onto a fresh state replacing
+	// an evicting one, or left on it by a deactivation, can lack updates the room
+	// it replaces published after the replacement's catch-up read the stream: the
+	// retiring room's lane drains after RoomDeactivated, and a write batch can be
+	// retried for about 2 s. Zero when no window is open or owed.
+	selfApplyUntil time.Time
+	// selfApplyThrough is the stream's head when the window closed: own sync
+	// entries up to it stay eligible until the cursor passes it, so an entry the
+	// room could not take yet, or one a Redis outage kept the reader from, is
+	// still applied after the window. Empty while the window is open.
+	selfApplyThrough string
 
 	// writeCh is the bounded outbound queue; Publish enqueues non-blockingly.
 	writeCh chan writeItem
@@ -109,6 +166,12 @@ type roomState struct {
 
 	// lastID is the per-reader stream cursor, advanced past self-filtered entries.
 	lastID string
+
+	// lost holds the sync updates for this room that failed to reach the stream,
+	// which other instances lack until the room is republished. gapWarned keeps
+	// the warning to one per room.
+	lost      relaypolicy.Lost
+	gapWarned bool
 
 	// caughtUp is closed once the reader has replayed the stream as it stood
 	// when the room was activated; done when the reader stops.
@@ -155,6 +218,8 @@ func New(opts Options) (*Relay, error) {
 		flusher:  fl,
 		latency:  latency.New(log, "redis"),
 		rooms:    make(map[string]*roomState),
+		fences:   make(map[string]*loadFence),
+		now:      time.Now,
 	}, nil
 }
 
@@ -183,8 +248,9 @@ func (r *Relay) Start(ctx context.Context, sink cluster.Sink) error {
 
 // Publish enqueues one update onto the room's bounded write queue and returns
 // immediately; it must NOT do the XADD inline (that would block the publishing
-// goroutine on a slow Redis). Silent no-op while the room is evicting; a full
-// queue drops + increments DroppedWrites. Returns ErrRelayClosed after Close.
+// goroutine on a slow Redis). An update for a room that is evicting or not active
+// here is written directly (publishLate); a full queue drops + increments
+// DroppedWrites. Returns ErrRelayClosed after Close.
 func (r *Relay) Publish(_ context.Context, out cluster.Outbound) error {
 	r.mu.Lock()
 	if r.closed {
@@ -194,27 +260,122 @@ func (r *Relay) Publish(_ context.Context, out cluster.Outbound) error {
 	rs, ok := r.rooms[out.Room]
 	if !ok || rs.evicting {
 		r.mu.Unlock()
+		r.publishLate(out)
 		return nil
 	}
-	ch := rs.writeCh
-	r.mu.Unlock()
-
-	// Copy the payload: the caller's slice may alias internal buffers, and the
-	// XADD happens later on the writer goroutine.
+	if r.beforeEnqueue != nil {
+		r.beforeEnqueue()
+	}
+	// Enqueue while holding r.mu: RoomDeactivated sets evicting under it before
+	// stopping the writer, so the writer's final drain always sees this item.
+	// Copy the payload: the caller's slice may alias internal buffers.
 	item := writeItem{kind: out.Kind, data: append([]byte(nil), out.Data...)}
 	select {
-	case ch <- item:
-		return nil
+	case rs.writeCh <- item:
+		r.mu.Unlock()
 	default:
+		// Blocking here would stall ygo's lane worker, so the update is dropped and
+		// kept for the room's republish.
+		r.markGapLocked(out.Room, rs, []writeItem{item}, "write queue full", nil)
+		r.mu.Unlock()
 		r.droppedWrites.Add(1)
-		r.log.Debug("relay write queue full, dropping update", "room", out.Room, "kind", out.Kind.String())
-		return nil
 	}
+	return nil
+}
+
+// markGap records updates for the room that did not reach the stream, keeping
+// them for its republish. It warns once per room; droppedWrites counts every loss.
+func (r *Relay) markGap(room string, rs *roomState, lost []writeItem, reason string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.markGapLocked(room, rs, lost, reason, err)
+}
+
+func (r *Relay) markGapLocked(room string, rs *roomState, lost []writeItem, reason string, err error) {
+	// An evicting state's writer drains after a reload replaced it; the loss goes
+	// to the replacement, which is the state a republish reads.
+	keep := rs
+	if next, ok := r.rooms[room]; ok && next != rs {
+		keep = next
+	}
+	for _, it := range lost {
+		keep.lost.Add(it.kind, it.data)
+	}
+	if rs.gapWarned {
+		return
+	}
+	rs.gapWarned = true
+	args := []any{"room", room, "reason", reason}
+	if err != nil {
+		args = append(args, "err", err)
+	}
+	r.log.Warn("relay lost an update; instances holding the room miss it until the room is republished", args...)
+}
+
+// OutboundGap reports whether an update for a room this instance holds failed to
+// reach the other instances holding it.
+func (r *Relay) OutboundGap(room string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rs, ok := r.rooms[room]
+	return ok && rs.lost.Any()
+}
+
+// TakeOutboundGap returns the sync updates for the room that failed to reach the
+// other instances since the last call, and clears them. A republish that is
+// lost in turn is kept again.
+func (r *Relay) TakeOutboundGap(room string) (relaypolicy.Lost, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rs, ok := r.rooms[room]
+	if !ok || rs.evicting || !rs.lost.Any() {
+		return relaypolicy.Lost{}, false
+	}
+	rs.gapWarned = false
+	return rs.lost.Take(), true
 }
 
 // DroppedWrites returns the cumulative count of outbound updates dropped on a full
-// write queue.
+// write queue, or for a room no longer active here that could not be written.
 func (r *Relay) DroppedWrites() uint64 { return r.droppedWrites.Load() }
+
+// LateWrites returns the cumulative count of updates written after their room
+// stopped being active here.
+func (r *Relay) LateWrites() uint64 { return r.lateWrites.Load() }
+
+// lateWriteTimeout bounds one late XADD.
+const lateWriteTimeout = 2 * time.Second
+
+// writeTimeout bounds one batched XADD.
+const writeTimeout = 2 * time.Second
+
+// publishLate writes a document update that ygo hands over after deactivating
+// its room here, which other instances holding the room still need. NOMKSTREAM
+// skips it once no instance holds the room, when the update is already persisted.
+func (r *Relay) publishLate(out cluster.Outbound) {
+	if out.Kind != cluster.KindSync {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lateWriteTimeout)
+	defer cancel()
+	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	err := r.client.XAdd(ctx, &goredis.XAddArgs{
+		Stream:     streamKey(out.Room),
+		NoMkStream: true,
+		ID:         "*",
+		Values:     xaddValuesTS(msgTypeSync, out.Data, r.clientID, ts),
+	}).Err()
+	switch {
+	case errors.Is(err, goredis.Nil):
+		// No stream: no instance holds the room.
+	case err != nil:
+		r.droppedWrites.Add(1)
+		r.log.Warn("relay could not write a late update; instances holding the room miss it until they reload it",
+			"room", out.Room, "err", err)
+	default:
+		r.lateWrites.Add(1)
+	}
+}
 
 // ErrRoomNotActive is what WaitCaughtUp returns for a room this instance does
 // not hold, or stops holding while waiting.
@@ -230,6 +391,10 @@ func (r *Relay) WaitCaughtUp(ctx context.Context, room string) error {
 	r.mu.Lock()
 	rs, ok := r.rooms[room]
 	active := ok && !rs.evicting
+	var replayed chan struct{}
+	if active {
+		replayed = rs.replayed
+	}
 	r.mu.Unlock()
 	if !active {
 		return ErrRoomNotActive
@@ -238,12 +403,17 @@ func (r *Relay) WaitCaughtUp(ctx context.Context, room string) error {
 	if err != nil {
 		return err
 	}
-	select {
-	case <-rs.caughtUp:
-	case <-rs.done:
-		return ErrRoomNotActive
-	case <-ctx.Done():
-		return ctx.Err()
+	for _, ch := range []chan struct{}{rs.caughtUp, replayed} {
+		if ch == nil {
+			continue
+		}
+		select {
+		case <-ch:
+		case <-rs.done:
+			return ErrRoomNotActive
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	if len(head) == 0 {
 		return nil
@@ -277,25 +447,48 @@ func (r *Relay) ActiveInstances(ctx context.Context, room string) (int, error) {
 // reader goroutine (NOT inline here): ygo invokes RoomActivated while holding its
 // rooms lock, so injecting during the callback re-enters the Server
 // (Sink.Inject -> getOrCreateRoom) and deadlocks on that non-reentrant lock
-// (ygo#133). Idempotent. The heartbeat is registered before the reader starts so
-// a concurrent evictor sees this node active.
+// (ygo#133). The heartbeat is registered before the reader starts so a
+// concurrent evictor sees this node active.
+//
+// Every call is matched by one RoomDeactivated, and the room stays active until
+// the last of them. ygo can activate a room again before deactivating the room it
+// replaces: a relay entry or a reconnect can re-create a room while the old one
+// is still being torn down.
 func (r *Relay) RoomActivated(room string) {
 	r.mu.Lock()
 	if r.closed || r.sink == nil {
 		r.mu.Unlock()
 		return
 	}
-	if rs, ok := r.rooms[room]; ok && !rs.evicting {
+	old, ok := r.rooms[room]
+	if ok && !old.evicting {
+		old.activations++
+		old.replay = true
+		old.replayAsks++
+		r.openSelfApplyLocked(old)
+		if old.replayed == nil {
+			old.replayed = make(chan struct{})
+		}
 		r.mu.Unlock()
-		return // already active
+		return
 	}
+	// An evicting state is replaced at once rather than waited for: its eviction
+	// may be waiting on the reader goroutine this call is running on.
 	ctx, cancel := context.WithCancel(r.ctx)
 	rs := &roomState{
-		cancel:   cancel,
-		lastID:   "0",
-		writeCh:  make(chan writeItem, writeQueueCap),
-		caughtUp: make(chan struct{}),
-		done:     make(chan struct{}),
+		activations: 1,
+		cancel:      cancel,
+		lastID:      "0",
+		writeCh:     make(chan writeItem, writeQueueCap),
+		caughtUp:    make(chan struct{}),
+		done:        make(chan struct{}),
+	}
+	if ok {
+		// It replaces a room whose state is still evicting, so that room can still
+		// publish after this state's catch-up; see roomState.selfApplyUntil.
+		r.openSelfApplyLocked(rs)
+		// The replaced room's losses are still owed a republish.
+		rs.lost.Absorb(&old.lost)
 	}
 	r.rooms[room] = rs
 	sink := r.sink
@@ -318,29 +511,41 @@ func (r *Relay) RoomActivated(room string) {
 
 // catchUp replays the whole stream into the sink, readCount entries per XRANGE so
 // a long stream is never materialized at once, and returns the last entry id so
-// the live reader does not re-apply replayed entries. Self entries are skipped on
-// apply but still advance the cursor.
+// the live reader does not re-apply replayed entries. This instance's own sync
+// entries are applied as well, its own awareness entries are skipped, and both
+// advance the cursor.
 func (r *Relay) catchUp(ctx context.Context, room string, sink cluster.Sink) (string, error) {
+	// A pass that completes clears the load fences of loads that began before it.
+	covers := r.passBegin(room)
 	lastID := "0"
 	start := "-"
 	for {
+		r.passRefresh(ctx, room)
 		msgs, err := r.client.XRangeN(ctx, streamKey(room), start, "+", readCount).Result()
 		if err != nil {
 			return "", err
 		}
 		for _, m := range msgs {
 			e := parseEntry(m, r.clientID)
-			lastID = e.id
-			if e.isSelf {
-				continue
+			// This instance's own sync entries are applied too: the room may have
+			// loaded storage that lacks them. See applyOwn.
+			if !e.isSelf || r.applyOwn(room, sink, e) {
+				switch r.inject(ctx, room, sink, e, false) { // catch-up: replay depth, not latency
+				case relaypolicy.Stop:
+					return "", errStopReading
+				case relaypolicy.Retry:
+					return "", errInjectRetry
+				}
 			}
-			r.inject(ctx, room, sink, e, false) // catch-up: replay depth, not latency
+			lastID = e.id
 		}
 		if len(msgs) < readCount {
+			r.passEnd(ctx, room, covers)
 			return lastID, nil
 		}
 		next, ok := nextStreamID(lastID)
 		if !ok {
+			r.passEnd(ctx, room, covers)
 			return lastID, nil
 		}
 		start = next
@@ -365,7 +570,7 @@ func (r *Relay) trimLoop(ctx context.Context, room string, rs *roomState) {
 }
 
 // trimStream drops the prefix of the stream that is provably safe to lose, which
-// takes three independent bounds, all of which must hold:
+// takes four independent bounds, all of which must hold:
 //
 //   - Age: more than streamRetention older than this reader's cursor. Anchoring on
 //     the cursor (a Redis-clock id) keeps local clock skew out of the boundary and
@@ -382,14 +587,28 @@ func (r *Relay) trimLoop(ctx context.Context, room string, rs *roomState) {
 //     therefore gated on a successful FlushRoom, whose completion means the whole
 //     converged document — every entry at or below the boundary — is in GCS. On a
 //     GCS outage the flush fails, no trim happens, and Redis keeps the only replay
-//     copy until persistence recovers.
+//     copy until persistence recovers. A checkpoint rebuilt from storage, with no
+//     resident document, vouches for nothing the reader applied and allows no trim.
+//   - Loads: a room that loaded storage lacking an entry needs it from the stream
+//     until a pass over the stream has given it to the room. No instance trims
+//     while any instance holds a load fence (loadfence.go), and the fences and
+//     this instance's load and replay counts are checked again after the flush.
 //
 // The checkpoint is skipped when the stream holds nothing below the boundary, so
 // an idle room settles into cheap no-op ticks rather than a flush a minute.
 func (r *Relay) trimStream(ctx context.Context, room string, rs *roomState) error {
 	r.mu.Lock()
 	cursor := rs.lastID
+	replaying := rs.replayed != nil
+	asks := rs.replayAsks
 	r.mu.Unlock()
+	// A replay asked for and not yet finished, or a load on this instance not yet
+	// read through, can still need entries below the cursor that the resident
+	// document lacks, so neither flush nor trim until it is.
+	if replaying || r.localFenceLive(room) {
+		return nil
+	}
+	gen := r.loadGen(room)
 	ms, ok := streamIDMillis(cursor)
 	if !ok {
 		return nil
@@ -404,7 +623,7 @@ func (r *Relay) trimStream(ctx context.Context, room string, rs *roomState) erro
 		return err
 	}
 	if !ok {
-		return nil // an active instance has not advertised a cursor
+		return nil // an active instance has not advertised a cursor, or one is loading
 	}
 	if floorMs < minMs {
 		minMs = floorMs
@@ -418,14 +637,37 @@ func (r *Relay) trimStream(ctx context.Context, room string, rs *roomState) erro
 	if err != nil || !has {
 		return err
 	}
-	// Durable checkpoint before anything is discarded.
-	if err := r.flusher.FlushRoom(ctx, room); err != nil {
+	// Durable checkpoint before anything is discarded. Only a resident document
+	// is known to hold every entry this reader applied.
+	live, err := checkpointLive(ctx, r.flusher, room)
+	if err != nil || !live {
+		return err
+	}
+	// A load can start during the flush, and here a room can even load, replay
+	// and clear its fence inside it, after the flush took a document lacking the
+	// entries. So refuse if a load or replay began since the first check; a load
+	// starting after this point reads what the flush wrote.
+	if r.trimRaced(room, rs, gen, asks) {
+		return nil
+	}
+	if fenced, err := loadFenced(ctx, r.client, room, nowSecs()); err != nil || fenced {
 		return err
 	}
 	// Approximate: exact MINID costs time proportional to the entries removed, so
 	// the first tick on an already-oversized stream would monopolize Redis. Matches
 	// the Rust backend's `MINID ~`.
 	return r.client.XTrimMinIDApprox(ctx, key, strconv.FormatInt(minMs, 10)+"-0", 0).Err()
+}
+
+// trimRaced reports whether, since a trim recorded gen and asks, a load or a
+// replay began on this instance or one is still pending.
+func (r *Relay) trimRaced(room string, rs *roomState, gen, asks uint64) bool {
+	if r.localFenceLive(room) || r.loadGen(room) != gen {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return rs.replayed != nil || rs.replayAsks != asks
 }
 
 // hasEntriesBelow reports whether the stream's oldest entry sits below minMs,
@@ -457,7 +699,7 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 		if lastID, err = r.catchUp(ctx, room, sink); err == nil {
 			break
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, errStopReading) {
 			return
 		}
 		r.log.Debug("relay catch-up XRANGE failed", "room", room, "err", err)
@@ -474,6 +716,9 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 
 	for {
 		if ctx.Err() != nil {
+			return
+		}
+		if r.replayIfAsked(ctx, room, rs, sink) {
 			return
 		}
 		r.mu.Lock()
@@ -501,25 +746,148 @@ func (r *Relay) readLoop(ctx context.Context, room string, rs *roomState, sink c
 		}
 
 		newLast := from
+		held := false
 		// Drain the batch in order; all injects complete before the cursor advances.
+		// The cursor stops before an entry the room could not take yet: the stream
+		// keeps it until every reader's advertised cursor has passed it.
+	batch:
 		for _, stream := range res {
 			for _, m := range stream.Messages {
 				e := parseEntry(m, r.clientID)
-				newLast = e.id // advance past self/filtered too
-				if e.isSelf {
-					continue
+				// Eligibility is read per entry, after XRead returns: a deactivation
+				// can open a window while the read blocks.
+				if !e.isSelf || (r.selfApplying(ctx, room, rs, e.id) && r.applyOwn(room, sink, e)) {
+					switch r.inject(ctx, room, sink, e, !e.isSelf) {
+					case relaypolicy.Stop:
+						return
+					case relaypolicy.Retry:
+						held = true
+						break batch
+					}
 				}
-				r.inject(ctx, room, sink, e, true)
+				newLast = e.id // past applied, skipped and self/filtered entries
 			}
 		}
 		r.mu.Lock()
 		rs.lastID = newLast
+		if rs.selfApplyThrough != "" && !streamIDBefore(newLast, rs.selfApplyThrough) {
+			// Every own entry the window owed has been read past.
+			rs.selfApplyUntil, rs.selfApplyThrough = time.Time{}, ""
+		}
 		r.mu.Unlock()
+		if held {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(readBackoff):
+			}
+		}
 	}
 }
 
-// inject routes a parsed sync/awareness entry to the sink.
-func (r *Relay) inject(ctx context.Context, room string, sink cluster.Sink, e parsedEntry, measure bool) {
+// replayIfAsked replays the stream into the room when an activation asked for it,
+// moving the cursor only forward and asking again after a failure. It reports
+// true when the server is shutting down and the reader should exit.
+func (r *Relay) replayIfAsked(ctx context.Context, room string, rs *roomState, sink cluster.Sink) bool {
+	r.mu.Lock()
+	asked := rs.replay
+	rs.replay = false
+	r.mu.Unlock()
+	if !asked {
+		return false
+	}
+	last, err := r.catchUp(ctx, room, sink)
+	if err != nil {
+		r.mu.Lock()
+		rs.replay = true
+		rs.replayAsks++
+		r.mu.Unlock()
+		if errors.Is(err, errStopReading) {
+			return true
+		}
+		if ctx.Err() == nil {
+			r.log.Debug("relay replay failed", "room", room, "err", err)
+		}
+		// Pace the retry: the live read returns at once while the stream has
+		// entries past the cursor, and the next pass rescans from the start.
+		select {
+		case <-ctx.Done():
+		case <-time.After(readBackoff):
+		}
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if streamIDBefore(rs.lastID, last) {
+		rs.lastID = last
+	}
+	if !rs.replay && rs.replayed != nil {
+		close(rs.replayed)
+		rs.replayed = nil
+	}
+	return false
+}
+
+// applyOwn reports whether a reader applies e, one of this instance's own
+// entries: only sync, since own awareness would bring back clients that left
+// with the replaced room. And only into a resident room, since Inject would
+// reload a room being torn down; a room loaded later gets e from its catch-up.
+func (r *Relay) applyOwn(room string, sink cluster.Sink, e parsedEntry) bool {
+	return e.kind == kindSync && sink.GetDoc(room) != nil
+}
+
+// openSelfApplyLocked opens, or extends, rs's window for applying this
+// instance's own sync entries. Caller holds r.mu.
+func (r *Relay) openSelfApplyLocked(rs *roomState) {
+	rs.selfApplyUntil = r.now().Add(selfReplayWindow)
+	rs.selfApplyThrough = ""
+}
+
+// selfApplying reports whether the live reader applies this instance's own
+// entry id: inside the window, or at or below the stream's head when the window
+// closed. When that head cannot be read yet it says yes, since applying an own
+// entry again is harmless and skipping one the room lacks is not.
+func (r *Relay) selfApplying(ctx context.Context, room string, rs *roomState, id string) bool {
+	r.mu.Lock()
+	until, through := rs.selfApplyUntil, rs.selfApplyThrough
+	r.mu.Unlock()
+	switch {
+	case until.IsZero():
+		return false
+	case r.now().Before(until):
+		return true
+	case through != "":
+		return !streamIDBefore(through, id)
+	}
+	head, err := r.client.XRevRangeN(ctx, streamKey(room), "+", "-", 1).Result()
+	if err != nil {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !rs.selfApplyUntil.Equal(until) || rs.selfApplyThrough != "" {
+		// Reopened, or settled, meanwhile: decide again on the next entry.
+		return true
+	}
+	if len(head) == 0 {
+		rs.selfApplyUntil = time.Time{}
+		return false
+	}
+	rs.selfApplyThrough = head[0].ID
+	return !streamIDBefore(head[0].ID, id)
+}
+
+// errInjectRetry reports an entry the room could not take yet; the reader keeps
+// its cursor before it and reads it again.
+var errInjectRetry = errors.New("relay: an entry could not be injected yet")
+
+// errStopReading reports that the server is shutting down, so the reader exits
+// rather than recording a catch-up or replay it did not finish.
+var errStopReading = errors.New("relay: the server is shutting down")
+
+// inject routes a parsed sync/awareness entry to the sink and reports what the
+// reader should do with it.
+func (r *Relay) inject(ctx context.Context, room string, sink cluster.Sink, e parsedEntry, measure bool) relaypolicy.InjectOutcome {
 	var kind cluster.Kind
 	switch e.kind {
 	case kindSync:
@@ -527,19 +895,27 @@ func (r *Relay) inject(ctx context.Context, room string, sink cluster.Sink, e pa
 	case kindAwareness:
 		kind = cluster.KindAwareness
 	default:
-		return // empty markers / unknown types are no-ops
+		return relaypolicy.Applied // empty markers / unknown types are no-ops
 	}
 	if len(e.data) == 0 {
-		return
+		return relaypolicy.Applied
 	}
-	// Measure only live deliveries. Catch-up replays entries that may be hours old,
-	// and their age is replay depth, not the latency a remote editor experienced.
-	if measure {
-		r.latency.Observe(e.age)
+	in := cluster.Inbound{Room: room, Kind: kind, Data: e.data}
+	err := sink.Inject(ctx, in)
+	outcome := relaypolicy.ClassifyInject(ctx, in, err)
+	switch outcome {
+	case relaypolicy.Applied:
+		// Measure only live deliveries. Catch-up replays entries that may be hours
+		// old, and their age is replay depth, not the latency a remote editor saw.
+		if measure {
+			r.latency.Observe(e.age)
+		}
+	case relaypolicy.Skip:
+		r.log.Warn("relay skipped an entry the room cannot apply", "room", room, "kind", kind.String(), "err", err)
+	case relaypolicy.Retry:
+		r.log.Debug("relay inject failed; reading the entry again", "room", room, "kind", kind.String(), "err", err)
 	}
-	if err := sink.Inject(ctx, cluster.Inbound{Room: room, Kind: kind, Data: e.data}); err != nil {
-		r.log.Debug("relay inject failed", "room", room, "kind", kind.String(), "err", err)
-	}
+	return outcome
 }
 
 // heartbeatLoop refreshes this node's liveness every 30s.
@@ -555,6 +931,11 @@ func (r *Relay) heartbeatLoop(ctx context.Context, room string, rs *roomState) {
 			if err := updateHeartbeat(ctx, r.client, room, r.clientID); err != nil {
 				r.log.Debug("relay heartbeat refresh failed", "room", room, "err", err)
 			}
+			// A reader stuck in Inject, or between failed passes, still owes the
+			// room its pass, so its load fences must not lapse meanwhile.
+			if r.passOwed(rs) {
+				r.passRefresh(ctx, room)
+			}
 		}
 	}
 }
@@ -565,25 +946,48 @@ func (r *Relay) heartbeatLoop(ctx context.Context, room string, rs *roomState) {
 func (r *Relay) writeLoop(ctx context.Context, room string, rs *roomState) {
 	defer rs.wg.Done()
 	key := streamKey(room)
+	drain := relaypolicy.NewDrain(ctx)
+	defer drain.Close()
 	for {
 		select {
 		case <-ctx.Done():
-			r.drainRemaining(room, key, rs)
+			r.drainRemaining(drain, room, key, rs)
 			return
 		case first := <-rs.writeCh:
-			batch := r.collectBatch(rs, first)
-			if err := pipelineXAdd(ctx, r.client, key, r.clientID, batch); err != nil {
-				if ctx.Err() == nil {
-					r.log.Debug("relay batched XADD failed", "room", room, "count", len(batch), "err", err)
-				}
-			}
+			batch := r.collectBatch(room, rs, first)
+			r.writeWithRetry(drain, room, key, rs, batch)
 		}
 	}
 }
 
+// writeWithRetry writes a batch, retrying a failure before the writer takes
+// anything else off the queue so this instance's order holds; once every attempt
+// fails, or the drain's deadline passes, the batch is dropped and the room
+// flagged. See relaypolicy.Drain for why it writes after the room deactivates.
+func (r *Relay) writeWithRetry(drain *relaypolicy.Drain, room, key string, rs *roomState, batch []writeItem) {
+	err := errDrainTimeUp
+	for attempt := 0; drain.Context().Err() == nil; attempt++ {
+		wctx, cancel := context.WithTimeout(drain.Context(), writeTimeout)
+		err = pipelineXAdd(wctx, r.client, key, r.clientID, batch)
+		cancel()
+		if err == nil {
+			return
+		}
+		if attempt == len(relaypolicy.WriteRetryDelays) || !drain.Wait(relaypolicy.WriteRetryDelays[attempt]) {
+			break
+		}
+	}
+	r.droppedWrites.Add(uint64(len(batch)))
+	r.markGap(room, rs, batch, "batched XADD failed after retries", err)
+}
+
+// errDrainTimeUp is the reason for a batch the shutdown drain had no time left
+// to write.
+var errDrainTimeUp = errors.New("relay: the shutdown drain ran out of time")
+
 // collectBatch accumulates queued items of the same kind as first, up to that
 // kind's cap, stopping at a kind boundary or when the queue drains.
-func (r *Relay) collectBatch(rs *roomState, first writeItem) []writeItem {
+func (r *Relay) collectBatch(room string, rs *roomState, first writeItem) []writeItem {
 	limit := batchCap(first.kind)
 	batch := make([]writeItem, 0, limit)
 	batch = append(batch, first)
@@ -593,7 +997,7 @@ func (r *Relay) collectBatch(rs *roomState, first writeItem) []writeItem {
 			if it.kind != first.kind {
 				// Kind boundary: flush what we have, requeue this for its own batch.
 				out := batch
-				r.requeue(rs, it)
+				r.requeue(room, rs, it)
 				return out
 			}
 			batch = append(batch, it)
@@ -606,23 +1010,22 @@ func (r *Relay) collectBatch(rs *roomState, first writeItem) []writeItem {
 
 // requeue puts an item back at the tail of the queue, non-blocking; a full channel
 // drops + counts.
-func (r *Relay) requeue(rs *roomState, it writeItem) {
+func (r *Relay) requeue(room string, rs *roomState, it writeItem) {
 	select {
 	case rs.writeCh <- it:
 	default:
 		r.droppedWrites.Add(1)
+		r.markGap(room, rs, []writeItem{it}, "write queue full", nil)
 	}
 }
 
-// drainRemaining flushes items buffered at shutdown, best-effort, on a short
-// background context so the already-cancelled ctx does not abort the XADDs.
-func (r *Relay) drainRemaining(room, key string, rs *roomState) {
+// drainRemaining writes the items buffered at shutdown, each batch retried like
+// any other within the drain's deadline; what it cannot write flags the room.
+func (r *Relay) drainRemaining(drain *relaypolicy.Drain, room, key string, rs *roomState) {
 	n := len(rs.writeCh)
 	if n == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	pending := make([]writeItem, 0, n)
 	for i := 0; i < n; i++ {
 		select {
@@ -640,9 +1043,7 @@ func (r *Relay) drainRemaining(room, key string, rs *roomState) {
 		for end < len(pending) && end < limit && pending[end].kind == first.kind {
 			end++
 		}
-		if err := pipelineXAdd(ctx, r.client, key, r.clientID, pending[:end]); err != nil {
-			r.log.Debug("relay drain XADD failed", "room", room, "count", end, "err", err)
-		}
+		r.writeWithRetry(drain, room, key, rs, pending[:end])
 		pending = pending[end:]
 	}
 }
@@ -655,13 +1056,20 @@ func batchCap(k cluster.Kind) int {
 	return syncBatch
 }
 
-// RoomDeactivated stops the room's goroutines and runs the locked evict path: if
-// this is the last active instance, flush GCS then safe-delete the stream.
-// Idempotent.
+// RoomDeactivated ends one RoomActivated. On the last, it stops the room's
+// goroutines and runs the locked evict path: if this is the last active instance,
+// flush GCS then safe-delete the stream.
 func (r *Relay) RoomDeactivated(room string) {
 	r.mu.Lock()
 	rs, ok := r.rooms[room]
-	if !ok || r.closed {
+	if !ok || r.closed || rs.evicting {
+		r.mu.Unlock()
+		return
+	}
+	rs.activations--
+	if rs.activations > 0 {
+		// The room that left may still publish: its lane drains after this call.
+		r.openSelfApplyLocked(rs)
 		r.mu.Unlock()
 		return
 	}
@@ -672,18 +1080,53 @@ func (r *Relay) RoomDeactivated(room string) {
 	rs.cancel()
 	rs.wg.Wait()
 
-	r.evict(room)
+	r.evict(room, rs)
 
 	r.mu.Lock()
-	// Only delete if the map still holds THIS roomState. A client reconnecting into
-	// the eviction window makes ygo fire RoomActivated (off-lock), which installs a
-	// fresh roomState under the same key; an unconditional delete would drop that
-	// live entry, leaking its goroutines and silently no-op'ing every future
-	// Publish for the room.
+	// A RoomActivated during the eviction installed a successor under the same
+	// key, which must stay.
 	if r.rooms[room] == rs {
 		delete(r.rooms, room)
+		r.dropFenceIfIdleLocked(room)
 	}
 	r.mu.Unlock()
+}
+
+// successor returns the live state that replaced rs while rs was evicting.
+func (r *Relay) successor(room string, rs *roomState) (*roomState, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next, ok := r.rooms[room]
+	if !ok || next == rs || next.evicting {
+		return nil, false
+	}
+	return next, true
+}
+
+// restoreSuccessor re-registers the heartbeat and cursor of a state that
+// replaced rs, which rs's eviction removed because both share this instance's id.
+// Holding presenceMu throughout means a successor that leaves removes them after this.
+func (r *Relay) restoreSuccessor(ctx context.Context, room string, rs *roomState) {
+	r.presenceMu.Lock()
+	defer r.presenceMu.Unlock()
+	next, ok := r.successor(room, rs)
+	if !ok {
+		return
+	}
+	if r.beforeRestore != nil {
+		r.beforeRestore()
+	}
+	if err := updateHeartbeat(ctx, r.client, room, r.clientID); err != nil {
+		r.log.Warn("relay could not restore the heartbeat of a reactivated room", "room", room, "err", err)
+	}
+	r.mu.Lock()
+	cursor := next.lastID
+	r.mu.Unlock()
+	if ms, ok := streamIDMillis(cursor); ok {
+		if _, _, err := publishTrimFloor(ctx, r.client, room, r.clientID, ms); err != nil {
+			r.log.Debug("relay could not restore the cursor of a reactivated room", "room", room, "err", err)
+		}
+	}
 }
 
 // evict removes this node's heartbeat; if no instance remains active it flushes
@@ -693,9 +1136,14 @@ func (r *Relay) RoomDeactivated(room string) {
 // shutdown ygo cancels the delivery context BEFORE closing peers (which triggers
 // this eviction), so reusing it would abort the last-instance flush and silently
 // lose the room's latest state for a coexisting Rust cold-load.
-func (r *Relay) evict(room string) {
+//
+// A state that replaced rs during the eviction keeps this instance live: the
+// stream is kept, and its heartbeat and cursor are restored at the end.
+func (r *Relay) evict(room string, rs *roomState) {
 	ctx, cancel := context.WithTimeout(context.Background(), evictTimeout)
 	defer cancel()
+	defer r.restoreSuccessor(ctx, room, rs)
+	r.presenceMu.Lock()
 	last, err := removeHeartbeat(ctx, r.client, room, r.clientID)
 	if err != nil {
 		r.log.Debug("relay remove heartbeat failed", "room", room, "err", err)
@@ -705,7 +1153,11 @@ func (r *Relay) evict(room string) {
 	if err := dropCursor(ctx, r.client, room, r.clientID); err != nil {
 		r.log.Debug("relay drop cursor failed", "room", room, "err", err)
 	}
+	r.presenceMu.Unlock()
 	if !last {
+		return
+	}
+	if _, ok := r.successor(room, rs); ok {
 		return
 	}
 	// Re-confirm no other instance is active before flush+delete (defends against
@@ -725,6 +1177,13 @@ func (r *Relay) evict(room string) {
 		// lost; a reconnect re-replays.
 		return
 	}
+	if _, ok := r.successor(room, rs); ok {
+		return
+	}
+	// A load here whose fence never reached Redis still needs the stream.
+	if r.localFenceLive(room) {
+		return
+	}
 	if err := safeDeleteStream(ctx, r.client, room, r.instanceValue()); err != nil {
 		r.log.Debug("relay safe-delete failed", "room", room, "err", err)
 		return
@@ -735,9 +1194,8 @@ func (r *Relay) evict(room string) {
 }
 
 // ForceEvict is the rollback entry point: stop the room's goroutines and
-// unconditionally delete the stream WITHOUT a GCS flush, under the evicting guard
-// so a concurrent Publish/reconnect cannot revive rolled-back state. Idempotent;
-// safe even if the room is not resident.
+// unconditionally delete the stream WITHOUT a GCS flush. Idempotent; safe even if
+// the room is not resident.
 func (r *Relay) ForceEvict(ctx context.Context, room string) error {
 	r.mu.Lock()
 	if r.closed {
@@ -755,10 +1213,12 @@ func (r *Relay) ForceEvict(ctx context.Context, room string) error {
 		rs.wg.Wait()
 	}
 
+	r.presenceMu.Lock()
 	_, _ = removeHeartbeat(ctx, r.client, room, r.clientID)
 	if err := r.client.Del(ctx, cursorsKey(room)).Err(); err != nil {
 		r.log.Debug("relay force-evict cursors DEL failed", "room", room, "err", err)
 	}
+	r.presenceMu.Unlock()
 	if err := r.client.Del(ctx, streamKey(room)).Err(); err != nil {
 		r.log.Debug("relay force-evict DEL failed", "room", room, "err", err)
 		return err
