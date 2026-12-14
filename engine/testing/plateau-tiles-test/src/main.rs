@@ -127,7 +127,7 @@ fn direct_inputs(test_path: &Path, zip_stem: &str) -> HashMap<&'static str, Path
     inputs
 }
 
-/// Testcases run when no testcase is named, as paths under `testing/data/testcases`.
+/// Testcases run when no testcase is named, as paths under the directory `testcase_root` gives.
 /// A `*` segment matches any directory name; a testcase is a directory holding a `profile.toml`.
 #[cfg(not(feature = "new-geometry"))]
 const DEFAULT_TESTS: &[&str] = &[
@@ -138,11 +138,27 @@ const DEFAULT_TESTS: &[&str] = &[
 #[cfg(feature = "new-geometry")]
 const DEFAULT_TESTS: &[&str] = &["data-convert/plateau6/*/*"];
 
+/// The plateau-tests submodule's testcases directory, which holds the `data-convert` cases.
+fn plateau_testcases_dir(testcases_dir: &Path) -> PathBuf {
+    testcases_dir.join("../../plateau-tests/testing/data/testcases")
+}
+
+/// The directory a testcase name is relative to: the plateau-tests submodule for `data-convert`
+/// cases, `testcases_dir` for the rest.
+fn testcase_root(testcases_dir: &Path, name: &str) -> PathBuf {
+    if name.starts_with("data-convert/") {
+        plateau_testcases_dir(testcases_dir)
+    } else {
+        testcases_dir.to_path_buf()
+    }
+}
+
 /// Expands `DEFAULT_TESTS` into sorted testcase names. Panics when a directory cannot be listed or
 /// a pattern matches no testcase, so a broken checkout or mistyped path fails the run.
 fn default_testcases(testcases_dir: &Path) -> Vec<String> {
     let mut names = Vec::new();
     for pattern in DEFAULT_TESTS {
+        let testcases_dir = &testcase_root(testcases_dir, pattern);
         let mut dirs = vec![PathBuf::new()];
         for segment in pattern.split('/') {
             dirs = dirs
@@ -198,6 +214,7 @@ where
 }
 
 fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &str) {
+    let testcases_dir = &testcase_root(testcases_dir, name);
     let test_path = testcases_dir.join(name);
     let profile_path = test_path.join("profile.toml");
     let profile_content = fs::read_to_string(&profile_path).unwrap();
@@ -523,12 +540,7 @@ fn main() {
         let test_name = if input.ends_with("profile.toml") {
             let profile_path = fs::canonicalize(PathBuf::from(input)).unwrap();
             let test_dir = profile_path.parent().unwrap();
-            // The canonical path of a PLATEAU case lies in the plateau-tests submodule, which
-            // `testcases_dir` links to; any other case lies in `testcases_dir` itself.
-            let roots = [
-                testcases_dir.join("../../plateau-tests/testing/data/testcases"),
-                testcases_dir.clone(),
-            ];
+            let roots = [plateau_testcases_dir(&testcases_dir), testcases_dir.clone()];
             let relative = roots
                 .iter()
                 .find_map(|root| test_dir.strip_prefix(fs::canonicalize(root).ok()?).ok())
