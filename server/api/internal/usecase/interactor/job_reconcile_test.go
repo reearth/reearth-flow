@@ -515,6 +515,7 @@ func TestJob_ReconcileEvent_SavesPushedDiagnosticsForAFinishedJob(t *testing.T) 
 	event := loadJobCompleteEventFixture(t)
 	jobs := memory.NewJob()
 	j := finishedFixtureJob(t, jobs, event)
+	completedAt := *j.CompletedAt()
 	diagRepo := &mockDiagnosticsRepo{}
 	n := &recordingNotifier{}
 	i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, n)
@@ -526,7 +527,8 @@ func TestJob_ReconcileEvent_SavesPushedDiagnosticsForAFinishedJob(t *testing.T) 
 	assert.Equal(t, 1, diagRepo.saveCalls)
 	assert.Equal(t, j.ID(), diagRepo.lastJobID)
 	assert.Equal(t, job.StatusFailed, got.Status())
-	assert.True(t, j.CompletedAt().Equal(*got.CompletedAt()), "the finish time is kept")
+	require.NotNil(t, got.CompletedAt())
+	assert.True(t, completedAt.Equal(*got.CompletedAt()), "the finish time is kept")
 	assert.Zero(t, n.count())
 }
 
@@ -549,6 +551,75 @@ func TestJob_ReconcileEvent_PrefersTheStoredEventForAFinishedJob(t *testing.T) {
 	assert.Equal(t, 1, diagRepo.saveCalls)
 	assert.Equal(t, "stored-workflow", diagRepo.lastWorkflowID)
 	assert.False(t, live.hasEvent(), "the stored event is deleted once its diagnostics are saved")
+}
+
+func TestJob_ReconcileEvent_ReturnsAPushedDiagnosticsFailureForAFinishedJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	j := finishedFixtureJob(t, jobs, event)
+	completedAt := *j.CompletedAt()
+	diagRepo := &mockDiagnosticsRepo{saveErr: errors.New("db down")}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, &recordingNotifier{})
+	i.nodeDiagnosticsRepo = diagRepo
+
+	got, err := i.ReconcileEvent(ctx, &event)
+	require.ErrorIs(t, err, errTerminalDiagnostics)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.True(t, completedAt.Equal(*got.CompletedAt()))
+
+	diagRepo.saveErr = nil
+	_, err = i.ReconcileEvent(ctx, &event)
+	require.NoError(t, err)
+	assert.Equal(t, 2, diagRepo.saveCalls)
+}
+
+func TestJob_ReconcileEvent_ReturnsAPushedDiagnosticsFailureWhenFinishing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	did := id.NewDeploymentID()
+	running := job.StatusRunning
+	url := "https://example.com/hook"
+	require.NoError(t, jobs.Save(ctx, job.New().ID(id.MustJobID(event.JobID)).Workspace(accountsid.NewWorkspaceID()).
+		Deployment(&did).GCPJobID("gcp-1").Status(job.StatusRunning).BatchStatus(&running).
+		StartedAt(event.Timestamp.Add(-time.Hour)).NotificationURL(&url).MustBuild()))
+	diagRepo := &mockDiagnosticsRepo{saveErr: errors.New("db down")}
+	n := &recordingNotifier{}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, &reconcileBatch{status: gateway.JobStatusCompleted}, n)
+	i.nodeDiagnosticsRepo = diagRepo
+
+	got, err := i.ReconcileEvent(ctx, &event)
+	require.ErrorIs(t, err, errTerminalDiagnostics)
+	assert.Equal(t, job.StatusFailed, got.Status(), "the job is finished even though its diagnostics failed")
+
+	diagRepo.saveErr = nil
+	_, err = i.ReconcileEvent(ctx, &event)
+	require.NoError(t, err)
+	assert.Equal(t, 2, diagRepo.saveCalls)
+	assert.Equal(t, 1, n.count(), "the redelivery does not finish the job again")
+}
+
+func TestJob_Reconcile_KeepsAStoredDiagnosticsFailureToItself(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	event := loadJobCompleteEventFixture(t)
+	jobs := memory.NewJob()
+	running := job.StatusRunning
+	require.NoError(t, jobs.Save(ctx, job.New().ID(id.MustJobID(event.JobID)).Workspace(accountsid.NewWorkspaceID()).
+		GCPJobID("gcp-1").Status(job.StatusRunning).BatchStatus(&running).
+		StartedAt(event.Timestamp.Add(-time.Hour)).MustBuild()))
+	live := &reconcileLiveStore{event: &event}
+	i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, &recordingNotifier{})
+	i.nodeDiagnosticsRepo = &mockDiagnosticsRepo{saveErr: errors.New("db down")}
+
+	got, err := i.Reconcile(ctx, id.MustJobID(event.JobID))
+
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusFailed, got.Status())
+	assert.True(t, live.hasEvent(), "the event is kept for a later retry")
 }
 
 func TestJob_Reconcile_RetriesArtifactsBeforeTheWebhook(t *testing.T) {

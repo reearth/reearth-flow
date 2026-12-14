@@ -2,6 +2,8 @@ package interactor
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
@@ -41,8 +43,11 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 	}
 	if j.Status().IsTerminal() {
 		// Another call, possibly on another instance, finished it.
-		i.catchUpFinished(ctx, j, pushed)
+		diagErr := i.catchUpFinished(ctx, j, pushed)
 		i.subscriptions.Notify(jobID.String(), j.Status())
+		if pushed != nil && diagErr != nil {
+			return j, diagErr
+		}
 		return j, nil
 	}
 
@@ -78,6 +83,10 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 
 	if j.Status().IsTerminal() {
 		got, _, err := i.finalize(ctx, j, event)
+		if errors.Is(err, errTerminalDiagnostics) && pushed == nil {
+			// The event stays in the store, so a later reconcile retries its diagnostics.
+			return got, nil
+		}
 		return got, err
 	}
 	// A queued Cloud Run job with no result yet runs from its first log, or fails if nothing dispatches it.
@@ -107,7 +116,11 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 	return j, nil
 }
 
+// errTerminalDiagnostics wraps a failure to save a completion event's diagnostics after the job itself was saved.
+var errTerminalDiagnostics = errors.New("failed to persist terminal diagnostics")
+
 // finalize saves terminal j unless already finished elsewhere; only the winner runs side effects.
+// A diagnostics failure is returned as errTerminalDiagnostics alongside the saved job.
 func (i *Job) finalize(ctx context.Context, j *job.Job, event *gateway.JobCompleteEvent) (*job.Job, bool, error) {
 	if j.CompletedAt() == nil {
 		finishedAt := time.Now()
@@ -119,11 +132,11 @@ func (i *Job) finalize(ctx context.Context, j *job.Job, event *gateway.JobComple
 	j.SetStatus(j.Status())
 
 	// Before the event is deleted, or a failure loses diagnostics; writes are idempotent.
-	diagnosticsPersisted := true
+	var diagErr error
 	if event != nil {
 		if err := i.persistTerminalDiagnostics(ctx, j.ID(), event); err != nil {
-			diagnosticsPersisted = false
-			log.Warnfc(ctx, "job: failed to persist terminal diagnostics for job %s: %v", j.ID(), err)
+			diagErr = fmt.Errorf("%w for job %s: %v", errTerminalDiagnostics, j.ID(), err)
+			log.Warnfc(ctx, "job: %v", diagErr)
 		}
 	}
 
@@ -140,7 +153,7 @@ func (i *Job) finalize(ctx context.Context, j *job.Job, event *gateway.JobComple
 		return got, false, err
 	}
 
-	if event != nil && diagnosticsPersisted && i.redis != nil {
+	if event != nil && diagErr == nil && i.redis != nil {
 		if err := i.redis.DeleteJobCompleteEvent(ctx, j.ID()); err != nil {
 			log.Warnfc(ctx, "job: failed to delete the completion event for job %s: %v", j.ID(), err)
 		}
@@ -148,12 +161,12 @@ func (i *Job) finalize(ctx context.Context, j *job.Job, event *gateway.JobComple
 	logJobFinished(ctx, j)
 	i.deliverNotification(ctx, j)
 	i.subscriptions.Notify(j.ID().String(), j.Status())
-	return j, true, nil
+	return j, true, diagErr
 }
 
 // catchUpFinished retries what finishing a job left undone: diagnostics, artifact listing and the webhook.
-// Diagnostics come from the stored completion event, or from pushed when the store has none.
-func (i *Job) catchUpFinished(ctx context.Context, j *job.Job, pushed *gateway.JobCompleteEvent) {
+// Diagnostics come from the stored completion event, or from pushed when the store has none; their failure is returned.
+func (i *Job) catchUpFinished(ctx context.Context, j *job.Job, pushed *gateway.JobCompleteEvent) error {
 	var stored *gateway.JobCompleteEvent
 	if i.redis != nil {
 		var err error
@@ -165,9 +178,11 @@ func (i *Job) catchUpFinished(ctx context.Context, j *job.Job, pushed *gateway.J
 	if event == nil {
 		event = pushed
 	}
+	var diagErr error
 	if event != nil {
 		if err := i.persistTerminalDiagnostics(ctx, j.ID(), event); err != nil {
-			log.Warnfc(ctx, "job: failed to persist terminal diagnostics for job %s: %v", j.ID(), err)
+			diagErr = fmt.Errorf("%w for job %s: %v", errTerminalDiagnostics, j.ID(), err)
+			log.Warnfc(ctx, "job: %v", diagErr)
 		} else if stored != nil {
 			if err := i.redis.DeleteJobCompleteEvent(ctx, j.ID()); err != nil {
 				log.Warnfc(ctx, "job: failed to delete the completion event for job %s: %v", j.ID(), err)
@@ -184,6 +199,7 @@ func (i *Job) catchUpFinished(ctx context.Context, j *job.Job, pushed *gateway.J
 	}
 
 	i.deliverNotification(ctx, j)
+	return diagErr
 }
 
 // reloadFinished returns the job another writer finished and notifies subscribers.
