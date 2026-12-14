@@ -5316,6 +5316,35 @@ mod hierarchy_tests {
         );
     }
 
+    /// A 3.0 water body whose LOD 1 surface sits on a water surface with no
+    /// gml:id, so the reader keeps the geometry on the water body.
+    const WATER_BODY_3_0: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:wtr="http://www.opengis.net/citygml/waterbody/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><wtr:WaterBody gml:id="wb1"><core:boundary><wtr:WaterSurface><core:lod1MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod1MultiSurface></wtr:WaterSurface></core:boundary><wtr:class>1140</wtr:class></wtr:WaterBody></core:cityObjectMember>
+</core:CityModel>
+"#;
+
+    #[test]
+    fn a_3_0_surface_geometry_kept_on_a_water_body_is_not_2_0_content() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("water.gml", WATER_BODY_3_0)],
+            &[],
+            true,
+            None,
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(xml.contains(r#"<wtr:WaterBody gml:id="wb1""#), "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlGeometryNotWritten),
+            1
+        );
+    }
+
     #[test]
     fn an_unprefixed_attribute_named_like_a_geometry_does_not_hide_a_roof_edge() {
         use reearth_flow_types::AttributeValue;

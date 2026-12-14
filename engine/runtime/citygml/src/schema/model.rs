@@ -333,6 +333,17 @@ impl SchemaSet {
             .collect()
     }
 
+    /// Whether a content model in the set has a slot declaring `property`,
+    /// locally or by reference.
+    pub fn declares_property(&self, property: &QName) -> bool {
+        self.classes.values().any(|class| {
+            class
+                .slots()
+                .iter()
+                .any(|slot| slot.declared.as_ref() == Some(property))
+        })
+    }
+
     /// The type a global element is declared with, if it names one.
     pub fn element_type(&self, element: &QName) -> Option<&QName> {
         self.elements.get(element)?.type_name.as_ref()
@@ -1560,6 +1571,16 @@ mod tests {
             SchemaSet::core_of(CityGmlVersion::V3).unwrap().version(),
             CityGmlVersion::V3
         );
+    }
+
+    #[test]
+    fn a_property_any_class_declares_is_declared_in_the_set() {
+        let core = "http://www.opengis.net/citygml/3.0";
+        let set = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        assert!(set.declares_property(&QName::new(core, "lod1MultiSurface")));
+        assert!(set.declares_property(&QName::new(core, "lod2Solid")));
+        assert!(!set.declares_property(&QName::new(core, "lod0RoofEdge")));
+        assert!(!set.declares_property(&QName::new(core, "lod4Solid")));
     }
 
     #[test]

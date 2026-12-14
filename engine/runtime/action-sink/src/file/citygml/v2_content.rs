@@ -121,6 +121,9 @@ pub(crate) struct V2Names {
     /// Each `(class, bare geometry property)` verdict of
     /// [`Self::geometry_property_only_in_2_0`].
     geometry_verdicts: Verdicts,
+    /// Whether the 3.0 core schemas declare `core:<name>` anywhere, by bare
+    /// geometry property name.
+    core_geometry_verdicts: RefCell<HashMap<String, bool>>,
     /// Each nested key's verdict on its own, by key.
     global_verdicts: RefCell<HashMap<String, bool>>,
     /// Each nested key's step through a pair of content models, by the pair's
@@ -167,6 +170,7 @@ impl V2Names {
             city_object_2_0,
             name_verdicts: Verdicts::default(),
             geometry_verdicts: Verdicts::default(),
+            core_geometry_verdicts: RefCell::new(HashMap::new()),
             global_verdicts: RefCell::new(HashMap::new()),
             steps: RefCell::new(HashMap::new()),
             contexts: RefCell::new(HashMap::new()),
@@ -205,8 +209,9 @@ impl V2Names {
     }
 
     /// Whether the bare geometry property name `property`, such as
-    /// `lod0RoofEdge`, has a place on `class` in 2.0 and none in 3.0, either
-    /// in the class's own module or in core.
+    /// `lod0RoofEdge`, has a place on `class` in 2.0 and 3.0 core declares no
+    /// `core:<property>` on any class. A 3.0 name with no slot on `class` is
+    /// left to geometry placement.
     pub(crate) fn geometry_property_only_in_2_0(&self, class: &CityClass, property: &str) -> bool {
         let value = class.name();
         self.geometry_verdicts.get(&value, property, || {
@@ -222,7 +227,24 @@ impl V2Names {
                 &v3_class,
                 &QName::new(&v3_class.element.namespace, property),
             ) && !self.v3.accepts(&v3_class, &QName::new(core, property))
+                && !self.declared_in_3_0_core(property)
         })
+    }
+
+    /// Whether some class in the 3.0 core schemas declares `core:<property>`.
+    fn declared_in_3_0_core(&self, property: &str) -> bool {
+        if let Some(&verdict) = self.core_geometry_verdicts.borrow().get(property) {
+            return verdict;
+        }
+        let core = self.v3.prefixes.profile().core;
+        let verdict = self
+            .v3
+            .schema
+            .declares_property(&QName::new(core, property));
+        self.core_geometry_verdicts
+            .borrow_mut()
+            .insert(property.to_string(), verdict);
+        verdict
     }
 
     /// Whether an element nested in `property`, a property of an object of
@@ -761,6 +783,17 @@ mod tests {
                 .is_empty()
         );
         assert!(names.geometry_property_only_in_2_0(&building_class_2_0(), "lod0RoofEdge"));
+    }
+
+    #[test]
+    fn a_3_0_geometry_name_with_no_slot_on_the_class_is_not_2_0_content() {
+        let water_body = classes::resolve(
+            "wtr:WaterBody",
+            &Prefixes::for_version(CityGmlVersion::V2),
+            SchemaSet::core_of(CityGmlVersion::V2).unwrap(),
+        )
+        .unwrap();
+        assert!(!names().geometry_property_only_in_2_0(&water_body, "lod1MultiSurface"));
     }
 
     #[test]
