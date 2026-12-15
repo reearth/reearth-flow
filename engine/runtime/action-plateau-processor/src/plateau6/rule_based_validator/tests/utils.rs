@@ -26,7 +26,7 @@ pub(crate) fn city_model(members: &str) -> String {
 <core:CityModel xmlns:core="http://www.opengis.net/citygml/3.0"
   xmlns:b="http://www.opengis.net/citygml/building/3.0"
   xmlns:con="http://www.opengis.net/citygml/construction/3.0"
-  xmlns:gml="http://www.opengis.net/gml/3.2"
+  xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:urc="https://www.geospatial.jp/iur/urc/4.0"
   xmlns:xlink="http://www.w3.org/1999/xlink">
 {members}
 </core:CityModel>"##

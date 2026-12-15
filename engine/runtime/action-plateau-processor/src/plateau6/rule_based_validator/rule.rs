@@ -1,12 +1,14 @@
 //! The rules of the validator, and their evaluation on a
 //! `core:cityObjectMember`.
 
+use std::borrow::Borrow;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use fastxml::xpath::XPathResult;
 use fastxml::{NodeType, Query, XmlDocument, XmlNode};
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -141,6 +143,64 @@ pub(super) enum RuleParam {
         /// reference the context element back.
         backward: String,
     },
+    /// # Required Children
+    /// Requires each context element to have the child elements that the keys
+    /// taken from its values call for. The key of a value is the first group
+    /// that `pattern` captures from it. A context element is not checked when
+    /// it has no key, or when it has a key that `children` does not list.
+    #[serde(rename_all = "camelCase")]
+    RequiredChildren {
+        /// # Rule ID
+        /// Identifier reported with each violation of the rule.
+        id: RuleId,
+        /// # Context
+        /// XPath selecting the elements to check, from the
+        /// `core:cityObjectMember` element.
+        context: String,
+        /// # Values
+        /// XPath selecting, from each context element, the nodes whose values
+        /// give the keys.
+        values: String,
+        /// # Pattern
+        /// Regular expression with a capture group, matched against each value
+        /// without its leading and trailing whitespace. A value it does not
+        /// match gives no key.
+        pattern: String,
+        /// # Children
+        /// For each key, prefixed names of the child elements it calls for,
+        /// such as `core:lod1Solid`; any one of them meets the key.
+        children: HashMap<Key, Vec<String>>,
+        /// # Require
+        /// Whether one key or every key of a context element must be met.
+        require: Require,
+    },
+}
+
+/// # Key
+/// A key taken from a value of a `requiredChildren` rule.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash, JsonSchema)]
+#[serde(transparent)]
+pub(super) struct Key(String);
+
+impl Borrow<str> for Key {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+/// # Require
+/// How many keys of a context element must be met.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Require {
+    /// # Any
+    /// At least one key; one violation for each context element that meets
+    /// none.
+    Any,
+    /// # All
+    /// Every key; one violation for each key not met, at the first node whose
+    /// value gives it.
+    All,
 }
 
 /// # Indirect Reference
@@ -200,6 +260,17 @@ pub(super) enum Error {
     },
     #[error("rule {id}: `{xpath}` does not select nodes")]
     NotNodeSet { id: RuleId, xpath: String },
+    #[error("rule {id}: invalid pattern `{pattern}`: {source}")]
+    InvalidPattern {
+        id: RuleId,
+        pattern: String,
+        #[source]
+        source: Box<regex::Error>,
+    },
+    #[error("rule {id}: pattern `{pattern}` has no capture group")]
+    PatternWithoutGroup { id: RuleId, pattern: String },
+    #[error("rule {id}: a key has no child elements")]
+    KeyWithoutChildren { id: RuleId },
 }
 
 pub(super) type Result<T, E = Error> = std::result::Result<T, E>;
@@ -246,6 +317,12 @@ enum Check {
     NoMutualReference {
         forward: XPath,
         backward: XPath,
+    },
+    RequiredChildren {
+        values: XPath,
+        pattern: Regex,
+        children: HashMap<Key, Vec<ElementName>>,
+        require: Require,
     },
 }
 
@@ -352,6 +429,43 @@ impl Rule {
                 let check = Check::NoMutualReference {
                     forward: xpath(&id, forward)?,
                     backward: xpath(&id, backward)?,
+                };
+                (id, context, check)
+            }
+            RuleParam::RequiredChildren {
+                id,
+                context,
+                values,
+                pattern,
+                children,
+                require,
+            } => {
+                let regex = Regex::new(&pattern).map_err(|source| Error::InvalidPattern {
+                    id: id.clone(),
+                    pattern: pattern.clone(),
+                    source: Box::new(source),
+                })?;
+                if regex.captures_len() < 2 {
+                    return Err(Error::PatternWithoutGroup { id, pattern });
+                }
+                if children.values().any(Vec::is_empty) {
+                    return Err(Error::KeyWithoutChildren { id });
+                }
+                let children = children
+                    .into_iter()
+                    .map(|(key, names)| {
+                        let names = names
+                            .into_iter()
+                            .map(|name| element_name(profile, &id, name))
+                            .collect::<Result<_>>()?;
+                        Ok((key, names))
+                    })
+                    .collect::<Result<_>>()?;
+                let check = Check::RequiredChildren {
+                    values: xpath(&id, values)?,
+                    pattern: regex,
+                    children,
+                    require,
                 };
                 (id, context, check)
             }
@@ -469,8 +583,76 @@ impl Rule {
                     }
                 }
             }
+            Check::RequiredChildren {
+                values,
+                pattern,
+                children,
+                require,
+            } => {
+                for context in contexts {
+                    let Some(keys) = self.keys(member, values, pattern, children, &context)? else {
+                        continue;
+                    };
+                    let child_elements = context.get_child_elements();
+                    let key_count = keys.len();
+                    let unmet: Vec<XmlNode> = keys
+                        .into_iter()
+                        .filter(|(key, _)| {
+                            !child_elements.iter().any(|child| {
+                                children[*key]
+                                    .iter()
+                                    .any(|name| member.has_name(child, name))
+                            })
+                        })
+                        .map(|(_, node)| node)
+                        .collect();
+                    match require {
+                        Require::Any if unmet.len() == key_count => violations.push(Violation {
+                            context: context.clone(),
+                            node: None,
+                        }),
+                        Require::All => {
+                            violations.extend(unmet.into_iter().map(|node| Violation {
+                                context: context.clone(),
+                                node: Some(node),
+                            }))
+                        }
+                        Require::Any => {}
+                    }
+                }
+            }
         }
         Ok(violations)
+    }
+
+    /// The keys of `context` for a `requiredChildren` rule, each with the
+    /// first node whose value gives it, in document order. `None` when there
+    /// is no key, or a key `children` does not list.
+    fn keys<'c>(
+        &self,
+        member: &Member,
+        values: &XPath,
+        pattern: &Regex,
+        children: &'c HashMap<Key, Vec<ElementName>>,
+        context: &XmlNode,
+    ) -> Result<Option<Vec<(&'c Key, XmlNode)>>> {
+        let mut keys: Vec<(&Key, XmlNode)> = Vec::new();
+        for node in self.nodes(member, values, context)? {
+            let value = node.get_content().unwrap_or_default();
+            let Some(key) = pattern
+                .captures(value.trim())
+                .and_then(|captures| captures.get(1))
+            else {
+                continue;
+            };
+            let Some((key, _)) = children.get_key_value(key.as_str()) else {
+                return Ok(None);
+            };
+            if keys.iter().all(|(seen, _)| *seen != key) {
+                keys.push((key, node));
+            }
+        }
+        Ok((!keys.is_empty()).then_some(keys))
     }
 
     fn evaluate(&self, member: &Member, xpath: &XPath, from: &XmlNode) -> Result<XPathResult> {
@@ -495,8 +677,8 @@ impl Rule {
     }
 }
 
-/// Parses a prefixed name of `allowed` into the standard prefix and the local
-/// name.
+/// Parses a prefixed element name of a rule into the standard prefix and the
+/// local name.
 fn element_name(profile: &PlateauProfile, id: &RuleId, name: String) -> Result<ElementName> {
     let unknown = || Error::UnknownName {
         id: id.clone(),
