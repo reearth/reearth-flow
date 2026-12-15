@@ -46,7 +46,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left out a second copy of a city object already written in the document",
-    "help": "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice; the first copy is written. Writing an xlink:href instead is not supported yet."
+    "help": "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the first copy is written. The CityGML 3 Writer writes each later nested copy as an xlink:href to it, and the CityGML Writer leaves it out."
   },
   {
     "code": "citygml.empty_geometry",
@@ -88,7 +88,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "wrote a link such as grp:groupMember to a city object that is not in the document",
-    "help": "A grp:groupMember, grp:parent or core:generalizesTo names a gml:id that no object in the written document has: an upstream filter removed the object, it had nothing to write, or it was never read. An object held only inline inside the reference arrives the same way as the copy the CityGML reader inlines for an xlink:href, so it too is written as a link, and its own content is not written. The xlink:href is written as given so the reference is kept, and a reader resolving it will not find it. No other element in the document is given that gml:id. Route the referenced object to the same output document, or remove the reference."
+    "help": "A grp:groupMember, grp:parent, core:generalizesTo or a later copy of an object written as a link names a gml:id that no object in the written document has: an upstream filter removed the object, it had nothing to write, or it was never read. An object held only inline inside the reference arrives the same way as the copy the CityGML reader inlines for an xlink:href, so it too is written as a link, and its own content is not written. The xlink:href is written as given so the reference is kept, and a reader resolving it will not find it. No other element in the document is given that gml:id. Route the referenced object to the same output document, or remove the reference."
   },
   {
     "code": "citygml.lod1_shell_conflict",
