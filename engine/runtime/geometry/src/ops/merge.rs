@@ -767,7 +767,7 @@ impl<const N: usize> Builder<N> {
 fn open_triangles<T: Copy>(corners: &[T]) -> Vec<T> {
     corners
         .chunks(4)
-        .flat_map(|face| face[..3].to_vec())
+        .flat_map(|face| face[..3].iter().copied())
         .collect()
 }
 
