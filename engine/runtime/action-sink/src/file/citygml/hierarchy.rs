@@ -629,10 +629,9 @@ impl Repeats {
     }
 
     /// Whether `object`, at `depth` in the tree, repeats the occurrence kept
-    /// exactly, so it is one object written twice rather than two objects
-    /// sharing a key. The wrapper is not compared: an object referenced
-    /// through another property is still the same object. Its keys are
-    /// recorded so the geometry it repeats is dropped with it.
+    /// exactly, in whatever wrapper, so it is one object written twice rather
+    /// than two objects sharing a key. A repeat's keys are recorded so the
+    /// geometry it repeats is dropped with it.
     fn is_repeat(&mut self, object: &TreeObject, depth: usize) -> bool {
         fn collect(object: &TreeObject, keys: &mut HashSet<String>) {
             if let Some(key) = object.element.attr("gml:id") {
@@ -996,23 +995,17 @@ pub struct Joined {
     pub reports: Vec<(usize, ErrorCode)>,
 }
 
-/// Joins each feature into the object its parent key names: another
-/// feature, or an object nested in one.
+/// Joins each feature into the object its parent key names, another feature
+/// or an object nested in one, after keeping one of each set of copies
+/// ([`whole_copies`], [`drop_copies`]). A copy left out is reported, except
+/// that under 3.0 one whose parent holds it, such as a unit's copy of a room,
+/// is written there as an `xlink:href` to the kept object ([`link_whole_copy`]).
 ///
-/// Copies are left out first and reported. Of the features that are one
-/// feature, all but the best placed are left out whole ([`whole_copies`]).
-/// Then, of the
-/// nested objects and orphans that are one object written more than once,
-/// such as a copy the reader inlined through `xlink:href`, one is kept
-/// ([`drop_copies`]). Under 3.0 a copy left out where its parent holds it,
-/// such as a unit's copy of a room, is written there as an `xlink:href` to
-/// the kept object instead, and not reported ([`link_whole_copy`]).
-/// A feature whose parent key names no object or
-/// several, names an object inside the feature itself, or names one whose
-/// class cannot hold it, stays top-level and is reported.
-///
-/// The result lists each top-level feature in arrival order, each followed
-/// by its orphans; a nested feature's orphans stay where the feature was.
+/// A feature whose parent key names no object or several, names an object
+/// inside the feature itself, or names one whose class cannot hold it, stays
+/// top-level and is reported. The result lists each top-level feature in
+/// arrival order followed by its orphans; a nested feature's orphans stay
+/// where the feature was.
 ///
 /// `unplaced` marks the features the caller could not place by themselves,
 /// such as one whose output path failed: of copies placed equally well, one
@@ -1319,17 +1312,16 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 }
 
 /// Per feature that is a copy of another, to be left out whole, the copy
-/// kept in its place. Features are one feature when their key and document repeat, as
-/// when one document is read twice with `extractTags`, or when they are the
-/// same object, orphans included, as when one is read twice without.
-/// Features that share only a key may be different objects, so they stay.
+/// kept in its place. Features are one feature when their key and document
+/// repeat, as when one document is read twice with `extractTags`, or when
+/// they are the same object, orphans included; features that share only a
+/// key may be different objects, so they stay.
 ///
-/// Of each set of copies, the one kept is the one placed best
-/// ([`FeaturePlaces`]), so a copy the reader extracted through a group's
-/// `grp:groupMember` or `grp:parent` loses to the real object however the
-/// two arrive. Of copies placed equally well, one not marked `unplaced` is
-/// kept, so a copy whose output path failed does not displace one whose path
-/// works.
+/// The copy kept is the one placed best ([`FeaturePlaces`]), so one the
+/// reader extracted through a group's `grp:groupMember` or `grp:parent` loses
+/// to the real object however the two arrive. Of copies placed equally well,
+/// one not marked `unplaced` is kept, then under 3.0 the shallowest in the
+/// joined tree ([`feature_depths`]), then the first to arrive.
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
     features: &[FeatureObjects],
@@ -1367,6 +1359,11 @@ fn whole_copies(
         }
     }
 
+    let mut copies = vec![None; features.len()];
+    sets.retain(|set| set.len() > 1);
+    if sets.is_empty() {
+        return copies;
+    }
     let mut places = FeaturePlaces::new(features, schema, prefixes);
     // Under 3.0 the shallower of copies placed alike is kept, before arrival.
     let depths = if prefixes.version() == CityGmlVersion::V3 {
@@ -1374,8 +1371,7 @@ fn whole_copies(
     } else {
         vec![0; features.len()]
     };
-    let mut copies = vec![None; features.len()];
-    for mut set in sets.into_iter().filter(|set| set.len() > 1) {
+    for mut set in sets {
         let ranks: HashMap<usize, CopyRank> = set
             .iter()
             .map(|&feature| (feature, places.rank(feature)))
@@ -1560,18 +1556,12 @@ struct Candidate {
 }
 
 /// Leaves out every nested object or orphan that is [`same_object`] as
-/// another, with everything nested in it, and reports it.
-///
-/// Which copy is kept does not depend on arrival order. A feature's own
-/// object is never left out here. Otherwise a copy nested in the feature's
-/// tree beats one nested in an orphan, which beats an orphan. Arrival order
-/// only breaks ties. Copies are settled outermost first, as
-/// leaving out an object leaves out the copies nested in it.
-///
-/// Under 3.0 the shallower of two copies placed alike is kept, before
-/// arrival order. A nested copy left out is replaced in its parent by an
-/// `xlink:href` to the object ([`copy_link`]) and not reported; an orphan
-/// copy is still left out and reported.
+/// another, with everything nested in it, outermost first, keeping a
+/// feature's own object, else a copy nested in a feature's tree over one in
+/// an orphan over an orphan, then under 3.0 the shallowest in the joined tree
+/// ([`feature_depths`]), then the first to arrive. A copy left out is
+/// reported, except that under 3.0 a nested one is replaced in its parent by
+/// an `xlink:href` to the object ([`copy_link`]).
 fn drop_copies(
     features: &mut [FeatureObjects],
     left_out: &[bool],

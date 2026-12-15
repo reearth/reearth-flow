@@ -6787,6 +6787,93 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn a_copy_link_whose_room_goes_to_another_document_dangles_and_warns() {
+        let mut features = cross_building_unit_3_0(&[]);
+        assert_eq!(features.len(), 2);
+        for feature in &mut features {
+            let document = match gml_id_of(feature).as_deref() {
+                Some("b1") => "other",
+                _ => "out",
+            };
+            feature.insert("_document", AttributeValue::String(document.to_string()));
+        }
+        let b2 = features
+            .iter()
+            .find(|feature| gml_id_of(feature).as_deref() == Some("b2"))
+            .unwrap()
+            .id
+            .to_string();
+        let tmp = tempdir().unwrap();
+        let handle = diagnostics();
+        let ctx = context(tmp.path(), Some(handle.clone()));
+        let with: HashMap<String, Value> = HashMap::from([
+            (
+                "output".to_string(),
+                json!({"type": "flowExpr", "value": r#"attributes["_document"] + ".gml""#}),
+            ),
+            ("prettyPrint".to_string(), json!(false)),
+        ]);
+
+        run_as(CityGmlWriterFactory::V3, &ctx, with, features).unwrap();
+
+        let xml = std::fs::read_to_string(tmp.path().join("out.gml")).unwrap();
+        let other = std::fs::read_to_string(tmp.path().join("other.gml")).unwrap();
+        assert!(
+            other.contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+            "{other}"
+        );
+        assert!(!xml.contains(r#"gml:id="r1""#), "{xml}");
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u2">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+            "{xml}"
+        );
+        let diagnostics = handle.inner.drain_summaries();
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+            [b2]
+        );
+    }
+
+    #[test]
+    fn a_copy_link_names_the_id_minted_for_its_room() {
+        // `1r` is not an NCName, so the room is written under a minted id.
+        let gml = linked_3_0(&building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{room}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#1r"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                room = room_3_0("1r"),
+            ),
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("minted.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains(r#""1r""#) && !xml.contains("#1r"), "{xml}");
+        let room = xml
+            .split(r#"<bldg:BuildingRoom gml:id=""#)
+            .nth(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .unwrap_or_else(|| panic!("{xml}"));
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(&format!(r##"<bldg:buildingRoom xlink:href="#{room}"/>"##)),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
     fn a_document_read_twice_with_units_extracted_links_each_room_once() {
         let gml = linked_3_0(&building_member_3_0(
             "b1",

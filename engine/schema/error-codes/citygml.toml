@@ -113,7 +113,7 @@ code = "citygml.duplicate_object_not_written"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left out a second copy of a city object already written in the document"
-help = "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the first copy is written. The CityGML 3 Writer writes each later nested copy as an xlink:href to it, and the CityGML Writer leaves it out."
+help = "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the best-placed copy is written. The CityGML Writer leaves every other copy out, and the CityGML 3 Writer writes it as an xlink:href instead unless its parent is not written or cannot hold it, as when extractTags names the room but not the unit."
 
 # Raised only through `NodeDiagnosticsHandle::report_warn`, as
 # `citygml.unknown_feature_type` is, so `warn_drop` here is equally inert: the
