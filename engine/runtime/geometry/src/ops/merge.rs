@@ -706,7 +706,9 @@ impl<const N: usize> Builder<N> {
         self.finish_input(pushed, appearance, lift)
     }
 
-    /// Append every triangle of a triangular mesh as a three-corner face.
+    /// Append every triangle of a triangular mesh as a closed face: a fourth
+    /// corner repeats the first, UV included. [`Self::finish`] drops it again
+    /// when the output stays a triangular mesh.
     fn push_triangular_mesh(
         &mut self,
         vertices: &[[f64; N]],
@@ -716,21 +718,35 @@ impl<const N: usize> Builder<N> {
     ) -> Result<(), Error> {
         let mut pushed = self.start();
         let mut remap = vec![None; vertices.len()];
-        for triangle in triangles {
-            for i in triangle {
+        for (t, [a, b, c]) in triangles.enumerate() {
+            for i in [a, b, c, a] {
                 let index = self.weld_used(vertices, &mut remap, i);
                 self.face_indices.push(index);
             }
             self.face_ends.push(self.face_indices.len() as u32);
+            pushed
+                .source_corners
+                .extend([3 * t, 3 * t + 1, 3 * t + 2, 3 * t]);
             pushed.faces += 1;
         }
-        pushed.source_corners = (0..self.face_indices.len() - pushed.corners_before).collect();
         self.finish_input(pushed, appearance, lift)
     }
 
-    fn finish(self) -> Option<Built<N>> {
+    fn finish(mut self) -> Option<Built<N>> {
         if self.face_ends.is_empty() {
             return None;
+        }
+        if self.all_triangular {
+            // Only closed triangles were pushed: four corners per face.
+            self.face_indices = open_triangles(&self.face_indices);
+            self.face_ends
+                .iter_mut()
+                .for_each(|end| *end = *end / 4 * 3);
+            for theme in &mut self.appearance.themes {
+                for (_, _, uv) in &mut theme.uv_sets {
+                    *uv = open_triangles(uv);
+                }
+            }
         }
         let appearance = self
             .appearance
@@ -745,6 +761,14 @@ impl<const N: usize> Builder<N> {
             appearance,
         })
     }
+}
+
+/// The corners of closed triangles, four per face, without each closing corner.
+fn open_triangles<T: Copy>(corners: &[T]) -> Vec<T> {
+    corners
+        .chunks(4)
+        .flat_map(|face| face[..3].to_vec())
+        .collect()
 }
 
 /// One theme of the merged appearance, per merged face and corner. Entries for
@@ -1061,6 +1085,41 @@ mod tests {
         let mesh = as_polygon_mesh(&merged);
         assert_eq!(mesh.num_faces(), 2);
         assert_eq!(mesh.vertices().len(), 4);
+    }
+
+    #[test]
+    fn a_mesh_triangle_is_closed_in_a_polygon_mesh() {
+        use crate::validation_next::{
+            ValidationParams, ValidationResult, ValidationType, validate_one,
+        };
+
+        let mut a = TriangularMesh3D::from_parts(
+            F,
+            vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
+            vec![0, 1, 2],
+        )
+        .unwrap();
+        *a.appearance_mut() = Some(explicit_uv_appearance(&[
+            [0.1, 0.2],
+            [0.3, 0.4],
+            [0.5, 0.6],
+        ]));
+        let a = g3(Euclidean3DGeometry::TriangularMesh(Box::new(a)));
+        let b = polygon(tri([[1., 0., 0.], [1., 1., 0.], [0., 1., 0.]]));
+        let merged = merge_some(&[a, b]).unwrap();
+        let mesh = as_polygon_mesh(&merged);
+        for check in [ValidationType::TooFewPoints, ValidationType::UnclosedRing] {
+            assert_eq!(
+                validate_one(mesh, check, &ValidationParams::default()),
+                ValidationResult::Success,
+                "{check}"
+            );
+        }
+        let UvSource::Explicit(uv) = &mesh.appearance().as_ref().unwrap().themes()[0].uv_sets[0].uv
+        else {
+            panic!("expected explicit UV");
+        };
+        assert_eq!(uv[..4], [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.1, 0.2]]);
     }
 
     #[test]
