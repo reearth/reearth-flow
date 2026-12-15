@@ -369,8 +369,7 @@ fn process_attribute(key: &str, value: &nusamai_citygml::Value) -> Attributes {
             }
         }
         nusamai_citygml::Value::Measure(v) => {
-            let value = serde_json::Number::from_string_unchecked(v.value().to_string());
-            result.insert(Attribute::new(key), AttributeValue::Number(value));
+            result.insert(Attribute::new(key), measure_to_attribute_value(v.value()));
             if let Some(uom) = v.uom() {
                 result.insert(
                     Attribute::new(format!("{key}_uom")),
@@ -550,9 +549,7 @@ fn citygml_value_to_attribute_value(value: nusamai_citygml::Value) -> AttributeV
         nusamai_citygml::Value::Integer(v) => AttributeValue::Number(Number::from(v)),
         nusamai_citygml::Value::NonNegativeInteger(v) => AttributeValue::Number(Number::from(v)),
         nusamai_citygml::Value::Double(v) => AttributeValue::Number(Number::from_f64(v).unwrap()),
-        nusamai_citygml::Value::Measure(v) => {
-            AttributeValue::Number(Number::from_string_unchecked(v.value().to_string()))
-        }
+        nusamai_citygml::Value::Measure(v) => measure_to_attribute_value(v.value()),
         nusamai_citygml::Value::Boolean(v) => AttributeValue::Bool(v),
         nusamai_citygml::Value::Uri(v) => AttributeValue::String(v.value().to_string()),
         nusamai_citygml::Value::Date(v) => {
@@ -602,6 +599,17 @@ fn citygml_value_to_attribute_value(value: nusamai_citygml::Value) -> AttributeV
     }
 }
 
+fn measure_to_attribute_value(text: &str) -> AttributeValue {
+    use serde_json::Number;
+    serde_json::from_str::<Number>(text)
+        .ok()
+        .or_else(|| text.parse::<f64>().ok().and_then(Number::from_f64))
+        .map_or_else(
+            || AttributeValue::String(text.to_owned()),
+            AttributeValue::Number,
+        )
+}
+
 pub fn attribute_value_to_citygml_type_ref(
     value: AttributeValue,
 ) -> nusamai_citygml::schema::TypeRef {
@@ -626,5 +634,44 @@ pub fn attribute_value_to_citygml_attribute(
     nusamai_citygml::schema::Attribute {
         type_ref: attribute_value_to_citygml_type_ref(value),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nusamai_citygml::Measure;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn measure_json(text: &str) -> (String, String) {
+        let value = nusamai_citygml::Value::Measure(Measure::new(text.to_owned(), None));
+        let attrs = process_attribute("m", &value);
+        let from_process = serde_json::to_string(&attrs[&Attribute::new("m")]).unwrap();
+        let from_convert = serde_json::to_string(&citygml_value_to_attribute_value(value)).unwrap();
+        (from_process, from_convert)
+    }
+
+    #[test]
+    fn measure_keeps_valid_json_number_text() {
+        assert_eq!(
+            measure_json("12.50"),
+            ("12.50".to_owned(), "12.50".to_owned())
+        );
+    }
+
+    #[test]
+    fn measure_normalizes_non_json_float_text() {
+        assert_eq!(measure_json(".5"), ("0.5".to_owned(), "0.5".to_owned()));
+        assert_eq!(measure_json("+1"), ("1.0".to_owned(), "1.0".to_owned()));
+        assert_eq!(measure_json("1E5"), ("1e+5".to_owned(), "1e+5".to_owned()));
+    }
+
+    #[test]
+    fn measure_keeps_non_finite_text_as_string() {
+        assert_eq!(
+            measure_json("NaN"),
+            ("\"NaN\"".to_owned(), "\"NaN\"".to_owned())
+        );
     }
 }
