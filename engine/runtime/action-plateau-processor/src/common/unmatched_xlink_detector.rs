@@ -471,3 +471,91 @@ impl UnmatchedXlinkDetector {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::plateau6::unmatched_xlink_strategy::Plateau6XlinkStrategy;
+
+    /// A `bldg:Building` with an LOD2 solid and an LOD3 multi-surface. The LOD2
+    /// references are complete; the LOD3 ones are `lod3_hrefs`, against the
+    /// boundary polygons `lod3-wall` and `lod3-roof`.
+    fn building(lod3_hrefs: &[&str]) -> String {
+        let members: String = lod3_hrefs
+            .iter()
+            .map(|id| format!(r##"<gml:surfaceMember xlink:href="#{id}"/>"##))
+            .collect();
+        format!(
+            r##"<?xml version="1.0" encoding="UTF-8"?>
+<bldg:Building xmlns:core="http://www.opengis.net/citygml/3.0"
+    xmlns:bldg="http://www.opengis.net/citygml/building/3.0"
+    xmlns:con="http://www.opengis.net/citygml/construction/3.0"
+    xmlns:gml="http://www.opengis.net/gml/3.2"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+    gml:id="building-1">
+  <core:boundary>
+    <con:WallSurface>
+      <core:lod2MultiSurface>
+        <gml:MultiSurface>
+          <gml:surfaceMember><gml:Polygon gml:id="lod2-wall"/></gml:surfaceMember>
+        </gml:MultiSurface>
+      </core:lod2MultiSurface>
+      <core:lod3MultiSurface>
+        <gml:MultiSurface>
+          <gml:surfaceMember><gml:Polygon gml:id="lod3-wall"/></gml:surfaceMember>
+        </gml:MultiSurface>
+      </core:lod3MultiSurface>
+    </con:WallSurface>
+  </core:boundary>
+  <core:boundary>
+    <con:RoofSurface>
+      <core:lod3MultiSurface>
+        <gml:MultiSurface>
+          <gml:surfaceMember><gml:Polygon gml:id="lod3-roof"/></gml:surfaceMember>
+        </gml:MultiSurface>
+      </core:lod3MultiSurface>
+    </con:RoofSurface>
+  </core:boundary>
+  <core:lod2Solid>
+    <gml:Solid>
+      <gml:exterior>
+        <gml:Shell><gml:surfaceMember xlink:href="#lod2-wall"/></gml:Shell>
+      </gml:exterior>
+    </gml:Solid>
+  </core:lod2Solid>
+  <core:lod3MultiSurface>
+    <gml:MultiSurface>{members}</gml:MultiSurface>
+  </core:lod3MultiSurface>
+</bldg:Building>"##
+        )
+    }
+
+    fn check(xml: &str) -> Response {
+        let document = xml::parse(xml).unwrap();
+        let xml_ctx = xml::create_context(&document).unwrap();
+        let root = xml::get_root_readonly_node(&document).unwrap();
+        Plateau6XlinkStrategy
+            .build_element(&xml_ctx, &root)
+            .unwrap()
+            .into()
+    }
+
+    #[test]
+    fn plateau6_accepts_boundary_polygons_referenced_by_lod3_multi_surface() {
+        let response = check(&building(&["lod3-wall", "lod3-roof"]));
+
+        assert_eq!(response.unmatched_xlink_from_id, Vec::<String>::new());
+        assert_eq!(response.unmatched_xlink_to_id, Vec::<String>::new());
+    }
+
+    #[test]
+    fn plateau6_reports_unmatched_references_of_lod3_multi_surface() {
+        let response = check(&building(&["lod3-wall", "missing"]));
+
+        assert_eq!(response.unmatched_xlink_from_id, ["missing"]);
+        assert_eq!(response.unmatched_xlink_from_tag, ["lod3MultiSurface"]);
+        assert_eq!(response.unmatched_xlink_to_id, ["lod3-roof"]);
+    }
+}
