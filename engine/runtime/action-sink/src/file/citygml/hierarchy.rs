@@ -1029,7 +1029,13 @@ pub fn join(
     let copy_of = whole_copies(&features, schema, prefixes, unplaced);
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     let mut nested_reports = Reports::default();
-    drop_copies(&mut features, &copies, prefixes, &mut nested_reports);
+    drop_copies(
+        &mut features,
+        &copies,
+        schema,
+        prefixes,
+        &mut nested_reports,
+    );
 
     let mut index: HashMap<String, Vec<Location>> = HashMap::new();
     for (feature, objects) in features.iter().enumerate() {
@@ -1362,13 +1368,19 @@ fn whole_copies(
     }
 
     let mut places = FeaturePlaces::new(features, schema, prefixes);
+    // Under 3.0 the shallower of copies placed alike is kept, before arrival.
+    let depths = if prefixes.version() == CityGmlVersion::V3 {
+        feature_depths(features, &vec![false; features.len()], schema, prefixes)
+    } else {
+        vec![0; features.len()]
+    };
     let mut copies = vec![None; features.len()];
     for mut set in sets.into_iter().filter(|set| set.len() > 1) {
         let ranks: HashMap<usize, CopyRank> = set
             .iter()
             .map(|&feature| (feature, places.rank(feature)))
             .collect();
-        set.sort_by_key(|&feature| (ranks[&feature], unplaced[feature], feature));
+        set.sort_by_key(|&feature| (ranks[&feature], unplaced[feature], depths[feature], feature));
         for &copy in &set[1..] {
             copies[copy] = Some(set[0]);
         }
@@ -1563,6 +1575,7 @@ struct Candidate {
 fn drop_copies(
     features: &mut [FeatureObjects],
     left_out: &[bool],
+    schema: &SchemaSet,
     prefixes: &Prefixes,
     reports: &mut Reports,
 ) {
@@ -1626,6 +1639,11 @@ fn drop_copies(
         }
     }
     let links = prefixes.version() == CityGmlVersion::V3;
+    let depths = if links {
+        feature_depths(features, left_out, schema, prefixes)
+    } else {
+        Vec::new()
+    };
     let mut alive = vec![true; candidates.len()];
     let mut settled = vec![false; classes.len()];
     let mut losers: Vec<usize> = Vec::new();
@@ -1671,11 +1689,19 @@ fn drop_copies(
                 .filter(|&member| alive[member])
                 .collect();
             if links {
-                // The shallowest of copies placed alike, so a building's own
-                // room beats a unit's copy of it whatever the order.
+                // The shallowest of copies placed alike in the joined tree, so
+                // a building's own room beats a unit's copy of it whatever the order.
                 members.sort_by_key(|&member| {
-                    let candidate = &candidates[member];
-                    (candidate.place, candidate.location.path.len(), member)
+                    let location = &candidates[member].location;
+                    let above = match location.orphan {
+                        None => depths[location.feature],
+                        Some(_) => 0,
+                    };
+                    (
+                        candidates[member].place,
+                        above + location.path.len(),
+                        member,
+                    )
                 });
             } else {
                 best_first(&mut members, |member| (candidates[member].place, false));
@@ -1756,11 +1782,8 @@ fn copy_link(prefixes: &Prefixes, parent: &CityClass, property: &QName, key: &st
 }
 
 /// Under 3.0, writes whole copy `copy`, kept as `kept`, as an `xlink:href`
-/// in the one object its parent key names, when that object's class can hold
-/// it. Returns whether it did.
-///
-/// A copy whose kept feature names the same parent is the same object in the
-/// same place, as when one document is read twice, so it is not linked.
+/// in the one object its parent key names, when that object can hold it and
+/// holds no link to it yet. Returns whether it did.
 fn link_whole_copy(
     features: &mut [FeatureObjects],
     copy: usize,
@@ -1778,6 +1801,10 @@ fn link_whole_copy(
     ) else {
         return false;
     };
+    // A copy whose kept feature names the same parent is reported, not linked:
+    // one document read twice gives such a copy, and so does a unit's room
+    // copy under `extractTags` without the unit, as the reader names the
+    // building as its parent there.
     if features[kept].parent_key.as_deref() == Some(parent_key) {
         return false;
     }
@@ -1791,12 +1818,99 @@ fn link_whole_copy(
         return false;
     };
     let property = copy_link(prefixes, &parent.class, &property, &key);
+    if parent
+        .properties
+        .iter()
+        .any(|placed| placed.link && placed.property == property)
+    {
+        return false;
+    }
     parent.properties.push(Placed {
         slot,
         property,
         link: true,
     });
     true
+}
+
+/// Under 3.0, per feature, how deep its own object sits once joined: 0 for
+/// one naming no parent, else one below the shallowest object its parent key
+/// names that can hold it. Features `left_out` hold no parent.
+fn feature_depths(
+    features: &[FeatureObjects],
+    left_out: &[bool],
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+) -> Vec<usize> {
+    fn walk<'a>(
+        object: &'a ObjectNode,
+        feature: usize,
+        orphan: bool,
+        depth: usize,
+        out: &mut HashMap<&'a str, Vec<(usize, bool, usize, &'a QName)>>,
+    ) {
+        if let Some(key) = object.key.as_deref() {
+            out.entry(key)
+                .or_default()
+                .push((feature, orphan, depth, &object.class.element));
+        }
+        for child in &object.children {
+            walk(&child.object, feature, orphan, depth + 1, out);
+        }
+    }
+    fn depth_of(
+        feature: usize,
+        features: &[FeatureObjects],
+        objects: &HashMap<&str, Vec<(usize, bool, usize, &QName)>>,
+        schema: &SchemaSet,
+        prefixes: &Prefixes,
+        depths: &mut [Option<usize>],
+    ) -> usize {
+        if let Some(depth) = depths[feature] {
+            return depth;
+        }
+        // Guards a cycle of parent keys.
+        depths[feature] = Some(0);
+        let child = &features[feature];
+        let holders = child
+            .parent_key
+            .as_deref()
+            .and_then(|key| objects.get(key))
+            .into_iter()
+            .flatten()
+            .filter(|(holder, _, _, class)| {
+                *holder != feature
+                    && containment_slot(schema, prefixes, class, &child.root.class.element)
+                        .is_some()
+            });
+        let mut shallowest: Option<usize> = None;
+        for &(holder, orphan, depth, _) in holders {
+            let above = if orphan {
+                0
+            } else {
+                depth_of(holder, features, objects, schema, prefixes, depths)
+            };
+            let at = above + depth + 1;
+            shallowest = Some(shallowest.map_or(at, |best| best.min(at)));
+        }
+        let depth = shallowest.unwrap_or(0);
+        depths[feature] = Some(depth);
+        depth
+    }
+    let mut objects = HashMap::new();
+    for (feature, parts) in features.iter().enumerate() {
+        if left_out[feature] {
+            continue;
+        }
+        walk(&parts.root, feature, false, 0, &mut objects);
+        for orphan in &parts.orphans {
+            walk(orphan, feature, true, 0, &mut objects);
+        }
+    }
+    let mut depths = vec![None; features.len()];
+    (0..features.len())
+        .map(|feature| depth_of(feature, features, &objects, schema, prefixes, &mut depths))
+        .collect()
 }
 
 /// Adds `object` and the objects nested in it, in pre-order, to `out`.
