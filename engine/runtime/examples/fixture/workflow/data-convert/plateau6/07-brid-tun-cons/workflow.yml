@@ -155,7 +155,7 @@ graphs:
                     "con:OuterCeilingSurface", "con:OuterFloorSurface",
                     "con:InteriorWallSurface", "con:CeilingSurface", "con:FloorSurface",
                     "core:ClosureSurface",
-                    "con:DoorSurface", "con:WindowSurface", "con:Door", "con:Window",
+                    "con:DoorSurface", "con:WindowSurface",
                   ];
                   lod = attributes.get("lod");
                   not (lod != null and int(lod) >= 2 and attributes.get("__citygml_geometry_feature_type") in surfaces)
