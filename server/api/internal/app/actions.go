@@ -247,7 +247,7 @@ func listActions(c echo.Context) error {
 	var summaries []ActionSummary
 
 	for _, action := range data.Actions {
-		if !baseActions[action.Name] {
+		if !inPalette(action.Name) {
 			continue
 		}
 		if matchesSearch(action, query, category, actionType) {
@@ -295,7 +295,7 @@ func getSegregatedActions(c echo.Context) error {
 	}
 
 	for _, action := range data.Actions {
-		if !baseActions[action.Name] {
+		if !inPalette(action.Name) {
 			continue
 		}
 		if matchesSearch(action, query, "", "") {

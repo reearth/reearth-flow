@@ -154,3 +154,16 @@ var baseActions = map[string]bool{
 	"PLATEAU6.UDXFolderExtractor":                      true,
 	"PLATEAU6.UnmatchedXlinkDetector":                  true,
 }
+
+// paletteHidden lists base actions the palette no longer offers, each superseded by another.
+// Their details are still served, so workflows that already use them keep loading and editing.
+var paletteHidden = map[string]bool{
+	// Superseded by JP Mesh Code Extractor.
+	"PLATEAU4.DestinationMeshCodeExtractor": true,
+	"PLATEAU6.DestinationMeshCodeExtractor": true,
+}
+
+// inPalette reports whether the palette lists the action named name.
+func inPalette(name string) bool {
+	return baseActions[name] && !paletteHidden[name]
+}
