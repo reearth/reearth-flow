@@ -686,6 +686,9 @@ graphs:
             - expr: |
                 env.get("__value")._max_lod == 1
               outputPort: full
+            - expr: |
+                !(env.get("__value")._max_lod == 1)
+              outputPort: flat
 
       - id: e65aa903-1edf-4a99-894a-28c5849b88c2
         name: HighestLodRouterByLod2
@@ -743,7 +746,7 @@ graphs:
             enabled:
               quantizationError: 0.01
           textureCodec: Untextured
-          skipIfNoTexture: true
+          skip: IfNoTexture
           output: |
             let city_code = env.get("__value").city_code;
             let artifact = env.get("workerArtifactPath");
@@ -843,7 +846,7 @@ graphs:
             enabled:
               quantizationError: 0.01
           textureCodec: Untextured
-          skipIfNoTexture: true
+          skip: IfNoTexture
           output: |
             let city_code = env.get("__value").city_code;
             let artifact = env.get("workerArtifactPath");
@@ -910,7 +913,7 @@ graphs:
             enabled:
               quantizationError: 0.003
           textureCodec: Untextured
-          skipIfNoTexture: true
+          skip: IfNoTexture
           output: |
             let city_code = env.get("__value").city_code;
             let artifact = env.get("workerArtifactPath");
@@ -977,7 +980,7 @@ graphs:
             enabled:
               quantizationError: 0.003
           textureCodec: Untextured
-          skipIfNoTexture: true
+          skip: IfNoTexture
           output: |
             let city_code = env.get("__value").city_code;
             let artifact = env.get("workerArtifactPath");
@@ -999,6 +1002,144 @@ graphs:
               file::join_path(artifact, city_gml + "_bldg_3dtiles_lod4_no_texture_jgd2024.zip")
             } else {
               file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod4_no_texture_jgd2024.zip")
+            }
+
+      # Flat tilesets for the LODs that also go full, written only where no feature is textured
+      # (a textured tileset has its no_texture twin as the flat one)
+      - id: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c11
+        name: cesium3DTilesWriterByLod1Highest
+        type: action
+        action: Cesium3DTilesWriter
+        with:
+          numericPropertiesOnly: true
+          dracoCompression:
+            enabled:
+              quantizationError: 0.01
+          wrapTolerance: 0.1
+          skip: IfTextured
+          output: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, "bldg_lod1")
+            } else {
+              file::join_path(artifact, "bldg_lod1_" + city_code)
+            }
+          compressOutput: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+            let city_gml = file::extract_filename_without_ext(env.get("cityGmlPath"));
+            if city_gml.ends_with("_bldg") {
+              city_gml = city_gml.sub_string(0, city_gml.len() - 5);
+            }
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_lod1_jgd2024.zip")
+            } else {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod1_jgd2024.zip")
+            }
+
+      - id: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c12
+        name: cesium3DTilesWriterByLod2Highest
+        type: action
+        action: Cesium3DTilesWriter
+        with:
+          numericPropertiesOnly: true
+          dracoCompression:
+            enabled:
+              quantizationError: 0.01
+          wrapTolerance: 0.1
+          skip: IfTextured
+          output: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, "bldg_lod2")
+            } else {
+              file::join_path(artifact, "bldg_lod2_" + city_code)
+            }
+          compressOutput: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+            let city_gml = file::extract_filename_without_ext(env.get("cityGmlPath"));
+            if city_gml.ends_with("_bldg") {
+              city_gml = city_gml.sub_string(0, city_gml.len() - 5);
+            }
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_lod2_jgd2024.zip")
+            } else {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod2_jgd2024.zip")
+            }
+
+      - id: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c13
+        name: cesium3DTilesWriterByLod3
+        type: action
+        action: Cesium3DTilesWriter
+        with:
+          numericPropertiesOnly: true
+          dracoCompression:
+            enabled:
+              quantizationError: 0.003
+          wrapTolerance: 0.1
+          skip: IfTextured
+          output: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, "bldg_lod3")
+            } else {
+              file::join_path(artifact, "bldg_lod3_" + city_code)
+            }
+          compressOutput: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+            let city_gml = file::extract_filename_without_ext(env.get("cityGmlPath"));
+            if city_gml.ends_with("_bldg") {
+              city_gml = city_gml.sub_string(0, city_gml.len() - 5);
+            }
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_lod3_jgd2024.zip")
+            } else {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod3_jgd2024.zip")
+            }
+
+      - id: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c14
+        name: cesium3DTilesWriterByLod4
+        type: action
+        action: Cesium3DTilesWriter
+        with:
+          numericPropertiesOnly: true
+          dracoCompression:
+            enabled:
+              quantizationError: 0.003
+          wrapTolerance: 0.1
+          skip: IfTextured
+          output: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, "bldg_lod4")
+            } else {
+              file::join_path(artifact, "bldg_lod4_" + city_code)
+            }
+          compressOutput: |
+            let city_code = env.get("__value").city_code;
+            let artifact = env.get("workerArtifactPath");
+            let city_gml = file::extract_filename_without_ext(env.get("cityGmlPath"));
+            if city_gml.ends_with("_bldg") {
+              city_gml = city_gml.sub_string(0, city_gml.len() - 5);
+            }
+
+            if env.get("__value").baseCityCode == city_code {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_lod4_jgd2024.zip")
+            } else {
+              file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod4_jgd2024.zip")
             }
 
     edges:
@@ -1145,11 +1286,6 @@ graphs:
       - id: dde1d751-fe3e-4283-8742-ec4a61a41576
         from: fe1daa11-2b3c-4e52-8a1f-123456789011
         to: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
-        fromPort: default
-        toPort: default
-      - id: dde1d751-fe3e-4283-8742-ec4a61a41577
-        from: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
-        to: 41d69f1f-2a4d-4bc1-a5d0-175698273571
         fromPort: default
         toPort: default
       - id: 213b6ffe-3121-4e67-b662-c643421619e1
@@ -1343,6 +1479,16 @@ graphs:
         to: 6a89176a-62f8-44eb-912f-20cadd707595
         fromPort: full
         toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d01
+        from: 039eef98-c560-4235-bd97-c28537a15494
+        to: 41d69f1f-2a4d-4bc1-a5d0-175698273571
+        fromPort: flat
+        toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d02
+        from: 039eef98-c560-4235-bd97-c28537a15494
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c11
+        fromPort: full
+        toPort: default
       - id: 40df49a2-cf64-42ab-9b38-11f6fe2f1091
         from: 8b05f9d4-1cb2-4071-a1da-c968431bc0d2
         to: e65aa903-1edf-4a99-894a-28c5849b88c2
@@ -1358,8 +1504,43 @@ graphs:
         to: a61799d5-176e-4fb9-aa64-5d350adf0bb8
         fromPort: flat
         toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d03
+        from: e65aa903-1edf-4a99-894a-28c5849b88c2
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c12
+        fromPort: full
+        toPort: default
       - id: 8a003faa-457c-4308-999a-2f1806c1e946
         from: 8b05f9d4-1cb2-4071-a1da-c968431bc0d4
         to: be688cbc-7c6a-4807-bc92-ef9ad287356a
         fromPort: default
         toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d04
+        from: 8b05f9d4-1cb2-4071-a1da-c968431bc0d4
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c13
+        fromPort: default
+        toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d05
+        from: 8b05f9d4-1cb2-4071-a1da-c968431bc0d6
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c14
+        fromPort: default
+        toPort: default
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d06
+        from: 5daabfc0-2bda-4f8d-b206-d7a388469f7a
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c11
+        fromPort: flatSchema
+        toPort: schema
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d07
+        from: 5daabfc0-2bda-4f8d-b206-d7a388469f7a
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c12
+        fromPort: flatSchema
+        toPort: schema
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d08
+        from: 5daabfc0-2bda-4f8d-b206-d7a388469f7a
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c13
+        fromPort: flatSchema
+        toPort: schema
+      - id: c4d2f1b5-6e3a-4d9f-8b42-7a1e3f5c9d09
+        from: 5daabfc0-2bda-4f8d-b206-d7a388469f7a
+        to: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c14
+        fromPort: flatSchema
+        toPort: schema
