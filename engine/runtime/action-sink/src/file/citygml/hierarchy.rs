@@ -57,12 +57,12 @@ pub fn split_nested_objects(
             remaining.push(if holds_object {
                 as_link(schema, prefixes, property)
             } else {
-                property
+                link_nested_references(schema, prefixes, property)
             });
             continue;
         }
         if !holds_object {
-            remaining.push(property);
+            remaining.push(link_nested_references(schema, prefixes, property));
             continue;
         }
         // The wrapper goes: the writer writes it around the object itself.
@@ -81,6 +81,31 @@ pub fn split_nested_objects(
         }
     }
     (remaining, tree)
+}
+
+/// `property` with every reference property in its data that holds a copy of
+/// a city object turned into a link ([`as_link`]), at any depth, such as the
+/// member inside a 3.0 group's `grp:Role`.
+fn link_nested_references(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    mut property: XmlProperty,
+) -> XmlProperty {
+    property.children = std::mem::take(&mut property.children)
+        .into_iter()
+        .map(|child| {
+            let holds_object = child
+                .children
+                .iter()
+                .any(|inner| is_city_object(schema, prefixes, &inner.qname(prefixes)));
+            if holds_object && is_reference(prefixes, &child.qname(prefixes)) {
+                as_link(schema, prefixes, child)
+            } else {
+                link_nested_references(schema, prefixes, child)
+            }
+        })
+        .collect();
+    property
 }
 
 /// `property`, a reference property holding a copy of a city object, as an
@@ -107,17 +132,21 @@ fn as_link(schema: &SchemaSet, prefixes: &Prefixes, mut property: XmlProperty) -
 }
 
 /// Whether `property` refers to a city object rather than nesting it, in
-/// `prefixes`' CityGML version: `core:generalizesTo` and `grp:parent`, plus
-/// `grp:groupMember` in 2.0. Every city object can hold any other through
-/// `core:generalizesTo`, so these never place a nested object.
+/// `prefixes`' CityGML version: `core:generalizesTo`, `grp:parent` and
+/// `grp:groupMember`, plus `core:relatedTo` in 3.0. Every city object can
+/// hold any other through `core:generalizesTo`, so these never place a
+/// nested object.
+///
+/// In 3.0 the outer `grp:groupMember` holds a `grp:Role` and the outer
+/// `core:relatedTo` a `core:CityObjectRelation`, each of which refers to the
+/// object through an inner property of the same name.
 pub fn is_reference(prefixes: &Prefixes, property: &QName) -> bool {
     let profile = prefixes.profile();
     let namespace = property.namespace.as_str();
     match property.local.as_str() {
         "generalizesTo" => namespace == profile.core,
-        "parent" => namespace == profile.group,
-        // A 3.0 `grp:groupMember` holds a `grp:Role`, not a reference.
-        "groupMember" => namespace == profile.group && profile.version == CityGmlVersion::V2,
+        "parent" | "groupMember" => namespace == profile.group,
+        "relatedTo" => namespace == profile.core && profile.version == CityGmlVersion::V3,
         _ => false,
     }
 }
@@ -2030,6 +2059,56 @@ mod tests {
         let grp = |local: &str| QName::new(prefixes.profile().group, local);
         assert!(is_group(schema(), &prefixes, &grp("CityObjectGroup")));
         assert!(!is_group(schema(), &prefixes, &bldg("Building")));
+    }
+
+    #[test]
+    fn reference_properties_follow_the_citygml_version() {
+        let v3 = Prefixes::for_version(CityGmlVersion::V3);
+        let p3 = v3.profile();
+        let reference = |prefixes: &Prefixes, namespace: &str, local: &str| {
+            is_reference(prefixes, &QName::new(namespace, local))
+        };
+        assert!(reference(&v3, p3.group, "groupMember"));
+        assert!(reference(&v3, p3.group, "parent"));
+        assert!(reference(&v3, p3.core, "generalizesTo"));
+        assert!(reference(&v3, p3.core, "relatedTo"));
+        let bldg3 = v3.namespace("bldg").unwrap();
+        assert!(!reference(&v3, bldg3, "buildingRoom"));
+
+        let v2 = Prefixes::citygml2();
+        let p2 = v2.profile();
+        assert!(reference(&v2, p2.group, "groupMember"));
+        assert!(!reference(&v2, p2.core, "relatedTo"));
+    }
+
+    #[test]
+    fn a_3_0_role_keeps_its_markup_and_links_its_member() {
+        let v3 = Prefixes::for_version(CityGmlVersion::V3);
+        let schema = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let mut role = XmlProperty::new("grp", "Role");
+        role.children.push(XmlProperty {
+            text: Some("office".to_owned()),
+            ..XmlProperty::new("grp", "role")
+        });
+        role.children.push(wrap(
+            "grp",
+            "groupMember",
+            object("bldg", "BuildingRoom", Some("r1"), vec![name("room")]),
+        ));
+        let member = wrap("grp", "groupMember", role);
+
+        let (remaining, tree) = split_nested_objects(schema, &v3, vec![member]);
+
+        let mut linked = XmlProperty::new("grp", "Role");
+        linked.children.push(XmlProperty {
+            text: Some("office".to_owned()),
+            ..XmlProperty::new("grp", "role")
+        });
+        linked
+            .children
+            .push(empty("grp", "groupMember", &[("xlink:href", "#r1")]));
+        assert_eq!(remaining, vec![wrap("grp", "groupMember", linked)]);
+        assert!(tree.is_empty());
     }
 
     #[test]
