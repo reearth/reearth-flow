@@ -83,14 +83,18 @@ pub fn split_nested_objects(
     (remaining, tree)
 }
 
-/// `property` with every reference property in its data that holds a copy of
-/// a city object turned into a link ([`as_link`]), at any depth, such as the
-/// member inside a 3.0 group's `grp:Role`.
+/// Under 3.0, `property` with every reference property in its data that holds
+/// a copy of a city object turned into a link ([`as_link`]), at any depth,
+/// such as the member inside a group's `grp:Role`. Under 2.0 `property` is
+/// returned as it is, so a copy nested in data stays inline.
 fn link_nested_references(
     schema: &SchemaSet,
     prefixes: &Prefixes,
     mut property: XmlProperty,
 ) -> XmlProperty {
+    if prefixes.version() != CityGmlVersion::V3 {
+        return property;
+    }
     property.children = std::mem::take(&mut property.children)
         .into_iter()
         .map(|child| {
@@ -133,13 +137,10 @@ fn as_link(schema: &SchemaSet, prefixes: &Prefixes, mut property: XmlProperty) -
 
 /// Whether `property` refers to a city object rather than nesting it, in
 /// `prefixes`' CityGML version: `core:generalizesTo`, `grp:parent` and
-/// `grp:groupMember`, plus `core:relatedTo` in 3.0. Every city object can
-/// hold any other through `core:generalizesTo`, so these never place a
-/// nested object.
-///
-/// In 3.0 the outer `grp:groupMember` holds a `grp:Role` and the outer
-/// `core:relatedTo` a `core:CityObjectRelation`, each of which refers to the
-/// object through an inner property of the same name.
+/// `grp:groupMember`, plus `core:relatedTo` in 3.0, so these never place a
+/// nested object. In 3.0 the outer `grp:groupMember` and `core:relatedTo`
+/// hold a `grp:Role` or `core:CityObjectRelation`, which refers to the object
+/// through an inner property of the same name.
 pub fn is_reference(prefixes: &Prefixes, property: &QName) -> bool {
     let profile = prefixes.profile();
     let namespace = property.namespace.as_str();
@@ -2108,6 +2109,26 @@ mod tests {
             .children
             .push(empty("grp", "groupMember", &[("xlink:href", "#r1")]));
         assert_eq!(remaining, vec![wrap("grp", "groupMember", linked)]);
+        assert!(tree.is_empty());
+    }
+
+    #[test]
+    fn a_2_0_reference_copy_nested_in_data_stays_inline() {
+        let generalization = wrap(
+            "core",
+            "generalizesTo",
+            object("bldg", "Building", Some("b0"), vec![name("B")]),
+        );
+        let container = wrap(
+            "uro",
+            "buildingDetailAttribute",
+            wrap("uro", "BuildingDetailAttribute", generalization),
+        );
+        let prefixes = Prefixes::with_ade(&[("uro".to_owned(), URO.to_owned())]);
+
+        let (remaining, tree) = split_nested_objects(schema(), &prefixes, vec![container.clone()]);
+
+        assert_eq!(remaining, vec![container]);
         assert!(tree.is_empty());
     }
 
