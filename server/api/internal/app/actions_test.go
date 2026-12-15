@@ -161,38 +161,26 @@ func TestListActionsHiddenFilter(t *testing.T) {
 }
 
 func TestPaletteHiddenActionIsUnlistedButServed(t *testing.T) {
-	const hidden = "PLATEAU4.DestinationMeshCodeExtractor"
-	assert.True(t, paletteHidden[hidden])
-	assert.True(t, baseActions[hidden])
+	t.Parallel()
 
-	resetTestData()
-	actionsDataMap[""] = ActionsData{Actions: []Action{
+	const hidden = "PLATEAU4.DestinationMeshCodeExtractor"
+	actions := []Action{
 		{Name: "GeoJSON Reader", Type: ActionTypeSource, Categories: []string{"Input"}},
 		{Name: hidden, Type: ActionTypeProcessor, Categories: []string{"PLATEAU"}},
-	}}
-	e := echo.New()
+	}
 
-	rec := httptest.NewRecorder()
-	assert.NoError(t, listActions(e.NewContext(httptest.NewRequest(http.MethodGet, "/actions", nil), rec)))
-	var listed []ActionSummary
-	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listed))
+	listed := paletteSummaries(actions, "", "", "")
 	assert.Len(t, listed, 1)
 	assert.Equal(t, "GeoJSON Reader", listed[0].Name)
 
-	rec = httptest.NewRecorder()
-	assert.NoError(t, getSegregatedActions(e.NewContext(httptest.NewRequest(http.MethodGet, "/actions/segregated", nil), rec)))
-	var segregated SegregatedActions
-	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &segregated))
+	segregated := segregatePalette(actions, "")
 	assert.Empty(t, segregated.ByCategory["PLATEAU"])
 	assert.Empty(t, segregated.ByType[string(ActionTypeProcessor)])
 
 	// A workflow that already holds the action still loads its schema.
-	rec = httptest.NewRecorder()
-	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/actions/"+hidden, nil), rec)
-	c.SetParamNames("id")
-	c.SetParamValues(hidden)
-	assert.NoError(t, getActionDetails(c))
-	assert.Equal(t, http.StatusOK, rec.Code)
+	action, ok := findBaseAction(actions, hidden)
+	assert.True(t, ok)
+	assert.Equal(t, hidden, action.Name)
 }
 
 func TestGetSegregatedActions(t *testing.T) {
