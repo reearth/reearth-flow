@@ -277,7 +277,15 @@ pub fn write_citygml_documents(
 
     for (source, feature) in features.iter().enumerate() {
         if let Some(names) = &v2_names {
-            marked[source] = holds_2_0_content(names, feature, keys, &excluded, prefixes);
+            marked[source] = holds_2_0_content(
+                names,
+                feature,
+                keys,
+                &excluded,
+                schema,
+                prefixes,
+                &mut classes,
+            );
         }
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
         if prefixes.version() == CityGmlVersion::V3
@@ -928,7 +936,8 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
 /// Whether `feature`'s class or one of its own property names is one only
 /// CityGML 2.0 has, or a property holds 2.0 content at any depth. Properties
 /// are judged as `prefixes` converts them, so content the writer would not
-/// write, such as a `null` or an unbound prefix, never counts.
+/// write, such as a `null`, an empty value, an unbound prefix or a value under
+/// a geometry property, never counts.
 ///
 /// The check runs against both the configured feature-type value and the class
 /// a CityGML reader recorded, so naming another key cannot hide a 2.0 class.
@@ -937,7 +946,9 @@ fn holds_2_0_content(
     feature: &Feature,
     keys: &ResolvedKeys,
     excluded: &HashSet<&str>,
+    schema: &SchemaSet,
     prefixes: &Prefixes,
+    resolver: &mut ClassResolver,
 ) -> bool {
     let configured = feature
         .get(keys.feature_type.as_str())
@@ -960,29 +971,46 @@ fn holds_2_0_content(
     let no_attributes = Attributes::new();
     let attributes = own_properties(feature, keys).unwrap_or(&no_attributes);
     let converted = properties::from_attributes(attributes, excluded, prefixes, &|_, _| false);
-    // A top-level blank element is the wrapper a reader left for an extracted
-    // nested object, which is written once the object joins.
     let property_names: Vec<String> = converted
         .properties
         .iter()
-        .map(|property| (property.prefix.as_str(), property.local.as_str()))
-        .chain(
-            converted
-                .blank_elements
-                .iter()
-                .filter(|blank| blank.parent.is_none())
-                .map(|blank| (blank.prefix.as_str(), blank.local.as_str())),
-        )
-        .map(|(prefix, local)| format!("{prefix}:{local}"))
+        .map(|property| format!("{}:{}", property.prefix, property.local))
         .collect();
     classes.into_iter().any(|class| {
-        !names
-            .names_only_in_2_0(class, property_names.iter().map(String::as_str))
+        // A top-level blank element counts only as the wrapper a reader left
+        // for an extracted nested object, which is written once the object joins.
+        let wrappers = converted
+            .blank_elements
+            .iter()
+            .filter(|blank| blank.parent.is_none())
+            .map(|blank| format!("{}:{}", blank.prefix, blank.local))
+            .filter(|key| names.nests_objects_in_2_0(class, key));
+        let candidates: Vec<String> = property_names.iter().cloned().chain(wrappers).collect();
+        if !names
+            .names_only_in_2_0(class, candidates.iter().map(String::as_str))
             .is_empty()
-            || converted
-                .properties
-                .iter()
-                .any(|property| names.property_holds_2_0_content(class, property))
+        {
+            return true;
+        }
+        // A geometry property is written from the feature's geometry, so its
+        // value is never written and is not checked.
+        let element = class
+            .and_then(|value| resolver.class_of(value))
+            .unwrap_or_else(|| resolver.generic())
+            .element;
+        converted
+            .properties
+            .iter()
+            .filter(|property| {
+                !placement::is_geometry_property(
+                    schema,
+                    prefixes,
+                    &element,
+                    &property.prefix,
+                    &property.local,
+                )
+            })
+            .any(|property| names.property_holds_2_0_content(class, property))
     })
 }
 
@@ -6355,6 +6383,11 @@ mod hierarchy_tests {
                 json!({ "gen:stringAttribute": null }),
             ),
             ("bldg:measuredHeight", json!(null)),
+            ("bldg:measuredHeight", json!("")),
+            (
+                "core:lod2Solid",
+                json!({ "gen:stringAttribute": { "gen:value": "x" } }),
+            ),
         ] {
             let mut building = one_lod2_building();
             building[0].insert(key, AttributeValue::from(value.clone()));
@@ -6368,6 +6401,22 @@ mod hierarchy_tests {
                 "{key}: {value}"
             );
         }
+    }
+
+    #[test]
+    fn an_emptied_2_0_wrapper_still_leaves_a_3_0_building_out() {
+        // A 2.0 reader leaves `bldg:boundedBy` blank once it extracts the surface.
+        let mut building = one_lod2_building();
+        building[0].insert("bldg:boundedBy", AttributeValue::String(String::new()));
+        let id = building[0].id.to_string();
+
+        let (xml, diagnostics) = write3(building, json!({}));
+
+        assert!(!xml.contains("<bldg:Building "), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [id]
+        );
     }
 
     #[test]

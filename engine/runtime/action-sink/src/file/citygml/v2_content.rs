@@ -8,7 +8,9 @@ use std::collections::{HashMap, HashSet};
 use reearth_flow_citygml::schema::{CityGmlVersion, ClassModel, QName, SchemaSet};
 
 use super::classes::{self, CityClass, Prefixes};
+use super::hierarchy::ContainmentProperties;
 use super::model::ObjectNode;
+use super::placement::is_city_object;
 use super::properties::XmlProperty;
 use super::{SinkError, core_schema};
 
@@ -125,6 +127,8 @@ pub(crate) struct V2Names {
     /// Each top-level key's [`Context`], by class value, then the key. A missing
     /// class is stored as `""`, which resolves to the same fallback class.
     contexts: RefCell<HashMap<String, HashMap<String, Context>>>,
+    /// Which 2.0 properties nest a city object in which 2.0 classes.
+    containment: RefCell<ContainmentProperties>,
 }
 
 /// The content models a nested value is read against: the 2.0 one, then the
@@ -153,7 +157,27 @@ impl V2Names {
             global_verdicts: RefCell::new(HashMap::new()),
             steps: RefCell::new(HashMap::new()),
             contexts: RefCell::new(HashMap::new()),
+            containment: RefCell::new(ContainmentProperties::default()),
         })
+    }
+
+    /// Whether `key` is a property in which a 2.0 object of `class` nests a
+    /// city object, so that a blank `key` is the wrapper a reader leaves for an
+    /// extracted object rather than an empty value.
+    pub(crate) fn nests_objects_in_2_0(&self, class: Option<&str>, key: &str) -> bool {
+        let Some(property) = self.v2.qname(key) else {
+            return false;
+        };
+        let element = match class.and_then(|value| self.v2.class(value)) {
+            Some(class) => class.element,
+            None => CityClass::generic(CityGmlVersion::V2).element,
+        };
+        self.containment.borrow_mut().holds_objects(
+            self.v2.schema,
+            &self.v2.prefixes,
+            &element,
+            &property,
+        )
     }
 
     /// The names among `class` and `properties` that only CityGML 2.0 has, in
@@ -300,7 +324,13 @@ impl V2Names {
         };
         let named_in_3_0 = m3.is_some_and(|m3| names(m3, &q3));
         let global_only_in_2_0 = self.is_global_only_in_2_0(key, &q2, &q3);
-        let named_only_in_2_0 = m3.is_some() && m2.is_some_and(|m2| names(m2, &q2));
+        // A 3.0 city object here is one the reader inlined from a reference,
+        // such as a `grp:parent` or `core:generalizesTo` target, so it is 3.0 content.
+        let city_object_in_3_0 = q3
+            .as_ref()
+            .is_some_and(|q3| is_city_object(self.v3.schema, &self.v3.prefixes, q3));
+        let named_only_in_2_0 =
+            m3.is_some() && !city_object_in_3_0 && m2.is_some_and(|m2| names(m2, &q2));
         let only_in_2_0 = (global_only_in_2_0 || named_only_in_2_0) && !named_in_3_0;
         let next = (
             q2.as_ref().and_then(|q2| self.v2.child(m2, q2)),
@@ -639,6 +669,29 @@ mod tests {
             "core:externalReference",
             &reference
         ));
+    }
+
+    #[test]
+    fn a_referenced_building_on_a_building_is_not_2_0_content() {
+        // The sibling building `core:generalizesTo` points at, as the reader inlines it.
+        let target = value(serde_json::json!({
+            "bldg:Building": {
+                "gml:name": "g2",
+                "core:creationDate": "2020-01-01",
+                "bldg:function": "office"
+            }
+        }));
+        assert!(!holds(&names(), BUILDING, "core:generalizesTo", &target));
+    }
+
+    #[test]
+    fn only_a_2_0_property_that_nests_an_object_is_a_wrapper() {
+        let names = names();
+        assert!(names.nests_objects_in_2_0(BUILDING, "bldg:boundedBy"));
+        assert!(names.nests_objects_in_2_0(BUILDING, "bldg:consistsOfBuildingPart"));
+        assert!(!names.nests_objects_in_2_0(BUILDING, "bldg:measuredHeight"));
+        assert!(!names.nests_objects_in_2_0(BUILDING, "gen:stringAttribute"));
+        assert!(!names.nests_objects_in_2_0(BUILDING, "foo:data"));
     }
 
     #[test]
