@@ -90,9 +90,10 @@ function ThemeProvider({
     // Set data-theme attribute for CSS [data-theme="..."] selectors
     root.setAttribute("data-theme", resolvedTheme);
 
-    // Also maintain .dark class for backward compatibility with existing dark: modifiers
-    root.classList.remove("light", "dark");
+    // Every theme but light is dark, so each also carries `.dark` for Tailwind's `dark:` variant.
+    root.classList.remove(...themes);
     root.classList.add(resolvedTheme);
+    if (resolvedTheme !== "light") root.classList.add("dark");
   }, [resolvedTheme]);
 
   const value = {
