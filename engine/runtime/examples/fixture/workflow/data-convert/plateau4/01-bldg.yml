@@ -1456,8 +1456,6 @@ graphs:
         } else {
           file::join_path(artifact, city_gml + "_bldg_3dtiles_" + city_code + "_" + env.get("__value").cityNameEn + "_lod4_no_texture_jgd2024.zip")
         }
-  # Flat tilesets for the LODs that also go full, written only where no feature is textured
-  # (a textured tileset has its no_texture twin as the flat one)
   - id: b7c1e0a4-5d2f-4c8e-9a31-6f0d2e4b8c11
     name: cesium3DTilesWriterByLod1Highest
     type: action
