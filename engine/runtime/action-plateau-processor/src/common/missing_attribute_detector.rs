@@ -3,6 +3,9 @@ use crate::object_list::ObjectListMap;
 use super::PlateauProfile;
 use super::errors::PlateauProcessorError;
 use super::object_list_extractor::OBJECT_LIST_ATTRIBUTE;
+use super::profile::{
+    DATA_QUALITY_ATTRIBUTE, EXTERIOR_DATA_QUALITY_ATTRIBUTE, INTERIOR_DATA_QUALITY_ATTRIBUTE,
+};
 use fastxml::transform::Transformer;
 use once_cell::sync::Lazy;
 use reearth_flow_runtime::{
@@ -27,6 +30,38 @@ static DATA_QUALITY_C08_PORT: Lazy<Port> = Lazy::new(|| Port::new("dataQualityC0
 
 static LOD_TAG_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"lod([0-4])").expect("Failed to compile LOD tag pattern"));
+
+static GEOMETRY_TAG_PATTERN: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"^lod([0-3])(Point|MultiCurve|MultiSurface|Solid|ImplicitRepresentation)$")
+        .expect("Failed to compile geometry tag pattern")
+});
+
+/// Local names of the CityGML 3.0 feature types that only an interior model
+/// has. Furniture may be outside a room, e.g. in a `bldg:Storey`.
+const INTERIOR_FEATURE_TYPES: &[&str] = &[
+    "BuildingRoom",
+    "BridgeRoom",
+    "HollowSpace",
+    "BuildingFurniture",
+    "BridgeFurniture",
+    "TunnelFurniture",
+];
+
+/// Local names of the CityGML 3.0 installation (付属物) types, which either
+/// model has. `con:relationToConstruction` tells which.
+const INSTALLATION_FEATURE_TYPES: &[&str] = &[
+    "BuildingInstallation",
+    "BridgeInstallation",
+    "TunnelInstallation",
+];
+
+/// The models that a geometry belongs to.
+#[derive(Debug, Clone, Copy)]
+enum ModelSide {
+    Exterior,
+    Interior,
+    Both,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct MissingAttributeDetectorFactory {
@@ -554,16 +589,11 @@ impl MissingAttributeDetector {
         };
 
         // C07/C08 Data Quality Attribute validation
-        let lod_count = count_lod_from_collected(&collected, package);
-        let (c07_errors, c08_errors) = validate_data_quality_from_collected(
-            &collected,
-            &lod_count,
-            profile.dataquality_prefix(),
-        );
+        let data_quality_errors = validate_data_quality(&collected, package, &profile);
 
         // Update counters
-        buffer.c07_counter += c07_errors.len();
-        buffer.c08_counter += c08_errors.len();
+        buffer.c07_counter += data_quality_errors.c07.len();
+        buffer.c08_counter += data_quality_errors.c08.len();
 
         let mut result: Vec<(String, &str)> = Vec::new();
 
@@ -591,29 +621,31 @@ impl MissingAttributeDetector {
             .collect::<Vec<_>>();
 
         // Generate C07 features
-        let c07_features = c07_errors
+        let c07_features = data_quality_errors
+            .c07
             .into_iter()
-            .map(|(lod, xpath)| {
+            .map(|DataQualityError { lod, missing }| {
                 let mut f = create_error_feature(feature, &gml_id, &feature_type);
                 f.insert(
                     "lod".to_string(),
                     AttributeValue::String(format!("LOD{lod}")),
                 );
-                f.insert("missing".to_string(), AttributeValue::String(xpath));
+                f.insert("missing".to_string(), AttributeValue::String(missing));
                 f
             })
             .collect::<Vec<_>>();
 
         // Generate C08 features
-        let c08_features = c08_errors
+        let c08_features = data_quality_errors
+            .c08
             .into_iter()
-            .map(|(lod, xpath)| {
+            .map(|DataQualityError { lod, missing }| {
                 let mut f = create_error_feature(feature, &gml_id, &feature_type);
                 f.insert(
                     "lod".to_string(),
                     AttributeValue::String(format!("LOD{lod}")),
                 );
-                f.insert("missing".to_string(), AttributeValue::String(xpath));
+                f.insert("missing".to_string(), AttributeValue::String(missing));
                 f
             })
             .collect::<Vec<_>>();
@@ -669,6 +701,15 @@ struct CollectedInfo {
     all_local_names: HashSet<String>,
     /// Text contents indexed by local name (only for data quality attributes)
     local_name_texts: HashMap<String, Vec<String>>,
+    /// Local names of the `geometrySrcDescLod{N}` elements, by the local name
+    /// of the data quality attribute that holds them
+    geometry_src_descs: HashMap<String, HashSet<String>>,
+    /// LODs of the geometries nested in the feature that belong to the exterior
+    /// model, e.g. in the `tran:TrafficArea` of a `tran:Road`
+    exterior_lods: HashSet<usize>,
+    /// LODs of the geometries nested in the feature that belong to the interior
+    /// model
+    interior_lods: HashSet<usize>,
 }
 
 /// Collect all needed information in a single streaming pass.
@@ -714,7 +755,8 @@ fn collect_all_info(raw_xml: &str) -> Result<CollectedInfo, PlateauProcessorErro
                 info.all_qnames.insert(child_qname.clone());
                 info.all_local_names.insert(child_name);
                 let mut ancestors = vec![root_qname.clone(), child_qname];
-                collect_descendants(&child, &mut info, &mut ancestors);
+                let side = model_side(&child, ModelSide::Exterior);
+                collect_descendants(&child, &mut info, &mut ancestors, side);
             }
         })
         .for_each()
@@ -728,11 +770,13 @@ fn collect_all_info(raw_xml: &str) -> Result<CollectedInfo, PlateauProcessorErro
 }
 
 /// Recursively collect information from all descendant elements.
-/// `ancestors` tracks the qname stack from root to `node` (inclusive).
+/// `ancestors` tracks the qname stack from root to `node` (inclusive), and
+/// `side` is the model that `node` belongs to.
 fn collect_descendants(
     node: &fastxml::transform::EditableNodeRef,
     info: &mut CollectedInfo,
     ancestors: &mut Vec<String>,
+    side: ModelSide,
 ) {
     for child in node.children() {
         let qname = child.qname();
@@ -755,11 +799,31 @@ fn collect_descendants(
             info.contiguous_paths.insert(path);
         }
 
+        if let Some(lod) = GEOMETRY_TAG_PATTERN
+            .captures(&local_name)
+            .and_then(|captures| captures[1].parse().ok())
+        {
+            if matches!(side, ModelSide::Exterior | ModelSide::Both) {
+                info.exterior_lods.insert(lod);
+            }
+            if matches!(side, ModelSide::Interior | ModelSide::Both) {
+                info.interior_lods.insert(lod);
+            }
+        }
+
         // Collect text content for data quality local-name based checks
         if local_name.starts_with("geometrySrcDesc")
             || local_name.starts_with("srcScale")
             || local_name.starts_with("publicSurveySrcDesc")
         {
+            if local_name.starts_with("geometrySrcDesc")
+                && let Some(parent) = ancestors.last()
+            {
+                info.geometry_src_descs
+                    .entry(self::local_name(parent).to_string())
+                    .or_default()
+                    .insert(local_name.clone());
+            }
             let content = child.get_content().unwrap_or_default();
             info.local_name_texts
                 .entry(local_name)
@@ -769,7 +833,7 @@ fn collect_descendants(
 
         // Recurse into children
         ancestors.push(qname);
-        collect_descendants(&child, info, ancestors);
+        collect_descendants(&child, info, ancestors, model_side(&child, side));
         ancestors.pop();
     }
 }
@@ -787,6 +851,33 @@ fn path_exists(
         contiguous_paths.contains(path)
     } else {
         all_qnames.contains(path)
+    }
+}
+
+/// Local name of a qualified name.
+fn local_name(qname: &str) -> &str {
+    qname.rsplit(':').next().unwrap_or(qname)
+}
+
+/// The model that `node` belongs to: that of its parent, unless `node` is a
+/// feature that tells its own.
+fn model_side(node: &fastxml::transform::EditableNodeRef, parent: ModelSide) -> ModelSide {
+    let name = node.name();
+    if INTERIOR_FEATURE_TYPES.contains(&name.as_str()) {
+        return ModelSide::Interior;
+    }
+    if !INSTALLATION_FEATURE_TYPES.contains(&name.as_str()) {
+        return parent;
+    }
+    let relation = node
+        .children()
+        .iter()
+        .find(|child| child.name() == "relationToConstruction")
+        .and_then(|child| child.get_content());
+    match relation.as_deref().map(str::trim) {
+        Some("inside") => ModelSide::Interior,
+        Some("bothInsideAndOutside") => ModelSide::Both,
+        _ => parent,
     }
 }
 
@@ -815,18 +906,124 @@ fn count_lod_from_collected(collected: &CollectedInfo, package: &str) -> [usize;
     lod_count
 }
 
-#[allow(clippy::type_complexity)]
-fn validate_data_quality_from_collected(
+/// A C07 or C08 error of a feature.
+struct DataQualityError {
+    lod: usize,
+    /// Path of what the LOD lacks
+    missing: String,
+}
+
+/// The C07 and C08 errors of a feature.
+#[derive(Default)]
+struct DataQualityErrors {
+    /// Missing data quality attribute (品質属性の漏れ): an LOD with a geometry
+    /// lacks `geometrySrcDescLod{N}`
+    c07: Vec<DataQualityError>,
+    /// Missing public survey data quality attribute (公共測量品質属性の漏れ):
+    /// an LOD whose `geometrySrcDescLod{N}` is `000` lacks the kind of the
+    /// survey results used
+    c08: Vec<DataQualityError>,
+}
+
+fn validate_data_quality(
+    collected: &CollectedInfo,
+    package: &str,
+    profile: &PlateauProfile,
+) -> DataQualityErrors {
+    if !is_data_quality_checked(collected, profile) {
+        return DataQualityErrors::default();
+    }
+    let lod_count = count_lod_from_collected(collected, package);
+    DataQualityErrors {
+        c07: validate_c07(collected, &lod_count, profile),
+        c08: validate_c08(collected, &lod_count, profile.dataquality_prefix()),
+    }
+}
+
+/// Whether C07 and C08 apply to the feature.
+fn is_data_quality_checked(collected: &CollectedInfo, profile: &PlateauProfile) -> bool {
+    profile
+        .dataquality_attributes()
+        .iter()
+        .any(|name| collected.all_local_names.contains(*name))
+        || profile.requires_dataquality_attribute(&collected.root_qname)
+}
+
+/// C07 (missing data quality attribute): the exterior attribute describes the
+/// geometry of the feature and its parts, the interior one that of its rooms,
+/// furniture and installations inside.
+/// `DataQualityAttribute` describes both.
+fn validate_c07(
+    collected: &CollectedInfo,
+    lod_count: &[usize; 5],
+    profile: &PlateauProfile,
+) -> Vec<DataQualityError> {
+    let dataquality_prefix = profile.dataquality_prefix();
+    let has_attribute = |name: &str| collected.all_local_names.contains(name);
+    let has_src_desc = |attribute: &str, geom_key: &str| {
+        collected
+            .geometry_src_descs
+            .get(attribute)
+            .is_some_and(|names| names.contains(geom_key))
+    };
+    // Errors name the attribute of each side only when the feature uses them.
+    let is_split = !has_attribute(DATA_QUALITY_ATTRIBUTE)
+        && (has_attribute(EXTERIOR_DATA_QUALITY_ATTRIBUTE)
+            || has_attribute(INTERIOR_DATA_QUALITY_ATTRIBUTE));
+
+    let mut errors = Vec::new();
+    for (lod, &count) in lod_count.iter().enumerate() {
+        let geom_key = format!("geometrySrcDescLod{lod}");
+        // CityGML 3.0 only: there a feature may leave its geometry to its
+        // parts, and the interior has an attribute of its own.
+        let has_nested = |lods: &HashSet<usize>| profile.is_citygml3() && lods.contains(&lod);
+        let sides = [
+            (
+                count > 0 || has_nested(&collected.exterior_lods),
+                EXTERIOR_DATA_QUALITY_ATTRIBUTE,
+            ),
+            (
+                has_nested(&collected.interior_lods),
+                INTERIOR_DATA_QUALITY_ATTRIBUTE,
+            ),
+        ];
+        let mut missing: Vec<&str> = sides
+            .into_iter()
+            .filter(|(has_geometry, attribute)| {
+                *has_geometry
+                    && !has_src_desc(attribute, &geom_key)
+                    && !has_src_desc(DATA_QUALITY_ATTRIBUTE, &geom_key)
+            })
+            .map(|(_, attribute)| {
+                if is_split {
+                    attribute
+                } else {
+                    DATA_QUALITY_ATTRIBUTE
+                }
+            })
+            .collect();
+        // The same attribute may be missing for both sides.
+        missing.dedup();
+        if !missing.is_empty() {
+            // One error for each pair of a feature and an LOD.
+            let missing = missing
+                .iter()
+                .map(|name| format!("{dataquality_prefix}:{name}/{dataquality_prefix}:{geom_key}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            errors.push(DataQualityError { lod, missing });
+        }
+    }
+    errors
+}
+
+/// C08 (missing public survey data quality attribute).
+fn validate_c08(
     collected: &CollectedInfo,
     lod_count: &[usize; 5],
     dataquality_prefix: &str,
-) -> (Vec<(usize, String)>, Vec<(usize, String)>) {
-    let mut c07_errors = Vec::new();
+) -> Vec<DataQualityError> {
     let mut c08_errors = Vec::new();
-
-    if !collected.all_local_names.contains("DataQualityAttribute") {
-        return (c07_errors, c08_errors);
-    }
 
     for (lod, &count) in lod_count.iter().enumerate() {
         if count == 0 {
@@ -834,41 +1031,30 @@ fn validate_data_quality_from_collected(
         }
 
         let geom_key = format!("geometrySrcDescLod{lod}");
-        let geom_texts = collected.local_name_texts.get(&geom_key);
-
-        match geom_texts {
-            None => {
-                // Missing geometrySrcDescLod{N} - C07 error
-                c07_errors.push((
-                    lod,
-                    format!(
-                        "{dataquality_prefix}:DataQualityAttribute/{dataquality_prefix}:geometrySrcDescLod{lod}"
-                    ),
-                ));
-            }
+        match collected.local_name_texts.get(&geom_key) {
             Some(texts) if texts.len() == 1 => {
                 let text = &texts[0];
                 if !text.is_empty() && text.trim() == "000" {
                     // C08: Check srcScaleLod{N}
                     let src_scale_key = format!("srcScaleLod{lod}");
                     if !collected.all_local_names.contains(&src_scale_key) {
-                        c08_errors.push((
+                        c08_errors.push(DataQualityError {
                             lod,
-                            format!(
+                            missing: format!(
                                 "{dataquality_prefix}:PublicSurveyDataQualityAttribute/{dataquality_prefix}:srcScaleLod{lod}"
                             ),
-                        ));
+                        });
                     }
 
                     // C08: Check publicSurveySrcDescLod{N}
                     let public_survey_key = format!("publicSurveySrcDescLod{lod}");
                     if !collected.all_local_names.contains(&public_survey_key) {
-                        c08_errors.push((
+                        c08_errors.push(DataQualityError {
                             lod,
-                            format!(
+                            missing: format!(
                                 "{dataquality_prefix}:PublicSurveyDataQualityAttribute/{dataquality_prefix}:publicSurveySrcDescLod{lod}"
                             ),
-                        ));
+                        });
                     }
                 }
             }
@@ -876,7 +1062,7 @@ fn validate_data_quality_from_collected(
         }
     }
 
-    (c07_errors, c08_errors)
+    c08_errors
 }
 
 #[cfg(test)]
@@ -1033,6 +1219,414 @@ mod tests {
             "Expected feature type to be bldg:Building"
         );
 
+        Ok(())
+    }
+
+    /// The `missing` of the C07 and C08 errors.
+    struct MissingPaths {
+        c07: Vec<String>,
+        c08: Vec<String>,
+    }
+
+    /// The C07 and C08 errors of a CityGML 3.0 feature.
+    fn citygml3_data_quality_errors(root: &str, content: &str) -> Result<MissingPaths, BoxedError> {
+        let xml = format!(
+            r#"<{root} gml:id="id1" xmlns:bldg="http://www.opengis.net/citygml/building/3.0" xmlns:brid="http://www.opengis.net/citygml/bridge/3.0" xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:tran="http://www.opengis.net/citygml/transportation/3.0" xmlns:tun="http://www.opengis.net/citygml/tunnel/3.0" xmlns:urc="https://www.geospatial.jp/iur/urc/4.0" xmlns:wtr="http://www.opengis.net/citygml/waterbody/3.0">{content}</{root}>"#
+        );
+        let feature = create_feature_with_custom_object_list(
+            "test",
+            "bldg",
+            &xml,
+            "id1",
+            vec![],
+            vec![],
+            vec![],
+        );
+        let fw = run_processor_with_profile(feature, &TEST_PROFILE_CITYGML3)?;
+        let missing = |port: &str| -> Result<Vec<String>, BoxedError> {
+            Ok(extract_outputs_by_port(&fw, port)?
+                .iter()
+                .filter_map(|f| f.get("missing").and_then(|v| v.as_string()))
+                .collect())
+        };
+        Ok(MissingPaths {
+            c07: missing("dataQualityC07")?,
+            c08: missing("dataQualityC08")?,
+        })
+    }
+
+    /// A data quality attribute with a `geometrySrcDescLod{N}` for each LOD.
+    fn quality(name: &str, lods: &[usize]) -> String {
+        let descs: String = lods
+            .iter()
+            .map(|n| format!("<urc:geometrySrcDescLod{n}>999</urc:geometrySrcDescLod{n}>"))
+            .collect();
+        format!(
+            "<core:adeOfAbstractCityObject><urc:{name}>{descs}</urc:{name}></core:adeOfAbstractCityObject>"
+        )
+    }
+
+    const LOD1_ROOM: &str = r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="room1"><core:lod1Solid/></bldg:BuildingRoom></bldg:buildingRoom>"#;
+
+    #[test]
+    // The geometry of the building itself needs the exterior attribute.
+    fn test_c07_citygml3_exterior_geometry() -> Result<(), BoxedError> {
+        let geometries = "<core:lod1Solid/><core:lod2Solid/>";
+        let exterior = |lods: &[usize]| quality("ExteriorDataQualityAttribute", lods);
+        let interior = quality("InteriorDataQualityAttribute", &[1, 2]);
+        let missing = |lod| format!("urc:ExteriorDataQualityAttribute/urc:geometrySrcDescLod{lod}");
+        let part = format!(
+            r#"<bldg:buildingPart><bldg:BuildingPart gml:id="part1">{}</bldg:BuildingPart></bldg:buildingPart>"#,
+            exterior(&[1, 2])
+        );
+        for (attributes, expected) in [
+            (exterior(&[1, 2]), vec![]),
+            (exterior(&[1]), vec![missing(2)]),
+            (format!("{}{interior}", exterior(&[1])), vec![missing(2)]),
+            (interior.clone(), vec![missing(1), missing(2)]),
+            (quality("DataQualityAttribute", &[1, 2]), vec![]),
+            // The attribute of a part describes the building as well.
+            (part, vec![]),
+        ] {
+            let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+                "bldg:Building",
+                &format!("{attributes}{geometries}"),
+            )?;
+            assert_eq!(c07, expected, "{attributes}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    // The geometry of a room needs the interior attribute.
+    fn test_c07_citygml3_interior_geometry() -> Result<(), BoxedError> {
+        let exterior = quality("ExteriorDataQualityAttribute", &[1, 2]);
+        let interior = |lods: &[usize]| quality("InteriorDataQualityAttribute", lods);
+        let missing = "urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod1".to_string();
+        for (attributes, expected) in [
+            (format!("{exterior}{}", interior(&[1])), vec![]),
+            (
+                format!("{exterior}{}", interior(&[2])),
+                vec![missing.clone()],
+            ),
+            (exterior.clone(), vec![missing]),
+            (quality("DataQualityAttribute", &[1, 2]), vec![]),
+        ] {
+            let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+                "bldg:Building",
+                &format!("{attributes}<core:lod2Solid/>{LOD1_ROOM}"),
+            )?;
+            assert_eq!(c07, expected, "{attributes}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    // One error for an LOD that both attributes lack.
+    fn test_c07_citygml3_both_sides() -> Result<(), BoxedError> {
+        let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+            "bldg:Building",
+            &format!(
+                "{}{}<core:lod1Solid/>{LOD1_ROOM}",
+                quality("ExteriorDataQualityAttribute", &[2]),
+                quality("InteriorDataQualityAttribute", &[2]),
+            ),
+        )?;
+        assert_eq!(
+            c07,
+            vec![
+                "urc:ExteriorDataQualityAttribute/urc:geometrySrcDescLod1,urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod1"
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    // Each side needs only the LODs of its own geometry.
+    fn test_c07_citygml3_different_lods() -> Result<(), BoxedError> {
+        let geometries = format!("<core:lod2Solid/>{LOD1_ROOM}");
+        let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+            "bldg:Building",
+            &format!(
+                "{}{}{geometries}",
+                quality("ExteriorDataQualityAttribute", &[2]),
+                quality("InteriorDataQualityAttribute", &[1]),
+            ),
+        )?;
+        assert!(c07.is_empty(), "{c07:?}");
+
+        // The attributes of the two sides swapped.
+        let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+            "bldg:Building",
+            &format!(
+                "{}{}{geometries}",
+                quality("ExteriorDataQualityAttribute", &[1]),
+                quality("InteriorDataQualityAttribute", &[2]),
+            ),
+        )?;
+        assert_eq!(
+            c07,
+            vec![
+                "urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod1",
+                "urc:ExteriorDataQualityAttribute/urc:geometrySrcDescLod2",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    // Without the attribute of either side, both lack `DataQualityAttribute`.
+    fn test_c07_citygml3_both_sides_unsplit() -> Result<(), BoxedError> {
+        for attributes in [String::new(), quality("DataQualityAttribute", &[2])] {
+            let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+                "bldg:Building",
+                &format!("{attributes}<core:lod1Solid/>{LOD1_ROOM}"),
+            )?;
+            assert_eq!(
+                c07,
+                vec!["urc:DataQualityAttribute/urc:geometrySrcDescLod1"],
+                "{attributes}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_c07_citygml3_interior_spaces() -> Result<(), BoxedError> {
+        let exterior = quality("ExteriorDataQualityAttribute", &[1]);
+        for (root, space) in [
+            (
+                "brid:Bridge",
+                "<brid:bridgeRoom><brid:BridgeRoom><core:lod1Solid/></brid:BridgeRoom></brid:bridgeRoom>",
+            ),
+            (
+                "tun:Tunnel",
+                "<tun:hollowSpace><tun:HollowSpace><core:lod1Solid/></tun:HollowSpace></tun:hollowSpace>",
+            ),
+            // Only the boundary surface of the room has a geometry.
+            (
+                "bldg:Building",
+                "<bldg:buildingRoom><bldg:BuildingRoom><core:boundary><con:FloorSurface><core:lod1MultiSurface/></con:FloorSurface></core:boundary></bldg:BuildingRoom></bldg:buildingRoom>",
+            ),
+        ] {
+            let MissingPaths { c07, .. } =
+                citygml3_data_quality_errors(root, &format!("{exterior}{space}"))?;
+            assert_eq!(
+                c07,
+                vec!["urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod1"],
+                "{root}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    // Furniture outside a room needs the interior attribute.
+    fn test_c07_citygml3_furniture_outside_room() -> Result<(), BoxedError> {
+        for (root, furniture) in [
+            (
+                "bldg:Building",
+                "<bldg:buildingSubdivision><bldg:Storey><bldg:buildingFurniture><bldg:BuildingFurniture><core:lod2MultiSurface/></bldg:BuildingFurniture></bldg:buildingFurniture></bldg:Storey></bldg:buildingSubdivision>",
+            ),
+            (
+                "brid:Bridge",
+                "<brid:bridgeFurniture><brid:BridgeFurniture><core:lod2MultiSurface/></brid:BridgeFurniture></brid:bridgeFurniture>",
+            ),
+            (
+                "tun:Tunnel",
+                "<tun:tunnelFurniture><tun:TunnelFurniture><core:lod2MultiSurface/></tun:TunnelFurniture></tun:tunnelFurniture>",
+            ),
+        ] {
+            for (exterior, interior, expected) in [
+                (&[1][..], &[2][..], vec![]),
+                (
+                    &[1, 2][..],
+                    &[1][..],
+                    vec!["urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod2"],
+                ),
+            ] {
+                let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+                    root,
+                    &format!(
+                        "{}{}<core:lod1Solid/>{furniture}",
+                        quality("ExteriorDataQualityAttribute", exterior),
+                        quality("InteriorDataQualityAttribute", interior),
+                    ),
+                )?;
+                assert_eq!(c07, expected, "{root}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    // `con:relationToConstruction` tells the attribute an installation needs.
+    fn test_c07_citygml3_installation() -> Result<(), BoxedError> {
+        let exterior = "urc:ExteriorDataQualityAttribute/urc:geometrySrcDescLod2";
+        let interior = "urc:InteriorDataQualityAttribute/urc:geometrySrcDescLod2";
+        let both = format!("{exterior},{interior}");
+        for (root, property, installation) in [
+            (
+                "bldg:Building",
+                "bldg:buildingInstallation",
+                "bldg:BuildingInstallation",
+            ),
+            (
+                "brid:Bridge",
+                "brid:bridgeInstallation",
+                "brid:BridgeInstallation",
+            ),
+            (
+                "tun:Tunnel",
+                "tun:tunnelInstallation",
+                "tun:TunnelInstallation",
+            ),
+        ] {
+            for (relation, expected) in [
+                (Some("inside"), interior),
+                (Some("outside"), exterior),
+                (Some("bothInsideAndOutside"), both.as_str()),
+                (None, exterior),
+            ] {
+                let relation = relation
+                    .map(|value| {
+                        format!("<con:relationToConstruction>{value}</con:relationToConstruction>")
+                    })
+                    .unwrap_or_default();
+                let content = format!(
+                    "<core:lod1Solid/><{property}><{installation}>{relation}<core:lod2MultiSurface/></{installation}></{property}>"
+                );
+                let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+                    root,
+                    &format!(
+                        "{}{}{content}",
+                        quality("ExteriorDataQualityAttribute", &[1]),
+                        quality("InteriorDataQualityAttribute", &[1]),
+                    ),
+                )?;
+                assert_eq!(c07, vec![expected], "{content}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    // Without the property, an installation of a room is inside.
+    fn test_c07_citygml3_installation_in_room() -> Result<(), BoxedError> {
+        let MissingPaths { c07, .. } = citygml3_data_quality_errors(
+            "bldg:Building",
+            &format!(
+                "{}{}<core:lod1Solid/><bldg:buildingRoom><bldg:BuildingRoom><bldg:buildingInstallation><bldg:BuildingInstallation><core:lod2MultiSurface/></bldg:BuildingInstallation></bldg:buildingInstallation></bldg:BuildingRoom></bldg:buildingRoom>",
+                quality("ExteriorDataQualityAttribute", &[1]),
+                quality("InteriorDataQualityAttribute", &[2]),
+            ),
+        )?;
+        assert!(c07.is_empty(), "{c07:?}");
+        Ok(())
+    }
+
+    #[test]
+    // Only a part of the feature has a geometry.
+    fn test_c07_citygml3_nested_geometry() -> Result<(), BoxedError> {
+        for (root, part) in [
+            (
+                "tran:Road",
+                "<tran:trafficSpace><tran:TrafficSpace><core:boundary><tran:TrafficArea><core:lod1MultiSurface/></tran:TrafficArea></core:boundary></tran:TrafficSpace></tran:trafficSpace>",
+            ),
+            (
+                "wtr:WaterBody",
+                "<core:boundary><wtr:WaterSurface><core:lod1MultiSurface/></wtr:WaterSurface></core:boundary>",
+            ),
+        ] {
+            for (attributes, expected) in [
+                (
+                    String::new(),
+                    vec!["urc:DataQualityAttribute/urc:geometrySrcDescLod1"],
+                ),
+                (quality("DataQualityAttribute", &[1]), vec![]),
+            ] {
+                let MissingPaths { c07, .. } =
+                    citygml3_data_quality_errors(root, &format!("{attributes}{part}"))?;
+                assert_eq!(c07, expected, "{root} {attributes}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_c08_citygml3_exterior() -> Result<(), BoxedError> {
+        let MissingPaths { c07, c08 } = citygml3_data_quality_errors(
+            "bldg:Building",
+            "<core:adeOfAbstractCityObject><urc:ExteriorDataQualityAttribute><urc:geometrySrcDescLod1>000</urc:geometrySrcDescLod1></urc:ExteriorDataQualityAttribute></core:adeOfAbstractCityObject><core:lod1Solid/>",
+        )?;
+        assert!(c07.is_empty());
+        assert_eq!(
+            c08,
+            vec![
+                "urc:PublicSurveyDataQualityAttribute/urc:srcScaleLod1",
+                "urc:PublicSurveyDataQualityAttribute/urc:publicSurveySrcDescLod1",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_c07_citygml3_without_data_quality_attribute() -> Result<(), BoxedError> {
+        let MissingPaths { c07, c08 } = citygml3_data_quality_errors(
+            "bldg:Building",
+            "<core:lod0MultiSurface/><core:lod1Solid/>",
+        )?;
+        assert_eq!(
+            c07,
+            vec![
+                "urc:DataQualityAttribute/urc:geometrySrcDescLod0",
+                "urc:DataQualityAttribute/urc:geometrySrcDescLod1",
+            ]
+        );
+        assert!(c08.is_empty());
+        // No geometry, nothing to describe the source of.
+        let MissingPaths { c07, .. } =
+            citygml3_data_quality_errors("bldg:Building", "<bldg:class>1</bldg:class>")?;
+        assert!(c07.is_empty());
+        // A surface is not a top level feature.
+        let MissingPaths { c07, .. } =
+            citygml3_data_quality_errors("con:RoofSurface", "<core:lod2MultiSurface/>")?;
+        assert!(c07.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn test_c07_citygml2_without_data_quality_attribute() -> Result<(), BoxedError> {
+        let xml = r#"<bldg:Building gml:id="id1" xmlns:bldg="http://www.opengis.net/citygml/building/2.0" xmlns:gml="http://www.opengis.net/gml"><bldg:lod1Solid/></bldg:Building>"#;
+        let feature = create_feature_with_custom_object_list(
+            "test",
+            "bldg",
+            xml,
+            "id1",
+            vec![],
+            vec![],
+            vec![],
+        );
+        let fw = run_processor_with_feature(feature)?;
+        assert!(extract_outputs_by_port(&fw, "dataQualityC07")?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    // CityGML 2.0 checks the geometry of the feature itself only.
+    fn test_c07_citygml2_nested_geometry() -> Result<(), BoxedError> {
+        let xml = r#"<bldg:Building gml:id="id1" xmlns:bldg="http://www.opengis.net/citygml/building/2.0" xmlns:gml="http://www.opengis.net/gml" xmlns:uro="https://www.geospatial.jp/iur/uro/3.1"><bldg:lod1Solid/><bldg:boundedBy><bldg:RoofSurface><bldg:lod2MultiSurface/></bldg:RoofSurface></bldg:boundedBy><uro:bldgDataQualityAttribute><uro:DataQualityAttribute><uro:geometrySrcDescLod1>999</uro:geometrySrcDescLod1></uro:DataQualityAttribute></uro:bldgDataQualityAttribute></bldg:Building>"#;
+        let feature = create_feature_with_custom_object_list(
+            "test",
+            "bldg",
+            xml,
+            "id1",
+            vec![],
+            vec![],
+            vec![],
+        );
+        let fw = run_processor_with_feature(feature)?;
+        assert!(extract_outputs_by_port(&fw, "dataQualityC07")?.is_empty());
         Ok(())
     }
 
