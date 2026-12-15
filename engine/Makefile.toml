@@ -241,7 +241,14 @@ for gml in ../../testing/data/testcases/citygml_writer/*/expected_output.gml; do
   ids=$( { xmllint --xpath "//@*[local-name()='id']" "$gml" 2>/dev/null || true; } \
     | grep -o 'id="[^"]*"' | sed 's/^id="//; s/"$//' | sort -u || true)
   dangling=$(comm -23 <(printf '%s\n' "$refs") <(printf '%s\n' "$ids") | grep -v '^$' || true)
-  if [ -n "$dangling" ]; then
+  # `known-dangling.txt` lists the goldens that pin a link kept to an object
+  # filtered out upstream; it fails both ways, like `known-invalid.txt`.
+  if grep -qx "$name" known-dangling.txt; then
+    if [ -z "$dangling" ]; then
+      echo "$name has no dangling reference now: drop it from tools/citygml-schema/known-dangling.txt"
+      status=1
+    fi
+  elif [ -n "$dangling" ]; then
     list=$(printf '%s\n' "$dangling" | paste -sd, - | sed 's/,/, /g')
     echo "$name has a local reference with no matching gml:id: $list"
     status=1
