@@ -1409,11 +1409,15 @@ Export Features as Cesium 3D Tiles for Web Visualization
         }
       ]
     },
-    "skipIfNoTexture": {
-      "title": "Skip If No Texture",
-      "description": "Write nothing for an output tileset none of whose features draws a texture. Use it on an untextured twin of a textured tileset, so the twin exists only where it differs. Defaults to false.",
-      "default": false,
-      "type": "boolean"
+    "skip": {
+      "title": "Skip",
+      "description": "Leave an output tileset unwritten by whether any of its features draws a texture, whatever the texture codec. Use `IfNoTexture` on an untextured twin of a textured tileset, so the twin exists only where it differs, and `IfTextured` on a writer that covers only the tilesets with no such twin. Defaults to `None`, which writes every tileset.",
+      "default": "None",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Skip"
+        }
+      ]
     },
     "skipUnexposedAttributes": {
       "title": "Skip unexposed Attributes",
@@ -1507,6 +1511,33 @@ Export Features as Cesium 3D Tiles for Web Visualization
     },
     "Expr": {
       "type": "string"
+    },
+    "Skip": {
+      "title": "Skip",
+      "description": "Which output tilesets the writer leaves unwritten, by whether any of their features draws a texture.",
+      "oneOf": [
+        {
+          "description": "Write every tileset.",
+          "type": "string",
+          "enum": [
+            "None"
+          ]
+        },
+        {
+          "description": "Write nothing for a tileset with a textured feature.",
+          "type": "string",
+          "enum": [
+            "IfTextured"
+          ]
+        },
+        {
+          "description": "Write nothing for a tileset with no textured feature.",
+          "type": "string",
+          "enum": [
+            "IfNoTexture"
+          ]
+        }
+      ]
     },
     "TextureCodec": {
       "title": "Texture Codec",

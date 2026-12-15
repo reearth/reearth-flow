@@ -56,6 +56,20 @@ pub enum TextureCodec {
     Untextured,
 }
 
+/// # Skip
+/// Which output tilesets the writer leaves unwritten, by whether any of their
+/// features draws a texture.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, JsonSchema)]
+pub enum Skip {
+    /// Write every tileset.
+    #[default]
+    None,
+    /// Write nothing for a tileset with a textured feature.
+    IfTextured,
+    /// Write nothing for a tileset with no textured feature.
+    IfNoTexture,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Cesium3DTilesSinkFactory;
 
@@ -147,7 +161,7 @@ impl SinkFactory for Cesium3DTilesSinkFactory {
                 atlas_extrusion: params.atlas_extrusion,
                 wrap_tolerance: params.wrap_tolerance,
                 texture_codec: params.texture_codec,
-                skip_if_no_texture: params.skip_if_no_texture,
+                skip: params.skip,
             },
         };
         Ok(Box::new(sink))
@@ -271,12 +285,14 @@ pub struct Cesium3DTilesWriterParam {
     /// `Untextured` to attach no textures.
     #[serde(default)]
     pub(super) texture_codec: TextureCodec,
-    /// # Skip If No Texture
-    /// Write nothing for an output tileset none of whose features draws a
-    /// texture. Use it on an untextured twin of a textured tileset, so the twin
-    /// exists only where it differs. Defaults to false.
+    /// # Skip
+    /// Leave an output tileset unwritten by whether any of its features draws a
+    /// texture, whatever the texture codec. Use `IfNoTexture` on an untextured
+    /// twin of a textured tileset, so the twin exists only where it differs,
+    /// and `IfTextured` on a writer that covers only the tilesets with no
+    /// such twin. Defaults to `None`, which writes every tileset.
     #[serde(default)]
-    pub(super) skip_if_no_texture: bool,
+    pub(super) skip: Skip,
 }
 
 /// Serde default for the draco parameter: compression at the encoder's default
@@ -300,7 +316,7 @@ pub struct Cesium3DTilesWriterCompiledParam {
     pub(super) atlas_extrusion: Option<u32>,
     pub(super) wrap_tolerance: Option<f64>,
     pub(super) texture_codec: TextureCodec,
-    pub(super) skip_if_no_texture: bool,
+    pub(super) skip: Skip,
 }
 
 impl Clone for Cesium3DTilesWriter {
@@ -590,12 +606,17 @@ impl Cesium3DTilesWriter {
         output: &Uri,
         compress_output: &Option<Uri>,
     ) -> crate::errors::Result<()> {
-        if self.params.skip_if_no_texture && !buffer.has_texture {
+        let skip_reason = match (self.params.skip, buffer.has_texture) {
+            (Skip::IfTextured, true) => Some("textured features"),
+            (Skip::IfNoTexture, false) => Some("no textured features"),
+            _ => None,
+        };
+        if let Some(reason) = skip_reason {
             ctx.event_hub.info_log(
                 None,
                 format!(
-                    "Skip Cesium3DTilesWriter: no textured features. feature length = {}, output = {}",
-                    buffer.feature_count, output
+                    "Skip Cesium3DTilesWriter: {}. feature length = {}, output = {}",
+                    reason, buffer.feature_count, output
                 ),
             );
             return Ok(());
@@ -740,7 +761,7 @@ mod tests {
                 atlas_extrusion: None,
                 wrap_tolerance: None,
                 texture_codec: TextureCodec::Untextured,
-                skip_if_no_texture: false,
+                skip: Skip::None,
             },
             buffered_bytes: 0,
             executor_id,
@@ -796,13 +817,10 @@ mod tests {
 
     /// Buffer each `(dir, features)` group as its own output tileset under
     /// `root`, flush them all, and report which tilesets were written.
-    fn written_tilesets(
-        skip_if_no_texture: bool,
-        groups: &[(&str, Vec<Feature>)],
-    ) -> Vec<(String, bool)> {
+    fn written_tilesets(skip: Skip, groups: &[(&str, Vec<Feature>)]) -> Vec<(String, bool)> {
         let executor_id = uuid::Uuid::new_v4();
         let mut writer = writer(executor_id);
-        writer.params.skip_if_no_texture = skip_if_no_texture;
+        writer.params.skip = skip;
         let root = tempfile::TempDir::new().unwrap();
         for (dir, features) in groups {
             let output = Uri::for_test(&format!("file://{}", root.path().join(dir).display()));
@@ -827,35 +845,49 @@ mod tests {
         written
     }
 
-    // Only the tileset with no textured feature is skipped; one textured
-    // feature is enough to keep a tileset.
-    #[test]
-    fn skip_if_no_texture_drops_only_untextured_tilesets() {
-        let written = written_tilesets(
-            true,
-            &[
-                ("plain", vec![attributed_feature(35.68, 139.76, &[])]),
-                (
-                    "mixed",
-                    vec![
-                        attributed_feature(35.68, 139.76, &[]),
-                        textured_feature(35.69, 139.77),
-                    ],
-                ),
-            ],
-        );
-        assert_eq!(
-            written,
-            vec![("plain".to_string(), false), ("mixed".to_string(), true)]
-        );
+    /// A tileset with no textured feature and one with a single textured
+    /// feature among plain ones.
+    fn plain_and_mixed() -> Vec<(&'static str, Vec<Feature>)> {
+        vec![
+            ("plain", vec![attributed_feature(35.68, 139.76, &[])]),
+            (
+                "mixed",
+                vec![
+                    attributed_feature(35.68, 139.76, &[]),
+                    textured_feature(35.69, 139.77),
+                ],
+            ),
+        ]
+    }
+
+    fn written(plain: bool, mixed: bool) -> Vec<(String, bool)> {
+        vec![("plain".to_string(), plain), ("mixed".to_string(), mixed)]
     }
 
     #[test]
-    fn untextured_tileset_is_written_by_default() {
-        let written = written_tilesets(
-            false,
-            &[("plain", vec![attributed_feature(35.68, 139.76, &[])])],
+    fn skip_none_writes_every_tileset() {
+        assert_eq!(
+            written_tilesets(Skip::None, &plain_and_mixed()),
+            written(true, true)
         );
-        assert_eq!(written, vec![("plain".to_string(), true)]);
+    }
+
+    // One textured feature is enough to make a tileset textured.
+    #[test]
+    fn skip_if_no_texture_drops_only_untextured_tilesets() {
+        assert_eq!(
+            written_tilesets(Skip::IfNoTexture, &plain_and_mixed()),
+            written(false, true)
+        );
+    }
+
+    // The test writer is `Untextured`: the skip goes by the features, not by
+    // what the writer attaches.
+    #[test]
+    fn skip_if_textured_drops_only_textured_tilesets() {
+        assert_eq!(
+            written_tilesets(Skip::IfTextured, &plain_and_mixed()),
+            written(true, false)
+        );
     }
 }
