@@ -318,8 +318,20 @@ struct Node {
     /// `None` for the root.
     parent: Option<usize>,
     geometries: Vec<GeometryEntry>,
+    /// Under 3.0, the repeats of objects held elsewhere in the tree that this
+    /// object held, each to be written as a link.
+    links: Vec<RepeatLink>,
     /// Cleared when the node is dropped or folded.
     kept: bool,
+}
+
+/// A repeat of an object, left out of the tree where it occurred.
+struct RepeatLink {
+    /// The property the source wrapped the repeat in.
+    wrapper: QName,
+    /// The repeat's class element, if it names a city-object class.
+    element: Option<QName>,
+    key: String,
 }
 
 impl Node {
@@ -340,6 +352,7 @@ impl Node {
             wrapper: Some(wrapper),
             parent: Some(parent),
             geometries: Vec::new(),
+            links: Vec::new(),
             kept: true,
         }
     }
@@ -385,13 +398,14 @@ pub fn build_feature_objects(
         wrapper: None,
         parent: None,
         geometries: Vec::new(),
+        links: Vec::new(),
         kept: true,
     }];
     let mut index: HashMap<String, usize> = HashMap::new();
     if let Some(id) = &gml_id {
         index.insert(id.clone(), ROOT);
     }
-    let mut repeats = Repeats::new(&tree);
+    let mut repeats = Repeats::new(&tree, prefixes.version() == CityGmlVersion::V3);
     add_tree_objects(
         &mut nodes,
         &mut index,
@@ -401,7 +415,8 @@ pub fn build_feature_objects(
         schema,
         prefixes,
     );
-    if !repeats.collapsed.is_empty() {
+    // Under 3.0 each repeat is linked or reported where it is built.
+    if !repeats.collapsed.is_empty() && prefixes.version() != CityGmlVersion::V3 {
         reports.insert(ErrorCode::CitygmlDuplicateObjectNotWritten);
     }
 
@@ -472,6 +487,8 @@ pub fn build_feature_objects(
             entry.owner.key = None;
         }
         nodes[target].geometries.extend(entries);
+        let links = std::mem::take(&mut nodes[node].links);
+        nodes[target].links.extend(links);
         for other in nodes.iter_mut() {
             if other.parent == Some(node) {
                 other.parent = Some(target);
@@ -552,45 +569,71 @@ fn report_unmatched_owner(
 }
 
 /// Objects the attribute tree holds more than once, as when the reader
-/// inlines an `xlink:href` to an object of the same feature.
+/// inlines an `xlink:href` to an object of the same feature. Under 2.0 the
+/// first occurrence is kept; under 3.0 the shallowest is, then the first, and
+/// each other one becomes a link ([`RepeatLink`]).
 struct Repeats {
     /// Keys met more than once in the tree.
     keys: HashSet<String>,
-    /// The first occurrence of each repeated key.
+    /// Under 3.0, per repeated key, the depth of its shallowest occurrence and
+    /// the first occurrence at that depth, which is the one kept.
+    shallowest: HashMap<String, (usize, TreeObject)>,
+    /// The occurrence kept of each repeated key, once it is met.
     first: HashMap<String, TreeObject>,
     /// Keys of the objects in the occurrences left out, nested ones included.
     collapsed: HashSet<String>,
 }
 
 impl Repeats {
-    fn new(tree: &[TreeObject]) -> Self {
-        fn count<'a>(tree: &'a [TreeObject], seen: &mut HashMap<&'a str, usize>) {
+    fn new(tree: &[TreeObject], shallowest_kept: bool) -> Self {
+        fn count<'a>(
+            tree: &'a [TreeObject],
+            depth: usize,
+            seen: &mut HashMap<&'a str, usize>,
+            shallowest: &mut HashMap<&'a str, (usize, &'a TreeObject)>,
+        ) {
             for object in tree {
                 if let Some(key) = object.element.attr("gml:id") {
                     *seen.entry(key).or_insert(0) += 1;
+                    let best = shallowest.entry(key).or_insert((depth, object));
+                    if depth < best.0 {
+                        *best = (depth, object);
+                    }
                 }
-                count(&object.children, seen);
+                count(&object.children, depth + 1, seen, shallowest);
             }
         }
         let mut seen = HashMap::new();
-        count(tree, &mut seen);
-        Self {
-            keys: seen
+        let mut shallowest = HashMap::new();
+        count(tree, 0, &mut seen, &mut shallowest);
+        let keys: HashSet<String> = seen
+            .into_iter()
+            .filter(|&(_, n)| n > 1)
+            .map(|(key, _)| key.to_owned())
+            .collect();
+        let shallowest = if shallowest_kept {
+            shallowest
                 .into_iter()
-                .filter(|&(_, n)| n > 1)
-                .map(|(key, _)| key.to_owned())
-                .collect(),
+                .filter(|(key, _)| keys.contains(*key))
+                .map(|(key, (depth, object))| (key.to_owned(), (depth, object.clone())))
+                .collect()
+        } else {
+            HashMap::new()
+        };
+        Self {
+            keys,
+            shallowest,
             first: HashMap::new(),
             collapsed: HashSet::new(),
         }
     }
 
-    /// Whether `object` repeats an earlier occurrence exactly, so it is one
-    /// object written twice rather than two objects sharing a key. The
-    /// wrapper is not compared: an object referenced through another property
-    /// is still the same object, written where it first occurs. Its keys are
+    /// Whether `object`, at `depth` in the tree, repeats the occurrence kept
+    /// exactly, so it is one object written twice rather than two objects
+    /// sharing a key. The wrapper is not compared: an object referenced
+    /// through another property is still the same object. Its keys are
     /// recorded so the geometry it repeats is dropped with it.
-    fn is_repeat(&mut self, object: &TreeObject) -> bool {
+    fn is_repeat(&mut self, object: &TreeObject, depth: usize) -> bool {
         fn collect(object: &TreeObject, keys: &mut HashSet<String>) {
             if let Some(key) = object.element.attr("gml:id") {
                 keys.insert(key.to_owned());
@@ -599,16 +642,32 @@ impl Repeats {
                 collect(child, keys);
             }
         }
+        fn same(a: &TreeObject, b: &TreeObject) -> bool {
+            a.element == b.element && a.children == b.children
+        }
         let Some(key) = object.element.attr("gml:id") else {
             return false;
         };
         if !self.keys.contains(key) {
             return false;
         }
-        match self.first.get(key) {
-            Some(first) if first.element == object.element && first.children == object.children => {
+        if let Some(first) = self.first.get(key) {
+            if same(first, object) {
                 collect(object, &mut self.collapsed);
-                true
+                return true;
+            }
+            return false;
+        }
+        match self.shallowest.get(key) {
+            // The first occurrence met at the shallowest depth is the one kept.
+            Some((kept_depth, kept)) if same(kept, object) => {
+                if depth == *kept_depth {
+                    self.first.insert(key.to_owned(), object.clone());
+                    false
+                } else {
+                    collect(object, &mut self.collapsed);
+                    true
+                }
             }
             Some(_) => false,
             None => {
@@ -628,8 +687,21 @@ fn add_tree_objects(
     schema: &SchemaSet,
     prefixes: &Prefixes,
 ) {
+    // The depth of `tree` in the attribute tree, objects the feature holds itself at 0.
+    let depth = std::iter::successors(nodes[parent].parent, |&node| nodes[node].parent).count();
     for object in tree {
-        if repeats.is_repeat(&object) {
+        if repeats.is_repeat(&object, depth) {
+            if prefixes.version() == CityGmlVersion::V3
+                && let Some(key) = object.element.attr("gml:id")
+            {
+                let element = class_of_element(&object.element.qname(prefixes), prefixes, schema)
+                    .map(|class| class.element);
+                nodes[parent].links.push(RepeatLink {
+                    wrapper: object.wrapper,
+                    element,
+                    key: key.to_owned(),
+                });
+            }
             continue;
         }
         let class = class_of_element(&object.element.qname(prefixes), prefixes, schema);
@@ -847,7 +919,7 @@ impl Builder<'_> {
             }
         }
 
-        let properties = if node == ROOT {
+        let mut properties = if node == ROOT {
             self.root_properties.take().unwrap_or_default()
         } else {
             match self.nodes[node].data.take() {
@@ -860,6 +932,28 @@ impl Builder<'_> {
                 None => Vec::new(),
             }
         };
+        for link in std::mem::take(&mut self.nodes[node].links) {
+            let slot = link.element.and_then(|element| {
+                containment_slot_via(
+                    self.schema,
+                    self.prefixes,
+                    &class.element,
+                    &element,
+                    Some(&link.wrapper),
+                )
+            });
+            match slot {
+                Some((slot, property)) => properties.push(Placed {
+                    slot,
+                    property: copy_link(self.prefixes, &class, &property, &link.key),
+                    link: true,
+                }),
+                None => {
+                    self.reports
+                        .insert(ErrorCode::CitygmlDuplicateObjectNotWritten);
+                }
+            }
+        }
         let entry = &mut self.nodes[node];
         let gml_id = if node == ROOT {
             self.root_gml_id.clone()
@@ -910,7 +1004,10 @@ pub struct Joined {
 /// Then, of the
 /// nested objects and orphans that are one object written more than once,
 /// such as a copy the reader inlined through `xlink:href`, one is kept
-/// ([`drop_copies`]). A feature whose parent key names no object or
+/// ([`drop_copies`]). Under 3.0 a copy left out where its parent holds it,
+/// such as a unit's copy of a room, is written there as an `xlink:href` to
+/// the kept object instead, and not reported ([`link_whole_copy`]).
+/// A feature whose parent key names no object or
 /// several, names an object inside the feature itself, or names one whose
 /// class cannot hold it, stays top-level and is reported.
 ///
@@ -931,14 +1028,8 @@ pub fn join(
 
     let copy_of = whole_copies(&features, schema, prefixes, unplaced);
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
-    for (source, _) in copies.iter().enumerate().filter(|(_, copy)| **copy) {
-        report(
-            &mut reports,
-            source,
-            ErrorCode::CitygmlDuplicateObjectNotWritten,
-        );
-    }
-    drop_copies(&mut features, &copies, &mut reports);
+    let mut nested_reports = Reports::default();
+    drop_copies(&mut features, &copies, prefixes, &mut nested_reports);
 
     let mut index: HashMap<String, Vec<Location>> = HashMap::new();
     for (feature, objects) in features.iter().enumerate() {
@@ -960,6 +1051,21 @@ pub fn join(
             };
             index_objects(object, location, &mut index);
         }
+    }
+    for (source, kept) in copy_of.iter().enumerate() {
+        let Some(kept) = *kept else {
+            continue;
+        };
+        if !link_whole_copy(&mut features, source, kept, &index, schema, prefixes) {
+            report(
+                &mut reports,
+                source,
+                ErrorCode::CitygmlDuplicateObjectNotWritten,
+            );
+        }
+    }
+    for (source, code) in nested_reports.list {
+        report(&mut reports, source, code);
     }
 
     let mut attached: Vec<Option<Attachment>> = (0..features.len()).map(|_| None).collect();
@@ -1449,7 +1555,17 @@ struct Candidate {
 /// tree beats one nested in an orphan, which beats an orphan. Arrival order
 /// only breaks ties. Copies are settled outermost first, as
 /// leaving out an object leaves out the copies nested in it.
-fn drop_copies(features: &mut [FeatureObjects], left_out: &[bool], reports: &mut Reports) {
+///
+/// Under 3.0 the shallower of two copies placed alike is kept, before
+/// arrival order. A nested copy left out is replaced in its parent by an
+/// `xlink:href` to the object ([`copy_link`]) and not reported; an orphan
+/// copy is still left out and reported.
+fn drop_copies(
+    features: &mut [FeatureObjects],
+    left_out: &[bool],
+    prefixes: &Prefixes,
+    reports: &mut Reports,
+) {
     let mut candidates = Vec::new();
     for (feature, objects) in features.iter().enumerate() {
         if left_out[feature] {
@@ -1509,6 +1625,7 @@ fn drop_copies(features: &mut [FeatureObjects], left_out: &[bool], reports: &mut
             class_of[member] = Some(class);
         }
     }
+    let links = prefixes.version() == CityGmlVersion::V3;
     let mut alive = vec![true; candidates.len()];
     let mut settled = vec![false; classes.len()];
     let mut losers: Vec<usize> = Vec::new();
@@ -1553,7 +1670,16 @@ fn drop_copies(features: &mut [FeatureObjects], left_out: &[bool], reports: &mut
                 .copied()
                 .filter(|&member| alive[member])
                 .collect();
-            best_first(&mut members, |member| (candidates[member].place, false));
+            if links {
+                // The shallowest of copies placed alike, so a building's own
+                // room beats a unit's copy of it whatever the order.
+                members.sort_by_key(|&member| {
+                    let candidate = &candidates[member];
+                    (candidate.place, candidate.location.path.len(), member)
+                });
+            } else {
+                best_first(&mut members, |member| (candidates[member].place, false));
+            }
             for &loser in &members[1..] {
                 // A feature's own object is left out only as a whole copy.
                 if candidates[loser].place == Place::Own {
@@ -1573,6 +1699,9 @@ fn drop_copies(features: &mut [FeatureObjects], left_out: &[bool], reports: &mut
     losers.sort_unstable();
     for &loser in &losers {
         let location = &candidates[loser].location;
+        if links && !location.path.is_empty() {
+            continue;
+        }
         let source = object_at(&features[location.feature], location).source;
         report(reports, source, ErrorCode::CitygmlDuplicateObjectNotWritten);
     }
@@ -1601,10 +1730,73 @@ fn drop_copies(features: &mut [FeatureObjects], left_out: &[bool], reports: &mut
                 for &i in path {
                     object = &mut object.children[i].object;
                 }
-                object.children.remove(last);
+                let removed = object.children.remove(last);
+                if let (true, Some(key)) = (links, removed.object.key.as_deref()) {
+                    let property = copy_link(prefixes, &object.class, &removed.property, key);
+                    object.properties.push(Placed {
+                        slot: removed.slot,
+                        property,
+                        link: true,
+                    });
+                }
             }
         }
     }
+}
+
+/// An empty `property` in an object of class `parent` with an `xlink:href`
+/// to the object keyed `key`, written in place of a copy of that object.
+fn copy_link(prefixes: &Prefixes, parent: &CityClass, property: &QName, key: &str) -> XmlProperty {
+    let prefix = prefixes
+        .prefix_of(&property.namespace)
+        .unwrap_or(&parent.prefix);
+    let mut link = XmlProperty::new(prefix, &property.local);
+    link.attrs.push((XLINK_HREF.to_owned(), format!("#{key}")));
+    link
+}
+
+/// Under 3.0, writes whole copy `copy`, kept as `kept`, as an `xlink:href`
+/// in the one object its parent key names, when that object's class can hold
+/// it. Returns whether it did.
+///
+/// A copy whose kept feature names the same parent is the same object in the
+/// same place, as when one document is read twice, so it is not linked.
+fn link_whole_copy(
+    features: &mut [FeatureObjects],
+    copy: usize,
+    kept: usize,
+    index: &HashMap<String, Vec<Location>>,
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+) -> bool {
+    if prefixes.version() != CityGmlVersion::V3 {
+        return false;
+    }
+    let (Some(key), Some(parent_key)) = (
+        features[copy].root.key.clone(),
+        features[copy].parent_key.as_deref(),
+    ) else {
+        return false;
+    };
+    if features[kept].parent_key.as_deref() == Some(parent_key) {
+        return false;
+    }
+    let [target] = index.get(parent_key).map(Vec::as_slice).unwrap_or_default() else {
+        return false;
+    };
+    let child = features[copy].root.class.element.clone();
+    let parent = object_at_mut(&mut features[target.feature], target);
+    let Some((slot, property)) = containment_slot(schema, prefixes, &parent.class.element, &child)
+    else {
+        return false;
+    };
+    let property = copy_link(prefixes, &parent.class, &property, &key);
+    parent.properties.push(Placed {
+        slot,
+        property,
+        link: true,
+    });
+    true
 }
 
 /// Adds `object` and the objects nested in it, in pre-order, to `out`.
@@ -1674,6 +1866,17 @@ fn object_at<'a>(feature: &'a FeatureObjects, location: &Location) -> &'a Object
     };
     for &i in &location.path {
         object = &object.children[i].object;
+    }
+    object
+}
+
+fn object_at_mut<'a>(feature: &'a mut FeatureObjects, location: &Location) -> &'a mut ObjectNode {
+    let mut object = match location.orphan {
+        None => &mut feature.root,
+        Some(i) => &mut feature.orphans[i],
+    };
+    for &i in &location.path {
+        object = &mut object.children[i].object;
     }
     object
 }

@@ -182,7 +182,11 @@ fn fill_lod(object: &mut ObjectNode, schema: &SchemaSet, prefixes: &Prefixes) {
     };
     let mut property = XmlProperty::new(prefix, "lod");
     property.text = Some(value.to_string());
-    object.properties.push(Placed { slot, property });
+    object.properties.push(Placed {
+        slot,
+        property,
+        link: false,
+    });
 }
 
 /// The text of the `dem:lod` an object holds. One that is not an integer still
@@ -669,7 +673,11 @@ mod tests {
             .unwrap()
             .slot_index(&QName::new(RELIEF_NS, "lod"))
             .unwrap();
-        object.properties.push(Placed { slot, property });
+        object.properties.push(Placed {
+            slot,
+            property,
+            link: false,
+        });
         object
     }
 

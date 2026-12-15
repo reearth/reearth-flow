@@ -40,6 +40,9 @@ const GML_GEOMETRY_PROPERTY_TYPES: &[&str] = &[
 pub struct Placed {
     pub slot: usize,
     pub property: XmlProperty,
+    /// Whether the property is an `xlink:href` the join wrote in place of a
+    /// copy of a city object written elsewhere.
+    pub link: bool,
 }
 
 /// Assign each property the first slot that accepts it and still has room,
@@ -87,6 +90,7 @@ pub fn place(
                 placed.push(Placed {
                     slot: index,
                     property,
+                    link: false,
                 });
             }
             None if accepted => skipped.push(Skip::OverLimit),

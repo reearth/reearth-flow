@@ -3458,10 +3458,12 @@ mod tests {
             Placed {
                 slot: 0,
                 property: measure,
+                link: false,
             },
             Placed {
                 slot: 1,
                 property: address,
+                link: false,
             },
         ];
         let xml = write_with_properties(Vec::new(), placed);
@@ -3491,6 +3493,7 @@ mod tests {
             vec![Placed {
                 slot: 0,
                 property: xal,
+                link: false,
             }],
         );
         assert_eq!(xml.matches("xmlns:xAL=").count(), 1, "{xml}");
