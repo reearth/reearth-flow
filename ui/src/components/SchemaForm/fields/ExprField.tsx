@@ -116,7 +116,7 @@ const ExprField: React.FC<FieldProps<ExprFieldNode>> = ({
               field.hasErrors ? "border-destructive" : ""
             }`}
             style={field.awarenessStyle}>
-            <span className="shrink-0 rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary">
+            <span className="shrink-0 rounded bg-accent px-1 py-0.5 font-mono text-xs text-accent-foreground">
               {t("expr")}
             </span>
             <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">

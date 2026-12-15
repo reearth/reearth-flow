@@ -151,7 +151,7 @@ const VersionDialog: React.FC<Props> = ({ project, yDoc, onDialogClose }) => {
         </div>
       </div>
 
-      {isRestoring && <LoadingSplashscreen />}
+      {isRestoring && <LoadingSplashscreen className="bg-background" />}
       {openVersionConfirmationDialog &&
         selectedSnapshotNumber !== null &&
         !isRestoring && (

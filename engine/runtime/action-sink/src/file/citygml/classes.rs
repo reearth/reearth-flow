@@ -46,8 +46,9 @@ pub struct Prefixes {
 }
 
 impl Prefixes {
-    /// The prefixes the writer declares on its root for `version`, plus `xAL`,
-    /// which is declared where it is used instead.
+    /// The prefixes the writer declares on its root for `version`, plus `grp`
+    /// where the root binds it only in a document that writes a group, and
+    /// `xAL`, which is declared where it is used instead.
     pub fn for_version(version: CityGmlVersion) -> Self {
         let profile = profile(version);
         let mut entries: Vec<(String, String)> = profile
@@ -58,6 +59,9 @@ impl Prefixes {
                 (prefix.to_string(), uri.to_string())
             })
             .collect();
+        if !entries.iter().any(|(prefix, _)| prefix == "grp") {
+            entries.push(("grp".to_string(), profile.group.to_string()));
+        }
         entries.push(("xAL".to_string(), profile.xal.to_string()));
         let core_len = entries.len();
         Self {
