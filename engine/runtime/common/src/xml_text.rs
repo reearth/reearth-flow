@@ -70,26 +70,32 @@ pub fn read_resolved_event_into<'r, 'b, R: BufRead>(
 /// Joins `first` with the text and references that follow it.
 fn join<'b, P: Pull>(reader: &mut P, first: Event<'b>) -> quick_xml::Result<Event<'b>> {
     match first {
-        Event::Text(_) if !more_text(reader) => Ok(first),
-        Event::Text(_) | Event::GeneralRef(_) => {
-            let mut text = String::new();
-            push_piece(&mut text, &first);
-            let mut scratch = Vec::new();
-            while more_text(reader) {
-                scratch.clear();
-                let piece = reader.next(&mut scratch)?;
-                push_piece(&mut text, &piece);
-            }
-            Ok(Event::Text(BytesText::from_escaped(text)))
-        }
-        other => Ok(other),
+        Event::Text(_) | Event::GeneralRef(_) => {}
+        other => return Ok(other),
     }
+    if matches!(first, Event::Text(_)) && !more_text(reader)? {
+        return Ok(first);
+    }
+    let mut text = String::new();
+    push_piece(&mut text, &first);
+    let mut scratch = Vec::new();
+    while more_text(reader)? {
+        scratch.clear();
+        let piece = reader.next(&mut scratch)?;
+        push_piece(&mut text, &piece);
+    }
+    Ok(Event::Text(BytesText::from_escaped(text)))
 }
 
 /// Whether the text run goes on: the input continues, and not with markup.
-fn more_text<P: Pull>(reader: &mut P) -> bool {
-    // A read error here is reported by the next read.
-    matches!(reader.input().fill_buf(), Ok(rest) if rest.first().is_some_and(|&b| b != b'<'))
+fn more_text<P: Pull>(reader: &mut P) -> quick_xml::Result<bool> {
+    loop {
+        match reader.input().fill_buf() {
+            Ok(rest) => return Ok(rest.first().is_some_and(|&b| b != b'<')),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
 }
 
 /// Appends a piece of a text run as it was written.
@@ -181,6 +187,66 @@ mod tests {
         let expected = ["start:a", "text:x &amp; y&#38;&e;z", "end:a"];
         for chunk in 1..=xml.len() {
             assert_eq!(events(xml, chunk), expected, "chunk {chunk}");
+        }
+    }
+
+    /// Input served `chunk` bytes at a time that fails with `Interrupted` before every chunk.
+    struct Interrupting<'a> {
+        data: &'a [u8],
+        chunk: usize,
+        interrupt: bool,
+    }
+
+    impl std::io::Read for Interrupting<'_> {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let n = std::io::BufRead::fill_buf(self)?.len().min(out.len());
+            out[..n].copy_from_slice(&self.data[..n]);
+            std::io::BufRead::consume(self, n);
+            Ok(n)
+        }
+    }
+
+    impl BufRead for Interrupting<'_> {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            self.interrupt = !self.interrupt;
+            if self.interrupt && !self.data.is_empty() {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(&self.data[..self.chunk.min(self.data.len())])
+        }
+        fn consume(&mut self, n: usize) {
+            self.data = &self.data[n..];
+        }
+    }
+
+    #[test]
+    fn interrupted_reads_do_not_end_a_text_run() {
+        let xml = "<a>0 &#48; 0 1</a>";
+        for chunk in 1..=xml.len() {
+            let mut reader = Reader::from_reader(Interrupting {
+                data: xml.as_bytes(),
+                chunk,
+                interrupt: false,
+            });
+            configure(reader.config_mut());
+            let mut buf = Vec::new();
+            let mut out = Vec::new();
+            loop {
+                buf.clear();
+                match read_event_into(&mut reader, &mut buf) {
+                    Ok(Event::Eof) => break,
+                    Ok(event) => out.push(describe(&event)),
+                    // quick-xml's own reads surface `Interrupted` for the caller to retry.
+                    Err(quick_xml::Error::Io(e)) if e.kind() == std::io::ErrorKind::Interrupted => {
+                    }
+                    Err(e) => panic!("chunk {chunk}: {e}"),
+                }
+            }
+            assert_eq!(
+                out,
+                ["start:a", "text:0 &#48; 0 1", "end:a"],
+                "chunk {chunk}"
+            );
         }
     }
 

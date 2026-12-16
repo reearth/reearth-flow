@@ -497,6 +497,8 @@ fn local_name(name: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::super::utils::NsId;
     use super::*;
 

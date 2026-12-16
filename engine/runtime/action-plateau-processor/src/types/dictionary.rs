@@ -27,14 +27,14 @@ pub(crate) struct Definition {
 #[derive(Deserialize, Debug, PartialEq, Default, Clone)]
 #[serde(rename = "description")]
 pub(crate) struct Description {
-    #[serde(rename = "$text", deserialize_with = "trimmed")]
+    #[serde(rename = "$text", default, deserialize_with = "trimmed")]
     pub(crate) value: String,
 }
 
 #[derive(Deserialize, Debug, PartialEq, Default, Clone)]
 #[serde(rename = "name")]
 pub(crate) struct Name {
-    #[serde(rename = "$text", deserialize_with = "trimmed")]
+    #[serde(rename = "$text", default, deserialize_with = "trimmed")]
     pub(crate) value: String,
 }
 
@@ -91,5 +91,13 @@ mod tests {
         assert_eq!(dic.name.value, "list");
         assert_eq!(dic.entries[0].definition.description.value, "a & b");
         assert_eq!(dic.entries[0].definition.name.value, "01");
+    }
+
+    #[test]
+    fn blank_text_is_an_empty_string() {
+        let xml = "<Dictionary><gml:name>list</gml:name><dictionaryEntry><Definition gml:id=\"id1\"><gml:description>&#32;</gml:description><gml:name> </gml:name></Definition></dictionaryEntry></Dictionary>";
+        let dic: Dictionary = quick_xml::de::from_str(xml).unwrap();
+        assert_eq!(dic.entries[0].definition.description.value, "");
+        assert_eq!(dic.entries[0].definition.name.value, "");
     }
 }

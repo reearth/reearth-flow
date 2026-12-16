@@ -1,5 +1,6 @@
 use core::fmt;
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     fmt::{Debug, Formatter},
     path::PathBuf,
@@ -337,11 +338,10 @@ impl XmlValidator {
 
     fn check_namespace_streaming(xml_bytes: &[u8]) -> Result<Vec<ValidationResult>> {
         use quick_xml::Reader;
-        use quick_xml::encoding::DecodingReader;
         use quick_xml::events::Event;
 
-        // Documents in other encodings are transcoded to UTF-8, as their XML declaration says.
-        let mut reader = Reader::from_reader(DecodingReader::new(xml_bytes));
+        let xml = decode_document(xml_bytes)?;
+        let mut reader = Reader::from_str(&xml);
         reearth_flow_common::xml_text::configure(reader.config_mut());
 
         let mut buf = Vec::new();
@@ -488,6 +488,40 @@ impl XmlValidator {
     }
 }
 
+/// The document as UTF-8. A BOM or UTF-16 byte pattern picks its encoding; otherwise its XML
+/// declaration does, and a document without one is UTF-8.
+fn decode_document(xml: &[u8]) -> Result<Cow<'_, str>> {
+    use quick_xml::encoding::{DetectedEncoding, detect_encoding};
+
+    let detected = detect_encoding(xml);
+    let body = &xml[detected.as_ref().map_or(0, DetectedEncoding::bom_len)..];
+    let encoding = match detected {
+        None | Some(DetectedEncoding::AsciiCompatible) => {
+            declared_encoding(body).unwrap_or(encoding_rs::UTF_8)
+        }
+        Some(detected) => detected.encoding(),
+    };
+    encoding
+        .decode_without_bom_handling_and_without_replacement(body)
+        .ok_or_else(|| {
+            XmlProcessorError::Validator(format!(
+                "Failed to parse XML: cannot decode input using {}",
+                encoding.name()
+            ))
+        })
+}
+
+/// The ASCII-compatible encoding the XML declaration of `xml` names, if it has one.
+fn declared_encoding(xml: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let mut reader = quick_xml::Reader::from_reader(xml);
+    match reader.read_event_into(&mut Vec::new()) {
+        Ok(quick_xml::events::Event::Decl(decl)) => decl
+            .encoder()
+            .filter(|encoding| encoding.is_ascii_compatible()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{io::ErrorKind, net::TcpListener, path::Path, sync::Arc};
@@ -499,6 +533,26 @@ mod tests {
     use reearth_flow_types::{Attribute, AttributeValue, Feature, Geometry};
 
     #[cfg(not(feature = "new-geometry"))]
+    #[test]
+    fn namespace_check_reads_the_declared_encoding() {
+        let mut latin1 =
+            b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r xmlns=\"urn:r\">caf".to_vec();
+        latin1.extend_from_slice(b"\xe9</r>");
+        // "Tokyo" in Shift_JIS.
+        let mut sjis =
+            b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><r xmlns=\"urn:r\">".to_vec();
+        sjis.extend_from_slice(b"\x93\x8c\x8b\x9e</r>");
+        let utf8 = "<r xmlns=\"urn:r\">caf\u{e9}</r>".as_bytes().to_vec();
+        let mut utf16 = vec![0xff, 0xfe];
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?><r xmlns=\"urn:r\">caf\u{e9}</r>"
+            .encode_utf16()
+            .for_each(|unit| utf16.extend_from_slice(&unit.to_le_bytes()));
+        for xml in [latin1, sjis, utf8, utf16] {
+            let errors = XmlValidator::check_namespace_streaming(&xml)
+                .unwrap_or_else(|e| panic!("{e:?} for {}", String::from_utf8_lossy(&xml)));
+            assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&xml));
+        }
+    }
     #[test]
     fn test_xml_validator_syntax_validation() {
         let xml_content = r#"<?xml version="1.0" encoding="UTF-8"?>
