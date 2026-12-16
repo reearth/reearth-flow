@@ -90,7 +90,7 @@ func (q *Queries) DeleteJobsByProject(ctx context.Context, projectID *string) er
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url, swept_at FROM jobs WHERE id = $1
+SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url FROM jobs WHERE id = $1
 `
 
 func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
@@ -125,13 +125,12 @@ func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
 		&i.ArtifactsPending,
 		&i.NotifyClaimedUntil,
 		&i.WorkflowUrl,
-		&i.SweptAt,
 	)
 	return i, err
 }
 
 const getJobByScheduledRun = `-- name: GetJobByScheduledRun :one
-SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url, swept_at FROM jobs WHERE trigger_id = $1 AND scheduled_at = $2
+SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url FROM jobs WHERE trigger_id = $1 AND scheduled_at = $2
 `
 
 type GetJobByScheduledRunParams struct {
@@ -172,19 +171,19 @@ func (q *Queries) GetJobByScheduledRun(ctx context.Context, arg GetJobBySchedule
 		&i.ArtifactsPending,
 		&i.NotifyClaimedUntil,
 		&i.WorkflowUrl,
-		&i.SweptAt,
 	)
 	return i, err
 }
 
 const listJobIDsToReconcile = `-- name: ListJobIDsToReconcile :many
-SELECT id FROM jobs
-WHERE started_at >= $1::timestamptz
-  AND (status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
-       OR artifacts_pending
-       OR (notification_url IS NOT NULL AND notified_at IS NULL
-           AND (notify_claimed_until IS NULL OR notify_claimed_until < $2::timestamptz)))
-ORDER BY swept_at NULLS FIRST, started_at
+SELECT j.id FROM jobs j
+LEFT JOIN job_sweeps s ON s.job_id = j.id
+WHERE j.started_at >= $1::timestamptz
+  AND (j.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+       OR j.artifacts_pending
+       OR (j.notification_url IS NOT NULL AND j.notified_at IS NULL
+           AND (j.notify_claimed_until IS NULL OR j.notify_claimed_until < $2::timestamptz)))
+ORDER BY s.swept_at NULLS FIRST, j.started_at
 LIMIT $3
 `
 
@@ -216,7 +215,7 @@ func (q *Queries) ListJobIDsToReconcile(ctx context.Context, arg ListJobIDsToRec
 }
 
 const listJobsByIDs = `-- name: ListJobsByIDs :many
-SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url, swept_at FROM jobs WHERE id = ANY($1::text[])
+SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url FROM jobs WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, error) {
@@ -257,7 +256,6 @@ func (q *Queries) ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, 
 			&i.ArtifactsPending,
 			&i.NotifyClaimedUntil,
 			&i.WorkflowUrl,
-			&i.SweptAt,
 		); err != nil {
 			return nil, err
 		}
@@ -270,7 +268,7 @@ func (q *Queries) ListJobsByIDs(ctx context.Context, dollar_1 []string) ([]Job, 
 }
 
 const listRunningJobsByWorkspace = `-- name: ListRunningJobsByWorkspace :many
-SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url, swept_at FROM jobs
+SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url FROM jobs
 WHERE workspace_id = $1
   AND started_at >= $2
   AND status IN ('PENDING', 'RUNNING')
@@ -323,7 +321,6 @@ func (q *Queries) ListRunningJobsByWorkspace(ctx context.Context, arg ListRunnin
 			&i.ArtifactsPending,
 			&i.NotifyClaimedUntil,
 			&i.WorkflowUrl,
-			&i.SweptAt,
 		); err != nil {
 			return nil, err
 		}
@@ -351,16 +348,17 @@ func (q *Queries) MarkJobNotified(ctx context.Context, arg MarkJobNotifiedParams
 }
 
 const markJobSwept = `-- name: MarkJobSwept :exec
-UPDATE jobs SET swept_at = $2 WHERE id = $1
+INSERT INTO job_sweeps (job_id, swept_at) VALUES ($1, $2)
+ON CONFLICT (job_id) DO UPDATE SET swept_at = EXCLUDED.swept_at
 `
 
 type MarkJobSweptParams struct {
-	ID      string
-	SweptAt *time.Time
+	JobID   string
+	SweptAt time.Time
 }
 
 func (q *Queries) MarkJobSwept(ctx context.Context, arg MarkJobSweptParams) error {
-	_, err := q.db.Exec(ctx, markJobSwept, arg.ID, arg.SweptAt)
+	_, err := q.db.Exec(ctx, markJobSwept, arg.JobID, arg.SweptAt)
 	return err
 }
 

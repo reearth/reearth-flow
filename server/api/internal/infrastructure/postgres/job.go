@@ -99,7 +99,7 @@ func jobIDListStrings(ids id.JobIDList) []string {
 }
 
 // jobColumns lists gen.Job's columns in order, so a column added later does not break this code's positional scans.
-const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url, swept_at"
+const jobColumns = "id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url"
 
 var jobOrderByColumns = map[string]string{
 	"startedAt":   "started_at",
@@ -369,7 +369,7 @@ func (r *Job) MarkNotified(ctx context.Context, jid id.JobID, at time.Time) erro
 }
 
 func (r *Job) MarkSwept(ctx context.Context, jid id.JobID, at time.Time) error {
-	if err := r.q(ctx).MarkJobSwept(ctx, gen.MarkJobSweptParams{ID: jid.String(), SweptAt: &at}); err != nil {
+	if err := r.q(ctx).MarkJobSwept(ctx, gen.MarkJobSweptParams{JobID: jid.String(), SweptAt: at}); err != nil {
 		return rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
 	}
 	return nil

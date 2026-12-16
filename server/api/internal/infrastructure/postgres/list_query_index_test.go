@@ -202,13 +202,14 @@ func TestListJobIDsToReconcile_UsesTheSweepIndex(t *testing.T) {
 	}
 
 	var b strings.Builder
-	rows, err := pool.Query(ctx, `EXPLAIN SELECT id FROM jobs
-		WHERE started_at >= now() - interval '7 days'
-		  AND (status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
-		       OR artifacts_pending
-		       OR (notification_url IS NOT NULL AND notified_at IS NULL
-		           AND (notify_claimed_until IS NULL OR notify_claimed_until < now())))
-		ORDER BY swept_at NULLS FIRST, started_at
+	rows, err := pool.Query(ctx, `EXPLAIN SELECT j.id FROM jobs j
+		LEFT JOIN job_sweeps s ON s.job_id = j.id
+		WHERE j.started_at >= now() - interval '7 days'
+		  AND (j.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+		       OR j.artifacts_pending
+		       OR (j.notification_url IS NOT NULL AND j.notified_at IS NULL
+		           AND (j.notify_claimed_until IS NULL OR j.notify_claimed_until < now())))
+		ORDER BY s.swept_at NULLS FIRST, j.started_at
 		LIMIT 200`)
 	require.NoError(t, err)
 	for rows.Next() {
@@ -220,5 +221,5 @@ func TestListJobIDsToReconcile_UsesTheSweepIndex(t *testing.T) {
 	plan := b.String()
 
 	assert.Regexp(t, indexScanRegexp("jobs_reconcile_due_idx"), plan, "plan should use the sweep index:\n%s", plan)
-	assert.NotContains(t, plan, "Seq Scan", "plan should not scan the table:\n%s", plan)
+	assert.NotContains(t, plan, "Seq Scan on jobs", "plan should not scan the jobs table:\n%s", plan)
 }

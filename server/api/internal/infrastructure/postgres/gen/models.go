@@ -108,7 +108,6 @@ type Job struct {
 	ArtifactsPending   bool
 	NotifyClaimedUntil *time.Time
 	WorkflowUrl        *string
-	SweptAt            *time.Time
 }
 
 type JobCompleteEvent struct {
@@ -144,6 +143,11 @@ type JobLog struct {
 	// sha256 of the serialized event; dedupes Pub/Sub redelivery
 	PayloadHash []byte
 	CreatedAt   time.Time
+}
+
+type JobSweep struct {
+	JobID   string
+	SweptAt time.Time
 }
 
 type JobUserFacingLog struct {
