@@ -265,7 +265,6 @@ pub fn write_citygml_documents(
     // The features that lost content a CityGML 3.0 document does not hold yet,
     // reported once each after every document is written.
     let mut not_yet_written_in_3_0: BTreeSet<usize> = BTreeSet::new();
-    let writes_appearance = writer::writes_appearance(prefixes);
     // A 3.0 write leaves out every tree holding CityGML 2.0 content. A feature
     // is marked by its own class, property names and values, before an
     // unresolved class becomes the generic one.
@@ -640,12 +639,10 @@ pub fn write_citygml_documents(
         }
 
         // In feature order, so one image shared by several features is staged
-        // once and under the first key a single document would see. A
-        // document without appearance references no image, so none is staged.
+        // once and under the first key a single document would see.
         let mut textures: Vec<TextureRef> = Vec::new();
         let mut texture_keys: HashSet<String> = HashSet::new();
-        let staged = written.iter().filter(|_| writes_appearance);
-        for object in staged.map(|&source| &converted[source]) {
+        for object in written.iter().map(|&source| &converted[source]) {
             for texture in &object.textures {
                 #[cfg(feature = "new-geometry")]
                 if !referenced_textures.contains(&texture.key) {
@@ -2139,7 +2136,7 @@ impl CityGmlWriterFactory {
 /// The action descriptions of the CityGML Writer and the CityGML 3 Writer.
 const CITYGML_WRITER_DESCRIPTION: &str = "Writes features to one or more CityGML 2.0 files, or to a zip archive of them, with attributes named as CityGML properties such as bldg:measuredHeight in schema order, nested city objects such as boundary surfaces under their parents, and dem:TINRelief terrain as a gml:TriangulatedSurface when every face is a triangle. Attributes without a prefix are not written, properties of an ADE such as uro: only when ADE Schemas lists it, and a codelist that cannot be copied beside the file keeps its original URL.";
 
-const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.";
+const CITYGML_3_WRITER_DESCRIPTION: &str = "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out point clouds and terrain, and any top-level object whose class, properties, geometry or values nested in its properties, or a nested object's, are CityGML 2.0 content, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.";
 
 /// The parameter docs that differ under CityGML 3.0, by JSON pointer into the
 /// parameter schema, whose own docs describe CityGML 2.0.
@@ -5528,6 +5525,17 @@ mod hierarchy_tests {
         features: Vec<Feature>,
         params: Value,
     ) -> (String, Vec<Diagnostic>) {
+        let (xml, diagnostics, _) = write_staging(factory, features, params);
+        (xml, diagnostics)
+    }
+
+    /// [`write_as`], also returning every other file written beside the
+    /// document, relative to its directory.
+    fn write_staging(
+        factory: CityGmlWriterFactory,
+        features: Vec<Feature>,
+        params: Value,
+    ) -> (String, Vec<Diagnostic>, Vec<String>) {
         let tmp = tempdir().unwrap();
         let handle = diagnostics();
         let ctx = context(tmp.path(), Some(handle.clone()));
@@ -5543,7 +5551,21 @@ mod hierarchy_tests {
         }
         run_as(factory, &ctx, with, features).unwrap();
         let xml = std::fs::read_to_string(tmp.path().join("out.gml")).unwrap();
-        (xml, handle.inner.drain_summaries())
+        let mut staged = Vec::new();
+        let mut dirs = vec![tmp.path().to_path_buf()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path != tmp.path().join("out.gml") {
+                    let relative = path.strip_prefix(tmp.path()).unwrap();
+                    staged.push(relative.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        staged.sort();
+        (xml, handle.inner.drain_summaries(), staged)
     }
 
     /// Write `features` with the writer's `params`, expecting no document, and
@@ -6026,13 +6048,39 @@ mod hierarchy_tests {
         )
     }
 
-    /// A 3.0 building whose one LOD 2 wall is painted by a texture whose image,
-    /// `wall.png`, does not exist beside the document.
+    /// A 3.0 building whose one LOD 2 wall is painted by a texture whose image
+    /// is `wall.png`, which lies beside the document only when it is read with
+    /// [`read_textured_3_0`].
     fn textured_3_0_building() -> String {
-        citygml3(
-            r##"<core:cityObjectMember><bldg:Building gml:id="b1"><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-1"><gml:exterior><gml:LinearRing gml:id="wall-ring-1"><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>
-<core:appearanceMember><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:ParameterizedTexture><app:imageURI>wall.png</app:imageURI><app:textureParameterization><app:TextureAssociation><app:target>#wall-poly-1</app:target><app:textureParameterization><app:TexCoordList><app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates><app:ring>#wall-ring-1</app:ring></app:TexCoordList></app:textureParameterization></app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture></app:surfaceData></app:Appearance></core:appearanceMember>"##,
-        )
+        citygml3(TEXTURED_3_0_MEMBERS)
+    }
+
+    /// The members of [`textured_3_0_building`]: building `b1` and the
+    /// appearance painting its wall.
+    const TEXTURED_3_0_MEMBERS: &str = r##"<core:cityObjectMember><bldg:Building gml:id="b1"><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-1"><gml:exterior><gml:LinearRing gml:id="wall-ring-1"><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>
+<core:appearanceMember><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:ParameterizedTexture><app:imageURI>wall.png</app:imageURI><app:textureParameterization><app:TextureAssociation><app:target>#wall-poly-1</app:target><app:textureParameterization><app:TexCoordList><app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates><app:ring>#wall-ring-1</app:ring></app:TexCoordList></app:textureParameterization></app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture></app:surfaceData></app:Appearance></core:appearanceMember>"##;
+
+    /// Read the 3.0 document `gml` as if it lay in the textured case's
+    /// directory, so `wall.png` resolves.
+    fn read_textured_3_0(gml: &str) -> Vec<Feature> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testing/data/testcases/citygml_writer/textured")
+            .canonicalize()
+            .unwrap();
+        let url = Url::from_file_path(dir.join("input_3_0.gml")).unwrap();
+        read_urls(CityGmlVersion::V3, &[(url, gml)], &[], true, None)
+    }
+
+    /// The `gml:id` of the first element in `xml` whose start tag begins with
+    /// `start`.
+    fn written_id<'x>(xml: &'x str, start: &str) -> &'x str {
+        let from = xml.find(start).unwrap_or_else(|| panic!("{start}: {xml}"));
+        let tag = &xml[from..from + xml[from..].find('>').unwrap()];
+        let id = tag
+            .split(r#"gml:id=""#)
+            .nth(1)
+            .unwrap_or_else(|| panic!("{tag}"));
+        &id[..id.find('"').unwrap()]
     }
 
     /// A 3.0 `dem:TINRelief` at `dem:lod` 1 holding one triangle.
@@ -6077,33 +6125,42 @@ mod hierarchy_tests {
         read_urls(CityGmlVersion::V2, &[(url, gml.as_str())], &[], true, None)
     }
 
-    /// The image is never staged either: it is absent, and staging it would
-    /// fail the write.
     #[test]
-    fn a_textured_building_under_3_0_writes_no_appearance_and_warns() {
-        let features = read_as(
-            CityGmlVersion::V3,
-            &[("textured.gml", &textured_3_0_building())],
-            &[],
-            true,
-            None,
-        );
+    fn a_textured_3_0_building_round_trips_its_texture() {
+        let features = read_textured_3_0(&textured_3_0_building());
         assert_eq!(features.len(), 1);
-        let building = features[0].id.to_string();
 
-        let (xml, diagnostics) = write3(features, json!({}));
+        let (xml, diagnostics, staged) =
+            write_staging(CityGmlWriterFactory::V3, features, json!({}));
 
-        assert!(!xml.contains("app:"), "{xml}");
-        assert!(!xml.contains("appearanceMember"), "{xml}");
-        assert!(!xml.contains("wall-ring-1"), "{xml}");
+        let polygon = written_id(&xml, "<gml:Polygon ");
+        let ring = written_id(&xml, "<gml:LinearRing ");
+        assert_eq!(xml.matches("<core:appearanceMember>").count(), 1, "{xml}");
+        let association = inside(
+            &xml,
+            "<app:TextureAssociation>",
+            "</app:TextureAssociation>",
+        );
         assert!(
-            xml.contains("<core:lod2"),
-            "geometry is still written: {xml}"
+            association.contains(&format!("<app:target>#{polygon}</app:target>")),
+            "{xml}"
         );
-        assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
-            [building]
+        assert!(
+            association.contains(&format!("<app:ring>#{ring}</app:ring>")),
+            "{xml}"
         );
+        assert!(
+            association
+                .contains("<app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("surfaceDataMember"), "{xml}");
+        let body = inside(&xml, "<bldg:Building ", "</bldg:Building>");
+        assert!(!body.contains("core:appearance"), "{xml}");
+        assert!(!body.contains("app:appearance"), "{xml}");
+        assert_eq!(staged, ["out_appearance/wall.png"]);
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
     }
 
     #[test]
@@ -6150,24 +6207,31 @@ mod hierarchy_tests {
     }
 
     #[test]
-    fn a_nested_core_appearance_under_3_0_is_not_written_and_warns() {
+    fn a_3_0_core_appearance_on_an_object_is_written_in_the_footer() {
         let gml = citygml3(
             r##"<core:cityObjectMember><bldg:Building gml:id="b1"><core:appearance><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:X3DMaterial><app:diffuseColor>0.5 0.5 0.5</app:diffuseColor><app:target>#wall-poly-1</app:target></app:X3DMaterial></app:surfaceData></app:Appearance></core:appearance><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-1"><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>"##,
         );
         let features = read_as(CityGmlVersion::V3, &[("nested.gml", &gml)], &[], true, None);
         assert_eq!(features.len(), 1);
-        let building = features[0].id.to_string();
 
         let (xml, diagnostics) = write3(features, json!({}));
 
+        let polygon = written_id(&xml, "<gml:Polygon ");
+        let member = inside(&xml, "<core:appearanceMember>", "</core:appearanceMember>");
+        assert!(
+            member.contains("<app:X3DMaterial><app:ambientIntensity>"),
+            "{xml}"
+        );
+        assert!(
+            member.contains(&format!(
+                "<app:target>#{polygon}</app:target></app:X3DMaterial>"
+            )),
+            "{xml}"
+        );
         let body = inside(&xml, r#"<bldg:Building gml:id="b1""#, "</bldg:Building>");
-        assert!(!xml.contains("app:"), "{xml}");
         assert!(!body.contains("appearance"), "{xml}");
         assert!(body.contains("<core:lod2MultiSurface>"), "{xml}");
-        assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV3NotYetWritten),
-            [building]
-        );
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
     }
 
     #[test]
@@ -6303,6 +6367,73 @@ mod hierarchy_tests {
         assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
         assert_eq!(xml.matches(r#"gml:id="r2""#).count(), 1, "{xml}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_textured_member_of_a_3_0_group_is_textured_once() {
+        let gml = group_3_0(
+            r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#b1"/></grp:Role></grp:groupMember>"##,
+            TEXTURED_3_0_MEMBERS,
+        );
+        let features = read_textured_3_0(&gml);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics, staged) =
+            write_staging(CityGmlWriterFactory::V3, features, json!({}));
+
+        let polygon = written_id(&xml, "<gml:Polygon ");
+        assert_eq!(xml.matches("<gml:Polygon ").count(), 1, "{xml}");
+        assert_eq!(xml.matches("<app:TextureAssociation>").count(), 1, "{xml}");
+        assert!(
+            xml.contains(&format!(
+                "<app:TextureAssociation><app:target>#{polygon}</app:target>"
+            )),
+            "{xml}"
+        );
+        assert_eq!(xml.matches("<core:appearanceMember>").count(), 1, "{xml}");
+        let group = inside(
+            &xml,
+            r#"<grp:CityObjectGroup gml:id="g1">"#,
+            "</grp:CityObjectGroup>",
+        );
+        assert!(!group.contains("appearance"), "{xml}");
+        assert_eq!(staged, ["out_appearance/wall.png"]);
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+    }
+
+    #[test]
+    fn one_image_two_3_0_features_is_staged_once() {
+        let wall = |n: u32, z: u32| {
+            format!(
+                r#"<core:cityObjectMember><bldg:Building gml:id="b{n}"><core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon gml:id="wall-poly-{n}"><gml:exterior><gml:LinearRing gml:id="wall-ring-{n}"><gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>"#
+            )
+        };
+        let association = |n: u32| {
+            format!(
+                r##"<app:textureParameterization><app:TextureAssociation><app:target>#wall-poly-{n}</app:target><app:textureParameterization><app:TexCoordList><app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates><app:ring>#wall-ring-{n}</app:ring></app:TexCoordList></app:textureParameterization></app:TextureAssociation></app:textureParameterization>"##
+            )
+        };
+        let gml = citygml3(&format!(
+            "{}\n{}\n<core:appearanceMember><app:Appearance><app:theme>rgbTexture</app:theme><app:surfaceData><app:ParameterizedTexture><app:imageURI>wall.png</app:imageURI>{}{}</app:ParameterizedTexture></app:surfaceData></app:Appearance></core:appearanceMember>",
+            wall(1, 0),
+            wall(2, 2),
+            association(1),
+            association(2),
+        ));
+        let features = read_textured_3_0(&gml);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics, staged) =
+            write_staging(CityGmlWriterFactory::V3, features, json!({}));
+
+        assert_eq!(staged, ["out_appearance/wall.png"]);
+        let uris: Vec<&str> = xml
+            .split("<app:imageURI>")
+            .skip(1)
+            .map(|rest| &rest[..rest.find("</app:imageURI>").unwrap()])
+            .collect();
+        assert_eq!(uris, ["out_appearance/wall.png"; 2], "{xml}");
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
     }
 
     #[test]
@@ -9257,6 +9388,8 @@ mod archive_tests {
     use tempfile::{TempDir, tempdir};
 
     use super::CityGmlWriterFactory;
+    #[cfg(feature = "new-geometry")]
+    use super::ade_schemas_tests::run_as;
     use super::ade_schemas_tests::{context, run_with};
     use super::attributes_tests::classified_building;
 
@@ -9536,6 +9669,37 @@ mod archive_tests {
             "{gml}"
         );
         // Nothing staged lands outside the archive.
+        assert_eq!(job.sandbox_files(), ["bunkyo.zip"]);
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn a_3_0_texture_goes_into_the_archive() {
+        let job = Job::new();
+
+        run_as(
+            CityGmlWriterFactory::V3,
+            &job.ctx,
+            with("bunkyo.zip", Some("udx/bldg/x.gml")),
+            vec![textured(&job.source("wall.png"))],
+        )
+        .unwrap();
+
+        let entries = job.archive("bunkyo.zip");
+        assert_eq!(
+            names(&entries),
+            ["udx/bldg/x.gml", "udx/bldg/x_appearance/wall.png"]
+        );
+        assert_eq!(
+            entry(&entries, "udx/bldg/x_appearance/wall.png"),
+            b"png bytes"
+        );
+        let gml = String::from_utf8_lossy(entry(&entries, "udx/bldg/x.gml")).into_owned();
+        assert!(gml.contains("<core:appearanceMember>"), "{gml}");
+        assert!(
+            gml.contains("<app:imageURI>x_appearance/wall.png</app:imageURI>"),
+            "{gml}"
+        );
         assert_eq!(job.sandbox_files(), ["bunkyo.zip"]);
     }
 

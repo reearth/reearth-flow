@@ -56,9 +56,9 @@ pub struct WriteOutcome {
     /// it because a `gml:Triangle` patch cannot be a texture target, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub tin_appearance_dropped: BTreeMap<usize, usize>,
-    /// Appearances, terrain objects and `core:pointCloud` properties left out
-    /// of a CityGML 3.0 document, which this writer does not write in 3.0 yet,
-    /// per [`ObjectNode::source`]. A source with none has no entry.
+    /// Terrain objects and `core:pointCloud` properties left out of a CityGML
+    /// 3.0 document, which this writer does not write in 3.0 yet, per
+    /// [`ObjectNode::source`]. A source with none has no entry.
     pub not_yet_written_in_3_0: BTreeMap<usize, usize>,
 }
 
@@ -168,12 +168,6 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     pub fn set_schema(&mut self, schema: &'a SchemaSet, prefixes: Prefixes) {
         self.schema = Some(schema);
         self.prefixes = prefixes;
-    }
-
-    /// Whether the version written carries appearance; CityGML 3.0 output does
-    /// not yet.
-    fn writes_appearance(&self) -> bool {
-        writes_appearance(&self.prefixes)
     }
 
     /// Whether an object of `class` is left out, with everything nested in it,
@@ -544,20 +538,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         // Registered before anything inside is written, so a parent's source
         // comes before its children's.
         let surfaces_at = tree.surfaces_of(source);
-        let has_appearance = tree
+        let need_appearance = tree
             .appearances
             .get(source)
             .copied()
             .flatten()
             .is_some_and(|a| a.has_content());
-        let need_appearance = has_appearance && self.writes_appearance();
-        if has_appearance && !need_appearance {
-            *tree
-                .outcome
-                .not_yet_written_in_3_0
-                .entry(source)
-                .or_insert(0) += 1;
-        }
 
         let model = tree.schema.class_for_element(&class.element);
 
@@ -983,7 +969,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
         // off the ids the writer hands out, and a ring is one of those ids.
         // Without this a ring could take a reserved target, or an id an object
         // already holds, and the link would name the ring instead.
-        let textured = surface.texture_idx.is_some() && self.writes_appearance();
+        let textured = surface.texture_idx.is_some();
         let ext_ring_id = if textured {
             poly_id
                 .as_ref()
@@ -1030,7 +1016,6 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
 
         // Record appearance info using the generated ID
         if let Some(id) = poly_id
-            && self.writes_appearance()
             && (surface.material_idx.is_some() || surface.texture_idx.is_some())
         {
             surface_appearances.push(SurfaceAppearance {
@@ -1398,12 +1383,6 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
     }
 }
 
-/// Whether a document in `prefixes`' version carries appearance; CityGML 3.0
-/// output does not yet.
-pub(super) fn writes_appearance(prefixes: &Prefixes) -> bool {
-    prefixes.version() == CityGmlVersion::V2
-}
-
 /// Whether a top-level object of `class` is left out of a document written
 /// with `prefixes`, with everything nested in it: terrain under CityGML 3.0.
 pub(super) fn not_written_in_3_0(prefixes: &Prefixes, class: &CityClass) -> bool {
@@ -1525,14 +1504,17 @@ fn settle_node(
     } = object;
 
     if prefixes.version() == CityGmlVersion::V3 {
+        // The footer writes an object's appearance from its bundle, so the
+        // reader's raw `core:appearance` copy is dropped without a report.
         let core = prefixes.profile().core;
-        let left_out_names = [
-            QName::new(core, "pointCloud"),
-            QName::new(core, "appearance"),
-        ];
-        let before = properties.len();
-        properties.retain(|placed| !left_out_names.contains(&placed.property.qname(prefixes)));
-        let left_out = before - properties.len();
+        let point_cloud = QName::new(core, "pointCloud");
+        let appearance = QName::new(core, "appearance");
+        let mut left_out = 0;
+        properties.retain(|placed| {
+            let name = placed.property.qname(prefixes);
+            left_out += usize::from(name == point_cloud);
+            name != point_cloud && name != appearance
+        });
         if left_out > 0 {
             *outcome.not_yet_written_in_3_0.entry(source).or_insert(0) += left_out;
         }
