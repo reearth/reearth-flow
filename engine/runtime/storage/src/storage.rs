@@ -304,6 +304,7 @@ impl Stream for OpendalReader {
 mod tests {
     use super::*;
     use opendal::services;
+    use pretty_assertions::assert_eq;
     use reearth_flow_common::uri::Uri;
     use std::path::Path;
 

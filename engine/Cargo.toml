@@ -20,7 +20,7 @@ homepage = "https://github.com/reearth/reearth-flow"
 license = "Apache-2.0"
 repository = "https://github.com/reearth/reearth-flow"
 rust-version = "1.99.1" # Remember to update clippy.toml as well
-version = "0.0.713"
+version = "0.0.714"
 
 [profile.dev]
 opt-level = 0
@@ -97,7 +97,7 @@ bvh = "0.13.0"
 bytemuck = { version = "1.25.0", features = ["derive"] }
 byteorder = "1.5.0"
 bytes = { version = "1.11.1", features = ["serde"] }
-calamine = "0.37.0"
+calamine = "0.40.0"
 cesiumtiles = { git = "https://github.com/reearth/cesiumtiles-rs", tag = "v0.0.2" }
 chrono = { version = "0.4.44", features = ["serde"] }
 clap = { version = "4.5.60", features = ["env", "string"] }
@@ -223,7 +223,7 @@ schemars = { version = "0.8.22", features = [
   "uuid1",
 ] }
 serde = { version = "1.0.228", features = ["derive", "rc"] }
-serde_json = { version = "1.0.149", features = [
+serde_json = { version = "1.0.157", features = [
   "arbitrary_precision",
   "preserve_order",
 ] }
@@ -239,7 +239,7 @@ slog-term = "2.9.2"
 sloggers = { version = "2.2.0", default-features = false }
 smallvec = { version = "1", features = ["serde"] }
 spade = "2.15.0"
-sqlx = { version = "0.9.0", features = [
+sqlx = { version = "0.9.1", features = [
   "any",
   "chrono",
   "mysql",
@@ -268,7 +268,7 @@ tracing-subscriber = { version = "0.3.22", features = [
   "std",
   "time",
 ] }
-url = "2.5.8"
+url = "2.5.9"
 uuid = { version = "1.21.0", features = [
   "fast-rng",
   "macro-diagnostics",
