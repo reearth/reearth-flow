@@ -1,0 +1,412 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+id: e831b3a3-eecf-4a37-b1be-0f92a5b1602d
+name: "PLATEAU6-DataConvert-08-ubld-workflow"
+entryGraphId: efbfddbe-ea12-4f35-adf0-0c4d182f4cdd
+with:
+  cityGmlPath:
+  codelistsPath:
+  codelists:
+  schemasPath:
+  schemas:
+  # read by AttributeTreePruner: these keys and everything below them are dropped
+  attributeTreeDropKeys:
+    - core:boundary
+    - bldg:buildingRoom
+    - bldg:buildingInstallation
+graphs:
+  - !include ../../../../graphs/plateau6/folder_and_file_path_reader.yml
+  - !include ../../../../graphs/plateau6/attribute_tree_measure_caster.yml
+  - !include ../../../../graphs/plateau6/attribute_tree_pruner.yml
+  - !include ../../../../graphs/plateau6/city_code_boundary_filter.yml
+  - !include ../../../../graphs/plateau6/lod_splitter_with_dm.yml
+  - id: efbfddbe-ea12-4f35-adf0-0c4d182f4cdd
+    name: entry_point
+    nodes:
+      - id: ccff52fb-c4a0-4014-93e3-e4707f8ead39
+        name: FeatureCreator
+        type: action
+        action: Feature Creator
+        with:
+          creator:
+            type: flowExpr
+            value: |
+              [
+                {
+                  "city_gml_path": variables["cityGmlPath"],
+                  "codelists": variables.get("codelistsPath") or variables.get("codelists"),
+                  "schemas": variables.get("schemasPath") or variables.get("schemas"),
+                },
+              ]
+
+      - id: f6d5738f-59dc-4260-ad9a-4998a2f49a98
+        name: FolderAndFilePathReader
+        type: subGraph
+        subGraphId: 19e9f28c-8c77-4d3c-aa12-de7dbd6fee20
+
+      # Rooms, installations, boundary surfaces and openings are features of their own, as in plateau4.
+      - id: 0c11447b-fd9f-4665-8f0c-3d03af1d683a
+        name: FeatureReaderByCityGml
+        type: action
+        action: Feature CityGML 3 Reader
+        with:
+          dataset:
+            type: flowExpr
+            value: attributes["path"]
+          inheritInputAttributes: true
+          cityGmlAttributesKey: __city_gml_attributes
+          hoistAttributes:
+            - uom
+          extractTags:
+            - uro:UndergroundBuilding
+            - bldg:BuildingRoom
+            - bldg:BuildingInstallation
+            - con:GroundSurface
+            - con:WallSurface
+            - con:RoofSurface
+            - con:OuterCeilingSurface
+            - con:OuterFloorSurface
+            - con:InteriorWallSurface
+            - con:CeilingSurface
+            - con:FloorSurface
+            - core:ClosureSurface
+            - con:DoorSurface
+            - con:WindowSurface
+
+      - id: bc11c862-e3d6-4ea7-8877-10e5f1f719b7
+        name: AttributeTreeMeasureCaster
+        type: subGraph
+        subGraphId: d9f0c1d7-3bd4-49d8-a8ba-f56994776d22
+
+      - id: 3b9eb580-b19e-4fbf-b542-0451e6cb204b
+        name: TargetPackageFilter
+        type: action
+        action: Feature Filter
+        with:
+          conditions:
+            - expr:
+                type: flowExpr
+                value: |
+                  path_segments = attributes["path"].split("/");
+                  package = path_segments[path_segments.index("udx") + 1];
+                  target_package = variables["cityGmlPath"].remove_suffix(".zip").rsplit("_", 1)[-1];
+                  package == target_package
+              outputPort: features
+
+      - id: 98701ad1-1e7f-4895-920b-4ef6d07955f8
+        name: AttributeMapperAfterTargetPackageFilter
+        type: action
+        action: Attribute Mapper
+        with:
+          mappers:
+            - attribute: __citygml_gml_id
+              valueAttribute: __citygml_gml_id
+            - attribute: __citygml_parent_gml_id
+              valueAttribute: __citygml_parent_gml_id
+            - attribute: __citygml_root_gml_id
+              valueAttribute: __citygml_root_gml_id
+            - attribute: __citygml_feature_type
+              valueAttribute: __citygml_feature_type
+            - attribute: __city_gml_attributes
+              valueAttribute: __city_gml_attributes
+            - attribute: meshcode
+              valueAttribute: meshcode
+            - attribute: city_name
+              valueAttribute: city_name
+            - attribute: __base_city_code
+              valueAttribute: __base_city_code
+
+      - id: 7f148305-a87d-4ded-9fe4-b5b8b7c8fca9
+        name: AttributeTreePruner
+        type: subGraph
+        subGraphId: 833b0700-a741-4411-bfae-c310f7e3dc0c
+
+      # one feature per geometry member, carrying the member's lod and owner type
+      - id: 0edc651a-c3dc-4b11-9f2a-d9319c924ade
+        name: GeometrySplitterByMember
+        type: action
+        action: Geometry Splitter
+
+      # At LOD2 the building is drawn by its boundary surfaces, so its own solid is dropped. This
+      # runs after AttributeChainMapper, which needs the building in the group to resolve ancestors.
+      - id: a06f3bc0-3fae-49a1-bbdd-ee41ef599fad
+        name: FeatureTypeFilterLod2
+        type: action
+        action: Feature Filter
+        with:
+          conditions:
+            - expr:
+                type: flowExpr
+                value: |
+                  lod = attributes.get("lod");
+                  not (lod != null and int(lod) >= 2 and attributes["__citygml_feature_type"] == "uro:UndergroundBuilding")
+              outputPort: features
+
+      - id: 979ce81e-8508-48d8-97d2-4cba133a7a65
+        name: LodSplitterWithDm
+        type: subGraph
+        subGraphId: c9694451-1158-4100-b171-3150faf3c4f8
+
+      # like plateau4, the feature's full tree holds its ancestors' full trees (root first) under
+      # "ancestors", and each tree also carries its own meshcode, feature_type and gml:id
+      - id: a34e19a2-cf87-4f98-82f8-dd2d12963444
+        name: AttributeChainMapper
+        type: action
+        action: Feature Group Mapper
+        with:
+          attribute: __citygml_root_gml_id
+          expr:
+            type: flowExpr
+            value: |
+              by_id = {};
+              for f in features {
+                by_id[f["__citygml_gml_id"]] = f;
+              }
+              results = [];
+              for f in features {
+                chain = [];
+                id = f["__citygml_gml_id"];
+                while id != null {
+                  current = by_id[id];
+                  tree = {
+                    "meshcode": current["meshcode"],
+                    "feature_type": current["__citygml_feature_type"],
+                    "gml:id": current["__citygml_gml_id"],
+                  };
+                  tree.update(current.get("__city_gml_attributes", {}));
+                  chain.append(tree);
+                  id = current.get("__citygml_parent_gml_id");
+                }
+                entry = {};
+                for k in f {
+                  entry[k] = f[k];
+                }
+                chain.reverse();
+                own = chain.pop();
+                if len(chain) > 0 {
+                  own["ancestors"] = chain;
+                }
+                entry["attributes"] = own;
+                results.append(entry);
+              }
+              results
+
+      - id: 6c3d692b-a7ce-411d-a66e-8d5c03145357
+        name: AttributeManager
+        type: action
+        action: Attribute Manager
+        with:
+          operations:
+            - attribute: attributes
+              method: convert
+              value:
+                type: flowExpr
+                value: json.dumps(attributes["attributes"])
+            - attribute: __city_gml_attributes
+              method: remove
+            - attribute: __citygml_feature_type
+              method: rename
+              value:
+                type: string
+                value: feature_type
+            - attribute: gml_id
+              method: create
+              value:
+                type: flowExpr
+                value: attributes["__citygml_gml_id"]
+            - attribute: city_code
+              method: create
+              value:
+                type: flowExpr
+                value: attributes["__base_city_code"]
+
+      - id: 0028d49d-819b-4ac5-afdb-83e0879bfcf2
+        name: CityCodeBoundaryFilter
+        type: subGraph
+        subGraphId: 1d20a058-be90-4161-9573-52eeb8b97bc7
+
+      - id: aad2f046-3868-4ef0-9959-4848c6ae9696
+        name: AttributeManagerForOutputBase
+        type: action
+        action: Attribute Manager
+        with:
+          operations:
+            - attribute: __output_base
+              method: create
+              value:
+                type: flowExpr
+                value: |
+                  city_gml = variables["cityGmlPath"].rsplit("/", 1)[-1].remove_suffix(".zip");
+                  suffix = "";
+                  if attributes["city_code"] != attributes["__base_city_code"] {
+                    suffix = "_" + attributes["city_code"] + "_" + attributes["__city_name_en"];
+                  }
+                  city_gml + suffix
+
+      # Final attribute order. Writers do not expose "__" keys; the ones later nodes read are kept
+      # after the others.
+      - id: a4f9d934-c5cd-4572-91aa-5faf38e2ae2d
+        name: AttributeOrderMapper
+        type: action
+        action: Attribute Mapper
+        with:
+          mappers:
+            - multipleExpr:
+                type: flowExpr
+                value: |
+                  out = {};
+                  for k in ["meshcode", "feature_type", "city_code", "city_name", "gml_id", "attributes"] {
+                    if k in attributes { out[k] = attributes[k]; }
+                  }
+                  out
+            - attribute: __lod
+              valueAttribute: __lod
+            - attribute: __output_base
+              valueAttribute: __output_base
+
+      - id: 09805ee0-6f15-4f1b-b356-508eff82f668
+        name: GeometryFilterHasGeometry
+        type: action
+        action: Geometry Filter
+        with:
+          filterType: none
+
+      # No LOD fallback, as plateau4. The 2.0 LOD4 is the 3.0 LOD2 here, exterior and interior
+      # alike; there is no LOD0 output, as plateau4.
+      - id: a72aace2-95f2-4978-a193-6fc4b9200801
+        name: FeatureFilterByLod
+        type: action
+        action: Feature Filter
+        with:
+          conditions:
+            - expr:
+                type: flowExpr
+                value: attributes["__lod"] == 1
+              outputPort: lod1
+            - expr:
+                type: flowExpr
+                value: attributes["__lod"] == 2
+              outputPort: lod2
+
+      - id: 944f15e8-1bdf-4070-b362-305f0ea79115
+        name: Cesium3DTilesWriterLod1
+        type: action
+        action: Cesium 3D Tiles Writer
+        with:
+          dracoCompression:
+            enabled:
+              quantizationError: 0.01
+          targetTileSize: 1048576
+          attachTexture: false
+          wrapTolerance: 0.1
+          skipUnexposedAttributes: true
+          output:
+            type: flowExpr
+            value: attributes["__output_base"] + "_3dtiles_lod1.zip"
+
+      - id: 4b237872-8d79-46f5-a3cc-8e9f9724f42d
+        name: Cesium3DTilesWriterLod2
+        type: action
+        action: Cesium 3D Tiles Writer
+        with:
+          dracoCompression:
+            enabled:
+              quantizationError: 0.003
+          targetTileSize: 1048576
+          attachTexture: true
+          wrapTolerance: 0.1
+          skipUnexposedAttributes: true
+          output:
+            type: flowExpr
+            value: attributes["__output_base"] + "_3dtiles_lod2.zip"
+
+    edges:
+      - id: 54c2cabd-bf91-4917-b875-24a20d1dbc66
+        from: ccff52fb-c4a0-4014-93e3-e4707f8ead39
+        to: f6d5738f-59dc-4260-ad9a-4998a2f49a98
+        fromPort: features
+        toPort: features
+      - id: bc4d5276-7c85-43f4-ba46-d9ea82d6a51b
+        from: f6d5738f-59dc-4260-ad9a-4998a2f49a98
+        to: 0c11447b-fd9f-4665-8f0c-3d03af1d683a
+        fromPort: features
+        toPort: features
+      - id: b703c5c8-2775-4565-b148-a98d1bef6b94
+        from: 0c11447b-fd9f-4665-8f0c-3d03af1d683a
+        to: bc11c862-e3d6-4ea7-8877-10e5f1f719b7
+        fromPort: features
+        toPort: features
+      - id: 16a17cdc-28a0-4020-86c0-0aa6f3ad43f2
+        from: bc11c862-e3d6-4ea7-8877-10e5f1f719b7
+        to: 3b9eb580-b19e-4fbf-b542-0451e6cb204b
+        fromPort: features
+        toPort: features
+      - id: 9e9384f9-b4e5-46bb-952b-3a38a7584039
+        from: 3b9eb580-b19e-4fbf-b542-0451e6cb204b
+        to: 98701ad1-1e7f-4895-920b-4ef6d07955f8
+        fromPort: features
+        toPort: features
+      - id: 98e6fd7a-f9fd-4ef8-855a-861a8cfe20ef
+        from: 98701ad1-1e7f-4895-920b-4ef6d07955f8
+        to: 7f148305-a87d-4ded-9fe4-b5b8b7c8fca9
+        fromPort: features
+        toPort: features
+      - id: 44656140-e9c1-4f35-a492-d9acdf67a6b6
+        from: 7f148305-a87d-4ded-9fe4-b5b8b7c8fca9
+        to: 0edc651a-c3dc-4b11-9f2a-d9319c924ade
+        fromPort: features
+        toPort: features
+      - id: 9da12ddf-a67d-41ca-90e4-e4a2b45efdfc
+        from: 0edc651a-c3dc-4b11-9f2a-d9319c924ade
+        to: 979ce81e-8508-48d8-97d2-4cba133a7a65
+        fromPort: features
+        toPort: features
+      - id: 66cee88d-b57d-45ed-85a4-b0121e249559
+        from: 979ce81e-8508-48d8-97d2-4cba133a7a65
+        to: a34e19a2-cf87-4f98-82f8-dd2d12963444
+        fromPort: features
+        toPort: features
+      - id: b107c8d5-620f-4e60-8e12-8b2a6cd37c1a
+        from: a34e19a2-cf87-4f98-82f8-dd2d12963444
+        to: a06f3bc0-3fae-49a1-bbdd-ee41ef599fad
+        fromPort: features
+        toPort: features
+      - id: 87677d39-fcd5-4d6a-b0bd-323fc610c4bc
+        from: a06f3bc0-3fae-49a1-bbdd-ee41ef599fad
+        to: 6c3d692b-a7ce-411d-a66e-8d5c03145357
+        fromPort: features
+        toPort: features
+      - id: 3bb1900e-2fc4-496f-8981-24f14c08fb32
+        from: 6c3d692b-a7ce-411d-a66e-8d5c03145357
+        to: 0028d49d-819b-4ac5-afdb-83e0879bfcf2
+        fromPort: features
+        toPort: features
+      - id: 477796f8-4503-43e2-999a-5c77a5cb16e2
+        from: 0028d49d-819b-4ac5-afdb-83e0879bfcf2
+        to: aad2f046-3868-4ef0-9959-4848c6ae9696
+        fromPort: features
+        toPort: features
+      - id: bb40a564-f12b-4a7f-9898-2b0c4219966b
+        from: aad2f046-3868-4ef0-9959-4848c6ae9696
+        to: a4f9d934-c5cd-4572-91aa-5faf38e2ae2d
+        fromPort: features
+        toPort: features
+      - id: 50335236-9f23-4cb8-b2f0-bc3e3f1a4348
+        from: a4f9d934-c5cd-4572-91aa-5faf38e2ae2d
+        to: 09805ee0-6f15-4f1b-b356-508eff82f668
+        fromPort: features
+        toPort: features
+      - id: 9aca12b2-cc11-4e61-b4c8-d9c3131b660b
+        from: 09805ee0-6f15-4f1b-b356-508eff82f668
+        to: a72aace2-95f2-4978-a193-6fc4b9200801
+        fromPort: unfiltered
+        toPort: features
+      - id: c4cb669b-c1a6-42c9-ba78-506a0fc82e65
+        from: a72aace2-95f2-4978-a193-6fc4b9200801
+        to: 944f15e8-1bdf-4070-b362-305f0ea79115
+        fromPort: lod1
+        toPort: features
+      - id: 5b5dbb47-d43f-40e9-8bca-b9151d3f07ee
+        from: a72aace2-95f2-4978-a193-6fc4b9200801
+        to: 4b237872-8d79-46f5-a3cc-8e9f9724f42d
+        fromPort: lod2
+        toPort: features
