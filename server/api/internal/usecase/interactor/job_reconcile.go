@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
+	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
@@ -33,6 +34,38 @@ func (i *Job) ReconcileEvent(ctx context.Context, event *gateway.JobCompleteEven
 	defer lock.Unlock()
 
 	return i.reconcileLocked(ctx, jobID, event)
+}
+
+const (
+	// reconcileDueWindow is how far back ReconcileDue looks for jobs by start time.
+	reconcileDueWindow = 7 * 24 * time.Hour
+	// reconcileDueLimit caps the jobs one ReconcileDue call reconciles.
+	reconcileDueLimit = 200
+)
+
+// ReconcileDue reconciles, oldest first, the jobs that nothing else may be watching.
+func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, error) {
+	var res interfaces.ReconcileDueResult
+	ids, err := i.jobRepo.FindIDsToReconcile(ctx, i.clock().Add(-reconcileDueWindow), reconcileDueLimit)
+	if err != nil {
+		return res, err
+	}
+	for _, jid := range ids {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		res.Checked++
+		j, err := i.Reconcile(ctx, jid)
+		if err != nil {
+			res.Errors++
+			log.Errorfc(ctx, "job: failed to reconcile due job %s: %v", jid, err)
+			continue
+		}
+		if !j.Status().IsTerminal() {
+			res.Unfinished++
+		}
+	}
+	return res, nil
 }
 
 // reconcileLocked is Reconcile for a caller that holds the job's lock; pushed stands in for a completion event the store lacks.
@@ -89,13 +122,13 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 		}
 		return got, err
 	}
-	// A queued Cloud Run job with no result yet runs from its first log, or fails if nothing dispatches it.
+	// A Cloud Run job with no result runs from its first log, and fails if nothing dispatches it or no result can still arrive.
 	if event == nil && eventErr == nil && !changed && i.redis != nil {
 		logged, err := i.startRunningOnFirstLog(ctx, j)
 		if err != nil {
 			return nil, err
 		}
-		if logged || i.failAbandonedDispatch(ctx, j) {
+		if logged || i.failAbandonedDispatch(ctx, j) || i.failOverdueCloudRun(ctx, j) {
 			return i.jobRepo.FindByID(ctx, jobID)
 		}
 	}

@@ -159,6 +159,42 @@ func (q *Queries) GetJobByScheduledRun(ctx context.Context, arg GetJobBySchedule
 	return i, err
 }
 
+const listJobIDsToReconcile = `-- name: ListJobIDsToReconcile :many
+SELECT id FROM jobs
+WHERE started_at >= $1::timestamptz
+  AND (status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+       OR artifacts_pending
+       OR (notification_url IS NOT NULL AND notified_at IS NULL))
+ORDER BY started_at
+LIMIT $2
+`
+
+type ListJobIDsToReconcileParams struct {
+	Since   time.Time
+	MaxJobs int32
+}
+
+// Jobs started at or after the given time that are unfinished, or finished with outputs or a webhook still owed; oldest first.
+func (q *Queries) ListJobIDsToReconcile(ctx context.Context, arg ListJobIDsToReconcileParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listJobIDsToReconcile, arg.Since, arg.MaxJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobsByIDs = `-- name: ListJobsByIDs :many
 SELECT id, workspace_id, deployment_id, project_id, project_version, gcp_job_id, logs_url, worker_logs_url, user_facing_logs_url, status, batch_status, worker_status, started_at, completed_at, metadata_url, output_urls, debug, parameters, mode, trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending, notify_claimed_until, workflow_url FROM jobs WHERE id = ANY($1::text[])
 `

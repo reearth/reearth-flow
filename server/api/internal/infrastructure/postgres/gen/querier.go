@@ -52,6 +52,8 @@ type Querier interface {
 	ListAssetsByIDs(ctx context.Context, dollar_1 []string) ([]Asset, error)
 	ListDeploymentsByIDs(ctx context.Context, dollar_1 []string) ([]Deployment, error)
 	ListJobDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
+	// Jobs started at or after the given time that are unfinished, or finished with outputs or a webhook still owed; oldest first.
+	ListJobIDsToReconcile(ctx context.Context, arg ListJobIDsToReconcileParams) ([]string, error)
 	ListJobLevelDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
 	ListJobLevelNodeDiagnostics(ctx context.Context, jobID string) ([]NodeDiagnostic, error)
 	// Transient job live data (REEARTH_FLOW_LIVE_BACKEND=postgres). Written by the

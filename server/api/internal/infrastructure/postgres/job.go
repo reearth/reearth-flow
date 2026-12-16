@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -197,6 +198,25 @@ func (r *Job) FindRunningByWorkspace(ctx context.Context, ws accountsid.Workspac
 		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
 	}
 	return jobsFromRows(rows)
+}
+
+func (r *Job) FindIDsToReconcile(ctx context.Context, since time.Time, limit int) (id.JobIDList, error) {
+	rows, err := r.q(ctx).ListJobIDsToReconcile(ctx, gen.ListJobIDsToReconcileParams{
+		Since:   since,
+		MaxJobs: int32(min(limit, math.MaxInt32)),
+	})
+	if err != nil {
+		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	ids := make(id.JobIDList, 0, len(rows))
+	for _, row := range rows {
+		jid, err := id.JobIDFrom(row)
+		if err != nil {
+			return nil, rerror.ErrInternalByWithContext(ctx, err)
+		}
+		ids = append(ids, jid)
+	}
+	return ids, nil
 }
 
 // SaveIfRunningBelow serializes admission per workspace with a transaction

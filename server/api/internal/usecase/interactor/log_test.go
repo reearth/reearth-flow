@@ -95,6 +95,10 @@ func (m *mockJobRepo) Save(ctx context.Context, job *job.Job) error {
 	panic("unimplemented")
 }
 
+func (m *mockJobRepo) FindIDsToReconcile(context.Context, time.Time, int) (id.JobIDList, error) {
+	panic("unimplemented")
+}
+
 func (m *mockJobRepo) SaveIfNotTerminal(ctx context.Context, job *job.Job) (bool, error) {
 	panic("unimplemented")
 }

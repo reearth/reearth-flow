@@ -272,6 +272,7 @@ func (r *Job) SaveIfRunningBelow(_ context.Context, j *job.Job, limit int, since
 		return interfaces.ErrScheduledRunInProgress
 	}
 	r.data[j.ID()] = j
+	r.saved[j.ID()] = j.Status()
 	return nil
 }
 
@@ -288,6 +289,31 @@ func (r *Job) running(ws accountsid.WorkspaceID, since time.Time) []*job.Job {
 	}
 	sort.Slice(res, func(a, b int) bool { return res[a].StartedAt().Before(res[b].StartedAt()) })
 	return res
+}
+
+func (r *Job) FindIDsToReconcile(_ context.Context, since time.Time, limit int) (id.JobIDList, error) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	var due []*job.Job
+	for jid, j := range r.data {
+		if j.StartedAt().Before(since) {
+			continue
+		}
+		owesWebhook := j.NotificationURL() != nil && j.NotifiedAt() == nil
+		if !r.saved[jid].IsTerminal() || j.ArtifactsPending() || owesWebhook {
+			due = append(due, j)
+		}
+	}
+	sort.Slice(due, func(a, b int) bool { return due[a].StartedAt().Before(due[b].StartedAt()) })
+	ids := id.JobIDList{}
+	for _, j := range due {
+		if len(ids) >= limit {
+			break
+		}
+		ids = append(ids, j.ID())
+	}
+	return ids, nil
 }
 
 func (r *Job) FindByProject(ctx context.Context, projectID id.ProjectID) ([]*job.Job, error) {

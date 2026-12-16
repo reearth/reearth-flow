@@ -231,6 +231,26 @@ func (i *Job) failAbandonedDispatch(ctx context.Context, current *job.Job) bool 
 	return true
 }
 
+// cloudRunRequestLimit is the Cloud Run worker client's timeout for one run request.
+const cloudRunRequestLimit = 65 * time.Minute
+
+// cloudRunResultDeadline is how long after starting a debug run can still report a result: queueing, the request, then the result wait.
+var cloudRunResultDeadline = runDispatchPolicy.MaxWait + cloudRunRequestLimit + dispatchResultWait
+
+// failOverdueCloudRun fails a debug run on Cloud Run that has no result past cloudRunResultDeadline.
+func (i *Job) failOverdueCloudRun(ctx context.Context, current *job.Job) bool {
+	if !isCloudRunDebug(current) || i.clock().Sub(current.StartedAt()) < cloudRunResultDeadline {
+		return false
+	}
+	log.Warnfc(ctx, "job: cloud run job %s has no result %s after it started, failing it", current.ID(), cloudRunResultDeadline)
+	current.SetStatus(job.StatusFailed)
+	if _, _, err := i.finalize(ctx, current, nil); err != nil {
+		log.Errorfc(ctx, "job: failed to save overdue cloud run job %s: %v", current.ID(), err)
+		return false
+	}
+	return true
+}
+
 func (i *Job) clock() time.Time {
 	if i.now == nil {
 		return time.Now()

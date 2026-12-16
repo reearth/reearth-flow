@@ -49,3 +49,8 @@ func TestJob_ClaimNotification(t *testing.T) {
 	t.Parallel()
 	repotest.JobClaimNotification(t, func(*testing.T) repo.Job { return NewJob() })
 }
+
+func TestJob_FindIDsToReconcile(t *testing.T) {
+	t.Parallel()
+	repotest.JobFindIDsToReconcile(t, func(*testing.T) repo.Job { return NewJob() })
+}

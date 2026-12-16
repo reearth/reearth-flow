@@ -27,6 +27,8 @@ type Job interface {
 	CountRunningByWorkspace(ctx context.Context, ws accountsid.WorkspaceID, since time.Time) (int, error)
 	// FindRunningByWorkspace returns the jobs CountRunningByWorkspace counts.
 	FindRunningByWorkspace(ctx context.Context, ws accountsid.WorkspaceID, since time.Time) ([]*job.Job, error)
+	// FindIDsToReconcile lists, oldest first, up to limit jobs in any workspace started at or after since that are unfinished or owe outputs or a webhook.
+	FindIDsToReconcile(ctx context.Context, since time.Time, limit int) (id.JobIDList, error)
 	// FindByScheduledRun returns the job a time-driven trigger started for one
 	// scheduled time, or rerror.ErrNotFound.
 	FindByScheduledRun(ctx context.Context, run job.ScheduledRun) (*job.Job, error)

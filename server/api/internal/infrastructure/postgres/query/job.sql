@@ -120,3 +120,13 @@ WHERE id = sqlc.arg(id) AND notified_at IS NULL
 -- name: MarkJobNotified :exec
 -- The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 UPDATE jobs SET notified_at = $2, notify_claimed_until = '9999-12-31T00:00:00Z' WHERE id = $1;
+
+-- name: ListJobIDsToReconcile :many
+-- Jobs started at or after the given time that are unfinished, or finished with outputs or a webhook still owed; oldest first.
+SELECT id FROM jobs
+WHERE started_at >= sqlc.arg(since)::timestamptz
+  AND (status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+       OR artifacts_pending
+       OR (notification_url IS NOT NULL AND notified_at IS NULL))
+ORDER BY started_at
+LIMIT sqlc.arg(max_jobs);

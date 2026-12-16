@@ -60,6 +60,16 @@ func (e *UsageLimitError) Unwrap() error { return e.Err }
 
 const RecentDebugRunLimit = 10
 
+// ReconcileDueResult counts what one ReconcileDue call did.
+type ReconcileDueResult struct {
+	// Checked is how many jobs were reconciled or tried.
+	Checked int `json:"checked"`
+	// Unfinished is how many are still pending or running afterwards.
+	Unfinished int `json:"unfinished"`
+	// Errors is how many failed to reconcile.
+	Errors int `json:"errors"`
+}
+
 type Job interface {
 	Cancel(context.Context, id.JobID) (*job.Job, error)
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
@@ -81,6 +91,8 @@ type Job interface {
 	Reconcile(context.Context, id.JobID) (*job.Job, error)
 	// ReconcileEvent is Reconcile that uses event when the live store does not hold the job's completion event yet.
 	ReconcileEvent(context.Context, *gateway.JobCompleteEvent) (*job.Job, error)
+	// ReconcileDue reconciles recent jobs that are unfinished or owe outputs or a webhook; per-job failures are counted, not returned.
+	ReconcileDue(context.Context) (ReconcileDueResult, error)
 	// RunCloudRunWorker runs j on the Cloud Run worker in the background.
 	// notStarted, when set, is called if the worker is known not to have
 	// started the run.
