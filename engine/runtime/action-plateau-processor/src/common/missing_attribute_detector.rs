@@ -8,6 +8,7 @@ use super::profile::{
 };
 use fastxml::transform::Transformer;
 use once_cell::sync::Lazy;
+use reearth_flow_common::xml;
 use reearth_flow_runtime::{
     errors::BoxedError,
     event::EventHub,
@@ -820,7 +821,7 @@ fn collect_descendants(
                 && let Some(parent) = ancestors.last()
             {
                 info.geometry_src_descs
-                    .entry(self::local_name(parent).to_string())
+                    .entry(xml::local_name(parent).to_string())
                     .or_default()
                     .insert(local_name.clone());
             }
@@ -852,11 +853,6 @@ fn path_exists(
     } else {
         all_qnames.contains(path)
     }
-}
-
-/// Local name of a qualified name.
-fn local_name(qname: &str) -> &str {
-    qname.rsplit(':').next().unwrap_or(qname)
 }
 
 /// The model that `node` belongs to: that of its parent, unless `node` is a

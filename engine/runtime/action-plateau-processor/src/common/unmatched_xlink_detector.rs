@@ -89,7 +89,7 @@ pub(crate) trait UnmatchedXlinkStrategy: Send + Sync + Debug {
     ) -> Result<HashMap<String, String>, Error> {
         let mut from = HashMap::<String, String>::new();
         for tag in self.lod_geometry_tags() {
-            let local = tag.rsplit(':').next().unwrap_or(tag);
+            let local = xml::local_name(tag);
             let elements = xml::find_readonly_nodes_by_xpath(
                 xml_ctx,
                 format!(
