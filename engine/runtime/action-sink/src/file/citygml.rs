@@ -1706,7 +1706,8 @@ fn placed_link_target<'p>(placed: &'p Placed, prefixes: &Prefixes) -> Option<&'p
 }
 
 /// Adds the source key of every object in `object`'s tree to `keys`, and the
-/// target of every object link in it to `targets`, at any depth of its data.
+/// target of every object link in it to `targets`. Under 3.0 links at any
+/// depth of a property's data count; under 2.0 only the property's own.
 #[cfg(feature = "new-geometry")]
 fn collect_links(
     object: &SettledNode,
@@ -1720,6 +1721,9 @@ fn collect_links(
     for placed in &object.properties {
         if let Some(target) = placed_link_target(placed, prefixes) {
             targets.push(target.to_owned());
+        }
+        if prefixes.version() != CityGmlVersion::V3 {
+            continue;
         }
         for child in &placed.property.children {
             collect_property_links(child, prefixes, targets);
@@ -1751,8 +1755,8 @@ enum LinkKept {
     Ambiguous,
 }
 
-/// Point each object link in `object`'s tree, at any depth of its data, at
-/// the `gml:id` its target is written with.
+/// Point each object link in `object`'s tree at the `gml:id` its target is
+/// written with, at the depths [`collect_links`] reads.
 ///
 /// `claimed` says what each `gml:id` names among the objects the document
 /// writes. A link to a key no written object has is kept as given, as
@@ -1774,6 +1778,9 @@ fn resolve_links(
         let mut kept = |link| kept(source, link);
         if let Some(target) = placed_link_target(placed, prefixes).map(str::to_owned) {
             resolve_link(&mut placed.property, &target, claimed, &mut kept);
+        }
+        if prefixes.version() != CityGmlVersion::V3 {
+            continue;
         }
         for child in &mut placed.property.children {
             resolve_property_links(child, claimed, prefixes, &mut kept);
@@ -4345,6 +4352,29 @@ mod attributes_tests {
             "{gml}"
         );
         assert!(report_counts(&handle).is_empty());
+    }
+
+    /// Under 2.0 only a reference property's own link is resolved, so a link
+    /// nested in its data is written as given, even when its target is absent.
+    #[test]
+    fn a_2_0_link_nested_in_data_is_written_as_given_and_not_reported() {
+        let job = Job::new();
+        let handle = diagnostics();
+        let feature = building_with_source_properties(&[(
+            "bldg:address",
+            json!({ "core:Address": {
+                "core:generalizesTo": "",
+                "core:generalizesTo@xlink:href": "#gone",
+            } }),
+        )]);
+
+        let gml = job.write(feature, &ResolvedKeys::default(), Some(&handle));
+
+        assert!(
+            gml.contains(r##"<core:generalizesTo xlink:href="#gone"/>"##),
+            "{gml}"
+        );
+        assert_eq!(reported(&handle, ErrorCode::CitygmlLinkTargetNotWritten), 0);
     }
 
     /// An empty XML attribute is left off; the value it described is still
