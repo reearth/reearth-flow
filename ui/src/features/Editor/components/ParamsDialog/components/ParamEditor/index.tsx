@@ -1,14 +1,16 @@
 import {
+  BracketsCurlyIcon,
   InfoIcon,
   NutIcon,
   PuzzlePieceIcon,
   QuestionIcon,
 } from "@phosphor-icons/react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import {
   SchemaForm,
   Button,
+  IconButton,
   Tabs,
   TabsContent,
   TabsTrigger,
@@ -29,8 +31,11 @@ import type { FlowSchema } from "@flow/lib/schemaForm";
 import type { AwarenessUser, NodeData, NodeParams } from "@flow/types";
 
 import { extractDescriptions } from "../../utils/extractDescriptions";
+import type { JsonEditPatch } from "../../utils/paramsJsonPatch";
 import { schemasMatch } from "../../utils/schemaFingerprint";
 
+import ParamsJsonEditor from "./ParamsJsonEditor";
+import type { ParamsJsonEditorHandle } from "./ParamsJsonEditor";
 import SchemaMigrationView from "./SchemaMigrationView";
 
 type Props = {
@@ -43,6 +48,7 @@ type Props = {
   fieldFocusMap?: Record<string, AwarenessUser[]>;
   onParamsUpdate: (data: any, changedFieldId?: string) => void;
   onCustomizationsUpdate: (data: any, changedFieldId?: string) => void;
+  onParamsJsonPatch: (patches: JsonEditPatch[]) => void;
   onUpdate: (
     nodeId: string,
     updatedParams: any,
@@ -70,6 +76,7 @@ const ParamEditor: React.FC<Props> = ({
   fieldFocusMap,
   onParamsUpdate,
   onCustomizationsUpdate,
+  onParamsJsonPatch,
   onUpdate,
   onMigrate,
   onWorkflowRename,
@@ -97,8 +104,12 @@ const ParamEditor: React.FC<Props> = ({
 
   const [migrationComplete, setMigrationComplete] = useState(false);
 
+  const [paramsView, setParamsView] = useState<"form" | "json">("form");
+  const jsonEditorRef = useRef<ParamsJsonEditorHandle>(null);
+
   useEffect(() => {
     setMigrationComplete(false);
+    setParamsView("form");
   }, [nodeId]);
 
   const [isParamsValid, setIsParamsValid] = useState(true);
@@ -127,6 +138,9 @@ const ParamEditor: React.FC<Props> = ({
 
   const handleUpdate = () => {
     if (!isCurrentTabValid) return;
+    // The update reads drafts from the document, so an edit still waiting for
+    // the typing pause must be written first.
+    jsonEditorRef.current?.flush();
     if (nodeType === "subworkflow" && nodeMeta.subworkflowId) {
       onWorkflowRename?.(
         nodeMeta?.subworkflowId,
@@ -197,36 +211,67 @@ const ParamEditor: React.FC<Props> = ({
               onKeyDown={handleFormKeyDown}
             />
           }>
-          <div className="min-h-0 min-w-0 overflow-scroll rounded px-2">
-            {!createdAction?.parameter && (
-              <BasicBoiler
-                text={t("No Parameters Available")}
-                className="size-4 pt-16 [&>div>p]:text-sm"
-                icon={<FlowLogo className="size-12 text-accent" />}
+          {paramsView === "json" && createdAction?.parameter ? (
+            <ParamsJsonEditor
+              ref={jsonEditorRef}
+              key={nodeId}
+              readonly={readonly}
+              nodeId={nodeId}
+              schema={originalSchema}
+              actionName={nodeMeta.officialName}
+              value={nodeParams}
+              onPatch={onParamsJsonPatch}
+              onValidationChange={handleParamsValidationChange}
+              fieldFocusMap={fieldFocusMap}
+              onFieldFocus={onParamFieldFocus}
+            />
+          ) : (
+            <div className="min-h-0 min-w-0 overflow-scroll rounded px-2">
+              {!createdAction?.parameter && (
+                <BasicBoiler
+                  text={t("No Parameters Available")}
+                  className="size-4 pt-16 [&>div>p]:text-sm"
+                  icon={<FlowLogo className="size-12 text-accent" />}
+                />
+              )}
+              {createdAction && (
+                <SchemaForm
+                  readonly={readonly}
+                  schema={originalSchema}
+                  actionName={nodeMeta.officialName}
+                  defaultFormData={nodeParams}
+                  fieldFocusMap={fieldFocusMap}
+                  onFieldFocus={onParamFieldFocus}
+                  onChange={onParamsUpdate}
+                  onValidationChange={handleParamsValidationChange}
+                  onPythonEditorOpen={onPythonEditorOpen}
+                  onFlowExprEditorOpen={onFlowExprEditorOpen}
+                />
+              )}
+            </div>
+          )}
+          <div className="flex shrink-0 items-center justify-between">
+            {createdAction?.parameter ? (
+              <IconButton
+                className="text-muted-foreground"
+                icon={<BracketsCurlyIcon />}
+                tooltipText={
+                  paramsView === "form" ? t("Edit as JSON") : t("Edit as form")
+                }
+                onClick={() =>
+                  setParamsView((view) => (view === "form" ? "json" : "form"))
+                }
               />
+            ) : (
+              <span />
             )}
-            {createdAction && (
-              <SchemaForm
-                readonly={readonly}
-                schema={originalSchema}
-                actionName={nodeMeta.officialName}
-                defaultFormData={nodeParams}
-                fieldFocusMap={fieldFocusMap}
-                onFieldFocus={onParamFieldFocus}
-                onChange={onParamsUpdate}
-                onValidationChange={handleParamsValidationChange}
-                onPythonEditorOpen={onPythonEditorOpen}
-                onFlowExprEditorOpen={onFlowExprEditorOpen}
-              />
-            )}
+            <Button
+              size="lg"
+              onClick={handleUpdate}
+              disabled={readonly || !isCurrentTabValid}>
+              {t("Update")}
+            </Button>
           </div>
-          <Button
-            className="shrink-0 self-end"
-            size="lg"
-            onClick={handleUpdate}
-            disabled={readonly || !isCurrentTabValid}>
-            {t("Update")}
-          </Button>
         </TabsContent>
         <TabsContent
           className="px-4 pb-2"

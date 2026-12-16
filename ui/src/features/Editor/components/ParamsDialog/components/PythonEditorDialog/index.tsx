@@ -13,6 +13,7 @@ import {
 } from "@flow/components";
 import type { EditorContext as FieldContext } from "@flow/components/SchemaForm";
 import { useT } from "@flow/lib/i18n";
+import { defineMonacoThemes, monacoThemeName, useTheme } from "@flow/lib/theme";
 
 export type CodeValue = {
   type: "flowExpr" | "string";
@@ -54,6 +55,7 @@ const PythonEditorDialog: React.FC<Props> = ({
   onValueSubmit,
 }) => {
   const t = useT();
+  const { resolvedTheme } = useTheme();
   const initial = toCodeValue(fieldContext.value);
   const [value, setValue] = useState(initial.value);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -113,7 +115,8 @@ const PythonEditorDialog: React.FC<Props> = ({
               defaultLanguage="python"
               value={value}
               onChange={handleEditorChange}
-              theme="vs-dark"
+              beforeMount={defineMonacoThemes}
+              theme={monacoThemeName(resolvedTheme)}
               options={{
                 minimap: { enabled: false },
                 fontSize: 14,

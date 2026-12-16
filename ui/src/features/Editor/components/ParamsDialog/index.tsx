@@ -45,6 +45,7 @@ import type {
   DraftStore,
   NodeDrafts,
 } from "./utils/paramsAwareness";
+import type { JsonEditPatch } from "./utils/paramsJsonPatch";
 
 type Props = {
   yDoc?: Doc | null;
@@ -197,6 +198,22 @@ const ParamsDialog: React.FC<Props> = ({
       }));
     },
     [setMyDraft],
+  );
+
+  const handleParamsJsonPatch = useCallback(
+    (patches: JsonEditPatch[]) => {
+      if (!openNode || patches.length === 0) return;
+      setMyDraft(openNode.id, (existing, nodeDrafts) => {
+        const seq = nextSeq(nodeDrafts);
+        const updatedAt = Date.now();
+        const paramsPatch = { ...(existing.paramsPatch ?? {}) };
+        for (const { path, value } of patches) {
+          paramsPatch[path] = { value, updatedAt, seq };
+        }
+        return { ...existing, paramsPatch };
+      });
+    },
+    [openNode, setMyDraft],
   );
 
   const handleUpdate = useCallback(
@@ -452,6 +469,7 @@ const ParamsDialog: React.FC<Props> = ({
               fieldFocusMap={fieldFocusMap}
               onParamsUpdate={handleParamChange}
               onCustomizationsUpdate={handleCustomizationChange}
+              onParamsJsonPatch={handleParamsJsonPatch}
               onUpdate={handleUpdate}
               onMigrate={handleMigrate}
               onWorkflowRename={onWorkflowRename}
