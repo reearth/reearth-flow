@@ -1,0 +1,21 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "level": 0 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[139.70, 35.60, 0.0], [139.701, 35.60, 0.0], [139.701, 35.601, 0.0], [139.70, 35.601, 0.0], [139.70, 35.60, 0.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "bldg:Building", "level": 0 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[139.702, 35.60, 0.0], [139.703, 35.60, 0.0], [139.703, 35.601, 0.0], [139.702, 35.601, 0.0], [139.702, 35.60, 0.0]]]
+      }
+    }
+  ]
+}

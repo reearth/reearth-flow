@@ -17,7 +17,7 @@ type Props = {
 
 export default ({ edges, onEdgesAdd, onEdgesChange }: Props) => {
   const handleEdgesChange: OnEdgesChange<Edge> = useCallback(
-    (changes) => onEdgesChange?.(changes),
+    (changes) => onEdgesChange?.(changes.toArray()),
     [onEdgesChange],
   );
 

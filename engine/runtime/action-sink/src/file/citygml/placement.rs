@@ -8,16 +8,12 @@
 //! element whose required child was left out for having no value: it is
 //! dropped and reported, rather than written invalid.
 
-use reearth_flow_citygml::schema::{MaxOccurs, QName, SchemaSet};
+use reearth_flow_citygml::schema::{CityGmlVersion, MaxOccurs, QName, SchemaSet};
 
 use super::classes::Prefixes;
 use super::properties::{Skip, XmlProperty, has_geometry_name};
 
-const CORE: &str = "http://www.opengis.net/citygml/2.0";
-const DEM: &str = "http://www.opengis.net/citygml/relief/2.0";
-const GML: &str = "http://www.opengis.net/gml";
-
-/// The GML 3.1.1 property types that hold a geometry.
+/// The GML property types that hold a geometry, named alike in GML 3.1.1 and 3.2.
 const GML_GEOMETRY_PROPERTY_TYPES: &[&str] = &[
     "GeometryPropertyType",
     "GeometricPrimitivePropertyType",
@@ -107,7 +103,7 @@ pub fn place(
 /// may give one of its own attributes such a name. So a name counts only when
 /// the schema does not type the property as something else: an ADE's
 /// `lod1HeightType` declared as a `gml:CodeType` is an attribute. A property
-/// the schema does not type keeps the name's verdict.
+/// the schema does not type, or types anonymously, keeps the name's verdict.
 pub fn is_geometry_property(
     schema: &SchemaSet,
     prefixes: &Prefixes,
@@ -121,7 +117,10 @@ pub fn is_geometry_property(
     let Some(namespace) = prefixes.namespace(prefix) else {
         return true;
     };
-    property_type(schema, class_element, &QName::new(namespace, local)).is_none_or(is_geometry_type)
+    let property = QName::new(namespace, local);
+    property_type(schema, class_element, &property)
+        .filter(|ty| !ty.is_anonymous())
+        .is_none_or(|ty| is_geometry_type(prefixes, ty))
 }
 
 /// The type `class_element` gives its property `property`, if the schema
@@ -150,13 +149,19 @@ pub fn property_type<'a>(
 
 /// Whether a property type holds a geometry: a GML geometry property, an
 /// implicit geometry, or a relief TIN.
-fn is_geometry_type(property_type: &QName) -> bool {
+/// The relief TIN arm is 2.0's alone: 3.0 types `dem:tin` anonymously.
+fn is_geometry_type(prefixes: &Prefixes, property_type: &QName) -> bool {
+    let profile = prefixes.profile();
     let local = property_type.local.as_str();
-    match property_type.namespace.as_str() {
-        GML => GML_GEOMETRY_PROPERTY_TYPES.contains(&local),
-        CORE => local == "ImplicitRepresentationPropertyType",
-        DEM => local == "tinPropertyType",
-        _ => false,
+    let namespace = property_type.namespace.as_str();
+    if namespace == profile.gml {
+        GML_GEOMETRY_PROPERTY_TYPES.contains(&local)
+    } else if namespace == profile.core {
+        local == profile.implicit_property_type
+    } else if namespace == profile.relief && profile.version == CityGmlVersion::V2 {
+        local == "tinPropertyType"
+    } else {
+        false
     }
 }
 
@@ -167,12 +172,14 @@ fn holds_city_object(schema: &SchemaSet, prefixes: &Prefixes, property: &XmlProp
     property
         .children
         .iter()
-        .any(|child| is_city_object(schema, &child.qname(prefixes)))
+        .any(|child| is_city_object(schema, prefixes, &child.qname(prefixes)))
 }
 
-/// Whether `element` is `core:_CityObject` or substitutes for it.
-pub(super) fn is_city_object(schema: &SchemaSet, element: &QName) -> bool {
-    let city_object = QName::new(CORE, "_CityObject");
+/// Whether `element` is the city-object head of `prefixes`' version, such as
+/// `core:_CityObject` in 2.0, or substitutes for it.
+pub(super) fn is_city_object(schema: &SchemaSet, prefixes: &Prefixes, element: &QName) -> bool {
+    let profile = prefixes.profile();
+    let city_object = QName::new(profile.core, profile.city_object_head);
     let mut current = element.clone();
     // A substitution chain is short; the bound only guards a cyclic schema.
     for _ in 0..32 {
@@ -547,7 +554,7 @@ mod tests {
         assert!(is_geometry(&building(), "bldg", "lod2Solid"));
         assert!(is_geometry(&building(), "bldg", "lod1TerrainIntersection"));
         assert!(is_geometry(&building(), "bldg", "lod0FootPrint"));
-        let tin_relief = QName::new(DEM, "TINRelief");
+        let tin_relief = QName::new("http://www.opengis.net/citygml/relief/2.0", "TINRelief");
         assert!(is_geometry(&tin_relief, "dem", "tin"));
         let furniture = QName::new(
             "http://www.opengis.net/citygml/cityfurniture/2.0",
@@ -594,6 +601,113 @@ mod tests {
         let (placed, skipped) = place(&schema, &prefixes, &building(), converted.properties);
         assert_eq!(placed_names(&placed), ["ade:lod1HeightType"]);
         assert!(skipped.is_empty());
+    }
+
+    /// Under 2.0 a geometry name declared locally with an anonymous complex
+    /// type is untyped, so it keeps the name's verdict.
+    #[test]
+    fn an_anonymously_typed_geometry_name_is_geometry_under_2_0() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:gml="http://www.opengis.net/gml"
+    xmlns:core="http://www.opengis.net/citygml/2.0"
+    xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="http://www.opengis.net/gml"
+      schemaLocation="http://schemas.opengis.net/gml/3.1.1/base/gml.xsd"/>
+  <xs:import namespace="http://www.opengis.net/citygml/2.0"
+      schemaLocation="http://schemas.opengis.net/citygml/2.0/cityGMLBase.xsd"/>
+  <xs:element name="Thing" type="ade:ThingType" substitutionGroup="core:_CityObject"/>
+  <xs:complexType name="ThingType">
+    <xs:complexContent>
+      <xs:extension base="core:AbstractCityObjectType">
+        <xs:sequence>
+          <xs:element name="lod1Foo" minOccurs="0">
+            <xs:complexType>
+              <xs:sequence><xs:element ref="gml:_Solid"/></xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+            ),
+        )
+        .unwrap();
+        let schema = SchemaSet::with_ade(&[path]).unwrap();
+        let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
+        let thing = QName::new(TEST_ADE, "Thing");
+        assert_eq!(
+            property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo")),
+            None
+        );
+
+        assert!(is_geometry_property(
+            &schema, &prefixes, &thing, "ade", "lod1Foo"
+        ));
+    }
+
+    /// Under 3.0 the same declaration carries a synthetic anonymous type,
+    /// which keeps the name's verdict as under 2.0.
+    #[test]
+    fn an_anonymously_typed_geometry_name_is_geometry_under_3_0() {
+        use reearth_flow_citygml::schema::AdeSource;
+
+        let ade = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:gml="http://www.opengis.net/gml/3.2"
+    xmlns:core="http://www.opengis.net/citygml/3.0"
+    xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="http://www.opengis.net/gml/3.2"
+      schemaLocation="http://schemas.opengis.net/gml/3.2.1/gml.xsd"/>
+  <xs:import namespace="http://www.opengis.net/citygml/3.0"
+      schemaLocation="http://schemas.opengis.net/citygml/3.0/core.xsd"/>
+  <xs:element name="Thing" type="ade:ThingType" substitutionGroup="core:AbstractCityObject"/>
+  <xs:complexType name="ThingType">
+    <xs:complexContent>
+      <xs:extension base="core:AbstractCityObjectType">
+        <xs:sequence>
+          <xs:element name="lod1Foo" minOccurs="0">
+            <xs:complexType>
+              <xs:sequence><xs:element ref="gml:AbstractSolid"/></xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+        );
+        let schema = SchemaSet::with_ade_from(
+            CityGmlVersion::V3,
+            &[AdeSource {
+                namespace: TEST_ADE.into(),
+                location: "gs://b/ade.xsd".into(),
+            }],
+            &|url: &str| {
+                (url == "gs://b/ade.xsd")
+                    .then(|| ade.clone().into_bytes())
+                    .ok_or_else(|| format!("unexpected read of {url}"))
+            },
+        )
+        .unwrap();
+        let prefixes =
+            Prefixes::with_ade_for(CityGmlVersion::V3, &[("ade".into(), TEST_ADE.into())]);
+        let thing = QName::new(TEST_ADE, "Thing");
+        let ty = property_type(&schema, &thing, &QName::new(TEST_ADE, "lod1Foo")).unwrap();
+        assert!(ty.is_anonymous(), "{ty}");
+
+        assert!(is_geometry_property(
+            &schema, &prefixes, &thing, "ade", "lod1Foo"
+        ));
     }
 
     /// A geometry name the schema does not type keeps the name's verdict.

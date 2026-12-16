@@ -3,7 +3,7 @@ use plateau_tiles_test::conv::mvt;
 use plateau_tiles_test::conv::mvt_png;
 use plateau_tiles_test::conv::raster3d as conv_raster3d;
 use plateau_tiles_test::file::{decompress_glbs, extract_dir, zip_dir};
-use plateau_tiles_test::profile_config::Convs;
+use plateau_tiles_test::profile_config::{Convs, Raster3dKind};
 use plateau_tiles_test::runner;
 use plateau_tiles_test::tester::cesium::{self, CesiumConfig};
 use plateau_tiles_test::tester::cesium_statistics;
@@ -73,7 +73,18 @@ struct Tests {
     #[serde(default)]
     raster3d: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
+    raster3d_texture: Option<HashMap<String, Raster3dConfig>>,
+    #[serde(default)]
     output_files: Option<HashMap<String, OutputFilesConfig>>,
+}
+
+impl Tests {
+    fn raster3d(&self, kind: Raster3dKind) -> Option<&HashMap<String, Raster3dConfig>> {
+        match kind {
+            Raster3dKind::Depth => self.raster3d.as_ref(),
+            Raster3dKind::Texture => self.raster3d_texture.as_ref(),
+        }
+    }
 }
 
 fn pack_inputs(
@@ -116,61 +127,71 @@ fn direct_inputs(test_path: &Path, zip_stem: &str) -> HashMap<&'static str, Path
     inputs
 }
 
+/// Testcases run when no testcase is named, as paths under the directory `testcase_root` gives.
+/// A `*` segment matches any directory name; a testcase is a directory holding a `profile.toml`.
 #[cfg(not(feature = "new-geometry"))]
 const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau4/01-bldg/fld",
-    "data-convert/plateau4/01-bldg/tako-machi",
-    "data-convert/plateau4/01-bldg/ogasawara-mura",
-    "data-convert/plateau4/01-bldg/ward",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/wwy",
-    "data-convert/plateau4/03-frn-veg/curvemembers",
-    "data-convert/plateau4/03-frn-veg/frn",
-    "data-convert/plateau4/03-frn-veg/veg",
-    "data-convert/plateau4/04-luse-lsld/luse",
-    "data-convert/plateau4/04-luse-lsld/lsld",
-    "data-convert/plateau4/05-fld/fld",
-    "data-convert/plateau4/05-fld/tnm",
-    "data-convert/plateau4/05-fld/htd",
-    "data-convert/plateau4/05-fld/ifld",
-    "data-convert/plateau4/05-fld/rfld",
-    "data-convert/plateau4/06-area-urf/urf",
-    "data-convert/plateau4/06-area-urf/nested",
-    "data-convert/plateau4/06-area-urf/area",
-    "data-convert/plateau4/07-brid-tun-cons/brid",
-    "data-convert/plateau4/07-brid-tun-cons/brid_dm_geometric_attributes",
-    "data-convert/plateau4/07-brid-tun-cons/tun",
-    "data-convert/plateau4/07-brid-tun-cons/cons",
-    "data-convert/plateau4/08-ubld/ubld",
-    "data-convert/plateau4/09-unf/frn_lod3",
-    "data-convert/plateau4/09-unf/unf",
-    "data-convert/plateau4/10-wtr/wtr",
-    "data-convert/plateau4/11-gen/mvt",
+    "data-convert/plateau4/*/*",
     "examples/citygml-roundtrip/tun",
 ];
 
 #[cfg(feature = "new-geometry")]
-const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau6/01-bldg/ward",
-    "data-convert/plateau6/01-bldg/osaka-ward",
-    "data-convert/plateau6/01-bldg/fld",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau6/03-frn-veg/frn",
-    "data-convert/plateau6/03-frn-veg/veg",
-    "data-convert/plateau6/04-luse-lsld/luse",
-    "data-convert/plateau6/04-luse-lsld/lsld",
-    "data-convert/plateau6/05-fld/fld",
-    "data-convert/plateau6/05-fld/htd",
-    "data-convert/plateau6/06-area-urf/area",
-    "data-convert/plateau6/06-area-urf/nested",
-];
+const DEFAULT_TESTS: &[&str] = &["data-convert/plateau6/*/*"];
+
+/// The plateau-tests submodule's testcases directory, which holds the `data-convert` cases.
+fn plateau_testcases_dir(testcases_dir: &Path) -> PathBuf {
+    testcases_dir.join("../../plateau-tests/testing/data/testcases")
+}
+
+/// The directory a testcase name is relative to: the plateau-tests submodule for `data-convert`
+/// cases, `testcases_dir` for the rest.
+fn testcase_root(testcases_dir: &Path, name: &str) -> PathBuf {
+    if name.starts_with("data-convert/") {
+        plateau_testcases_dir(testcases_dir)
+    } else {
+        testcases_dir.to_path_buf()
+    }
+}
+
+/// Expands `DEFAULT_TESTS` into sorted testcase names. Panics when a directory cannot be listed or
+/// a pattern matches no testcase, so a broken checkout or mistyped path fails the run.
+fn default_testcases(testcases_dir: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    for pattern in DEFAULT_TESTS {
+        let testcases_dir = &testcase_root(testcases_dir, pattern);
+        let mut dirs = vec![PathBuf::new()];
+        for segment in pattern.split('/') {
+            dirs = dirs
+                .into_iter()
+                .flat_map(|dir| {
+                    if segment != "*" {
+                        return vec![dir.join(segment)];
+                    }
+                    let path = testcases_dir.join(&dir);
+                    fs::read_dir(&path)
+                        .unwrap_or_else(|e| panic!("cannot list {}: {e}", path.display()))
+                        .map(|e| {
+                            e.unwrap_or_else(|e| {
+                                panic!("cannot read an entry of {}: {e}", path.display())
+                            })
+                        })
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| dir.join(e.file_name()))
+                        .collect()
+                })
+                .collect();
+        }
+        let mut matched: Vec<String> = dirs
+            .into_iter()
+            .filter(|dir| testcases_dir.join(dir).join("profile.toml").is_file())
+            .map(|dir| dir.to_string_lossy().to_string())
+            .collect();
+        assert!(!matched.is_empty(), "{pattern} matches no testcase");
+        matched.sort();
+        names.extend(matched);
+    }
+    names
+}
 
 fn run_test<F>(test_name: &str, relative_path: &std::path::Display, test_fn: F)
 where
@@ -193,6 +214,7 @@ where
 }
 
 fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &str) {
+    let testcases_dir = &testcase_root(testcases_dir, name);
     let test_path = testcases_dir.join(name);
     let profile_path = test_path.join("profile.toml");
     let profile_content = fs::read_to_string(&profile_path).unwrap();
@@ -343,24 +365,33 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             });
         }
 
-        if !profile.convs.raster3d.is_empty() {
-            run_test("convs_raster3d", &relative_path_display, || {
-                for entry in profile.convs.raster3d.values() {
-                    let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
-                    let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
-                    fs::create_dir_all(&png_dir)
-                        .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-                    let (w, h) = entry.size.dimensions();
-                    conv_raster3d::render_cameras_to_pngs(
-                        &tileset_dir,
-                        &png_dir,
-                        &entry.cameras,
-                        w,
-                        h,
-                    )?;
-                }
-                Ok(())
-            });
+        for kind in Raster3dKind::ALL {
+            let entries = kind.entries(&profile.convs);
+            if entries.is_empty() {
+                continue;
+            }
+            run_test(
+                &format!("convs_{}", kind.name()),
+                &relative_path_display,
+                || {
+                    for entry in entries.values() {
+                        let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
+                        let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
+                        fs::create_dir_all(&png_dir)
+                            .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
+                        let (w, h) = entry.size.dimensions();
+                        conv_raster3d::render_cameras_to_pngs(
+                            kind,
+                            &tileset_dir,
+                            &png_dir,
+                            &entry.cameras,
+                            w,
+                            h,
+                        )?;
+                    }
+                    Ok(())
+                },
+            );
         }
 
         if !profile.convs.cesium_attributes.is_empty() {
@@ -446,21 +477,21 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             }
         }
 
-        if let Some(raster3d_tests) = &tests.raster3d {
+        for kind in Raster3dKind::ALL {
+            let Some(raster3d_tests) = tests.raster3d(kind) else {
+                continue;
+            };
             for (id, cfg) in raster3d_tests {
-                let conv_entry = profile.convs.raster3d.get(id).unwrap_or_else(|| {
-                    panic!(
-                        "tests.raster3d.{} references missing convs.raster3d.{}",
-                        id, id
-                    )
+                let name = kind.name();
+                let conv_entry = kind.entries(&profile.convs).get(id).unwrap_or_else(|| {
+                    panic!("tests.{name}.{id} references missing convs.{name}.{id}")
                 });
                 let flow_png_dir = output_dir
                     .join("flow_extracted")
                     .join(&conv_entry.truth_path);
                 let truth_dir = truth_extracted_dir.join(&conv_entry.truth_path);
-                let id = id.clone();
-                run_test(&format!("raster3d/{}", id), &relative_path_display, || {
-                    raster3d::test_raster3d(&truth_dir, &flow_png_dir, cfg)
+                run_test(&format!("{name}/{id}"), &relative_path_display, || {
+                    raster3d::test_raster3d(kind, &truth_dir, &flow_png_dir, cfg)
                 });
             }
         }
@@ -509,7 +540,11 @@ fn main() {
         let test_name = if input.ends_with("profile.toml") {
             let profile_path = fs::canonicalize(PathBuf::from(input)).unwrap();
             let test_dir = profile_path.parent().unwrap();
-            let relative = test_dir.strip_prefix(&testcases_dir).unwrap();
+            let roots = [plateau_testcases_dir(&testcases_dir), testcases_dir.clone()];
+            let relative = roots
+                .iter()
+                .find_map(|root| test_dir.strip_prefix(fs::canonicalize(root).ok()?).ok())
+                .unwrap_or_else(|| panic!("{input} is not a testcase under {roots:?}"));
             relative.to_string_lossy().to_string()
         } else {
             input.to_string()
@@ -528,9 +563,10 @@ fn main() {
             .map(|n| n.max(1)) // 0 would panic rayon::ThreadPoolBuilder::num_threads
             .unwrap_or_else(|| (num_cpus::get() / 2).clamp(1, 4));
 
+        let testcases = default_testcases(&testcases_dir);
         eprintln!(
             "Running {} testcases with concurrency={}",
-            DEFAULT_TESTS.len(),
+            testcases.len(),
             concurrency
         );
 
@@ -545,14 +581,14 @@ fn main() {
         // had a chance to run (and after their isolated state is cleaned up).
         let failures: Vec<String> = pool.install(|| {
             use rayon::prelude::*;
-            DEFAULT_TESTS
+            testcases
                 .par_iter()
                 .filter_map(|name| {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         run_testcase(&testcases_dir, &results_dir, name, "re");
                     }));
                     if result.is_err() {
-                        Some((*name).to_string())
+                        Some(name.clone())
                     } else {
                         None
                     }

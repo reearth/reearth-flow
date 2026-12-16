@@ -17,6 +17,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearth-flow/api/pkg/variable"
 	flowv1 "github.com/reearth/reearth-proto/gen/go/flow/v1"
+	"github.com/reearth/reearthx/log"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -173,6 +174,41 @@ func toTriggerVariables(params []*parameter.Parameter, vars []variable.Variable)
 		}
 		if def != nil {
 			if pv, err := structpb.NewValue(normalizeForStruct(def)); err == nil {
+				v.DefaultValue = pv
+			}
+		}
+		if p.Type() == parameter.TypeChoice {
+			v.Choices = choicesOf(p.Config())
+		}
+		res = append(res, v)
+	}
+	return res
+}
+
+// toProjectVariables converts a project's variables in the order given. A
+// default value is unset when the usecase withheld it or structpb cannot hold
+// it; the second is logged.
+func toProjectVariables(ctx context.Context, params *parameter.ParameterList) []*flowv1.ProjectVariable {
+	res := make([]*flowv1.ProjectVariable, 0, params.Len())
+	if params == nil {
+		return res
+	}
+	for _, p := range *params {
+		if p == nil {
+			continue
+		}
+		v := &flowv1.ProjectVariable{
+			Id:       p.ID().String(),
+			Name:     p.Name(),
+			Type:     toVariableType(p.Type()),
+			Required: p.Required(),
+			Public:   p.Public(),
+		}
+		if def := p.DefaultValue(); def != nil {
+			pv, err := structpb.NewValue(normalizeForStruct(def))
+			if err != nil {
+				log.Warnfc(ctx, "internal API: default value of variable %s: %v", p.ID(), err)
+			} else {
 				v.DefaultValue = pv
 			}
 		}

@@ -191,7 +191,7 @@ export default ({
       const xRank = new Map(uniqueXs.map((x, i) => [x, i]));
       const yRank = new Map(uniqueYs.map((y, i) => [y, i]));
 
-      handleNodesChange(
+      onNodesChange?.(
         selectedNodes.map((n) => {
           const snappedX = snap(n.position.x);
           const snappedY = snap(n.position.y);
@@ -222,7 +222,7 @@ export default ({
         }),
       );
     },
-    [nodes, handleNodesChange, readonly],
+    [nodes, onNodesChange, readonly],
   );
 
   useHotkeys(CANVAS_HOT_KEYS, (event, handler) => {

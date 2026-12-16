@@ -146,7 +146,7 @@ export default ({
   useEffect(() => {
     if (!nodes.length) return;
     const frame = requestAnimationFrame(() =>
-      fitView({ padding: 0.5, maxZoom: 1 }),
+      fitView({ padding: "16.7%", maxZoom: 1 }),
     );
     return () => cancelAnimationFrame(frame);
   }, [nodes, fitView]);

@@ -124,9 +124,7 @@ impl ProcessorFactory for AttributeTableExtractorFactory {
             .collect::<Result<HashMap<_, _>, AttributeProcessorError>>()?;
 
         let process = AttributeTableExtractor {
-            type_attribute: params
-                .type_attribute
-                .unwrap_or_else(|| "__citygml_feature_type".to_string()),
+            type_attribute: params.type_attribute,
             table,
         };
         Ok(Box::new(process))
@@ -150,8 +148,9 @@ struct AttributeTableExtractorParam {
     /// features of that type. Provide either this or Dataset URI.
     inline: Option<HashMap<String, Vec<ExtractRule>>>,
     /// # Feature Type Attribute
-    /// Attribute whose value selects which rule set in the table applies to the feature. Defaults to `__citygml_feature_type`.
-    type_attribute: Option<String>,
+    /// Attribute whose value selects which rule set in the table applies to the feature.
+    /// Features whose value matches no key in the table pass through unchanged.
+    type_attribute: String,
 }
 
 /// # Extraction Rule

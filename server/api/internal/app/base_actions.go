@@ -46,6 +46,7 @@ var baseActions = map[string]bool{
 	// Output
 	"Cesium 3D Tiles Writer": true,
 	"CityGML Writer":         true,
+	"CityGML 3 Writer":       true,
 	"CSV Writer":             true,
 	"CZML Writer":            true,
 	"Echo Sink":              true,
@@ -81,6 +82,8 @@ var baseActions = map[string]bool{
 	"Hole Counter":                 true,
 	"Hole Extractor":               true,
 	"JP Mesh Code Extractor":       true,
+	"JP Mesh Code Replacer":        true,
+	"JP Standard Grid Accumulator": true,
 	"Line On Line Overlayer":       true,
 	"Offsetter":                    true,
 	"Spatial Filter":               true,

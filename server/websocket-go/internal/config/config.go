@@ -65,6 +65,11 @@ type Config struct {
 	// queue overflow instead of disconnecting. Default ON; env REEARTH_FLOW_SLOW_PEER_RESYNC.
 	SlowPeerResync bool
 
+	// PersistLocalOnly stores an edit only on the instance it arrived on, not again
+	// on each sibling it is relayed to. Every instance on one relay must then use
+	// the same REEARTH_FLOW_GCS_BUCKET_NAME. Default OFF; env REEARTH_FLOW_PERSIST_LOCAL_ONLY.
+	PersistLocalOnly bool
+
 	// AutoVersionEvery is how long a room's first unsaved user edit waits before
 	// the room is saved as a version, unless a save, a run, a deployment or the
 	// last person leaving saved it sooner. 0 disables this trigger only.
@@ -183,6 +188,8 @@ func Load() *Config {
 
 		RoomIdleTimeout: envDuration("REEARTH_FLOW_ROOM_IDLE_TIMEOUT", defaultRoomIdleTimeout),
 		SlowPeerResync:  envBool("REEARTH_FLOW_SLOW_PEER_RESYNC", true),
+
+		PersistLocalOnly: envBool("REEARTH_FLOW_PERSIST_LOCAL_ONLY", false),
 
 		AutoVersionEvery: envDuration("REEARTH_FLOW_AUTO_VERSION_EVERY", defaultAutoVersionEvery),
 		KeepSnapshots:    envPositive("REEARTH_FLOW_KEEP_SNAPSHOTS", defaultKeepSnapshots),

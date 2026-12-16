@@ -86,7 +86,7 @@ export default ({
   });
 
   useEffect(() => {
-    fitView({ padding: 0.5 });
+    fitView({ padding: "16.7%" });
   }, [fitView]);
 
   const handleOpenNode = useCallback(

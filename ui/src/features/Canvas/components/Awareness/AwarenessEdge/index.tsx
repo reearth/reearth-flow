@@ -1,4 +1,4 @@
-import { getStraightPath, useStore } from "@xyflow/react";
+import { getStraightPath, useNodesStore } from "@xyflow/react";
 
 import type { AwarenessUser } from "@flow/types";
 
@@ -7,7 +7,7 @@ type AwarenessEdgeProps = {
 };
 
 const AwarenessEdge: React.FC<AwarenessEdgeProps> = ({ user }) => {
-  const nodeLookup = useStore((s) => s.nodeLookup);
+  const nodeLookup = useNodesStore((s) => s.nodeLookup);
 
   if (!user.draggingEdge || !user.cursor) return null;
 

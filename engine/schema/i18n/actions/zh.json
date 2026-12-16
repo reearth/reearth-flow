@@ -430,42 +430,42 @@
         },
         "dataset": {
           "title": "数据集URI",
-          "description": "抽取表文件的路径或URI。提供此项或内联数据二选一"
+          "description": "包含抽取表的JSON文件的路径或URI。提供此项或内联表二选一"
         },
         "inline": {
           "title": "内联表",
-          "description": "直接以JSON形式提供的抽取表内容。在未提供数据集URI时使用"
+          "description": "直接提供的、以要素类型为键的抽取表。每个键是类型属性中出现的要素类型名称，其值是应用于该类型要素的规则列表。提供此项或数据集URI二选一"
         },
         "typeAttribute": {
           "title": "要素类型属性",
-          "description": "其值用于选择表中应用于该要素的规则集的属性。默认为`__citygml_feature_type`"
+          "description": "其值用于选择表中应用于该要素的规则集的属性。值与表中任何键都不匹配的要素原样通过"
         }
       },
       "definitionI18n": {
         "ExtractRule": {
           "dataType": {
-            "title": "Value Type",
-            "description": "Converts the extracted value before writing it. Leave unset to write it unchanged."
+            "title": "值类型",
+            "description": "写入前转换抽取的值。不设置时按原样写入。"
           },
           "destinationPath": {
-            "title": "Destination Path",
-            "description": "Where the value is written, as a space-separated chain of keys. A single segment writes a top-level attribute; several segments write into a nested map, creating it and any missing intermediate map as needed."
+            "title": "目标路径",
+            "description": "值的写入位置，以空格分隔的键序列指定。只有一个片段时写入顶层属性；有多个片段时写入嵌套map，并按需创建该map及缺失的中间map。"
           },
           "sourcePath": {
-            "title": "Source Path",
-            "description": "Where the value is read from, as whitespace-separated steps walked from the feature's top level: `k` takes key `k` of a map, `[]` makes a single value a one-item list, `[*]` expands a list into its items, `[n]` takes item `n` of a list (negative counts from the end), and `[k]` gathers the `k` values of all results into one list. The value is written only when exactly one result remains, e.g. `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`."
+            "title": "源路径",
+            "description": "值的读取位置，以从要素顶层开始依次执行的空白分隔步骤指定：`k` 取map的键 `k`，`[]` 将单个值变为单元素列表，`[*]` 将列表展开为其元素，`[n]` 取列表的第 `n` 个元素（负数从末尾计数），`[k]` 将所有结果的 `k` 值收集到一个列表中。仅当恰好剩下一个结果时才写入该值，例如 `__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:buildingID`。"
           }
         }
       },
       "enumI18n": {
         "ExtractDataType": {
           "float": {
-            "title": "Float",
-            "description": "Parses a string value as a floating point number."
+            "title": "浮点数",
+            "description": "将字符串值解析为浮点数。"
           },
           "int": {
-            "title": "Integer",
-            "description": "Parses a string value as an integer."
+            "title": "整数",
+            "description": "将字符串值解析为整数。"
           }
         }
       }
@@ -1106,6 +1106,98 @@
           "preserve": {
             "title": "Preserve",
             "description": "Keeps positions exactly as written, so malformed input such as a wrong vertex count or an unclosed ring stays visible to a later check."
+          }
+        }
+      }
+    },
+    {
+      "name": "CityGML 3 Writer",
+      "description": "将要素写入CityGML 3.0文件或包含这些文件的zip压缩包，带前缀的属性写为CityGML属性，嵌套对象写在其父对象之下。此预览版不写出外观、点云和地形，也不写出类、属性、几何、外部引用或地址（包括嵌套对象的）属于CityGML 2.0内容的顶层对象，并对每一项发出警告；其他嵌套的2.0内容尚无法检测，因此请先转换2.0数据，例如使用citygml-tools upgrade。",
+      "parameterI18n": {
+        "": {
+          "title": "CityGmlWriterParam",
+          "description": "将要素写入CityGML 3.0文件的配置。"
+        },
+        "adeSchemas": {
+          "title": "ADE Schemas",
+          "description": "可写出其类和属性的、基于CityGML 3.0的应用领域扩展（ADE），每项指定其前缀、命名空间和XSD位置。请列出要素使用的所有ADE：未列出的ADE中的类写为`gen:GenericOccupiedSpace`，嵌套在其中的对象写为顶层对象。"
+        },
+        "attributeKeys": {
+          "title": "Attribute Keys",
+          "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name."
+        },
+        "epsgCode": {
+          "title": "EPSG Code",
+          "description": "几何没有自身坐标参考系时要声明的EPSG代码。否则使用几何的坐标参考系，此处指定不同的代码会报错，因为写入器不进行重投影。"
+        },
+        "lodFilter": {
+          "title": "LOD Filter",
+          "description": "要写出的细节层次，每个取值0到3，例如[0, 1, 2]。为空或省略时写出所有层次，CityGML 3.0中没有的LOD 4几何不写出并发出警告。"
+        },
+        "output": {
+          "title": "Output File",
+          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
+        },
+        "pathInArchive": {
+          "title": "压缩包内路径",
+          "description": "仅在Output File以`.zip`结尾时使用：CityGML文件在压缩包内的位置，为从压缩包顶层开始、以`/`分隔文件夹的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`。默认使用压缩包自身的名称加`.gml`，置于压缩包的顶层。"
+        },
+        "prettyPrint": {
+          "title": "Pretty Print",
+          "description": "Whether to format output with indentation (default: true)"
+        }
+      },
+      "definitionI18n": {
+        "AdeSchema": {
+          "declaredLocation": {
+            "title": "Declared Location",
+            "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`."
+          },
+          "namespace": {
+            "title": "Namespace",
+            "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`."
+          },
+          "prefix": {
+            "title": "Prefix",
+            "description": "ADE的前缀。不能重复使用CityGML 3.0的前缀。"
+          },
+          "schemaLocation": {
+            "title": "Schema Location",
+            "description": "读取ADE的XSD的位置，以路径或表达式给出，可为`https://` URL，或`file://`、`gs://`路径。以相对路径导入的模式从其旁边读取，OGC模式的导入使用Flow内置的副本。"
+          }
+        },
+        "AttributeKeys": {
+          "cityGmlAttributes": {
+            "title": "CityGML Attributes",
+            "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default."
+          },
+          "featureType": {
+            "title": "Feature Type",
+            "description": "存放要写出的类的要素属性，可为限定名（如`bldg:Building`或`tran:Road`），也可仅为CityGML 3.0的类名（如`Building`），匹配时不区分大小写。ADE的类需要在`adeSchemas`中列出其ADE。未指明任何类的值写为`gen:GenericOccupiedSpace`并报告。默认值为`__citygml_feature_type`。"
+          },
+          "gmlId": {
+            "title": "gml:id",
+            "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`."
+          },
+          "gmlPropertyName": {
+            "title": "Geometry Property Name",
+            "description": "存放几何属性自身名称（如`lod0MultiSurface`）的属性。必须是有效的元素名，否则报错。从每个几何成员读取，设置此键时也从要素读取。默认值为`gmlPropertyName`。"
+          },
+          "lod": {
+            "title": "LOD",
+            "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`."
+          },
+          "ownerFeatureType": {
+            "title": "Owner Feature Type",
+            "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`."
+          },
+          "ownerGmlId": {
+            "title": "所属对象 gml:id",
+            "description": "几何成员属性，保存拥有该部分几何的对象的 gml:id。嵌套对象仅按 gml:id 匹配：几何写入要素属性中具有该 gml:id 的嵌套对象；当值为要素自身的 gml:id 时，写入要素本身。所属对象没有 gml:id，或其 gml:id 与任何对象都不匹配的几何，写入要素并报告为 `citygml.nested_data_not_matched`。默认为 `__citygml_geometry_gml_id`。"
+          },
+          "parentGmlId": {
+            "title": "父对象 gml:id",
+            "description": "要素属性，保存该要素所嵌套的对象（另一个要素，或其中的嵌套对象）的 gml:id，按 gml:id 匹配。找不到父对象或父对象无法容纳该要素时，将其作为顶层对象写出并报告。默认为 `__citygml_parent_gml_id`。"
           }
         }
       }
@@ -3223,8 +3315,120 @@
       }
     },
     {
+      "name": "JP Mesh Code Replacer",
+      "description": "将每个要素的几何替换为属性所指定的日本标准地域网格（JIS X 0410）单元，无论该要素原来的几何和坐标系如何。",
+      "parameterI18n": {
+        "": {
+          "title": "JP Mesh Code Replacer 参数",
+          "description": "设置保存网格代码的属性，以及替换每个要素几何的几何。"
+        },
+        "epsgCode": {
+          "title": "EPSG 代码",
+          "description": "输出几何的坐标系，例如 6668（纬度和经度）或平面直角坐标系。由于输出为平面，三维坐标系代码会替换为对应的二维代码：6697 变为 6668，4979 变为 4326，坐标值不变。"
+        },
+        "meshCodeAttribute": {
+          "title": "网格代码属性",
+          "description": "保存网格代码的属性。建议使用文本，因为数字会丢失前导零；数字仅在为整数时才被接受。"
+        },
+        "output": {
+          "title": "输出几何",
+          "description": "每个要素获得的、用于替代其原有几何的几何。"
+        },
+        "tenDigitCode": {
+          "title": "10位代码",
+          "description": "10位代码的解读方式，因为仅凭数字无法判断其所指的网格。"
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "点",
+            "description": "单元的中心。"
+          },
+          "polygon": {
+            "title": "多边形",
+            "description": "单元的轮廓，其边沿纬线和经线。"
+          }
+        },
+        "TenDigitCode": {
+          "quarterMesh": {
+            "title": "1/4网格",
+            "description": "10位代码表示250 m的单元，末尾两位数字各为1至4。"
+          },
+          "tenthMesh": {
+            "title": "1/10网格",
+            "description": "10位代码表示100 m的单元，末尾两位数字各为0至9。"
+          }
+        }
+      }
+    },
+    {
       "name": "JP Standard Grid Accumulator",
-      "description": "在日本标准网格上积累要素"
+      "description": "输出每组要素所接触的日本标准地域网格（JIS X 0410）单元，每个单元输出一个要素，以替代要素本身。仅以要素中度量为正的最高维度为准：当面与线或点混合时，其线和点所接触的单元不会输出，除非其面完全没有面积。在精细的网格级别下，大型要素会接触许多单元，因此可能产生大量要素。",
+      "parameterI18n": {
+        "": {
+          "title": "JP Standard Grid Accumulator 参数",
+          "description": "设置收集哪些网格单元、每个单元的输出方式以及要素的分组方式。"
+        },
+        "groupBy": {
+          "title": "分组属性",
+          "description": "按其值对要素进行分组的属性。每组收集各自的单元，其输出带有这些属性；缺失的属性视为空值。其中不得包含输出属性，否则会覆盖该组自身的值。"
+        },
+        "meshLevel": {
+          "title": "网格级别",
+          "description": "所收集网格单元的大小。"
+        },
+        "output": {
+          "title": "输出几何",
+          "description": "每个输出单元所带的几何，使用其所在组要素的坐标系。"
+        },
+        "outputAttribute": {
+          "title": "输出属性",
+          "description": "接收每个单元网格代码的属性，以数字字符串形式写入。"
+        }
+      },
+      "enumI18n": {
+        "CellOutput": {
+          "point": {
+            "title": "点",
+            "description": "单元的中心。"
+          },
+          "polygon": {
+            "title": "多边形",
+            "description": "单元的轮廓，其边沿纬线和经线。"
+          }
+        },
+        "MeshLevel": {
+          "mesh100m": {
+            "title": "100 m（1/10网格）",
+            "description": "将三次网格按10×10划分，纬度3秒、经度4.5秒，代码为10位。"
+          },
+          "mesh10km": {
+            "title": "10 km（二次网格）",
+            "description": "将一次网格按8×8划分，纬度5分、经度7.5分，代码为6位。"
+          },
+          "mesh125m": {
+            "title": "125 m（1/8网格）",
+            "description": "将1/4网格按2×2划分，代码为11位。"
+          },
+          "mesh1km": {
+            "title": "1 km（三次网格）",
+            "description": "将二次网格按10×10划分，纬度30秒、经度45秒，代码为8位。"
+          },
+          "mesh250m": {
+            "title": "250 m（1/4网格）",
+            "description": "将1/2网格按2×2划分，代码为10位。"
+          },
+          "mesh500m": {
+            "title": "500 m（1/2网格）",
+            "description": "将三次网格按2×2划分，代码为9位。"
+          },
+          "mesh80km": {
+            "title": "80 km（一次网格）",
+            "description": "一次网格，纬度40分、经度1度，代码为4位。"
+          }
+        }
+      }
     },
     {
       "name": "JSON Fragmenter",
@@ -4230,6 +4434,145 @@
           "description": "Configuration for extracting object lists from PLATEAU data."
         },
         "objectListPathAttribute": {}
+      }
+    },
+    {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "parameterI18n": {
+        "": {
+          "title": "Rule Based Validator Parameters",
+          "description": "Rules the city objects of each city GML must satisfy."
+        },
+        "rules": {
+          "title": "Rules",
+          "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID."
+        }
+      },
+      "definitionI18n": {
+        "IndirectReference": {
+          "from": {
+            "title": "From",
+            "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements."
+          },
+          "then": {
+            "title": "Then",
+            "description": "XPath selecting, from each intermediate element, the properties that reference a context element."
+          }
+        }
+      },
+      "enumI18n": {
+        "ReportPer": {
+          "context": {
+            "title": "Context Element",
+            "description": "One violation for each context element whose count is out of range."
+          },
+          "match": {
+            "title": "Selected Node",
+            "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`."
+          }
+        },
+        "RuleParam": {
+          "allowedChildren": {
+            "title": "Allowed Children",
+            "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+            "properties": {
+              "allowed": {
+                "title": "Allowed Types",
+                "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "property": {
+                "title": "Property",
+                "description": "XPath selecting the properties to check, from each context element."
+              }
+            }
+          },
+          "count": {
+            "title": "Count",
+            "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "max": {
+                "title": "Maximum",
+                "description": "Largest number allowed. No upper bound when omitted."
+              },
+              "min": {
+                "title": "Minimum",
+                "description": "Smallest number allowed. No lower bound when omitted."
+              },
+              "reportPer": {
+                "title": "Report Per",
+                "description": "Whether a violation is counted once per context element or once per selected node."
+              },
+              "select": {
+                "title": "Select",
+                "description": "XPath selecting the elements or attributes to count, from each context element."
+              },
+              "when": {
+                "title": "Condition",
+                "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted."
+              }
+            }
+          },
+          "noMutualReference": {
+            "title": "No Mutual Reference",
+            "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+            "properties": {
+              "backward": {
+                "title": "Backward Property",
+                "description": "XPath selecting, from the other element, the properties that would reference the context element back."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "forward": {
+                "title": "Forward Property",
+                "description": "XPath selecting, from each context element, the properties that reference the other element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              }
+            }
+          },
+          "referencedBy": {
+            "title": "Referenced By",
+            "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+            "properties": {
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "referrers": {
+                "title": "Referrers",
+                "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly."
+              },
+              "via": {
+                "title": "Indirect Referrers",
+                "description": "Paths that reference a context element through an intermediate element."
+              }
+            }
+          }
+        }
       }
     },
     {

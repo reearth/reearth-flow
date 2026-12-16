@@ -115,10 +115,12 @@ describe("useYEdge", () => {
 
     handleYEdgesChange([
       {
+        id: newEdges[0].id,
         type: "add",
         item: newEdges[0],
       },
       {
+        id: newEdges[1].id,
         type: "add",
         item: newEdges[1],
       },

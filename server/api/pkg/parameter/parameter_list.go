@@ -92,3 +92,28 @@ func (l *ParameterList) Clone() *ParameterList {
 	copy(res, *l)
 	return NewParameterList(res)
 }
+
+// Compact returns a copy of l without its nil entries. It is never nil.
+func (l *ParameterList) Compact() *ParameterList {
+	res := make([]*Parameter, 0, l.Len())
+	if l != nil {
+		for _, p := range *l {
+			if p != nil {
+				res = append(res, p)
+			}
+		}
+	}
+	return NewParameterList(res)
+}
+
+// WithoutPrivateValues is Compact with the value of every non-public variable
+// withheld; the rest of each definition is kept. l itself is not modified.
+func (l *ParameterList) WithoutPrivateValues() *ParameterList {
+	res := l.Compact()
+	for i, p := range *res {
+		if !p.Public() {
+			(*res)[i] = p.WithoutValue()
+		}
+	}
+	return res
+}

@@ -1,3 +1,4 @@
+use crate::profile_config::Raster3dKind;
 use crate::rasterize::Canvas;
 use serde::Deserialize;
 use std::path::Path;
@@ -8,7 +9,39 @@ pub struct Raster3dConfig {
     pub threshold: f64,
 }
 
+/// Depth: `Canvas::compare_depth`. Texture: RMS over all RGBA channels in `[0, 1]`.
+fn score(kind: Raster3dKind, flow: &Path, truth: &Path) -> Result<f64, String> {
+    match kind {
+        Raster3dKind::Depth => {
+            Canvas::read_png_f32(flow)?.compare_depth(&Canvas::read_png_f32(truth)?)
+        }
+        Raster3dKind::Texture => {
+            let read = |path: &Path| {
+                image::open(path)
+                    .map(|i| i.into_rgba8())
+                    .map_err(|e| format!("Failed to read PNG {:?}: {}", path, e))
+            };
+            let (a, b) = (read(flow)?, read(truth)?);
+            if a.dimensions() != b.dimensions() {
+                return Err(format!(
+                    "Image size mismatch: {:?} vs {:?}",
+                    a.dimensions(),
+                    b.dimensions()
+                ));
+            }
+            let sum: f64 = a
+                .as_raw()
+                .iter()
+                .zip(b.as_raw())
+                .map(|(x, y)| ((*x as f64 - *y as f64) / 255.0).powi(2))
+                .sum();
+            Ok((sum / a.as_raw().len() as f64).sqrt())
+        }
+    }
+}
+
 pub fn test_raster3d(
+    kind: Raster3dKind,
     truth_dir: &Path,
     flow_png_dir: &Path,
     config: &Raster3dConfig,
@@ -43,16 +76,11 @@ pub fn test_raster3d(
             .to_string();
         seen.insert(rel.clone());
 
-        let flow_canvas = Canvas::read_png_f32(path)?;
         let truth_png = truth_dir.join(&rel);
         if !truth_png.exists() {
             return Err(format!("truth PNG missing for {}: {:?}", rel, truth_png));
         }
-        let truth_canvas = Canvas::read_png_f32(&truth_png)?;
-
-        let score = flow_canvas
-            .compare_depth(&truth_canvas)
-            .map_err(|e| format!("{}: {}", rel, e))?;
+        let score = score(kind, path, &truth_png).map_err(|e| format!("{}: {}", rel, e))?;
         worst_score = f64::max(worst_score, score);
         total += 1;
         results.push((score, rel));
@@ -92,7 +120,8 @@ pub fn test_raster3d(
         .collect();
 
     tracing::info!(
-        "Raster3d: {} total, {} failures, worst={:.6}, threshold={}",
+        "{}: {} total, {} failures, worst={:.6}, threshold={}",
+        kind.name(),
         total,
         failures.len(),
         worst_score,
@@ -107,7 +136,8 @@ pub fn test_raster3d(
             tracing::info!("  {} | {:.6}", path, score);
         }
         return Err(format!(
-            "Raster3d comparison failed: {}/{} exceeded threshold {}",
+            "{} comparison failed: {}/{} exceeded threshold {}",
+            kind.name(),
             failures.len(),
             total,
             threshold
@@ -143,7 +173,13 @@ mod tests {
         let td = tempfile::TempDir::new().unwrap();
         let truth = td.path().join("truth");
         std::fs::create_dir_all(&truth).unwrap();
-        let err = test_raster3d(&truth, &td.path().join("nope"), &config(0.0)).unwrap_err();
+        let err = test_raster3d(
+            Raster3dKind::Depth,
+            &truth,
+            &td.path().join("nope"),
+            &config(0.0),
+        )
+        .unwrap_err();
         assert!(err.contains("flow_png_dir does not exist"), "{err}");
     }
 
@@ -152,7 +188,13 @@ mod tests {
         let td = tempfile::TempDir::new().unwrap();
         let flow = td.path().join("flow");
         std::fs::create_dir_all(&flow).unwrap();
-        let err = test_raster3d(&td.path().join("nope"), &flow, &config(0.0)).unwrap_err();
+        let err = test_raster3d(
+            Raster3dKind::Depth,
+            &td.path().join("nope"),
+            &flow,
+            &config(0.0),
+        )
+        .unwrap_err();
         assert!(err.contains("truth_dir does not exist"), "{err}");
     }
 
@@ -164,7 +206,7 @@ mod tests {
         std::fs::create_dir_all(&truth).unwrap();
         std::fs::create_dir_all(&flow).unwrap();
         std::fs::write(flow.join("not_a_png.txt"), b"data").unwrap();
-        let err = test_raster3d(&truth, &flow, &config(0.0)).unwrap_err();
+        let err = test_raster3d(Raster3dKind::Depth, &truth, &flow, &config(0.0)).unwrap_err();
         assert!(err.contains("no PNG"), "{err}");
     }
 
@@ -176,7 +218,7 @@ mod tests {
         std::fs::create_dir_all(&truth).unwrap();
         std::fs::create_dir_all(&flow).unwrap();
         write_canvas(&flow, "top_down.png", 8, 8, 0.0);
-        let err = test_raster3d(&truth, &flow, &config(0.0)).unwrap_err();
+        let err = test_raster3d(Raster3dKind::Depth, &truth, &flow, &config(0.0)).unwrap_err();
         assert!(err.contains("truth PNG missing"), "{err}");
     }
 
@@ -189,7 +231,7 @@ mod tests {
         std::fs::create_dir_all(&flow).unwrap();
         write_canvas(&flow, "top_down.png", 8, 8, 5.0);
         write_canvas(&truth, "top_down.png", 8, 8, 5.0);
-        test_raster3d(&truth, &flow, &config(0.0)).unwrap();
+        test_raster3d(Raster3dKind::Depth, &truth, &flow, &config(0.0)).unwrap();
     }
 
     #[test]
@@ -201,7 +243,7 @@ mod tests {
         std::fs::create_dir_all(&flow).unwrap();
         write_canvas(&flow, "top_down.png", 8, 8, 5.0);
         write_canvas(&truth, "top_down.png", 8, 8, 500.0);
-        let err = test_raster3d(&truth, &flow, &config(0.0)).unwrap_err();
-        assert!(err.contains("Raster3d comparison failed"), "{err}");
+        let err = test_raster3d(Raster3dKind::Depth, &truth, &flow, &config(0.0)).unwrap_err();
+        assert!(err.contains("raster3d comparison failed"), "{err}");
     }
 }

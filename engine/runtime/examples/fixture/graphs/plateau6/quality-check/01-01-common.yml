@@ -326,6 +326,16 @@ nodes:
           expr:
             type: flowExpr
             value: attributes.get("invalidLodXGeometry", 0)
+        - attribute: "符号化制約エラー"
+          expr:
+            type: flowExpr
+            value: |
+              total = 0;
+              counts = attributes.get("ruleViolations", {});
+              for key in counts {
+                total += counts[key];
+              }
+              total
         - attribute: "補足"
           expr:
             type: flowExpr
@@ -411,6 +421,11 @@ nodes:
           expr:
             type: flowExpr
             value: attributes.get("L-frn-01エラー", 0)
+
+        - newAttribute: "符号化制約エラー"
+          expr:
+            type: flowExpr
+            value: attributes.get("符号化制約エラー", 0)
 
   - id: 50de9474-378b-4878-b85d-516cf8a55547
     name: FeatureWriterJson
@@ -763,6 +778,53 @@ nodes:
               }
               total
 
+  - id: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
+    name: PLATEAU6.RuleBasedValidator
+    type: subGraph
+    subGraphId: 37fd31b0-107f-40f8-a8bf-b673565b6e4a
+
+  - id: 2f378fad-f122-43f5-9226-26a7827e16f6
+    name: AttributeMapperRuleViolations
+    type: action
+    action: Attribute Mapper
+    with:
+      mappers:
+        - attribute: Index
+          valueAttribute: index
+        - attribute: Folder
+          valueAttribute: udxDirs
+        - attribute: Filename
+          valueAttribute: name
+        - attribute: line
+          valueAttribute: line
+        - attribute: FeatureType
+          valueAttribute: featureType
+        - attribute: gml:id
+          valueAttribute: gmlId
+        - attribute: Rule ID
+          valueAttribute: ruleId
+        - attribute: Context Tag
+          valueAttribute: contextTag
+        - attribute: Context gml:id
+          valueAttribute: contextGmlId
+        - attribute: Context XPath
+          valueAttribute: contextXpath
+        - attribute: XML Tag
+          valueAttribute: tag
+        - attribute: XPath
+          valueAttribute: xpath
+
+  - id: 962e66d5-793b-4a7f-ba34-6ee53967f0ab
+    name: FeatureWriterRuleViolations
+    type: action
+    action: Feature Writer
+    with:
+      format:
+        type: csv
+      output:
+        type: string
+        value: 01_共通_符号化制約エラー.csv
+
   - id: f9359716-5c5a-43e5-b197-d1df171d5684
     name: OutputRouter
     type: action
@@ -837,13 +899,20 @@ edges:
     toPort: features
   - id: 833a0183-1795-491e-95d7-033d7512b070
     from: e56c4680-859a-4ad3-bf4c-07040b3a5ff4
-    to: 05c85d95-c45c-406c-95b5-4a8a154f704f
+    to: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
     fromPort: summary
     toPort: features
+  # The summary of the domain of definition validator drops `ruleViolations`,
+  # so the counts reach the file summary through this path.
   - id: d44adfb3-082e-4e31-8e27-ac3a4f36303c
-    from: e56c4680-859a-4ad3-bf4c-07040b3a5ff4
+    from: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
     to: aa7828b4-54f5-41c7-9ab7-15653010200c
-    fromPort: summary
+    fromPort: features
+    toPort: features
+  - id: b6c3eb73-f444-42ac-b6be-5ba5d5786c02
+    from: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
+    to: aa7828b4-54f5-41c7-9ab7-15653010200c
+    fromPort: rejected
     toPort: features
   - id: c8f9a2b1-5e4d-4a7c-9b8e-1f6a3b2c5d4e
     from: e56c4680-859a-4ad3-bf4c-07040b3a5ff4
@@ -1079,5 +1148,31 @@ edges:
   - id: 6b9c0d1e-2f3a-4c5d-6e7f-8a9b0c1d2e3f
     from: f19638b9-679a-4dd9-9a39-3cf2a82c6ff5
     to: 7b8c9d0e-1f2a-4b3c-5d6e-7f8a9b0c1d2e
+    fromPort: features
+    toPort: features
+  - id: e54160d9-a53a-4102-958d-a093579ff898
+    from: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
+    to: 05c85d95-c45c-406c-95b5-4a8a154f704f
+    fromPort: features
+    toPort: features
+  # A file the rules cannot read is still checked and summarized downstream.
+  - id: e4320f50-4ef3-411c-9d3f-3accd89a5300
+    from: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
+    to: 05c85d95-c45c-406c-95b5-4a8a154f704f
+    fromPort: rejected
+    toPort: features
+  - id: 5d81cbd6-45a8-48b6-bebb-6bd8ed48b24d
+    from: dc923a7a-cf48-4c5b-8840-2e98ac86f8b3
+    to: 2f378fad-f122-43f5-9226-26a7827e16f6
+    fromPort: violations
+    toPort: features
+  - id: 596e4ba8-3a2a-4efe-bb86-fbef6ce38f98
+    from: 2f378fad-f122-43f5-9226-26a7827e16f6
+    to: 962e66d5-793b-4a7f-ba34-6ee53967f0ab
+    fromPort: features
+    toPort: features
+  - id: 55fa32ee-0d1e-483a-ac3a-901b7e91946e
+    from: 962e66d5-793b-4a7f-ba34-6ee53967f0ab
+    to: f9359716-5c5a-43e5-b197-d1df171d5684
     fromPort: features
     toPort: features
