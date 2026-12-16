@@ -181,6 +181,52 @@ func TestJob_ReconcileDue_StopsWhenItsContextEnds(t *testing.T) {
 	assert.Equal(t, interfaces.ReconcileDueResult{}, res)
 }
 
+func TestJob_ReconcileDue_ReportsACancelWithNothingDue(t *testing.T) {
+	t.Parallel()
+	i := newReconcileJob(memory.NewJob(), &reconcileLiveStore{}, nil, &recordingNotifier{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := i.ReconcileDue(ctx)
+
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestJob_ReconcileDue_ReportsACancelDuringItsLastJob(t *testing.T) {
+	t.Parallel()
+	jobs := memory.NewJob()
+	runningBatchJob(t, jobs, "gcp-done", time.Now().Add(-time.Hour))
+	ctx, cancel := context.WithCancel(context.Background())
+	batch := &perJobBatch{status: map[string]gateway.JobStatus{"gcp-done": gateway.JobStatusCompleted}, onLookup: cancel}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, batch, &recordingNotifier{})
+
+	res, err := i.ReconcileDue(ctx)
+
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, res.Checked, "the counts so far come back with the error")
+}
+
+// failingSaveJobs is a job repo whose saves fail.
+type failingSaveJobs struct{ repo.Job }
+
+func (failingSaveJobs) Save(context.Context, *job.Job) error { return errors.New("db down") }
+func (failingSaveJobs) SaveIfNotTerminal(context.Context, *job.Job) (bool, error) {
+	return false, errors.New("db down")
+}
+
+func TestJob_Reconcile_ReportsAFailedSaveOfAnOverdueCloudRunJob(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := cloudRunJobStartedAt(t, jobs, time.Now().Add(-cloudRunResultDeadline-time.Minute))
+	i := newReconcileJob(failingSaveJobs{jobs}, &reconcileLiveStore{}, nil, &recordingNotifier{})
+
+	got, err := i.Reconcile(ctx, j.ID())
+
+	assert.ErrorContains(t, err, "db down")
+	assert.Nil(t, got, "no job claims to be failed while the row is still running")
+}
+
 func TestJob_Reconcile_FailsACloudRunJobPastItsResultDeadline(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

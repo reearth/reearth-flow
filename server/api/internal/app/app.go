@@ -153,7 +153,7 @@ func initEcho(ctx context.Context, cfg *ServerConfig) *echo.Echo {
 }
 
 func initActionsData(_ context.Context, repo actionsReader) error {
-	actionsRepo = repo
+	setActionsRepo(repo)
 	// Warm the base schema (empty lang) and each translated variant.
 	langs := []string{""}
 	for lang := range translatedLangs {

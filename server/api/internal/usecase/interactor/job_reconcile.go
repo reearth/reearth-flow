@@ -49,6 +49,9 @@ const (
 // ReconcileDue reconciles the jobs nothing else may be watching, least recently swept first, until its budget runs out.
 func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, error) {
 	var res interfaces.ReconcileDueResult
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	start := i.clock()
 	ids, err := i.jobRepo.FindIDsToReconcile(ctx, start.Add(-reconcileDueWindow), start, reconcileDueLimit)
 	if err != nil {
@@ -76,7 +79,7 @@ func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, 
 			res.Unfinished++
 		}
 	}
-	return res, nil
+	return res, ctx.Err()
 }
 
 // reconcileRecovering is Reconcile that turns a panic into an error, so one job cannot stop the sweep.
@@ -145,11 +148,21 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 	}
 	// A Cloud Run job with no result runs from its first log, and fails if nothing dispatches it or no result can still arrive.
 	if event == nil && eventErr == nil && !changed && i.redis != nil {
-		logged, err := i.startRunningOnFirstLog(ctx, j)
+		moved, err := i.startRunningOnFirstLog(ctx, j)
 		if err != nil {
 			return nil, err
 		}
-		if logged || i.failAbandonedDispatch(ctx, j) || i.failOverdueCloudRun(ctx, j) {
+		if !moved {
+			if moved, err = i.failAbandonedDispatch(ctx, j); err != nil {
+				return nil, err
+			}
+		}
+		if !moved {
+			if moved, err = i.failOverdueCloudRun(ctx, j); err != nil {
+				return nil, err
+			}
+		}
+		if moved {
 			return i.jobRepo.FindByID(ctx, jobID)
 		}
 	}
