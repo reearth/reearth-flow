@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import Quill from "quill";
 import "quill/dist/quill.snow.css";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -63,11 +64,15 @@ const TOOLBAR_OPTIONS = [
   ],
 ];
 
-const QUILL_EMPTY_HTML = "<p><br></p>";
-
+// Quill 2.0.3's HTML export copies some markup through unescaped
+// (GHSA-v3m3-f69x-jf25, no fixed release), so the stored value is sanitized.
+// An empty editor, holding only Quill's trailing newline, is stored as no value.
 const serialize = (quill: Quill): string | undefined => {
-  const html = quill.getSemanticHTML();
-  return !html || html === QUILL_EMPTY_HTML ? undefined : html;
+  if (quill.getLength() <= 1) return undefined;
+  const html = DOMPurify.sanitize(quill.getSemanticHTML(), {
+    ADD_ATTR: ["target"],
+  });
+  return html || undefined;
 };
 
 const WysiwygField: React.FC<FieldProps<WysiwygFieldNode>> = ({
@@ -112,7 +117,7 @@ const WysiwygField: React.FC<FieldProps<WysiwygFieldNode>> = ({
     if (!quill || isFocusedRef.current) return;
     const incoming =
       typeof valueRef.current === "string" ? valueRef.current : "";
-    if (quill.getSemanticHTML() === incoming) return;
+    if ((serialize(quill) ?? "") === incoming) return;
     quill.setContents(
       quill.clipboard.convert({ html: incoming }),
       Quill.sources.SILENT,
