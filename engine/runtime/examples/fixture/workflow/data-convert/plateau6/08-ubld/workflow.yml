@@ -190,6 +190,16 @@ graphs:
               }
               results
 
+      # runs after AttributeChainMapper so that the rows of split-out features can read the building
+      # through "attributes ancestors [0]"
+      - id: aa9d5af8-dd07-432b-974f-7309ccc7ce58
+        name: AttributeTableExtractor
+        type: action
+        action: Attribute Table Extractor
+        with:
+          typeAttribute: __citygml_feature_type
+          inline: !include ../../../../config/plateau6_ubld_flat_attributes.json
+
       - id: 6c3d692b-a7ce-411d-a66e-8d5c03145357
         name: AttributeManager
         type: action
@@ -257,6 +267,8 @@ graphs:
                   for k in ["meshcode", "feature_type", "city_code", "city_name", "gml_id", "attributes"] {
                     if k in attributes { out[k] = attributes[k]; }
                   }
+                  flat = attributes.get("__flat", {});
+                  for k in flat.keys() { out[k] = flat[k]; }
                   out
             - attribute: __lod
               valueAttribute: __lod
@@ -372,6 +384,11 @@ graphs:
         toPort: features
       - id: 87677d39-fcd5-4d6a-b0bd-323fc610c4bc
         from: a06f3bc0-3fae-49a1-bbdd-ee41ef599fad
+        to: aa9d5af8-dd07-432b-974f-7309ccc7ce58
+        fromPort: features
+        toPort: features
+      - id: 3f0c8b2e-6a1d-4c57-9e84-b2d7a5c1f903
+        from: aa9d5af8-dd07-432b-974f-7309ccc7ce58
         to: 6c3d692b-a7ce-411d-a66e-8d5c03145357
         fromPort: features
         toPort: features
