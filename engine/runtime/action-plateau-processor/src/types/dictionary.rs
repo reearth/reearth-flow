@@ -27,19 +27,29 @@ pub(crate) struct Definition {
 #[derive(Deserialize, Debug, PartialEq, Default, Clone)]
 #[serde(rename = "description")]
 pub(crate) struct Description {
-    #[serde(rename = "$text")]
+    #[serde(rename = "$text", deserialize_with = "trimmed")]
     pub(crate) value: String,
 }
 
 #[derive(Deserialize, Debug, PartialEq, Default, Clone)]
 #[serde(rename = "name")]
 pub(crate) struct Name {
-    #[serde(rename = "$text")]
+    #[serde(rename = "$text", deserialize_with = "trimmed")]
     pub(crate) value: String,
+}
+
+/// Element text without the XML whitespace around it, so an indented code list
+/// matches codes written inline.
+fn trimmed<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let is_space = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
+    Ok(text.trim_matches(is_space).to_owned())
 }
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
 
     const TEST_XML: &str = r#"
@@ -72,5 +82,14 @@ mod tests {
         assert_eq!(dic.entries[1].definition.id, "id2");
         assert_eq!(dic.entries[1].definition.description.value, "北海道札幌市");
         assert_eq!(dic.entries[1].definition.name.value, "01100");
+    }
+
+    #[test]
+    fn text_is_trimmed_of_the_whitespace_around_it() {
+        let xml = "<Dictionary><gml:name> list </gml:name><dictionaryEntry><Definition gml:id=\"id1\">\n  <gml:description>\n    a &amp; b\n  </gml:description>\n  <gml:name>\n    01\n  </gml:name>\n</Definition></dictionaryEntry></Dictionary>";
+        let dic: Dictionary = quick_xml::de::from_str(xml).unwrap();
+        assert_eq!(dic.name.value, "list");
+        assert_eq!(dic.entries[0].definition.description.value, "a & b");
+        assert_eq!(dic.entries[0].definition.name.value, "01");
     }
 }

@@ -337,10 +337,12 @@ impl XmlValidator {
 
     fn check_namespace_streaming(xml_bytes: &[u8]) -> Result<Vec<ValidationResult>> {
         use quick_xml::Reader;
+        use quick_xml::encoding::DecodingReader;
         use quick_xml::events::Event;
 
-        let mut reader = Reader::from_reader(xml_bytes);
-        reader.config_mut().trim_text(false);
+        // Documents in other encodings are transcoded to UTF-8, as their XML declaration says.
+        let mut reader = Reader::from_reader(DecodingReader::new(xml_bytes));
+        reearth_flow_common::xml_text::configure(reader.config_mut());
 
         let mut buf = Vec::new();
         let mut declared_prefixes: HashSet<String> = HashSet::new();
@@ -357,15 +359,15 @@ impl XmlValidator {
                     // so accumulate prefixes across the whole document rather than
                     // honoring only the root element's declarations.
                     for attr in e.attributes().flatten() {
-                        let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+                        let key = attr.key.as_ref();
                         if let Some(prefix) = key.strip_prefix("xmlns:") {
                             declared_prefixes.insert(prefix.to_string());
                         } else if key == "xmlns" {
                             has_default_ns = true;
                         }
                     }
-                    let name_bytes = e.name();
-                    let name = std::str::from_utf8(name_bytes.as_ref()).unwrap_or("");
+                    let name = e.name();
+                    let name = name.as_ref();
                     if let Some((prefix, _)) = name.split_once(':') {
                         if !declared_prefixes.contains(prefix) {
                             errors.push(ValidationResult::new(
