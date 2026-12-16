@@ -12,6 +12,7 @@ version.workspace = true
 
 [dependencies]
 bytes.workspace = true
+chrono.workspace = true
 futures.workspace = true
 object_store.workspace = true
 opendal.workspace = true
