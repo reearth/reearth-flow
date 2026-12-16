@@ -45,7 +45,7 @@ func TestJobReconcileDue(t *testing.T) {
 
 		assert.True(t, ran)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.JSONEq(t, `{"checked":3,"unfinished":1,"errors":1}`, rec.Body.String())
+		assert.JSONEq(t, `{"checked":3,"unfinished":1,"errors":1,"deferred":0}`, rec.Body.String())
 	})
 
 	t.Run("a call with no token is refused", func(t *testing.T) {

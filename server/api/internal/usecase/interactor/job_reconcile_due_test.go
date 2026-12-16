@@ -3,6 +3,7 @@ package interactor
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
+	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,9 +23,16 @@ import (
 type perJobBatch struct {
 	gateway.Batch
 	status map[string]gateway.JobStatus
+	// onLookup runs on each lookup, and looked records each lookup's name.
+	onLookup func()
+	looked   []string
 }
 
 func (b *perJobBatch) GetJobStatus(_ context.Context, name string) (gateway.JobStatus, error) {
+	b.looked = append(b.looked, name)
+	if b.onLookup != nil {
+		b.onLookup()
+	}
 	s, ok := b.status[name]
 	if !ok {
 		return gateway.JobStatusUnknown, errors.New("batch unavailable")
@@ -197,4 +206,90 @@ func TestJob_Reconcile_LeavesALateBatchJobToBatch(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, job.StatusRunning, got.Status())
+}
+
+func TestJob_ReconcileDue_LeavesWhatItsBudgetDoesNotReachToTheNextCall(t *testing.T) {
+	t.Parallel()
+	jobs := memory.NewJob()
+	start := time.Now()
+	runningBatchJob(t, jobs, "gcp-a", start.Add(-3*time.Hour))
+	runningBatchJob(t, jobs, "gcp-b", start.Add(-2*time.Hour))
+	runningBatchJob(t, jobs, "gcp-c", start.Add(-time.Hour))
+	clock := &dispatchClock{t: start}
+	// Each Batch lookup takes most of a minute, so the budget runs out after two.
+	batch := &perJobBatch{
+		status: map[string]gateway.JobStatus{
+			"gcp-a": gateway.JobStatusRunning,
+			"gcp-b": gateway.JobStatusRunning,
+			"gcp-c": gateway.JobStatusRunning,
+		},
+		onLookup: func() { _ = clock.sleep(context.Background(), reconcileDueBudget/2+time.Second) },
+	}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, batch, &recordingNotifier{})
+	i.now = clock.now
+
+	res, err := i.ReconcileDue(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, interfaces.ReconcileDueResult{Checked: 2, Unfinished: 2, Deferred: 1}, res)
+	assert.Equal(t, []string{"gcp-a", "gcp-b"}, batch.looked)
+
+	res, err = i.ReconcileDue(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, interfaces.ReconcileDueResult{Checked: 2, Unfinished: 2, Deferred: 1}, res)
+	assert.Equal(t, []string{"gcp-a", "gcp-b", "gcp-c", "gcp-a"}, batch.looked, "the job left over goes first, then the least recently swept")
+}
+
+// failingNotifier refuses every webhook and counts the attempts.
+type failingNotifier struct {
+	attempts atomic.Int32
+}
+
+func (n *failingNotifier) Send(string, notification.Payload) error {
+	n.attempts.Add(1)
+	return errors.New("connection refused")
+}
+
+func TestJob_Reconcile_HoldsAFailedWebhookBeforeTryingAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	jobs := memory.NewJob()
+	j := finishedTriggerJob(t, jobs, nil)
+	n := &failingNotifier{}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, &reconcileBatch{status: gateway.JobStatusCompleted}, n)
+
+	_, err := i.Reconcile(ctx, j.ID())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, n.attempts.Load())
+
+	// Past the claim lease, but well inside the hour the job has been finished.
+	i.now = func() time.Time { return time.Now().Add(5 * time.Minute) }
+	_, err = i.Reconcile(ctx, j.ID())
+	require.NoError(t, err)
+	res, err := i.ReconcileDue(ctx)
+	require.NoError(t, err)
+
+	assert.EqualValues(t, 1, n.attempts.Load(), "no retry while the webhook is held")
+	assert.Equal(t, interfaces.ReconcileDueResult{}, res, "a held webhook is not due")
+
+	// Once the hold lapses, the next sweep tries again.
+	i.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	_, err = i.ReconcileDue(ctx)
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, n.attempts.Load())
+}
+
+func TestNotificationRetryDelay_GrowsWithTheJobsAge(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	finishedAgo := func(d time.Duration) *job.Job {
+		at := now.Add(-d)
+		return job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusCompleted).
+			StartedAt(at.Add(-time.Minute)).CompletedAt(&at).MustBuild()
+	}
+
+	assert.Equal(t, notificationClaimLease, notificationRetryDelay(finishedAgo(time.Second), now), "a just-finished job waits one lease")
+	assert.Equal(t, time.Hour, notificationRetryDelay(finishedAgo(time.Hour), now))
+	assert.Equal(t, notificationRetryMaxDelay, notificationRetryDelay(finishedAgo(3*24*time.Hour), now))
 }

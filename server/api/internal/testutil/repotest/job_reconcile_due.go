@@ -43,7 +43,7 @@ func JobFindIDsToReconcile(t *testing.T, newRepo func(*testing.T) repo.Job) {
 		sent := save(t, r, job.StatusCompleted, now.Add(-time.Hour), func(j *job.Job) { j.SetNotificationURL(&url) })
 		require.NoError(t, r.MarkNotified(ctx, sent, now))
 
-		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), 10)
+		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now, 10)
 
 		require.NoError(t, err)
 		assert.Equal(t, id.JobIDList{pending, running, artifacts, webhook}, got)
@@ -55,7 +55,7 @@ func JobFindIDsToReconcile(t *testing.T, newRepo func(*testing.T) repo.Job) {
 		save(t, r, job.StatusRunning, now.Add(-25*time.Hour), nil)
 		recent := save(t, r, job.StatusRunning, now.Add(-23*time.Hour), nil)
 
-		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), 10)
+		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now, 10)
 
 		require.NoError(t, err)
 		assert.Equal(t, id.JobIDList{recent}, got)
@@ -68,9 +68,67 @@ func JobFindIDsToReconcile(t *testing.T, newRepo func(*testing.T) repo.Job) {
 		next := save(t, r, job.StatusRunning, now.Add(-2*time.Hour), nil)
 		save(t, r, job.StatusRunning, now.Add(-time.Hour), nil)
 
-		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), 2)
+		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now, 2)
 
 		require.NoError(t, err)
 		assert.Equal(t, id.JobIDList{oldest, next}, got)
+	})
+
+	t.Run("lists jobs never swept first, then the least recently swept", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		sweptLong := save(t, r, job.StatusRunning, now.Add(-4*time.Hour), nil)
+		sweptRecently := save(t, r, job.StatusRunning, now.Add(-3*time.Hour), nil)
+		neverSwept := save(t, r, job.StatusRunning, now.Add(-time.Hour), nil)
+		require.NoError(t, r.MarkSwept(ctx, sweptRecently, now.Add(-time.Minute)))
+		require.NoError(t, r.MarkSwept(ctx, sweptLong, now.Add(-time.Hour)))
+
+		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now, 10)
+
+		require.NoError(t, err)
+		assert.Equal(t, id.JobIDList{neverSwept, sweptLong, sweptRecently}, got)
+	})
+
+	t.Run("leaves out a webhook held for a retry until the hold lapses", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		held := save(t, r, job.StatusCompleted, now.Add(-2*time.Hour), func(j *job.Job) { j.SetNotificationURL(&url) })
+		require.NoError(t, r.DeferNotification(ctx, held, now.Add(time.Hour)))
+
+		got, err := r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now, 10)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+
+		got, err = r.FindIDsToReconcile(ctx, now.Add(-24*time.Hour), now.Add(2*time.Hour), 10)
+		require.NoError(t, err)
+		assert.Equal(t, id.JobIDList{held}, got)
+	})
+
+	t.Run("a held webhook cannot be claimed until the hold lapses", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		held := save(t, r, job.StatusCompleted, now.Add(-2*time.Hour), func(j *job.Job) { j.SetNotificationURL(&url) })
+		require.NoError(t, r.DeferNotification(ctx, held, now.Add(time.Hour)))
+
+		claimed, err := r.ClaimNotification(ctx, held, now, now.Add(time.Minute))
+		require.NoError(t, err)
+		assert.False(t, claimed)
+
+		claimed, err = r.ClaimNotification(ctx, held, now.Add(2*time.Hour), now.Add(2*time.Hour+time.Minute))
+		require.NoError(t, err)
+		assert.True(t, claimed)
+	})
+
+	t.Run("deferring a sent webhook does not make it claimable", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		sent := save(t, r, job.StatusCompleted, now.Add(-2*time.Hour), func(j *job.Job) { j.SetNotificationURL(&url) })
+		require.NoError(t, r.MarkNotified(ctx, sent, now))
+
+		require.NoError(t, r.DeferNotification(ctx, sent, now.Add(-time.Hour)))
+
+		claimed, err := r.ClaimNotification(ctx, sent, now, now.Add(time.Minute))
+		require.NoError(t, err)
+		assert.False(t, claimed)
 	})
 }

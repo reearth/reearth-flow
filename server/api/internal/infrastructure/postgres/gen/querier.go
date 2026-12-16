@@ -19,6 +19,8 @@ type Querier interface {
 	// Preview-schema probes are not runs; legacy rows predate the mode column and
 	// hold an empty mode.
 	CountRunningJobsByWorkspace(ctx context.Context, arg CountRunningJobsByWorkspaceParams) (int64, error)
+	// Holds an unsent webhook until the given time, so no instance retries it sooner.
+	DeferJobNotification(ctx context.Context, arg DeferJobNotificationParams) error
 	DeleteAsset(ctx context.Context, id string) error
 	DeleteDeployment(ctx context.Context, id string) error
 	DeleteJob(ctx context.Context, id string) error
@@ -52,7 +54,7 @@ type Querier interface {
 	ListAssetsByIDs(ctx context.Context, dollar_1 []string) ([]Asset, error)
 	ListDeploymentsByIDs(ctx context.Context, dollar_1 []string) ([]Deployment, error)
 	ListJobDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
-	// Jobs started at or after the given time that are unfinished, or finished with outputs or a webhook still owed; oldest first.
+	// Jobs started at or after since that are unfinished, or finished owing outputs or a webhook not held for a retry; never swept first, then least recently swept.
 	ListJobIDsToReconcile(ctx context.Context, arg ListJobIDsToReconcileParams) ([]string, error)
 	ListJobLevelDiagnostics(ctx context.Context, jobID string) ([][]byte, error)
 	ListJobLevelNodeDiagnostics(ctx context.Context, jobID string) ([]NodeDiagnostic, error)
@@ -82,6 +84,7 @@ type Querier interface {
 	ListWorkerConfigsByIDs(ctx context.Context, dollar_1 []string) ([]WorkerConfig, error)
 	// The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 	MarkJobNotified(ctx context.Context, arg MarkJobNotifiedParams) error
+	MarkJobSwept(ctx context.Context, arg MarkJobSweptParams) error
 	ReleaseViewRender(ctx context.Context, arg ReleaseViewRenderParams) error
 	// UpsertJob unless the stored status (computed Status() at last save) is terminal; 0 rows = lost.
 	SaveJobIfNotTerminal(ctx context.Context, arg SaveJobIfNotTerminalParams) (int64, error)

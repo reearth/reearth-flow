@@ -27,8 +27,11 @@ type Job interface {
 	CountRunningByWorkspace(ctx context.Context, ws accountsid.WorkspaceID, since time.Time) (int, error)
 	// FindRunningByWorkspace returns the jobs CountRunningByWorkspace counts.
 	FindRunningByWorkspace(ctx context.Context, ws accountsid.WorkspaceID, since time.Time) ([]*job.Job, error)
-	// FindIDsToReconcile lists, oldest first, up to limit jobs in any workspace started at or after since that are unfinished or owe outputs or a webhook.
-	FindIDsToReconcile(ctx context.Context, since time.Time, limit int) (id.JobIDList, error)
+	// FindIDsToReconcile lists up to limit jobs in any workspace started at or after since that are unfinished, owe outputs, or owe a webhook whose claim lapsed by now.
+	// Jobs never swept come first, then the least recently swept, each by start time.
+	FindIDsToReconcile(ctx context.Context, since, now time.Time, limit int) (id.JobIDList, error)
+	// MarkSwept records that the periodic sweep reconciled the job at at, touching nothing else.
+	MarkSwept(ctx context.Context, jid id.JobID, at time.Time) error
 	// FindByScheduledRun returns the job a time-driven trigger started for one
 	// scheduled time, or rerror.ErrNotFound.
 	FindByScheduledRun(ctx context.Context, run job.ScheduledRun) (*job.Job, error)
@@ -50,6 +53,8 @@ type Job interface {
 	ClaimNotification(ctx context.Context, jid id.JobID, now, until time.Time) (bool, error)
 	// MarkNotified records the webhook as sent at at, touching nothing else.
 	MarkNotified(ctx context.Context, jid id.JobID, at time.Time) error
+	// DeferNotification holds an unsent webhook's claim until until, so no instance retries it sooner.
+	DeferNotification(ctx context.Context, jid id.JobID, until time.Time) error
 	Remove(context.Context, id.JobID) error
 }
 

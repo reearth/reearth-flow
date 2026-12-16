@@ -28,7 +28,7 @@ func (h *jobReconcileDueHandler) HandleReconcileDue(c echo.Context) error {
 		log.Errorfc(ctx, "[JobReconcileDue] stopped after %d jobs: %v", res.Checked, err)
 		return c.NoContent(http.StatusInternalServerError)
 	}
-	log.Infofc(ctx, "[JobReconcileDue] checked %d jobs: %d still unfinished, %d errors", res.Checked, res.Unfinished, res.Errors)
+	log.Infofc(ctx, "[JobReconcileDue] checked %d jobs: %d still unfinished, %d errors, %d left for the next call", res.Checked, res.Unfinished, res.Errors, res.Deferred)
 	return c.JSON(http.StatusOK, res)
 }
 

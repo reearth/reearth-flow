@@ -22,8 +22,10 @@ type Job struct {
 	saved map[id.JobID]job.Status
 	// claims is until when each job's webhook delivery is held.
 	claims map[id.JobID]time.Time
-	lock   *sync.Mutex
-	f      repo.WorkspaceFilter
+	// swept is when the periodic sweep last reconciled each job.
+	swept map[id.JobID]time.Time
+	lock  *sync.Mutex
+	f     repo.WorkspaceFilter
 }
 
 func NewJob() *Job {
@@ -31,6 +33,7 @@ func NewJob() *Job {
 		data:   map[id.JobID]*job.Job{},
 		saved:  map[id.JobID]job.Status{},
 		claims: map[id.JobID]time.Time{},
+		swept:  map[id.JobID]time.Time{},
 		lock:   &sync.Mutex{},
 	}
 }
@@ -40,6 +43,7 @@ func (r *Job) Filtered(f repo.WorkspaceFilter) repo.Job {
 		data:   r.data,
 		saved:  r.saved,
 		claims: r.claims,
+		swept:  r.swept,
 		f:      r.f.Merge(f),
 		lock:   r.lock,
 	}
@@ -291,7 +295,7 @@ func (r *Job) running(ws accountsid.WorkspaceID, since time.Time) []*job.Job {
 	return res
 }
 
-func (r *Job) FindIDsToReconcile(_ context.Context, since time.Time, limit int) (id.JobIDList, error) {
+func (r *Job) FindIDsToReconcile(_ context.Context, since, now time.Time, limit int) (id.JobIDList, error) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
@@ -300,12 +304,23 @@ func (r *Job) FindIDsToReconcile(_ context.Context, since time.Time, limit int) 
 		if j.StartedAt().Before(since) {
 			continue
 		}
-		owesWebhook := j.NotificationURL() != nil && j.NotifiedAt() == nil
+		claim, held := r.claims[jid]
+		owesWebhook := j.NotificationURL() != nil && j.NotifiedAt() == nil && (!held || claim.Before(now))
 		if !r.saved[jid].IsTerminal() || j.ArtifactsPending() || owesWebhook {
 			due = append(due, j)
 		}
 	}
-	sort.Slice(due, func(a, b int) bool { return due[a].StartedAt().Before(due[b].StartedAt()) })
+	sort.Slice(due, func(a, b int) bool {
+		sa, aSwept := r.swept[due[a].ID()]
+		sb, bSwept := r.swept[due[b].ID()]
+		if aSwept != bSwept {
+			return !aSwept
+		}
+		if !sa.Equal(sb) {
+			return sa.Before(sb)
+		}
+		return due[a].StartedAt().Before(due[b].StartedAt())
+	})
 	ids := id.JobIDList{}
 	for _, j := range due {
 		if len(ids) >= limit {
@@ -400,6 +415,26 @@ func (r *Job) ClaimNotification(_ context.Context, jid id.JobID, now, until time
 	}
 	r.claims[jid] = until
 	return true, nil
+}
+
+func (r *Job) MarkSwept(_ context.Context, jid id.JobID, at time.Time) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	if _, ok := r.data[jid]; ok {
+		r.swept[jid] = at
+	}
+	return nil
+}
+
+func (r *Job) DeferNotification(_ context.Context, jid id.JobID, until time.Time) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	if j, ok := r.data[jid]; ok && j.NotifiedAt() == nil {
+		r.claims[jid] = until
+	}
+	return nil
 }
 
 func (r *Job) MarkNotified(_ context.Context, jid id.JobID, at time.Time) error {

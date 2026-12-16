@@ -122,7 +122,15 @@ func (m *mockCheckStatusJobRepo) MarkNotified(_ context.Context, _ id.JobID, at 
 	return nil
 }
 
-func (m *mockCheckStatusJobRepo) FindIDsToReconcile(context.Context, time.Time, int) (id.JobIDList, error) {
+func (m *mockCheckStatusJobRepo) MarkSwept(context.Context, id.JobID, time.Time) error {
+	panic("unimplemented")
+}
+
+func (m *mockCheckStatusJobRepo) DeferNotification(context.Context, id.JobID, time.Time) error {
+	panic("unimplemented")
+}
+
+func (m *mockCheckStatusJobRepo) FindIDsToReconcile(context.Context, time.Time, time.Time, int) (id.JobIDList, error) {
 	panic("unimplemented")
 }
 

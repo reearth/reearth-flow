@@ -122,11 +122,20 @@ WHERE id = sqlc.arg(id) AND notified_at IS NULL
 UPDATE jobs SET notified_at = $2, notify_claimed_until = '9999-12-31T00:00:00Z' WHERE id = $1;
 
 -- name: ListJobIDsToReconcile :many
--- Jobs started at or after the given time that are unfinished, or finished with outputs or a webhook still owed; oldest first.
+-- Jobs started at or after since that are unfinished, or finished owing outputs or a webhook not held for a retry; never swept first, then least recently swept.
 SELECT id FROM jobs
 WHERE started_at >= sqlc.arg(since)::timestamptz
   AND (status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
        OR artifacts_pending
-       OR (notification_url IS NOT NULL AND notified_at IS NULL))
-ORDER BY started_at
+       OR (notification_url IS NOT NULL AND notified_at IS NULL
+           AND (notify_claimed_until IS NULL OR notify_claimed_until < sqlc.arg(now)::timestamptz)))
+ORDER BY swept_at NULLS FIRST, started_at
 LIMIT sqlc.arg(max_jobs);
+
+-- name: MarkJobSwept :exec
+UPDATE jobs SET swept_at = $2 WHERE id = $1;
+
+-- name: DeferJobNotification :exec
+-- Holds an unsent webhook until the given time, so no instance retries it sooner.
+UPDATE jobs SET notify_claimed_until = sqlc.arg(until)::timestamptz
+WHERE id = sqlc.arg(id) AND notified_at IS NULL;

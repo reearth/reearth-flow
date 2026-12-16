@@ -532,6 +532,11 @@ table "jobs" {
     type = timestamptz
     null = true
   }
+  // When the periodic sweep last reconciled the job; null if it never has.
+  column "swept_at" {
+    type = timestamptz
+    null = true
+  }
   // The engine workflow file the job ran; null for jobs from before it was recorded.
   column "workflow_url" {
     type = text
@@ -566,6 +571,17 @@ table "jobs" {
       column = column.started_at
       desc   = true
     }
+  }
+  // Only the jobs the periodic sweep may pick, so it never scans the whole table.
+  index "jobs_reconcile_due_idx" {
+    on {
+      column      = column.swept_at
+      nulls_first = true
+    }
+    on {
+      column = column.started_at
+    }
+    where = "(status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')) OR artifacts_pending OR ((notification_url IS NOT NULL) AND (notified_at IS NULL))"
   }
 }
 

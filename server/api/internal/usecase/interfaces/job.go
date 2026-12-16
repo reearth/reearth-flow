@@ -68,6 +68,8 @@ type ReconcileDueResult struct {
 	Unfinished int `json:"unfinished"`
 	// Errors is how many failed to reconcile.
 	Errors int `json:"errors"`
+	// Deferred is how many were left for the next call because the time budget ran out.
+	Deferred int `json:"deferred"`
 }
 
 type Job interface {

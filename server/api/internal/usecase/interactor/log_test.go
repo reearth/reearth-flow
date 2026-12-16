@@ -95,7 +95,15 @@ func (m *mockJobRepo) Save(ctx context.Context, job *job.Job) error {
 	panic("unimplemented")
 }
 
-func (m *mockJobRepo) FindIDsToReconcile(context.Context, time.Time, int) (id.JobIDList, error) {
+func (m *mockJobRepo) MarkSwept(context.Context, id.JobID, time.Time) error {
+	panic("unimplemented")
+}
+
+func (m *mockJobRepo) DeferNotification(context.Context, id.JobID, time.Time) error {
+	panic("unimplemented")
+}
+
+func (m *mockJobRepo) FindIDsToReconcile(context.Context, time.Time, time.Time, int) (id.JobIDList, error) {
 	panic("unimplemented")
 }
 
