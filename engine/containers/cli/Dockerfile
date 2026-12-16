@@ -41,7 +41,6 @@ RUN \
     --mount=type=bind,source=schema,target=schema \
     --mount=type=bind,source=testing/plateau-tiles-test,target=testing/plateau-tiles-test \
     --mount=type=bind,source=testing/workflow-tests,target=testing/workflow-tests \
-    --mount=type=bind,source=vendor,target=vendor \
     --mount=type=bind,source=worker,target=worker \
     cargo build --package reearth-flow-cli --bin reearth-flow --release && mv target/release/reearth-flow /tmp/reearth-flow
 

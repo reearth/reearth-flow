@@ -1,5 +1,5 @@
 [workspace]
-exclude = ["runtime/action-wasm-processor", "vendor/ktx2-rw"]
+exclude = ["runtime/action-wasm-processor"]
 members = [
   "cli",
   "runtime/*",
@@ -20,7 +20,7 @@ homepage = "https://github.com/reearth/reearth-flow"
 license = "Apache-2.0"
 repository = "https://github.com/reearth/reearth-flow"
 rust-version = "1.99.1" # Remember to update clippy.toml as well
-version = "0.0.715"
+version = "0.0.716"
 
 [profile.dev]
 opt-level = 0
@@ -145,7 +145,7 @@ itertools = "0.15.0"
 json-subscriber = "0.3.1"
 jsonpath_lib = "0.3.0"
 kiddo = "6.3.0"
-ktx2-rw = "0.2.4"
+ktx2-rw = { git = "https://github.com/reearth/ktx2-rw", tag = "v0.2.4-reearth.1" }
 las = { version = "0.11.2", features = ["laz"] }
 libc = "0.2.191"
 nalgebra = "0.35.0"
@@ -281,7 +281,3 @@ walkdir = "2.5.0"
 wkt = "0.14.0"
 zip = "9.0.5"
 zstd = "0.14.3"
-
-[patch.crates-io]
-# Upstream 0.2.4 declares an unused `zip` 5 build-dependency that carries known advisories.
-ktx2-rw = { path = "vendor/ktx2-rw" }
