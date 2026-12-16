@@ -54,7 +54,7 @@ fn room(gml_id: &str, geometries: &str) -> String {
 
 /// The rooms violating BuildingRoomの空間属性の必須性 with `require: any`,
 /// in a building with `body`.
-fn violating_rooms(body: &str) -> Result<Vec<Vec<String>>, BoxedError> {
+fn violating_rooms(body: &str) -> Result<Vec<Vec<Value>>, BoxedError> {
     let outputs = run(
         room_rule("any"),
         Some(&city_model(&building("bldg1", body))),
@@ -236,6 +236,44 @@ fn test_require_all() -> Result<(), BoxedError> {
                 format!("{quality}/urc:lodType[3]")
             ],
         ]
+    );
+    Ok(())
+}
+
+#[test]
+// An attribute outside the context element is reported at its own element, not
+// at another element with an equal attribute.
+fn test_attribute_outside_context() -> Result<(), BoxedError> {
+    let rules = json!([{
+        "kind": "requiredChildren",
+        "id": "R",
+        "context": ".//bldg:BuildingRoom",
+        "values": "ancestor::bldg:Building/core:boundary/@lod",
+        "pattern": "^(1)$",
+        "children": {"1": ["core:lod1Solid"]},
+        "require": "all",
+    }]);
+    // The building starts on line 7.
+    let content = city_model(&building(
+        "bldg1",
+        &[
+            r#"<core:creationDate lod="1"/>"#,
+            "\n",
+            r#"<core:boundary lod="1"/>"#,
+            "\n",
+            &room("room1", r#"<core:boundary lod="1"/>"#),
+        ]
+        .concat(),
+    ));
+    let outputs = run(rules, Some(&content))?;
+    assert_eq!(
+        violations(&outputs, &["contextGmlId", "tag", "xpath", "line"]),
+        vec![vec![
+            json!("room1"),
+            json!("@lod"),
+            json!("bldg:Building[@gml:id='bldg1']/core:boundary/@lod"),
+            json!(8),
+        ]]
     );
     Ok(())
 }

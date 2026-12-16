@@ -746,16 +746,13 @@ impl<'a> Member<'a> {
     /// The XPath of `node` from the city object of the member, such as
     /// `bldg:Building[@gml:id='b1']/core:boundary[2]/con:WallSurface[@gml:id='w1']`.
     /// An element is identified by its `gml:id`, or else by its position among
-    /// the siblings of the same name when there are several. An attribute is
-    /// placed under the first element, in document order from `context`, that
-    /// has an attribute of the same name and value: the attribute nodes an
-    /// XPath selects do not know their element.
-    pub(super) fn path(&self, node: &XmlNode, context: &XmlNode) -> String {
+    /// the siblings of the same name when there are several.
+    pub(super) fn path(&self, node: &XmlNode) -> String {
         let mut steps = Vec::new();
         let mut current = Some(node.clone());
         if node.get_type() == NodeType::Attribute {
             steps.push(self.shown_name(node));
-            current = self.owner_of_attribute(node, context);
+            current = self.owner_of_attribute(node);
         }
         while let Some(node) = current {
             if node.id() == self.root.id() {
@@ -797,27 +794,32 @@ impl<'a> Member<'a> {
     }
 
     /// The line of `node` in the city GML; an attribute takes the line of its
-    /// element, found as in [`Self::path`].
-    pub(super) fn line(&self, node: &XmlNode, context: &XmlNode) -> Option<usize> {
+    /// element.
+    pub(super) fn line(&self, node: &XmlNode) -> Option<usize> {
         if node.get_type() == NodeType::Attribute {
-            self.owner_of_attribute(node, context)?.line()
+            self.owner_of_attribute(node)?.line()
         } else {
             node.line()
         }
     }
 
-    fn owner_of_attribute(&self, attribute: &XmlNode, context: &XmlNode) -> Option<XmlNode> {
+    /// The element `attribute` belongs to. An attribute node has no parent, but
+    /// every XPath selects the same node for the same attribute.
+    fn owner_of_attribute(&self, attribute: &XmlNode) -> Option<XmlNode> {
+        let attributes = Query::compile("@*").ok()?;
         let name = attribute.get_name();
         let ns = attribute.get_namespace_uri().unwrap_or_default();
         let value = attribute.get_content();
-        let mut stack = vec![context.clone()];
+        let mut stack = vec![self.root.clone()];
         while let Some(element) = stack.pop() {
-            if element.get_attribute_ns(&name, &ns) == value {
+            // Comparing the value first avoids an XPath on every element.
+            if element.get_attribute_ns(&name, &ns) == value
+                && let Ok(XPathResult::Nodes(nodes)) = attributes.eval_from(self.doc, &element)
+                && nodes.iter().any(|node| node.id() == attribute.id())
+            {
                 return Some(element);
             }
-            let mut children = element.get_child_elements();
-            children.reverse();
-            stack.extend(children);
+            stack.extend(element.get_child_elements());
         }
         None
     }
