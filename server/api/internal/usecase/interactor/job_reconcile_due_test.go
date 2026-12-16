@@ -125,6 +125,33 @@ func TestJob_ReconcileDue_CountsAFailureAndKeepsGoing(t *testing.T) {
 	assert.Equal(t, job.StatusCompleted, storedStatus(t, jobs, done.ID()))
 }
 
+func TestJob_ReconcileDue_CountsAPanicAndKeepsGoing(t *testing.T) {
+	t.Parallel()
+	jobs := memory.NewJob()
+	panicking := runningBatchJob(t, jobs, "gcp-panics", time.Now().Add(-2*time.Hour))
+	done := runningBatchJob(t, jobs, "gcp-done", time.Now().Add(-time.Hour))
+	batch := &perJobBatch{status: map[string]gateway.JobStatus{"gcp-done": gateway.JobStatusCompleted}}
+	batch.onLookup = func() {
+		if batch.looked[len(batch.looked)-1] == "gcp-panics" {
+			panic("lookup blew up")
+		}
+	}
+	i := newReconcileJob(jobs, &reconcileLiveStore{}, batch, &recordingNotifier{})
+
+	res, err := i.ReconcileDue(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, interfaces.ReconcileDueResult{Checked: 2, Errors: 1}, res)
+	assert.Equal(t, job.StatusRunning, storedStatus(t, jobs, panicking.ID()))
+	assert.Equal(t, job.StatusCompleted, storedStatus(t, jobs, done.ID()))
+
+	// The panic released the job's lock, so the next sweep can take it again.
+	res, err = i.ReconcileDue(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, interfaces.ReconcileDueResult{Checked: 1, Errors: 1}, res)
+}
+
 func TestJob_ReconcileDue_SkipsJobsStartedBeforeItsWindow(t *testing.T) {
 	t.Parallel()
 	jobs := memory.NewJob()

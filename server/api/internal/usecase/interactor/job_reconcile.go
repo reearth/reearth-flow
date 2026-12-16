@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
@@ -62,7 +63,7 @@ func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, 
 			break
 		}
 		res.Checked++
-		j, err := i.Reconcile(ctx, jid)
+		j, err := i.reconcileRecovering(ctx, jid)
 		if markErr := i.jobRepo.MarkSwept(ctx, jid, i.clock()); markErr != nil {
 			log.Warnfc(ctx, "job: failed to record the sweep of job %s: %v", jid, markErr)
 		}
@@ -76,6 +77,16 @@ func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, 
 		}
 	}
 	return res, nil
+}
+
+// reconcileRecovering is Reconcile that turns a panic into an error, so one job cannot stop the sweep.
+func (i *Job) reconcileRecovering(ctx context.Context, jid id.JobID) (j *job.Job, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			j, err = nil, fmt.Errorf("panic: %v\n%s", r, debug.Stack())
+		}
+	}()
+	return i.Reconcile(ctx, jid)
 }
 
 // reconcileLocked is Reconcile for a caller that holds the job's lock; pushed stands in for a completion event the store lacks.
