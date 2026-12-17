@@ -143,9 +143,7 @@ fn run(profile_path: &Path) -> Result<(), String> {
             fs::create_dir_all(&png_dir)
                 .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
 
-            let (w, h) = entry.size.dimensions();
-            let result =
-                raster3d::render_cameras_to_pngs(kind, &tmp_dir, &png_dir, &entry.cameras, w, h);
+            let result = raster3d::render_cameras_to_pngs(kind, &tmp_dir, &png_dir, entry);
             fs::remove_dir_all(&tmp_dir).ok();
             result?;
 

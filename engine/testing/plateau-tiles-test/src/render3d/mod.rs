@@ -4,5 +4,6 @@
 
 pub mod camera;
 pub mod input;
+pub mod palette;
 pub mod rasterizer;
 pub mod shade;

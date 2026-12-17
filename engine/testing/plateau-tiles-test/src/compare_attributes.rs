@@ -94,71 +94,6 @@ pub fn structural_casts(casts: &HashMap<String, CastConfig>) -> HashMap<String, 
         .collect()
 }
 
-fn tokenize_path(path: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut in_bracket = false;
-
-    for ch in path.chars() {
-        match ch {
-            '.' if !in_bracket => {
-                if !current.is_empty() {
-                    tokens.push(current.clone());
-                    current.clear();
-                }
-            }
-            '[' => {
-                if !current.is_empty() {
-                    tokens.push(current.clone());
-                    current.clear();
-                }
-                in_bracket = true;
-                current.push(ch);
-            }
-            ']' => {
-                current.push(ch);
-                tokens.push(current.clone());
-                current.clear();
-                in_bracket = false;
-            }
-            _ => current.push(ch),
-        }
-    }
-
-    if !current.is_empty() {
-        tokens.push(current);
-    }
-
-    tokens
-}
-
-fn get_nested_impl<'a>(obj: &'a Value, tokens: &[String]) -> Option<&'a Value> {
-    if tokens.is_empty() {
-        return Some(obj);
-    }
-
-    let token = &tokens[0];
-    if token.starts_with('[') && token.ends_with(']') {
-        let idx_str = &token[1..token.len() - 1];
-        if let Ok(idx) = idx_str.parse::<usize>()
-            && let Some(arr) = obj.as_array()
-            && let Some(value) = arr.get(idx)
-        {
-            return get_nested_impl(value, &tokens[1..]);
-        }
-    } else if let Some(obj_map) = obj.as_object()
-        && let Some(value) = obj_map.get(token)
-    {
-        return get_nested_impl(value, &tokens[1..]);
-    }
-
-    None
-}
-
-fn get_nested<'a>(obj: &'a Value, path: &str) -> Option<&'a Value> {
-    get_nested_impl(obj, &tokenize_path(path))
-}
-
 /// Applies a single cast to a value.
 pub fn apply_cast(cast: &CastConfig, value: Value) -> Value {
     match cast {
@@ -212,7 +147,7 @@ pub fn apply_cast(cast: &CastConfig, value: Value) -> Value {
             if let Some(arr) = value.as_array() {
                 let mut map = serde_json::Map::new();
                 for item in arr {
-                    if let Some(k) = get_nested(item, dict_key)
+                    if let Some(k) = crate::path::get(item, dict_key)
                         && let Some(k_str) = k.as_str()
                     {
                         map.insert(k_str.to_string(), item.clone());
