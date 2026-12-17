@@ -9,8 +9,6 @@ pub mod placement;
 pub mod properties;
 /// Writing one `gml:Polygon` once and referencing it everywhere else.
 pub mod shared;
-/// Telling CityGML 2.0 content apart, which a 3.0 write leaves out.
-mod v2_content;
 /// The tables that differ between CityGML versions.
 mod version;
 pub mod writer;
@@ -51,8 +49,8 @@ use reearth_flow_storage::resolve::StorageResolver;
 use reearth_flow_types::conversion::CrsCoverage;
 use reearth_flow_types::lod::LodMask;
 use reearth_flow_types::{
-    AttributeValue, Attributes, CITYGML_FEATURE_TYPE_KEY, CITYGML_ROOT_GML_ID_KEY, Code,
-    CompiledCode, Feature,
+    AttributeValue, Attributes, CITYGML_ROOT_GML_ID_KEY, CITYGML_VERSION_KEY, Code, CompiledCode,
+    Feature,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -72,7 +70,6 @@ use model::{
 };
 use placement::Placed;
 use properties::{Skip, XmlProperty};
-use v2_content::V2Names;
 use writer::{CityGmlXmlWriter, SettledNode, settle_tree};
 
 /// Whether `code` says why a feature was not written, so it is reported even
@@ -266,27 +263,15 @@ pub fn write_citygml_documents(
     // reported once each after every document is written.
     let mut not_yet_written_in_3_0: BTreeSet<usize> = BTreeSet::new();
     let writes_appearance = writer::writes_appearance(prefixes);
-    // A 3.0 write leaves out every tree holding CityGML 2.0 content. A feature
-    // is marked by its own class, property names and values, before an
-    // unresolved class becomes the generic one.
-    let v2_names = match prefixes.version() {
-        CityGmlVersion::V2 => None,
-        CityGmlVersion::V3 => Some(V2Names::new()?),
-    };
-    let mut marked = vec![false; features.len()];
+    // A 3.0 write leaves out every tree holding a feature the CityGML 2 Reader
+    // produced. Features no CityGML reader stamped are never left out this way.
+    let leaves_out_2_0 = prefixes.version() == CityGmlVersion::V3;
+    let marked: Vec<bool> = features
+        .iter()
+        .map(|feature| leaves_out_2_0 && read_as_2_0(feature))
+        .collect();
 
     for (source, feature) in features.iter().enumerate() {
-        if let Some(names) = &v2_names {
-            marked[source] = holds_2_0_content(
-                names,
-                feature,
-                keys,
-                &excluded,
-                schema,
-                prefixes,
-                &mut classes,
-            );
-        }
         let mut object = converter::convert_city_object(feature, lod_mask, keys, diagnostics)?;
         if prefixes.version() == CityGmlVersion::V3
             && object
@@ -360,11 +345,13 @@ pub fn write_citygml_documents(
     // Taken out before anything else looks at them, so a tree left out as 2.0
     // content is reported as that and nothing else.
     let mut left_out_2_0: Vec<TopLevel> = Vec::new();
-    if let Some(names) = &v2_names {
+    if leaves_out_2_0 {
         let top = std::mem::take(&mut joined.top);
-        (left_out_2_0, joined.top) = top
-            .into_iter()
-            .partition(|tree| names.tree_holds_2_0_content(&tree.object, &marked));
+        (left_out_2_0, joined.top) = top.into_iter().partition(|tree| {
+            let mut holds = tree.roots.iter().any(|&source| marked[source]);
+            for_each_object(&tree.object, &mut |object| holds |= marked[object.source]);
+            holds
+        });
         // A tree that holds anything of a feature a left-out tree holds, such
         // as its orphan or its joined object, is left out with it, so nothing
         // of that feature is written.
@@ -933,85 +920,12 @@ fn own_properties<'a>(feature: &'a Feature, keys: &ResolvedKeys) -> Option<&'a A
     }
 }
 
-/// Whether `feature`'s class or one of its own property names is one only
-/// CityGML 2.0 has, or a property holds 2.0 content at any depth. Properties
-/// are judged as `prefixes` converts them, so content the writer would not
-/// write, such as a `null`, an empty value, an unbound prefix or a value under
-/// a geometry property, never counts.
-///
-/// The check runs against both the configured feature-type value and the class
-/// a CityGML reader recorded, so naming another key cannot hide a 2.0 class.
-fn holds_2_0_content(
-    names: &V2Names,
-    feature: &Feature,
-    keys: &ResolvedKeys,
-    excluded: &HashSet<&str>,
-    schema: &SchemaSet,
-    prefixes: &Prefixes,
-    resolver: &mut ClassResolver,
-) -> bool {
-    let configured = feature
-        .get(keys.feature_type.as_str())
-        .and_then(|value| value.as_string());
-    let read = feature
-        .get(CITYGML_FEATURE_TYPE_KEY)
-        .and_then(|value| value.as_string());
-    let mut classes: Vec<Option<&str>> = Vec::new();
-    for class in [configured.as_deref(), read.as_deref()]
-        .into_iter()
-        .flatten()
-    {
-        if !classes.contains(&Some(class)) {
-            classes.push(Some(class));
-        }
-    }
-    if classes.is_empty() {
-        classes.push(None);
-    }
-    let no_attributes = Attributes::new();
-    let attributes = own_properties(feature, keys).unwrap_or(&no_attributes);
-    let converted = properties::from_attributes(attributes, excluded, prefixes, &|_, _| false);
-    let property_names: Vec<String> = converted
-        .properties
-        .iter()
-        .map(|property| format!("{}:{}", property.prefix, property.local))
-        .collect();
-    classes.into_iter().any(|class| {
-        // A top-level blank element counts only as the wrapper a reader left
-        // for an extracted nested object, which is written once the object joins.
-        let wrappers = converted
-            .blank_elements
-            .iter()
-            .filter(|blank| blank.parent.is_none())
-            .map(|blank| format!("{}:{}", blank.prefix, blank.local))
-            .filter(|key| names.nests_objects_in_2_0(class, key));
-        let candidates: Vec<String> = property_names.iter().cloned().chain(wrappers).collect();
-        if !names
-            .names_only_in_2_0(class, candidates.iter().map(String::as_str))
-            .is_empty()
-        {
-            return true;
-        }
-        // A geometry property is written from the feature's geometry, so its
-        // value is never written and is not checked.
-        let element = class
-            .and_then(|value| resolver.class_of(value))
-            .unwrap_or_else(|| resolver.generic())
-            .element;
-        converted
-            .properties
-            .iter()
-            .filter(|property| {
-                !placement::is_geometry_property(
-                    schema,
-                    prefixes,
-                    &element,
-                    &property.prefix,
-                    &property.local,
-                )
-            })
-            .any(|property| names.property_holds_2_0_content(class, property))
-    })
+/// Whether the CityGML 2 Reader produced `feature`.
+fn read_as_2_0(feature: &Feature) -> bool {
+    matches!(
+        feature.get(CITYGML_VERSION_KEY),
+        Some(AttributeValue::String(version)) if version == CityGmlVersion::V2.as_str()
+    )
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -6171,20 +6085,6 @@ mod hierarchy_tests {
         roots.into_iter().next().unwrap()
     }
 
-    /// One LOD 0 triangle with no class and one unprefixed attribute, as a
-    /// workflow authors it.
-    fn authored_polygon() -> Feature {
-        use super::converter::tests::fixture::{crs, feature, member_attrs, triangle};
-        use reearth_flow_types::AttributeValue;
-
-        let mut polygon = feature(vec![(
-            member_attrs(Some(0), None),
-            triangle(crs(6697), 0.0),
-        )]);
-        polygon.insert("height", AttributeValue::Number(12.into()));
-        polygon
-    }
-
     #[test]
     fn a_2_0_building_under_3_0_is_left_out_whole_and_warns() {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
@@ -6215,48 +6115,6 @@ mod hierarchy_tests {
     }
 
     #[test]
-    fn a_2_0_roof_edge_alone_marks_the_building() {
-        let features = read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None);
-
-        let (xml, diagnostics) = write3(features, json!({}));
-
-        assert!(!xml.contains("lod0MultiSurface"), "{xml}");
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
-        assert_eq!(
-            codes(&diagnostics),
-            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
-        );
-    }
-
-    #[test]
-    fn an_unprefixed_attribute_named_like_a_geometry_does_not_hide_a_roof_edge() {
-        use reearth_flow_types::AttributeValue;
-
-        let mut decoy = one_lod2_building();
-        decoy[0].insert("lod0RoofEdge", AttributeValue::String("x".into()));
-        let mut features = decoy;
-        features.extend(read(&[("roof_edge.gml", ROOF_EDGE_ONLY)], &[], true, None));
-        let roof_edge = features[1].id.to_string();
-
-        let (xml, diagnostics) = write3(features, json!({}));
-
-        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
-        assert!(!xml.contains(r#"gml:id="re1""#), "{xml}");
-        assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
-            [roof_edge]
-        );
-    }
-
-    #[test]
-    fn an_authored_feature_with_no_class_is_not_2_0_content() {
-        let (xml, diagnostics) = write3(vec![authored_polygon()], json!({}));
-
-        assert!(xml.contains("<gen:GenericOccupiedSpace"), "{xml}");
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
-    }
-
-    #[test]
     fn under_2_0_the_same_building_is_written_and_nothing_is_reported() {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
 
@@ -6274,48 +6132,94 @@ mod hierarchy_tests {
             .collect()
     }
 
-    const NESTED_CREATION_DATE: &str = "<core:creationDate>2020-01-01</core:creationDate>";
-    const NESTED_EXTERNAL_REFERENCE: &str = "<core:externalReference><core:informationSystem>http://example.org/</core:informationSystem><core:externalObject><core:name>abc</core:name></core:externalObject></core:externalReference>";
-    const NESTED_ADDRESS: &str = "<bldg:address><core:Address><core:xalAddress><xAL:AddressDetails><xAL:Country><xAL:CountryName>日本</xAL:CountryName></xAL:Country></xAL:AddressDetails></core:xalAddress></core:Address></bldg:address>";
+    /// `feature` stamped as read from a CityGML `version` document, or unstamped.
+    fn stamp(feature: &mut Feature, version: Option<&str>) {
+        match version {
+            Some(version) => {
+                feature.insert(
+                    reearth_flow_types::CITYGML_VERSION_KEY,
+                    AttributeValue::String(version.into()),
+                );
+            }
+            None => {
+                feature.remove(reearth_flow_types::CITYGML_VERSION_KEY);
+            }
+        }
+    }
 
-    /// A CityGML 2.0 building `b1` with an LOD 1 solid and `content`: an
-    /// address after the solid, as the schema orders it, and the rest before.
-    fn nested_2_0(content: &[&str]) -> String {
-        let solid = "<bldg:lod1Solid><gml:Solid><gml:exterior><gml:CompositeSurface>\
-            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
-            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.001 135.0 0 35.0 135.0 10 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
-            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.001 135.0 0 35.0 135.001 0 35.0 135.0 10 35.001 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
-            <gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.001 0 35.0 135.0 0 35.0 135.0 10 35.0 135.001 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember>\
-            </gml:CompositeSurface></gml:exterior></gml:Solid></bldg:lod1Solid>";
-        let (before, after): (Vec<&str>, Vec<&str>) = content
-            .iter()
-            .partition(|part| !part.starts_with("<bldg:address>"));
-        format!(
-            "{header}<bldg:Building gml:id=\"b1\">{before}{solid}{after}</bldg:Building>{FOOTER}",
-            header = HEADER.replace(
-                "xmlns:gml=",
-                r#"xmlns:xAL="urn:oasis:names:tc:ciq:xsdschema:xAL:2.0" xmlns:gml="#
-            ),
-            before = before.concat(),
-            after = after.concat(),
+    #[test]
+    fn a_feature_stamped_2_0_is_left_out_until_the_stamp_is_removed() {
+        let mut building = one_lod2_building();
+        stamp(&mut building[0], Some("2.0"));
+        let id = building[0].id.to_string();
+
+        let (xml, diagnostics) = write3(building.clone(), json!({}));
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            [id]
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+        );
+
+        stamp(&mut building[0], None);
+        let (xml, diagnostics) = write3(building, json!({}));
+        assert!(xml.contains("<bldg:Building "), "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// A 3.0 building `b1` holding wall `w1`, each with an LOD 2 surface.
+    fn building_with_wall_3_0() -> String {
+        let surface = |z: u32| {
+            format!(
+                "<core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
+                 <gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList>\
+                 </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface>"
+            )
+        };
+        citygml3(&format!(
+            r#"<core:cityObjectMember><bldg:Building gml:id="b1">{own}<core:boundary><con:WallSurface gml:id="w1">{wall}</con:WallSurface></core:boundary></bldg:Building></core:cityObjectMember>"#,
+            own = surface(0),
+            wall = surface(1),
+        ))
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
         )
     }
 
-    /// A 2.0 building read by the CityGML 2 reader with a date-only creation
-    /// date, a 2.0 external reference and an xAL 2.0 address is left out whole.
     #[test]
-    fn a_2_0_building_with_nested_2_0_values_is_left_out_whole_under_3_0() {
-        let gml = nested_2_0(&[
-            NESTED_CREATION_DATE,
-            NESTED_EXTERNAL_REFERENCE,
-            NESTED_ADDRESS,
-        ]);
-        let features = read(&[("nested.gml", &gml)], &[], true, None);
-        let root = root_id(&features);
+    fn a_stamped_2_0_child_joined_under_an_unstamped_root_takes_the_tree_out() {
+        let mut features = read_as(
+            CityGmlVersion::V3,
+            &[("wall.gml", &building_with_wall_3_0())],
+            &["Building", "WallSurface"],
+            true,
+            None,
+        );
+        assert_eq!(features.len(), 2);
+        let (xml, diagnostics) = write3(features.clone(), json!({}));
+        assert!(
+            inside(&xml, "<bldg:Building ", "</bldg:Building>").contains(r#"gml:id="w1""#),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let mut root = String::new();
+        for feature in &mut features {
+            if gml_id_of(feature).as_deref() == Some("w1") {
+                stamp(feature, Some("2.0"));
+            } else {
+                stamp(feature, None);
+                root = feature.id.to_string();
+            }
+        }
 
         let (xml, diagnostics) = write3(features, json!({}));
 
-        assert!(!xml.contains("bldg:") && !xml.contains("xAL"), "{xml}");
+        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
         assert_eq!(
             reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
             [root]
@@ -6326,132 +6230,68 @@ mod hierarchy_tests {
         );
     }
 
+    /// Names only CityGML 2.0 has do not leave out a feature no CityGML
+    /// reader stamped; each is dropped and warned like any other unplaceable name.
     #[test]
-    fn a_2_0_external_reference_alone_marks_the_building() {
-        let gml = nested_2_0(&[NESTED_EXTERNAL_REFERENCE]);
-        let features = read(&[("reference.gml", &gml)], &[], true, None);
-
-        let (xml, diagnostics) = write3(features.clone(), json!({}));
-        assert!(!xml.contains("bldg:Building"), "{xml}");
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
-
-        let (xml, diagnostics) = write(features, json!({}));
-        assert!(
-            xml.contains("<core:externalReference><core:informationSystem>"),
-            "{xml}"
-        );
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    }
-
-    #[test]
-    fn an_xal_2_0_address_alone_marks_the_building() {
-        let gml = nested_2_0(&[NESTED_ADDRESS]);
-        let features = read(&[("address.gml", &gml)], &[], true, None);
-
-        let (xml, diagnostics) = write3(features.clone(), json!({}));
-        assert!(!xml.contains("bldg:Building"), "{xml}");
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
-
-        let (xml, diagnostics) = write(features, json!({}));
-        assert!(xml.contains("<xAL:AddressDetails "), "{xml}");
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    }
-
-    #[test]
-    fn a_2_0_name_in_unprefixed_flow_data_does_not_leave_a_3_0_building_out() {
+    fn an_unstamped_feature_with_2_0_names_is_written_without_them() {
         let mut building = one_lod2_building();
+        building[0].insert("bldg:measuredHeight", AttributeValue::String("10".into()));
         building[0].insert(
-            "flowData",
-            AttributeValue::from(json!({ "gen:stringAttribute": { "gen:value": "x" } })),
+            "gen:stringAttribute",
+            AttributeValue::from(json!({ "gen:value": "x" })),
         );
-
-        let (xml, diagnostics) = write3(building, json!({}));
-
-        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
-        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
-    }
-
-    #[test]
-    fn a_2_0_name_the_writer_would_not_write_does_not_leave_a_3_0_building_out() {
-        for (key, value) in [
-            (
-                "foo:data",
-                json!({ "gen:stringAttribute": { "gen:value": "x" } }),
-            ),
-            (
-                "core:genericAttribute",
-                json!({ "gen:stringAttribute": null }),
-            ),
-            ("bldg:measuredHeight", json!(null)),
-            ("bldg:measuredHeight", json!("")),
-            (
-                "core:lod2Solid",
-                json!({ "gen:stringAttribute": { "gen:value": "x" } }),
-            ),
-        ] {
-            let mut building = one_lod2_building();
-            building[0].insert(key, AttributeValue::from(value.clone()));
-
-            let (xml, diagnostics) = write3(building, json!({}));
-
-            assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{key}: {value}");
-            assert_eq!(
-                reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
-                0,
-                "{key}: {value}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_emptied_2_0_wrapper_still_leaves_a_3_0_building_out() {
-        // A 2.0 reader leaves `bldg:boundedBy` blank once it extracts the surface.
-        let mut building = one_lod2_building();
         building[0].insert("bldg:boundedBy", AttributeValue::String(String::new()));
         let id = building[0].id.to_string();
 
         let (xml, diagnostics) = write3(building, json!({}));
 
-        assert!(!xml.contains("<bldg:Building "), "{xml}");
+        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
+        assert!(
+            !xml.contains("measuredHeight") && !xml.contains("stringAttribute"),
+            "{xml}"
+        );
+        assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
         assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
             [id]
         );
     }
 
     #[test]
-    fn a_2_0_attribute_nested_in_a_3_0_building_leaves_it_out() {
-        let mut marked = one_lod2_building();
-        marked[0].insert(
-            "core:genericAttribute",
-            AttributeValue::from(json!({
-                "gen:GenericAttributeSet": {
-                    "gen:name": "s",
-                    "gen:genericAttribute": { "gen:stringAttribute": { "gen:value": "x" } }
-                }
-            })),
+    fn a_feature_stamped_3_0_is_written() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("b3.gml", &building_3_0(""))],
+            &[],
+            true,
+            None,
         );
-        let id = marked[0].id.to_string();
-        let mut clean = one_lod2_building();
-        clean[0].insert(
-            reearth_flow_types::CITYGML_GML_ID_KEY,
-            AttributeValue::String("clean_building".into()),
+        assert_eq!(
+            features[0].get(reearth_flow_types::CITYGML_VERSION_KEY),
+            Some(&AttributeValue::String("3.0".into()))
         );
-        let mut features = marked;
-        features.extend(clean);
 
         let (xml, diagnostics) = write3(features, json!({}));
 
-        assert_eq!(xml.matches("<bldg:Building ").count(), 1, "{xml}");
-        assert!(xml.contains(r#"gml:id="clean_building""#), "{xml}");
-        assert!(!xml.contains("GenericAttributeSet"), "{xml}");
+        assert!(xml.contains(r#"<bldg:Building gml:id="b3">"#), "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn under_2_0_the_stamp_changes_nothing() {
+        let plain = one_lod2_building();
+        let mut stamped = plain.clone();
+        stamp(&mut stamped[0], Some("2.0"));
+
+        let (plain_xml, plain_diagnostics) = write(plain, json!({}));
+        let (stamped_xml, stamped_diagnostics) = write(stamped, json!({}));
+
+        assert!(stamped_xml.contains("<bldg:Building "), "{stamped_xml}");
+        assert_eq!(stamped_xml, plain_xml);
+        assert_eq!(stamped_diagnostics.len(), plain_diagnostics.len());
         assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
-            [id]
-        );
-        assert_eq!(
-            codes(&diagnostics),
-            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
+            reported(&stamped_diagnostics, ErrorCode::CitygmlV2ContentInV3),
+            0
         );
     }
 
@@ -6568,106 +6408,8 @@ mod hierarchy_tests {
         );
     }
 
-    #[test]
-    fn a_custom_feature_type_key_does_not_hide_a_2_0_class() {
-        let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
-        let root = root_id(&features);
-
-        let (xml, diagnostics) =
-            write3(features, json!({"attributeKeys": {"featureType": "kind"}}));
-
-        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
-        assert_eq!(
-            reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
-            [root]
-        );
-        assert_eq!(
-            codes(&diagnostics),
-            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
-        );
-    }
-
-    #[test]
-    fn a_configured_feature_type_does_not_hide_the_read_2_0_class() {
-        let mut building = one_lod2_building();
-        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
-        building[0].insert(
-            reearth_flow_types::CITYGML_FEATURE_TYPE_KEY,
-            AttributeValue::String("bldg:WallSurface".into()),
-        );
-
-        let (xml, diagnostics) =
-            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
-
-        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
-        assert_eq!(
-            codes(&diagnostics),
-            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
-        );
-    }
-
-    #[test]
-    fn a_configured_feature_type_does_not_hide_2_0_properties() {
-        let mut building = one_lod2_building();
-        building[0].insert("kind", AttributeValue::String("foo:Thing".into()));
-        building[0].insert("bldg:measuredHeight", AttributeValue::String("10".into()));
-
-        let (xml, diagnostics) =
-            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
-
-        assert!(!xml.contains("<core:cityObjectMember>"), "{xml}");
-        assert_eq!(
-            codes(&diagnostics),
-            HashSet::from([ErrorCode::CitygmlV2ContentInV3])
-        );
-    }
-
-    #[test]
-    fn a_single_configured_feature_type_is_checked_against_its_own_class() {
-        let mut building = one_lod2_building();
-        building[0].remove(reearth_flow_types::CITYGML_FEATURE_TYPE_KEY);
-        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
-        building[0].insert(
-            "bldg:address",
-            serde_json::from_value(json!({
-                "core:Address": { "core:xalAddress": { "xAL:Address": {
-                    "xAL:Locality": { "xAL:NameElement": "千代田区" }
-                } } }
-            }))
-            .unwrap(),
-        );
-
-        let (xml, diagnostics) =
-            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
-
-        assert!(xml.contains("<bldg:Building "), "{xml}");
-        assert!(
-            !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
-            "{diagnostics:?}"
-        );
-    }
-
-    #[test]
-    fn two_different_3_0_classes_do_not_leave_a_feature_out() {
-        let mut building = one_lod2_building();
-        building[0].insert("kind", AttributeValue::String("bldg:Building".into()));
-        building[0].insert(
-            reearth_flow_types::CITYGML_FEATURE_TYPE_KEY,
-            AttributeValue::String("bldg:BuildingPart".into()),
-        );
-
-        let (xml, diagnostics) =
-            write3(building, json!({"attributeKeys": {"featureType": "kind"}}));
-
-        assert!(xml.contains("<bldg:Building "), "{xml}");
-        assert!(
-            !codes(&diagnostics).contains(&ErrorCode::CitygmlV2ContentInV3),
-            "{diagnostics:?}"
-        );
-    }
-
-    /// A 2.0 building left out for its LOD 0 roof edge, holding a tree it
-    /// cannot nest, which is written top-level unless left out too.
+    /// A 2.0 building left out, holding a tree it cannot nest, which is
+    /// written top-level unless left out too.
     #[test]
     fn the_orphan_of_a_building_left_out_is_left_out_with_it() {
         let gml = ROOF_EDGE_ONLY
