@@ -31,12 +31,13 @@ cargo make check-citygml-schema      # needs xmllint
 
 `check-generate-examples-cms-workflow` (part of `cargo make ci`) needs `cargo install yaml-include`. The tests take a long time; run them in the background, or run only the suite you touched (`test-rs`, `test-qc`, `test-qc-citygml-legacy`, `test-conv`, `test-conv-new-geometry`) and let CI cover the rest.
 
-If Go or UI files changed too, run their checks as well (`server/AGENTS.md`, `ui/AGENTS.md`).
+If Go or UI files changed too, follow the `server-pr` or `ui-pr` skill as well.
 
 ## 3. Checks that fail for non-obvious reasons
 
 - **`check-schema` and `check-generate-examples-cms-workflow` fail on unrelated changes**, not just stale generated files. They run `git add -N .` from `engine/`, then `git diff`, so any unstaged edit to a tracked file anywhere in the repo fails them, as does any untracked file under `engine/` (which also gets marked intent-to-add). Commit, or `git stash -u`, before running them.
 - **`check-action-tracing`** pins the number of raw `warn!`/`error!` and EventHub `warn_log`/`error_log` call sites per file in the action crates. New sites are not allowed: report through `ctx.report`/`ctx.warn` (action-standard §9). If you removed or converted sites, run `cargo make update-action-tracing-allowlist` and commit the updated `tools/action-tracing-allowlist.txt` with the change.
+- **Schema changes reach other components.** Any `engine/schema/**` change runs api CI, which can fail `TestBaseActionsAreTranslatedToJapanese` in `server/api/internal/app/`. A change to `engine/schema/actions.json` doesn't run UI CI, but it can break the UI's `src/lib/schemaForm/corpus.test.ts`; run `yarn test --run src/lib/schemaForm/corpus.test.ts` from `ui/`.
 - **A PR with merge conflicts runs no CI at all.** GitHub can't build its merge commit, so required checks sit at "waiting for status to be reported". Check `gh pr view <n> --json mergeable` before debugging CI.
 
 ## 4. Merging main into an engine branch
@@ -55,10 +56,10 @@ Several chats or people working in one checkout will trip over each other's bran
 
 Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For engine changes, also:
 
-- **Title.** Conventional commits like recent PRs on main (`fix(engine): ...`); `pr.yml` fails a subject that starts with a capital letter.
+- **Title.** Conventional commits like recent PRs on main (`fix(engine): ...`), with a lowercase subject.
 - **What this changes.** Name any action parameter, port or output format that changes.
 - **Evidence.** For behaviour no test covers, a run such as `cargo run --package reearth-flow-cli -- run --workflow <file>.yml` and the features it wrote. For geometry, passing PLATEAU tests don't show it is correct on general input; say what you compared against, such as PostGIS or GEOS on the same input.
 - **Not checked.** Input types you didn't try, and behaviour that only shows on GCP Batch.
-- **Sensitive areas.** Usually "Engine actions, execution or geometry behaviour" and "Action schema or i18n".
+- **Sensitive areas.** Tick "Engine actions, execution or geometry behaviour" when behaviour changes, and "Action schema or i18n" only if `engine/schema/` changed.
 
 No AI attribution in the title or description.

@@ -10,7 +10,7 @@ Commands run from `ui/` unless stated. The checks are defined in `.github/workfl
 
 ## 1. Run what CI runs
 
-UI CI runs when a PR touches `ui/**` or `engine/schema/feature-intermediate.schema.json`. It installs with `yarn install --immutable`, then runs:
+UI CI runs when a PR touches `ui/**`, `engine/schema/feature-intermediate.schema.json`, `ci.yml`, `ci_ui.yml` or `build_deploy_ui.yml`. It installs with `yarn install --immutable`, then runs:
 
 ```bash
 cmp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/feature-intermediate.schema.json
@@ -48,7 +48,7 @@ Never hand-edit `src/lib/gql/__gen__/` or `src/routeTree.gen.ts`; regenerate the
 
 ## 4. What you can't verify before merge
 
-- **Preview deployment.** A PR to main that touches the UI gets a Cloud Run preview tagged `pr-<number>`. The `deploy-ui-pr` job posts its URL as a PR comment. Only the UI comes from the PR; the API, websocket server and engine are the deployed ones. GraphQL subscriptions don't work in previews, so you can't start or follow a job run there.
+- **Preview deployment.** A PR to main that touches the UI gets a Cloud Run preview tagged `pr-<number>`. The `deploy-ui-pr` job posts its URL as a PR comment. Only the UI comes from the PR; the API, websocket server and engine are the deployed ones. In previews, GraphQL subscriptions don't work there, so a job run can't be followed, and may not start at all.
 - **Playwright.** `e2e_ui.yml` runs daily on a schedule, or by manual dispatch, against one shared environment with stored credentials. It never runs on a PR. `e2e/` has its own `package.json` and uses npm.
 - **Job execution.** Anything that runs a workflow needs GCP Batch, Pub/Sub and GCS, so it can only be checked after deploy.
 - **Browsers and screen sizes.** Say which ones you checked.
@@ -59,9 +59,9 @@ Put whatever applies under Not checked in the PR description.
 
 Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For UI changes, also:
 
-- **Title.** Conventional commits like recent PRs on main (`fix(ui): ...`); `pr.yml` fails a subject that starts with a capital letter.
-- **Evidence.** For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed.
+- **Title.** Conventional commits like recent PRs on main (`fix(ui): ...`), with a lowercase subject.
+- **Evidence.** For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed. Put the list in your reply to the author, not as placeholders in the PR description.
 - **Not checked.** Everything from section 4 that applies.
-- **Sensitive areas.** For the UI this is usually the Yjs document layer (`ui/src/lib/yjs/`).
+- **Sensitive areas.** Tick "Yjs document layer" only if you changed `ui/src/lib/yjs/`. Most UI PRs tick nothing.
 
 No AI attribution in the title or description.

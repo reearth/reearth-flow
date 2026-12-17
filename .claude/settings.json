@@ -27,7 +27,6 @@
       "Bash(GOWORK=off golangci-lint run)",
       "Bash(go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate)",
       "Bash(make check-migrations)",
-      "Bash(make gen-policies)",
       "Bash(gh pr view *)",
       "Bash(gh pr diff *)",
       "Bash(gh pr checks *)",

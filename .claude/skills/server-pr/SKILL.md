@@ -11,11 +11,13 @@ The path filters in `.github/workflows/ci.yml` decide which workflows run. Check
 | You touched | Workflow | What it runs |
 | --- | --- | --- |
 | `server/api/**`, `server/db/**`, `engine/schema/**` | `ci_api.yml` | golangci-lint (new issues only), tests against Postgres and Mongo, sqlc drift, `atlas migrate validate` |
-| `server/api/internal/rbac/**` | `ci_policies.yml` | `make gen-policies`, then `cerbos compile` |
+| `server/api/internal/rbac/**` (also runs `ci_api.yml`) | `ci_policies.yml` | `make gen-policies`, then `cerbos compile` |
 | `server/subscriber/**`, `server/db/**` | `ci_subscriber.yml` | golangci-lint (whole module), tests against Postgres |
-| `server/websocket-go/**` | `ci_websocket_go.yml` | migration copy check, gofmt, vet, golangci-lint (whole module), race tests against Postgres, govulncheck |
+| `server/websocket-go/**` only, not `server/db/ws-*` | `ci_websocket_go.yml` | migration copy check, gofmt, vet, golangci-lint (whole module), race tests against Postgres, govulncheck |
 
-CI uses Go 1.26 and golangci-lint v2.15.0. A newer local Go works for everything here except `make gql` (section 2). No workflow runs the tests in `server/db/` itself.
+Each workflow also runs when `ci.yml`, its own file or its `build_deploy_*.yml` changes.
+
+CI uses Go 1.26 and golangci-lint v2.15.0. Go 1.27 or newer works for everything here except `make gql` (section 2). No workflow runs the tests in `server/db/` itself: if you changed `server/db/*.go`, run `go test ./...` from `server/db`.
 
 ## 1. Run what CI runs
 
@@ -31,7 +33,7 @@ make atlas-validate                     # needs Docker: Atlas replays migrations
 
 The full test suite, e2e included, takes several minutes; run it in the background, or run only the packages you touched (`go test -race ./internal/usecase/interactor/...`) and let CI cover the rest. `make sqlc` calls a `sqlc` binary; the `go run` form pins v1.31.1, which matches the header of the generated files. `make lint` is not CI's lint: it runs `go fmt` (which rewrites files) and `go vet`, and always exits 0.
 
-**Databases for api tests.** CI sets `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable` and `REEARTH_FLOW_DB=mongodb://localhost`; set both. `make run-db-pg` and `make run-db` start them. If port 5432 or 27017 is taken, start the images CI uses on spare ports and point the variables there:
+**Databases for api tests.** CI sets `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable` and `REEARTH_FLOW_DB=mongodb://localhost`; set both. `make run-db-pg` and `make run-db` start them, but from a worktree they take over another checkout's containers (section 2). In a worktree, or if port 5432 or 27017 is taken, start the images CI uses on spare ports and point the variables there:
 
 ```bash
 docker run -d --rm --name flow-<topic>-pg -e POSTGRES_USER=reearth -e POSTGRES_PASSWORD=reearth -p 55432:5432 postgres:18-alpine
@@ -68,7 +70,7 @@ CI's Postgres here uses user, password and database `ws`; a throwaway container 
 ## 2. Checks that fail for non-obvious reasons
 
 - **e2e with only the Postgres variable.** Without `REEARTH_FLOW_DB`, e2e skips partway through a test and gomock reports about 30 failures unrelated to your change. Set both variables before reading any e2e failure.
-- **`make gql` under a Go newer than go.mod** fails with "package ... ast without types", deletes `generated.go` and rewrites `models_gen.go`. Restore with `git checkout -- internal/adapter/gql/`, then run `GOTOOLCHAIN=go1.26.2 make gql` (`server/AGENTS.md`).
+- **`make gql` under Go 1.27 or newer** fails with "package ... ast without types", deletes `generated.go` and rewrites `models_gen.go`. Restore with `git checkout -- internal/adapter/gql/`, then run `GOTOOLCHAIN=go1.26.2 make gql` (`server/AGENTS.md`).
 - **Docker compose collides across checkouts.** `server/api/docker-compose.yml` has no project name, so it is `api` in every checkout. `make run-db*` from a worktree takes over another checkout's containers. Reuse the databases already running, or use the throwaway containers above.
 - **Engine schema changes run api CI.** `engine/schema/**` is in its path filter, so an engine PR can fail `TestBaseActionsAreTranslatedToJapanese` in `internal/app/`.
 - **`go.work.sum` changes.** Running Go tools can rewrite the root `go.work.sum`. Leave it out of the commit unless you changed dependencies.
@@ -76,10 +78,10 @@ CI's Postgres here uses user, password and database `ws`; a throwaway container 
 
 ## 3. Changes that travel together
 
-- **GraphQL schema** (`server/api/gql/*.graphql`): `GOTOOLCHAIN=go1.26.2 make gql` regenerates `generated.go` and `models_gen.go`, then `yarn gql` in `ui/` regenerates `ui/src/lib/gql/__gen__/`. CI checks neither, so run both and check `git status`. Dataloader `*_gen.go` files come from the `go:generate` lines in `gqldataloader/dataloader.go`.
+- **GraphQL schema** (`server/api/gql/*.graphql`): `GOTOOLCHAIN=go1.26.2 make gql` regenerates `generated.go` and `models_gen.go`, then `yarn gql` in `ui/` regenerates `ui/src/lib/gql/__gen__/`. CI checks neither, so run both and check `git status`. `make gql` doesn't regenerate the dataloader `*_gen.go` files: after changing `gqldataloader/dataloader.go`, run `GOTOOLCHAIN=go1.26.2 go generate ./internal/adapter/gql/gqldataloader`.
 - **API Postgres schema** (`server/db/schema.hcl`): `make atlas-diff name=<change>` from `server/api` (needs Docker) writes a migration under `server/db/migrations/` and updates `atlas.sum`. Read the SQL: Atlas can emit a DROP before the ADD, so a renamed column loses its data. Where data must carry over, split the statement by hand, re-hash with `atlas migrate hash --env local` from `server/db`, then `make atlas-validate`. Never hand-edit `atlas.sum`.
-- **Queries** (`internal/infrastructure/postgres/query/*.sql`): regenerate `gen/` with sqlc (section 1). sqlc reads the schema from `server/db/migrations`, so a migration that touches a queried table needs a regen too. New repositories follow `internal/infrastructure/postgres/README.md`. A `server/db` change also runs the subscriber's CI, because it shares the database.
-- **websocket-go schema** (`server/db/ws-schema.hcl`): run `atlas migrate diff <name> --env ws` from `server/db`, then `make sync-migrations` in `server/websocket-go`. CI only checks that the two copies match.
+- **Queries** (`internal/infrastructure/postgres/query/*.sql`): regenerate `gen/` with sqlc (section 1). sqlc reads the schema from `server/db/migrations`, so a migration that touches a queried table needs a regen too. New repositories follow `internal/infrastructure/postgres/README.md`.
+- **websocket-go schema** (`server/db/ws-schema.hcl`): run `atlas migrate diff <name> --env ws` from `server/db`, then `make sync-migrations` in `server/websocket-go`. CI checks that the two copies match only when `server/websocket-go/**` changes, so a PR that forgets the sync runs no websocket CI at all. Always run `make check-migrations` in `server/websocket-go` after a websocket schema change.
 - **RBAC** (`internal/rbac/`): run `make gen-policies` to check it. Interactor tests allow everything by default; test a new `checkPermission` call with `policyChecker(role)` (`server/AGENTS.md`).
 - **Swagger docs** (`internal/app/docs/`) are stale on main, so `make swagger` rewrites endpoints you didn't touch. Don't regenerate them. If you changed a REST endpoint, say so under Not checked.
 
@@ -87,19 +89,19 @@ Never hand-edit generated files (`generated.go`, `models_gen.go`, `gqldataloader
 
 ## 4. What you can't verify before merge
 
-- **Deploy order.** API queries use `SELECT *` and scan columns by position, so an API whose schema doesn't match the database breaks. A migration must be applied before the API that needs it deploys. On merge to main, `build_deploy_api.yml` runs `db_migrate.yml` before the nightly deploy only when the repository variable `DB_MIGRATE_ON_DEPLOY` is `true`; other environments migrate separately. Never run `db_migrate.yml` or `atlas migrate apply` against a shared database. Name the migration in the PR so whoever deploys runs it first.
+- **Deploy order.** Generated queries name every column, so an API deployed before its migration fails on the missing column. A migration must be applied before the API that needs it deploys. On merge to main, `build_deploy_api.yml` runs `db_migrate.yml` before the nightly deploy only when the repository variable `DB_MIGRATE_ON_DEPLOY` is `true`; other environments migrate separately. Never run `db_migrate.yml` or `atlas migrate apply` against a shared database. Name the migration in the PR so whoever deploys runs it first.
 - **Real data.** Locally a migration only runs against an empty database.
 - **GCP.** Batch, Pub/Sub, GCS and Cloud Scheduler behaviour is only exercised after deploy; tests use fakes.
-- **No per-PR environment.** PR previews exist only for UI changes, and GraphQL subscriptions don't work there, so a job run can't be followed. The Playwright suite runs nightly, not per PR.
+- **No per-PR environment.** PR previews exist only for UI changes, and GraphQL subscriptions don't work there, so a job run can't be followed, and may not start at all. The Playwright suite runs nightly, not per PR.
 
 ## 5. Write the PR description
 
 Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For server changes, also:
 
-- **Title.** Conventional commits like recent PRs on main (`fix(server): ...`); `pr.yml` fails a subject that starts with a capital letter.
+- **Title.** Conventional commits like recent PRs on main (`fix(server): ...`), with a lowercase subject.
 - **What this changes.** Say whether it breaks API or schema compatibility, and name any migration that must run before the API deploys.
 - **Evidence.** For behaviour no test covers, a request against a local server and its real response (a GraphQL query, a REST call, a Pub/Sub message handled by the subscriber). For a migration that carries data, how you checked the rows survive. Say which database variables were set for DB-backed tests.
 - **Not checked.** Everything from section 4 that applies.
-- **Sensitive areas.** DB migrations, auth/RBAC, GCP gateways and secrets, as they apply.
+- **Sensitive areas.** Tick a box only for what you touched: "DB migrations" for `server/db/`; "Auth, RBAC or permissions" for `internal/rbac/`, auth code or permission checks; "GCP gateways (Batch, Pub/Sub, GCS), deploy or IAM config" for the `gcpbatch`, `cloudrunworker`, `gcs` and `gcpscheduler` gateways, Pub/Sub handling or deploy config; "Secrets or credentials" for code that reads or stores them.
 
 No AI attribution in the title or description.
