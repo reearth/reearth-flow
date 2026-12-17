@@ -2,6 +2,7 @@ package mongo
 
 import (
 	"context"
+	"time"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/mongo/mongodoc"
@@ -132,6 +133,10 @@ func (r *Trigger) Save(ctx context.Context, trigger *trigger.Trigger) error {
 	}
 	doc, id := mongodoc.NewTrigger(trigger)
 	return r.client.SaveOne(ctx, id, doc)
+}
+
+func (r *Trigger) UpdateLastTriggered(ctx context.Context, id id.TriggerID, at time.Time) error {
+	return r.client.UpdateMany(ctx, r.writeFilter(bson.M{"id": id.String()}), bson.M{"lasttriggered": at, "updatedat": time.Now()})
 }
 
 func (r *Trigger) Remove(ctx context.Context, id id.TriggerID) error {

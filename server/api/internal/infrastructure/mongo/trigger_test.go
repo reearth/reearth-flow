@@ -213,3 +213,40 @@ func TestTrigger_DeploymentUpdates(t *testing.T) {
 	assert.Equal(t, "v2", gotDeployment.Version())
 	assert.Equal(t, "updated-workflow.yaml", gotDeployment.WorkflowURL())
 }
+
+func TestTrigger_UpdateLastTriggered(t *testing.T) {
+	c := mongotest.Connect(t)(t)
+	ctx := context.Background()
+
+	tid := id.NewTriggerID()
+	wid := accountsid.NewWorkspaceID()
+	_, _ = c.Collection("trigger").InsertOne(ctx, bson.M{
+		"id":           tid.String(),
+		"workspaceid":  wid.String(),
+		"deploymentid": id.NewDeploymentID().String(),
+		"description":  "keep me",
+		"eventsource":  "API_DRIVEN",
+		"createdat":    time.Now(),
+	})
+
+	r := NewTrigger(mongox.NewClientWithDatabase(c))
+	at := time.Now().Truncate(time.Millisecond).UTC()
+	assert.NoError(t, r.UpdateLastTriggered(ctx, tid, at))
+
+	got, err := r.FindByID(ctx, tid)
+	assert.NoError(t, err)
+	assert.Equal(t, at, got.LastTriggered().UTC())
+	assert.Equal(t, "keep me", got.Description())
+
+	other := accountsid.NewWorkspaceID()
+	filtered := r.Filtered(repo.WorkspaceFilter{Readable: accountsid.WorkspaceIDList{other}, Writable: accountsid.WorkspaceIDList{other}})
+	assert.NoError(t, filtered.UpdateLastTriggered(ctx, tid, at.Add(time.Hour)))
+	got, err = r.FindByID(ctx, tid)
+	assert.NoError(t, err)
+	assert.Equal(t, at, got.LastTriggered().UTC())
+
+	assert.NoError(t, r.UpdateLastTriggered(ctx, id.NewTriggerID(), at))
+	n, err := c.Collection("trigger").CountDocuments(ctx, bson.M{})
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), n)
+}

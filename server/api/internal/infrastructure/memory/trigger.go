@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
@@ -166,6 +167,16 @@ func (r *Trigger) Save(ctx context.Context, t *trigger.Trigger) error {
 	defer r.lock.Unlock()
 
 	r.data[t.ID()] = t
+	return nil
+}
+
+func (r *Trigger) UpdateLastTriggered(ctx context.Context, id id.TriggerID, at time.Time) error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	if t, ok := r.data[id]; ok && r.f.CanWrite(t.Workspace()) {
+		t.SetLastTriggered(at)
+	}
 	return nil
 }
 

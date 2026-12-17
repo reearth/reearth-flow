@@ -2,6 +2,7 @@ package interactor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
 	"github.com/reearth/reearthx/log"
+	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
 )
 
@@ -258,6 +260,10 @@ func (i *Job) runMonitoringLoop(ctx context.Context, j *job.Job) {
 			}
 
 			currentJob, err := i.jobRepo.FindByID(context.Background(), j.ID())
+			if errors.Is(err, rerror.ErrNotFound) {
+				log.Warnf("Job ID %s no longer exists, stopping monitoring", jobID)
+				return
+			}
 			if err != nil {
 				log.Errorf("Failed to fetch current job state for job ID %s: %v", jobID, err)
 				continue
