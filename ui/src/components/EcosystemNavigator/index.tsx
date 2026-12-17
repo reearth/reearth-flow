@@ -4,7 +4,8 @@ import { config } from "@flow/config";
 import { useT } from "@flow/lib/i18n";
 import { cn } from "@flow/lib/utils";
 
-import { CmsLogo, Icon } from "../Icon";
+import { EarlyAccessTag } from "../EarlyAccessTag";
+import { CmsLogo, FlowLogo, Icon } from "../Icon";
 import type { IconName } from "../Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../Popover";
 
@@ -94,27 +95,37 @@ const EcosystemNavigator: React.FC<Props> = ({
         sideOffset={sideOffset}
         alignOffset={alignOffset}>
         <SectionLabel>{t("Re:Earth products")}</SectionLabel>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <ProductLink
+              name="Dashboard"
+              href={reearthDashboardUrl}
+              tintClassName="bg-[rgba(255,255,155,0.14)]"
+              onClick={handleLinkClick}>
+              <Icon icon="reearthDashboard" size={48} />
+            </ProductLink>
+            <ProductLink
+              name="Visualizer"
+              href={reearthVisualizerUrl}
+              tintClassName="bg-[rgba(255,107,107,0.14)]"
+              onClick={handleLinkClick}>
+              <Icon icon="reearthVisualizer" size={48} />
+            </ProductLink>
+            <ProductLink
+              name="CMS"
+              href={reearthCmsUrl}
+              tintClassName="bg-[rgba(255,197,61,0.14)]"
+              onClick={handleLinkClick}>
+              <CmsLogo className="size-12 text-[#F7B502]" />
+            </ProductLink>
+          </div>
           <ProductLink
-            name="Dashboard"
-            href={reearthDashboardUrl}
-            tintClassName="bg-[rgba(255,255,155,0.14)]"
+            name="Flow"
+            tag={<EarlyAccessTag />}
+            href={window.location.origin}
+            tintClassName="bg-[rgba(61,214,140,0.16)]"
             onClick={handleLinkClick}>
-            <Icon icon="reearthDashboard" size={48} />
-          </ProductLink>
-          <ProductLink
-            name="Visualizer"
-            href={reearthVisualizerUrl}
-            tintClassName="bg-[rgba(255,107,107,0.14)]"
-            onClick={handleLinkClick}>
-            <Icon icon="reearthVisualizer" size={48} />
-          </ProductLink>
-          <ProductLink
-            name="CMS"
-            href={reearthCmsUrl}
-            tintClassName="bg-[rgba(255,197,61,0.14)]"
-            onClick={handleLinkClick}>
-            <CmsLogo className="size-12 text-[#F7B502]" />
+            <FlowLogo className="size-12" />
           </ProductLink>
         </div>
         <Divider />
@@ -207,17 +218,19 @@ const ExternalLink: React.FC<{
 
 const ProductLink: React.FC<{
   name: string;
+  tag?: React.ReactNode;
   href?: string;
   tintClassName: string;
   children: React.ReactNode;
   onClick: () => void;
-}> = ({ name, href, tintClassName, children, onClick }) => (
+}> = ({ name, tag, href, tintClassName, children, onClick }) => (
   <ExternalLink
     className="flex w-[88px] flex-col items-center justify-center gap-1 rounded-lg p-1 hover:bg-primary"
     href={href}
     onClick={onClick}>
     <div className={cn("rounded-xl p-2", tintClassName)}>{children}</div>
     <span className="max-w-full truncate text-sm leading-[18px]">{name}</span>
+    {tag}
   </ExternalLink>
 );
 
