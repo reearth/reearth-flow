@@ -61,8 +61,12 @@ Use the sections of `.github/pull_request_template.md`. The title follows conven
 
 - **What this changes.** What the change does, what it breaks and what is out of scope. Link the issue or Notion ticket.
 - **Fixes a regression from.** The PR that introduced the bug (`#1234`). Find it with `git log` or `git blame` on the lines you fixed. Otherwise write "none".
-- **Evidence.** Paste the commands from section 1 that you ran and their real output, trimmed to the lines that matter (the pass/fail summary, any warning you're leaving in place). Don't write "all checks pass". For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed.
-- **Not checked.** Everything from section 4 that applies, plus any check from section 1 you skipped, with the reason. Write "nothing" only if that is true.
+- **Evidence.** How you know the change does what it says. CI's results already show on the PR, so don't paste output from section 1's checks.
+  - For a fix, name the test that fails on main and passes on this branch, and paste the result line from both runs. If no test can show it, say how you reproduced the bug and how you confirmed it's gone.
+  - For new behaviour, name the tests that pin it.
+  - For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed.
+  - Don't write "tests pass" or "verified".
+- **Not checked.** Everything from section 4 that applies. Write "nothing" only if that is true.
 - **Sensitive areas.** Tick every box that applies. For the UI that usually means the Yjs document layer (`ui/src/lib/yjs/`).
 - **Review focus.** Where a reviewer should look hardest, such as a state change that affects collaboration or a component shared across features.
 

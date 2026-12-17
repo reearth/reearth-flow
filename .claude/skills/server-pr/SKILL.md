@@ -98,8 +98,12 @@ Use the sections of `.github/pull_request_template.md`. The title follows conven
 
 - **What this changes.** What the change does, what it breaks (API or schema compatibility, migrations that must run first) and what is out of scope. Link the issue or Notion ticket.
 - **Fixes a regression from.** The PR that introduced the bug (`#1234`). Find it with `git log` or `git blame` on the lines you fixed. Otherwise write "none".
-- **Evidence.** Paste the commands from section 1 that you ran and their real output, trimmed to the lines that matter (`0 issues.`, the `ok`/`FAIL` lines per package, the sqlc diff being empty). State which database variables were set. Don't write "tests pass".
-- **Not checked.** Everything from section 4 that applies, plus any check you skipped and why, such as "no Docker, so `make atlas-validate` left to CI". Write "nothing" only if that is true.
+- **Evidence.** How you know the change does what it says. CI's results already show on the PR, so don't paste output from section 1's checks.
+  - For a fix, name the test that fails on main and passes on this branch, and paste the result line from both runs. If no test can show it, say how you reproduced the bug and how you confirmed it's gone.
+  - For new behaviour, name the tests that pin it. For behaviour no test covers, paste a request against a local server and its real response, trimmed (a GraphQL query, a REST call, a Pub/Sub message handled by the subscriber).
+  - For a migration that carries data, say how you checked the rows survive, such as a local database with sample rows before and after.
+  - Don't write "tests pass" or "verified".
+- **Not checked.** Everything from section 4 that applies. Write "nothing" only if that is true.
 - **Sensitive areas.** Tick every box that applies: DB migrations, auth/RBAC, GCP gateways, secrets.
 - **Review focus.** Where a reviewer should look hardest, such as a migration that rewrites data or a permission check.
 
