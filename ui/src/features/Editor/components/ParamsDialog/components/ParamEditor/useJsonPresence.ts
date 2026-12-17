@@ -42,6 +42,14 @@ const presenceRules = (fieldFocusMap: Record<string, AwarenessUser[]>) => {
   return [...rules.values()].join("\n");
 };
 
+/** Who has which field, ignoring changes to anything else about the users. */
+const focusKey = (fieldFocusMap: Record<string, AwarenessUser[]> | undefined) =>
+  JSON.stringify(
+    Object.entries(fieldFocusMap ?? {})
+      .map(([key, users]) => [key, users.map((user) => user.clientId).sort()])
+      .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  );
+
 /**
  * Field presence for the JSON editor, in the same keys the form uses: the
  * field under the cursor is broadcast as focused, and every field another
@@ -121,6 +129,9 @@ export const useJsonPresence = ({
     };
   }, [editor]);
 
+  // The focus map the current highlights were placed from.
+  const placedFocusRef = useRef<string | undefined>(undefined);
+
   // Re-placed on every text change, so a highlight follows its field as lines
   // move. Fields are matched by path, which keeps them right across edits.
   useEffect(() => {
@@ -129,7 +140,16 @@ export const useJsonPresence = ({
     if (!model || !collection) return;
 
     const locations = scanJsonLocations(text);
-    if (!locations) return;
+    if (!locations) {
+      // Monaco keeps existing highlights on their text while it is mid-edit,
+      // but a focus that moved meanwhile cannot be placed, so drop them all.
+      if (placedFocusRef.current !== focusKey(fieldFocusMap)) {
+        collection.clear();
+        placedFocusRef.current = undefined;
+      }
+      return;
+    }
+    placedFocusRef.current = focusKey(fieldFocusMap);
 
     const decorations = Object.entries(fieldFocusMap ?? {}).flatMap(
       ([key, users]) => {

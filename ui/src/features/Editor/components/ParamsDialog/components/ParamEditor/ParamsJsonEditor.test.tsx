@@ -1,30 +1,126 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { JSONSchema7 } from "json-schema";
 import { createRef } from "react";
+import type * as ReactModule from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ParamsJsonEditor from "./ParamsJsonEditor";
-import type { ParamsJsonEditorHandle } from "./ParamsJsonEditor";
+import type { JsonBuffer, ParamsJsonEditorHandle } from "./ParamsJsonEditor";
 
-// Stands in for Monaco without a model, so changes from elsewhere reach the
-// text through `defaultValue`.
-vi.mock("@monaco-editor/react", () => ({
-  useMonaco: () => null,
-  Editor: ({
+// Stands in for Monaco with a model, so changes from elsewhere go through
+// `pushEditOperations` and come back as change events, as they do in Monaco.
+vi.mock("@monaco-editor/react", async () => {
+  const { useEffect, useMemo, useRef, useState } =
+    await vi.importActual<typeof ReactModule>("react");
+
+  type Position = { lineNumber: number; column: number };
+  type Range = {
+    startLineNumber: number;
+    startColumn: number;
+    endLineNumber: number;
+    endColumn: number;
+  };
+
+  const offsetAt = (text: string, { lineNumber, column }: Position) =>
+    text
+      .split("\n")
+      .slice(0, lineNumber - 1)
+      .reduce((sum, line) => sum + line.length + 1, 0) +
+    column -
+    1;
+
+  const Editor = ({
     defaultValue,
     onChange,
+    onMount,
   }: {
     defaultValue: string;
     onChange: (next: string) => void;
-  }) => (
-    <textarea
-      aria-label="editor"
-      value={defaultValue}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={() => undefined}
-    />
-  ),
-}));
+    onMount?: (editor: unknown, monaco: unknown) => void;
+  }) => {
+    const [text, setText] = useState(defaultValue);
+    const textRef = useRef(defaultValue);
+    const onChangeRef = useRef(onChange);
+    useEffect(() => {
+      onChangeRef.current = onChange;
+    }, [onChange]);
+
+    const editor = useMemo(() => {
+      const write = (next: string) => {
+        textRef.current = next;
+        setText(next);
+        onChangeRef.current(next);
+      };
+      const model = {
+        getValue: () => textRef.current,
+        getPositionAt: (offset: number): Position => {
+          const lines = textRef.current.slice(0, offset).split("\n");
+          return {
+            lineNumber: lines.length,
+            column: (lines.at(-1)?.length ?? 0) + 1,
+          };
+        },
+        getOffsetAt: (position: Position) =>
+          offsetAt(textRef.current, position),
+        getLineMaxColumn: (line: number) =>
+          (textRef.current.split("\n")[line - 1]?.length ?? 0) + 1,
+        pushEditOperations: (
+          _selections: unknown,
+          edits: { range: Range; text: string }[],
+        ) => {
+          let next = textRef.current;
+          for (const { range, text: inserted } of edits) {
+            const start = offsetAt(next, {
+              lineNumber: range.startLineNumber,
+              column: range.startColumn,
+            });
+            const end = offsetAt(next, {
+              lineNumber: range.endLineNumber,
+              column: range.endColumn,
+            });
+            next = next.slice(0, start) + inserted + next.slice(end);
+          }
+          model.edits += 1;
+          write(next);
+          return null;
+        },
+        edits: 0,
+      };
+      const subscription = () => ({ dispose: () => undefined });
+      return {
+        model,
+        write,
+        getModel: () => model,
+        getPosition: () => null,
+        hasTextFocus: () => false,
+        onDidChangeCursorPosition: subscription,
+        onDidFocusEditorText: subscription,
+        onDidBlurEditorText: subscription,
+        createDecorationsCollection: () => ({
+          set: () => undefined,
+          clear: () => undefined,
+        }),
+      };
+    }, []);
+
+    useEffect(() => {
+      onMount?.(editor, {});
+      // Monaco calls onMount once, when the editor is created.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    return (
+      <textarea
+        aria-label="editor"
+        data-edits={editor.model.edits}
+        value={text}
+        onChange={(event) => editor.write(event.target.value)}
+      />
+    );
+  };
+
+  return { useMonaco: () => null, Editor };
+});
 
 const schema: JSONSchema7 = {
   type: "object",
@@ -34,10 +130,10 @@ const schema: JSONSchema7 = {
   },
 };
 
-const setup = (value: unknown = {}) => {
+const setup = (value: unknown = {}, restore?: JsonBuffer) => {
   const onPatch = vi.fn();
   const ref = createRef<ParamsJsonEditorHandle>();
-  const props = { nodeId: "n1", schema, value, onPatch, ref };
+  const props = { nodeId: "n1", schema, value, onPatch, ref, restore };
   const view = render(<ParamsJsonEditor {...props} />);
   const editor = screen.getByLabelText<HTMLTextAreaElement>("editor");
   const type = (next: unknown) =>
@@ -104,6 +200,75 @@ describe("ParamsJsonEditor", () => {
     // The store echoes the deletion; the editor fills defaults only on open.
     rerender({ count: 1 });
     expect(read(editor)).toEqual({ count: 1 });
+  });
+
+  it("shows a field deleted elsewhere as deleted, even one with a default", () => {
+    const { editor, rerender } = setup({ name: "custom", count: 1 });
+    rerender({ count: 1 });
+    expect(read(editor)).toEqual({ count: 1 });
+  });
+
+  it("applies a collaborator's change as an edit to the model", () => {
+    const { editor, rerender } = setup({ count: 1 });
+    rerender({ count: 2 });
+    expect(read(editor)).toEqual({ name: "untitled", count: 2 });
+    expect(editor.dataset.edits).toBe("1");
+  });
+
+  it("lists a required field left out, which has no message of its own", () => {
+    render(
+      <ParamsJsonEditor
+        nodeId="n2"
+        schema={{ ...schema, required: ["count"] }}
+        value={{}}
+        onPatch={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("count")).toBeInTheDocument();
+    expect(screen.getByText(/Required/)).toBeInTheDocument();
+  });
+
+  it("reopens unparsed text and hands it back while it still does not parse", () => {
+    const buffer = {
+      text: '{"count": ',
+      base: { count: 1 },
+      seen: { count: 1 },
+    };
+    const { editor, ref } = setup({ count: 1 }, buffer);
+    expect(editor.value).toBe(buffer.text);
+    expect(ref.current?.unparsedBuffer()).toEqual(buffer);
+  });
+
+  it("hands back unparsed text when it closes, and nothing once it parses", () => {
+    const onClose = vi.fn();
+    const props = {
+      nodeId: "n3",
+      schema,
+      value: {},
+      onPatch: vi.fn(),
+      onClose,
+    };
+    const first = render(<ParamsJsonEditor {...props} />);
+    fireEvent.change(screen.getByLabelText("editor"), {
+      target: { value: '{"count": ' },
+    });
+    first.unmount();
+    expect(onClose).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: '{"count": ' }),
+    );
+
+    const second = render(
+      <ParamsJsonEditor {...props} restore={onClose.mock.lastCall?.[0]} />,
+    );
+    fireEvent.change(screen.getByLabelText("editor"), {
+      target: { value: '{"count": 3}' },
+    });
+    second.unmount();
+    expect(onClose).toHaveBeenLastCalledWith(undefined);
+    expect(props.onPatch).toHaveBeenCalledWith([
+      { path: "name", value: undefined },
+      { path: "count", value: 3 },
+    ]);
   });
 
   it("takes in a collaborator's change without losing an unsent edit", () => {

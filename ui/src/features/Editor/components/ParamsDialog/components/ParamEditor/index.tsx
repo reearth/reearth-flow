@@ -5,7 +5,7 @@ import {
   PuzzlePieceIcon,
   QuestionIcon,
 } from "@phosphor-icons/react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   SchemaForm,
@@ -27,6 +27,12 @@ import { useNodeSchemaGenerate } from "@flow/hooks";
 import { useAction } from "@flow/lib/fetch";
 import { useT } from "@flow/lib/i18n";
 import i18n from "@flow/lib/i18n/i18n";
+import {
+  applyDefaults,
+  compile,
+  isValid,
+  validate,
+} from "@flow/lib/schemaForm";
 import type { FlowSchema } from "@flow/lib/schemaForm";
 import type { AwarenessUser, NodeData, NodeParams } from "@flow/types";
 
@@ -35,8 +41,19 @@ import type { JsonEditPatch } from "../../utils/paramsJsonPatch";
 import { schemasMatch } from "../../utils/schemaFingerprint";
 
 import ParamsJsonEditor from "./ParamsJsonEditor";
-import type { ParamsJsonEditorHandle } from "./ParamsJsonEditor";
+import type { JsonBuffer, ParamsJsonEditorHandle } from "./ParamsJsonEditor";
 import SchemaMigrationView from "./SchemaMigrationView";
+
+/** Valid as the form would judge it: with the schema's defaults filled in. */
+const isDataValid = (
+  schema: FlowSchema | undefined,
+  data: unknown,
+  actionName?: string,
+) => {
+  if (!schema) return true;
+  const seeded = applyDefaults(compile(schema, { actionName }), data);
+  return isValid(validate(schema, seeded === undefined ? {} : seeded));
+};
 
 type Props = {
   readonly?: boolean;
@@ -106,11 +123,26 @@ const ParamEditor: React.FC<Props> = ({
 
   const [paramsView, setParamsView] = useState<"form" | "json">("form");
   const jsonEditorRef = useRef<ParamsJsonEditorHandle>(null);
+  // JSON that did not parse when the editor last closed, for the node it came
+  // from. Fixing the text and closing again replaces it with nothing.
+  const [jsonBuffer, setJsonBuffer] = useState<{
+    nodeId: string;
+    buffer: JsonBuffer;
+  }>();
+  const handleJsonEditorClose = useCallback(
+    (buffer: JsonBuffer | undefined) =>
+      setJsonBuffer(buffer ? { nodeId, buffer } : undefined),
+    [nodeId],
+  );
 
   useEffect(() => {
     setMigrationComplete(false);
     setParamsView("form");
+    setJsonBuffer(undefined);
   }, [nodeId]);
+
+  const handleParamsViewToggle = () =>
+    setParamsView((view) => (view === "form" ? "json" : "form"));
 
   const [isParamsValid, setIsParamsValid] = useState(true);
   const [isCustomizationsValid, setIsCustomizationsValid] = useState(true);
@@ -133,11 +165,33 @@ const ParamEditor: React.FC<Props> = ({
     }
   }, [activeTab, createdAction]);
 
-  const isCurrentTabValid =
-    activeTab === "params" ? isParamsValid : isCustomizationsValid;
+  // Update saves params and customizations together, so both must be valid.
+  // The tab on screen reports its own; the others are checked from the data.
+  const paramsDataValid = useMemo(
+    () =>
+      // Params awaiting migration are judged by the migration view, not here.
+      (needsMigration && !migrationComplete) ||
+      isDataValid(originalSchema, nodeParams, nodeMeta.officialName),
+    [
+      needsMigration,
+      migrationComplete,
+      originalSchema,
+      nodeParams,
+      nodeMeta.officialName,
+    ],
+  );
+  const customizationsDataValid = useMemo(
+    () => isDataValid(createdAction?.customizations, nodeCustomizations),
+    [createdAction?.customizations, nodeCustomizations],
+  );
+  const canUpdate =
+    (activeTab === "params" ? isParamsValid : paramsDataValid) &&
+    (activeTab === "customizations"
+      ? isCustomizationsValid
+      : customizationsDataValid);
 
   const handleUpdate = () => {
-    if (!isCurrentTabValid) return;
+    if (!canUpdate) return;
     // The update reads drafts from the document, so an edit still waiting for
     // the typing pause must be written first.
     jsonEditorRef.current?.flush();
@@ -220,6 +274,12 @@ const ParamEditor: React.FC<Props> = ({
               schema={originalSchema}
               actionName={nodeMeta.officialName}
               value={nodeParams}
+              // A field edited both in the form and in restored JSON keeps the
+              // JSON value once it parses: the later edit wins, as everywhere.
+              restore={
+                jsonBuffer?.nodeId === nodeId ? jsonBuffer.buffer : undefined
+              }
+              onClose={handleJsonEditorClose}
               onPatch={onParamsJsonPatch}
               onValidationChange={handleParamsValidationChange}
               fieldFocusMap={fieldFocusMap}
@@ -258,9 +318,7 @@ const ParamEditor: React.FC<Props> = ({
                 tooltipText={
                   paramsView === "form" ? t("Edit as JSON") : t("Edit as form")
                 }
-                onClick={() =>
-                  setParamsView((view) => (view === "form" ? "json" : "form"))
-                }
+                onClick={handleParamsViewToggle}
               />
             ) : (
               <span />
@@ -268,7 +326,7 @@ const ParamEditor: React.FC<Props> = ({
             <Button
               size="lg"
               onClick={handleUpdate}
-              disabled={readonly || !isCurrentTabValid}>
+              disabled={readonly || !canUpdate}>
               {t("Update")}
             </Button>
           </div>
@@ -338,7 +396,7 @@ const ParamEditor: React.FC<Props> = ({
             className="shrink-0 self-end"
             size="lg"
             onClick={handleUpdate}
-            disabled={readonly || !isCurrentTabValid}>
+            disabled={readonly || !canUpdate}>
             {t("Update")}
           </Button>
         </TabsContent>

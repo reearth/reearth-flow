@@ -81,6 +81,24 @@ describe("diffParams", () => {
   });
 });
 
+describe("diffParams on empty objects", () => {
+  it("adds a key to an empty object as its own patch", () => {
+    expect(diffParams({}, { a: 1 })).toEqual([{ path: "a", value: 1 }]);
+    expect(diffParams({ o: { x: 1 } }, { o: {} })).toEqual([
+      { path: "o.x", value: undefined },
+    ]);
+  });
+
+  it("merges two clients' additions to the same empty object", () => {
+    const base = { opts: {} };
+    const theirs = asDrafts(diffParams(base, { opts: { y: 2 } }), "them", 1);
+    const mine = asDrafts(diffParams(base, { opts: { x: 1 } }), "me", 2);
+    expect(
+      applyMergedPatch(base, { ...theirs, ...mine }, "paramsPatch"),
+    ).toEqual({ opts: { x: 1, y: 2 } });
+  });
+});
+
 describe("rebaseRemote", () => {
   it("applies a remote change where the text matches the store", () => {
     expect(
@@ -100,6 +118,23 @@ describe("rebaseRemote", () => {
         { path: "o", value: [] },
       ]),
     ).toEqual({ base: { o: [] }, local: { o: { x: 9 } } });
+  });
+
+  it("does not rebuild an object the user deleted locally", () => {
+    expect(
+      rebaseRemote({ o: { x: 1 }, a: 1 }, { a: 1 }, [
+        { path: "o.y", value: 2 },
+        { path: "a", value: 3 },
+      ]),
+    ).toEqual({ base: { o: { x: 1, y: 2 }, a: 3 }, local: { a: 3 } });
+  });
+
+  it("still merges into an object both sides kept", () => {
+    expect(
+      rebaseRemote({ o: { x: 1 } }, { o: { x: 5 } }, [
+        { path: "o.y", value: 2 },
+      ]),
+    ).toEqual({ base: { o: { x: 1, y: 2 } }, local: { o: { x: 5, y: 2 } } });
   });
 
   it("deletes a key the remote deleted", () => {

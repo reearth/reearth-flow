@@ -16,6 +16,7 @@ import {
   applyDefaults,
   compile,
   isValid,
+  parsePathKey,
   validate,
 } from "@flow/lib/schemaForm";
 import { defineMonacoThemes, monacoThemeName, useTheme } from "@flow/lib/theme";
@@ -32,9 +33,14 @@ import { useJsonPresence } from "./useJsonPresence";
 
 type MonacoEditor = Parameters<OnMount>[0];
 
+/** Text that did not parse when the editor closed, with what it was edited against. */
+export type JsonBuffer = { text: string; base: unknown; seen: unknown };
+
 export type ParamsJsonEditorHandle = {
   /** Sends any edit still waiting for the typing pause. */
   flush: () => void;
+  /** The text and its sync state if it does not parse, to hand back via `restore`. */
+  unparsedBuffer: () => JsonBuffer | undefined;
 };
 
 type Props = {
@@ -46,6 +52,10 @@ type Props = {
   actionName?: string;
   /** The params with every client's drafts merged in. */
   value: unknown;
+  /** Reopens text that did not parse when the editor last closed. */
+  restore?: JsonBuffer;
+  /** Called on unmount with the text if it does not parse, else `undefined`. */
+  onClose?: (buffer: JsonBuffer | undefined) => void;
   onPatch: (patches: JsonEditPatch[]) => void;
   onValidationChange?: (isValid: boolean) => void;
   /** Who else has each field focused, keyed like the form's fields. */
@@ -118,6 +128,8 @@ const ParamsJsonEditor: React.FC<Props> = ({
   schema,
   actionName,
   value,
+  restore,
+  onClose,
   onPatch,
   onValidationChange,
   fieldFocusMap,
@@ -127,15 +139,27 @@ const ParamsJsonEditor: React.FC<Props> = ({
   const { resolvedTheme } = useTheme();
   const modelUri = `inmemory://flow-params/${nodeId}.json`;
 
-  const seeded = useMemo(
-    () =>
-      (schema
-        ? applyDefaults(compile(schema, { actionName }), value)
-        : value) ?? {},
-    [schema, actionName, value],
+  const node = useMemo(
+    () => (schema ? compile(schema, { actionName }) : undefined),
+    [schema, actionName],
+  );
+  const seed = useCallback(
+    (raw: unknown) => (node ? applyDefaults(node, raw) : raw) ?? {},
+    [node],
   );
 
-  const [text, setText] = useState(() => stringify(seeded));
+  // Defaults are filled in once, here; later store values are tracked raw, so
+  // a key deleted anywhere stays deleted in the text.
+  const [initial] = useState(() =>
+    restore
+      ? restore
+      : (() => {
+          const seeded = seed(value);
+          return { text: stringify(seeded), base: seeded, seen: value ?? {} };
+        })(),
+  );
+
+  const [text, setText] = useState(initial.text);
   const parsed = useMemo(() => parse(text), [text]);
 
   const textRef = useRef(text);
@@ -146,9 +170,9 @@ const ParamsJsonEditor: React.FC<Props> = ({
     onPatchRef.current = onPatch;
   }, [onPatch]);
   // What the store is believed to hold; sent edits are diffed against it.
-  const baseRef = useRef<unknown>(seeded);
-  // The last store value taken in, to diff the next one against.
-  const seenRef = useRef<unknown>(seeded);
+  const baseRef = useRef<unknown>(initial.base);
+  // The last raw store value taken in, to diff the next one against.
+  const seenRef = useRef<unknown>(initial.seen);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const flush = useCallback(() => {
@@ -161,8 +185,34 @@ const ParamsJsonEditor: React.FC<Props> = ({
     if (patches.length > 0) onPatchRef.current(patches);
   }, []);
 
-  useImperativeHandle(ref, () => ({ flush }), [flush]);
-  useEffect(() => flush, [flush]);
+  const unparsedBuffer = useCallback(
+    (): JsonBuffer | undefined =>
+      parse(textRef.current).ok
+        ? undefined
+        : {
+            text: textRef.current,
+            base: baseRef.current,
+            seen: seenRef.current,
+          },
+    [],
+  );
+
+  useImperativeHandle(ref, () => ({ flush, unparsedBuffer }), [
+    flush,
+    unparsedBuffer,
+  ]);
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(
+    () => () => {
+      flush();
+      onCloseRef.current?.(unparsedBuffer());
+    },
+    [flush, unparsedBuffer],
+  );
 
   const handleChange = useCallback(
     (nextText: string | undefined) => {
@@ -176,12 +226,32 @@ const ParamsJsonEditor: React.FC<Props> = ({
   );
 
   // Take in changes from collaborators, leaving the user's own edits in place.
-  // Defaults are seeded only when the editor opens, so a deleted key stays
-  // deleted. Text that does not parse is left alone until it does.
+  // A value that arrives is shown with its defaults; a deletion stays one.
+  // Text that does not parse is left alone until it does.
   useEffect(() => {
     if (!parsed.ok) return;
-    const remote = diffParams(seenRef.current, seeded);
-    seenRef.current = seeded;
+    const raw = value ?? {};
+    const previous = seenRef.current;
+    seenRef.current = raw;
+    if (isEqual(previous, raw)) return;
+
+    // Changes are read with defaults filled on both sides, so a value that
+    // arrives brings its defaults; raw deletions are then laid over them.
+    const deletions = diffParams(previous, raw).filter(
+      (patch) => patch.value === undefined,
+    );
+    const within = (outer: string, inner: string) => {
+      const a = parsePathKey(outer);
+      const b = parsePathKey(inner);
+      return a.length <= b.length && a.every((s, i) => s === b[i]);
+    };
+    const remote = [
+      ...diffParams(seed(previous), seed(raw)).filter(
+        (patch) =>
+          !deletions.some((deletion) => within(deletion.path, patch.path)),
+      ),
+      ...deletions,
+    ];
     if (remote.length === 0) return;
 
     const { base, local } = rebaseRemote(baseRef.current, parsed.value, remote);
@@ -219,7 +289,7 @@ const ParamsJsonEditor: React.FC<Props> = ({
       ],
       () => null,
     );
-  }, [seeded, parsed]);
+  }, [value, seed, parsed]);
 
   const handleMount = useCallback<OnMount>(
     (instance) => {
@@ -252,9 +322,16 @@ const ParamsJsonEditor: React.FC<Props> = ({
     return () => registerSchema(monaco, modelUri, undefined);
   }, [monaco, modelUri, schema]);
 
-  const errorEntries = Object.entries(errors).filter(
-    ([, messages]) => messages.length > 0,
-  );
+  // A key with no message is a field left unfilled; the form marks those with
+  // an asterisk, so here it gets a line unless a deeper key is listed under it.
+  const errorEntries = Object.entries(errors).flatMap(([path, messages]) => {
+    if (messages.length > 0) return [[path, messages.join(", ")] as const];
+    const prefix = path === "" ? "" : `${path}.`;
+    const explained = Object.keys(errors).some(
+      (other) => other !== path && other.startsWith(prefix),
+    );
+    return explained ? [] : [[path, t("Required")] as const];
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -287,10 +364,10 @@ const ParamsJsonEditor: React.FC<Props> = ({
               {t("Invalid JSON")}: {parsed.error}
             </p>
           ) : (
-            errorEntries.map(([path, messages]) => (
+            errorEntries.map(([path, message]) => (
               <p key={path}>
                 <span className="font-mono">{path || t("(root)")}</span>:{" "}
-                {messages.join(", ")}
+                {message}
               </p>
             ))
           )}

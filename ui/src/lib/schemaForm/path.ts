@@ -25,7 +25,7 @@
  *
  * The escapes follow JSON Pointer's convention: `~0` for a literal `~`, `~1`
  * for a literal `.`, plus `~2` prefixing a string that would otherwise read as
- * an index. Array indices stay bare digits, which is what keeps the existing
+ * an index or as the root. Array indices stay bare digits, which is what keeps the existing
  * wire format intact.
  */
 import type { FieldPath } from "./types";
@@ -38,7 +38,8 @@ const readsAsIndex = (segment: string): boolean => INDEX.test(segment);
 const escapeSegment = (segment: string): string => {
   // `~` first, so the markers introduced below are never re-escaped.
   const escaped = segment.replace(/~/g, "~0").replace(/\./g, "~1");
-  return readsAsIndex(escaped) ? `~2${escaped}` : escaped;
+  // An empty name takes the `~2` marker too, since a bare `""` is the root key.
+  return readsAsIndex(escaped) || escaped === "" ? `~2${escaped}` : escaped;
 };
 
 const unescapeSegment = (segment: string): string =>

@@ -22,8 +22,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 /**
  * The smallest set of draft patches that turns `base` into `next`.
  *
- * Objects are descended into; arrays, primitives, `null` and empty objects are
- * replaced whole. Patching per path keeps a JSON edit from overwriting fields a
+ * Objects, empty ones included, are descended into; arrays, primitives and
+ * `null` are replaced whole. Patching per path keeps a JSON edit from overwriting fields a
  * collaborator changed meanwhile.
  */
 export const diffParams = (base: unknown, next: unknown): JsonEditPatch[] => {
@@ -32,13 +32,7 @@ export const diffParams = (base: unknown, next: unknown): JsonEditPatch[] => {
   const walk = (a: unknown, b: unknown, path: FieldPath) => {
     if (isEqual(a, b)) return;
 
-    const descend =
-      isPlainObject(a) &&
-      isPlainObject(b) &&
-      Object.keys(a).length > 0 &&
-      Object.keys(b).length > 0;
-
-    if (!descend) {
+    if (!isPlainObject(a) || !isPlainObject(b)) {
       patches.push({ path: pathKey(path), value: b });
       return;
     }
@@ -74,10 +68,17 @@ export const rebaseRemote = (
   let nextLocal = local;
   for (const { path, value } of remote) {
     const segments = parsePathKey(path);
-    const untouched = isEqual(
-      getAtPath(nextLocal, segments),
-      getAtPath(nextBase, segments),
-    );
+    // An object the user removed or retyped locally is not rebuilt under them.
+    const ancestorKept = segments
+      .slice(0, -1)
+      .every(
+        (_, index) =>
+          !isPlainObject(getAtPath(nextBase, segments.slice(0, index + 1))) ||
+          isPlainObject(getAtPath(nextLocal, segments.slice(0, index + 1))),
+      );
+    const untouched =
+      ancestorKept &&
+      isEqual(getAtPath(nextLocal, segments), getAtPath(nextBase, segments));
     nextBase = apply(nextBase, segments, value);
     if (untouched) nextLocal = apply(nextLocal, segments, value);
   }
