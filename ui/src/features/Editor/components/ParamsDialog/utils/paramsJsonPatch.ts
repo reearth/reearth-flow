@@ -19,18 +19,46 @@ export type JsonEditPatch = {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+const sameShape = (base: unknown, local: unknown) =>
+  isPlainObject(base)
+    ? isPlainObject(local)
+    : Array.isArray(base)
+      ? Array.isArray(local) && local.length === base.length
+      : true;
+
 /**
  * The smallest set of draft patches that turns `base` into `next`.
  *
- * Objects, empty ones included, are descended into; arrays, primitives and
- * `null` are replaced whole. Patching per path keeps a JSON edit from overwriting fields a
+ * Objects, empty ones included, are descended into, and so are arrays that kept
+ * their length; anything else is replaced whole, since a resized array's indices
+ * shift. Patching per path keeps a JSON edit from overwriting what a
  * collaborator changed meanwhile.
  */
-export const diffParams = (base: unknown, next: unknown): JsonEditPatch[] => {
+export const diffParams = (
+  base: unknown,
+  next: unknown,
+  /** Whether an equal-length array at this path may be patched per element. */
+  canSplitArray: (path: FieldPath) => boolean = () => true,
+): JsonEditPatch[] => {
   const patches: JsonEditPatch[] = [];
 
   const walk = (a: unknown, b: unknown, path: FieldPath) => {
     if (isEqual(a, b)) return;
+
+    if (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      canSplitArray(path)
+    ) {
+      // An index loop, not `forEach`, so a hole in either array is compared too.
+      // Element paths match the form's; a concurrent resize elsewhere can still
+      // merge them into the wrong slot, as it can for the form.
+      for (let index = 0; index < a.length; index++) {
+        walk(a[index], b[index], [...path, index]);
+      }
+      return;
+    }
 
     if (!isPlainObject(a) || !isPlainObject(b)) {
       patches.push({ path: pathKey(path), value: b });
@@ -39,7 +67,7 @@ export const diffParams = (base: unknown, next: unknown): JsonEditPatch[] => {
 
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     for (const key of keys) {
-      walk(a[key], b[key], [...path, key]);
+      walk(getAtPath(a, [key]), getAtPath(b, [key]), [...path, key]);
     }
   };
 
@@ -68,14 +96,15 @@ export const rebaseRemote = (
   let nextLocal = local;
   for (const { path, value } of remote) {
     const segments = parsePathKey(path);
-    // An object the user removed or retyped locally is not rebuilt under them.
-    const ancestorKept = segments
-      .slice(0, -1)
-      .every(
-        (_, index) =>
-          !isPlainObject(getAtPath(nextBase, segments.slice(0, index + 1))) ||
-          isPlainObject(getAtPath(nextLocal, segments.slice(0, index + 1))),
+    // A container the user removed, retyped or resized locally is not patched
+    // under them: a resized array's indices no longer line up.
+    const ancestorKept = segments.every((_, index) => {
+      const prefix = segments.slice(0, index);
+      return sameShape(
+        getAtPath(nextBase, prefix),
+        getAtPath(nextLocal, prefix),
       );
+    });
     const untouched =
       ancestorKept &&
       isEqual(getAtPath(nextLocal, segments), getAtPath(nextBase, segments));

@@ -71,14 +71,28 @@ export const childPath = (
   segment: string | number,
 ): FieldPath => [...path, segment];
 
-export const getAtPath = (value: unknown, path: FieldPath): unknown =>
-  path.reduce<unknown>(
-    (current, segment) =>
-      current === null || current === undefined
-        ? undefined
-        : (current as Record<string | number, unknown>)[segment],
+/** An own property only, so a key named `__proto__` reads as data. */
+const ownValue = (target: unknown, segment: string | number): unknown =>
+  target !== null &&
+  typeof target === "object" &&
+  Object.prototype.hasOwnProperty.call(target, segment)
+    ? (target as Record<string | number, unknown>)[segment]
+    : undefined;
+
+/**
+ * Writes a data property, never through the `__proto__` setter. Yjs's decoder
+ * still assigns keys, so such a key does not survive a sync.
+ */
+const defineOwn = (target: object, segment: string | number, value: unknown) =>
+  Object.defineProperty(target, segment, {
     value,
-  );
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+export const getAtPath = (value: unknown, path: FieldPath): unknown =>
+  path.reduce<unknown>(ownValue, value);
 
 /**
  * Immutably set `value` at `path`, creating containers as needed. A numeric
@@ -103,7 +117,11 @@ export const setAtPath = (
         ? []
         : {};
 
-  container[segment] = setAtPath(container[segment], rest, value);
+  defineOwn(
+    container,
+    segment,
+    setAtPath(ownValue(container, segment), rest, value),
+  );
   return container;
 };
 
@@ -137,6 +155,10 @@ export const deleteAtPath = (target: unknown, path: FieldPath): unknown => {
   const container: any = Array.isArray(target)
     ? [...target]
     : { ...(target as object) };
-  container[segment] = deleteAtPath(container[segment], rest);
+  defineOwn(
+    container,
+    segment,
+    deleteAtPath(ownValue(container, segment), rest),
+  );
   return container;
 };

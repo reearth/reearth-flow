@@ -181,3 +181,92 @@ describe("textReplacement", () => {
     }
   });
 });
+
+describe("arrays", () => {
+  it("patches an array that kept its length per element, and replaces a resized one", () => {
+    expect(diffParams({ list: ["a", "b"] }, { list: ["a", "B"] })).toEqual([
+      { path: "list.1", value: "B" },
+    ]);
+    expect(diffParams({ rules: [{ n: 1 }] }, { rules: [{ n: 2 }] })).toEqual([
+      { path: "rules.0.n", value: 2 },
+    ]);
+    expect(diffParams({ list: ["a"] }, { list: ["a", "b"] })).toEqual([
+      { path: "list", value: ["a", "b"] },
+    ]);
+  });
+
+  it("keeps a collaborator's edit to another element across an unsent local edit", () => {
+    const stored = { list: ["A", "B"] };
+    // The collaborator sets B2 through the form while this client has A2 unsent.
+    const theirs: NodeDrafts = {
+      them: {
+        paramsPatch: { "list.1": { value: "B2", updatedAt: 0, seq: 1 } },
+      },
+    };
+    const remote = diffParams(
+      stored,
+      applyMergedPatch(stored, theirs, "paramsPatch"),
+    );
+    const { base, local } = rebaseRemote(stored, { list: ["A2", "B"] }, remote);
+    expect(local).toEqual({ list: ["A2", "B2"] });
+
+    const mine = asDrafts(diffParams(base, local), "me", 2);
+    expect(
+      applyMergedPatch(stored, { ...theirs, ...mine }, "paramsPatch"),
+    ).toEqual({ list: ["A2", "B2"] });
+  });
+
+  it("replaces an array whole when told it may not be split", () => {
+    expect(
+      diffParams({ list: ["a", "b"] }, { list: ["a", "B"] }, () => false),
+    ).toEqual([{ path: "list", value: ["a", "B"] }]);
+  });
+
+  it("compares a hole in an array like any other element", () => {
+    // eslint-disable-next-line no-sparse-arrays
+    const sparse = [, "B"];
+    expect(diffParams({ list: sparse }, { list: ["A", "B"] })).toEqual([
+      { path: "list.0", value: "A" },
+    ]);
+  });
+
+  it("does not patch under a root the user changed to a non-object", () => {
+    expect(rebaseRemote({}, 5, [{ path: "x", value: 1 }])).toEqual({
+      base: { x: 1 },
+      local: 5,
+    });
+  });
+
+  it("does not patch into an array the user resized locally", () => {
+    expect(
+      rebaseRemote({ list: ["A", "B"] }, { list: ["A", "X", "B"] }, [
+        { path: "list.1", value: "B2" },
+      ]),
+    ).toEqual({
+      base: { list: ["A", "B2"] },
+      local: { list: ["A", "X", "B"] },
+    });
+  });
+});
+
+describe("__proto__ keys", () => {
+  it("round-trips an own __proto__ key as data, object or primitive", () => {
+    for (const json of ['{"__proto__": {"x": 1}}', '{"__proto__": 5}']) {
+      const next = JSON.parse(json);
+      const patches = diffParams({}, next);
+      expect(patches).toEqual([{ path: "__proto__", value: next.__proto__ }]);
+      const merged = roundTrip({}, next) as object;
+      expect(Object.prototype.hasOwnProperty.call(merged, "__proto__")).toBe(
+        true,
+      );
+      expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+      expect(merged).toEqual(next);
+    }
+  });
+
+  it("merges a leaf inside an own __proto__ object independently", () => {
+    const base = JSON.parse('{"__proto__": {"x": 1}, "a": 1}');
+    const next = JSON.parse('{"__proto__": {"x": 2}, "a": 1}');
+    expect(diffParams(base, next)).toEqual([{ path: "__proto__.x", value: 2 }]);
+  });
+});

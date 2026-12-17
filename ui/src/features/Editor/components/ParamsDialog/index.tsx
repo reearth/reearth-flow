@@ -208,7 +208,13 @@ const ParamsDialog: React.FC<Props> = ({
         const updatedAt = Date.now();
         const paramsPatch = { ...(existing.paramsPatch ?? {}) };
         for (const { path, value } of patches) {
-          paramsPatch[path] = { value, updatedAt, seq };
+          // Defined rather than assigned, so a `__proto__` path stays a key.
+          Object.defineProperty(paramsPatch, path, {
+            value: { value, updatedAt, seq },
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
         }
         return { ...existing, paramsPatch };
       });

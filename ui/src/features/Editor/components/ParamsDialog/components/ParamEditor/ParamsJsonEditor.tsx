@@ -15,6 +15,7 @@ import { useT } from "@flow/lib/i18n";
 import {
   applyDefaults,
   compile,
+  getAtPath,
   isValid,
   parsePathKey,
   validate,
@@ -180,7 +181,15 @@ const ParamsJsonEditor: React.FC<Props> = ({
     timerRef.current = undefined;
     const result = parse(textRef.current);
     if (!result.ok) return;
-    const patches = diffParams(baseRef.current, result.value);
+    // An array the store does not hold at this length is sent whole: patching
+    // one element of a default the store lacks would leave holes before it.
+    const patches = diffParams(baseRef.current, result.value, (path) => {
+      const stored = getAtPath(seenRef.current, path);
+      return (
+        Array.isArray(stored) &&
+        stored.length === (getAtPath(result.value, path) as unknown[]).length
+      );
+    });
     baseRef.current = result.value;
     if (patches.length > 0) onPatchRef.current(patches);
   }, []);
@@ -236,19 +245,37 @@ const ParamsJsonEditor: React.FC<Props> = ({
     if (isEqual(previous, raw)) return;
 
     // Changes are read with defaults filled on both sides, so a value that
-    // arrives brings its defaults; raw deletions are then laid over them.
-    const deletions = diffParams(previous, raw).filter(
-      (patch) => patch.value === undefined,
-    );
+    // arrives brings its defaults. Raw changes are laid over them, so a value
+    // set to its default still lands, and a deletion stays one.
+    const rawChanges = diffParams(previous, raw);
+    const deletions = rawChanges.filter((patch) => patch.value === undefined);
+    const seededRaw = seed(raw);
+    const arrivals = rawChanges
+      .filter((patch) => patch.value !== undefined)
+      .map(({ path }) => ({
+        path,
+        value: getAtPath(seededRaw, parsePathKey(path)),
+      }));
     const within = (outer: string, inner: string) => {
       const a = parsePathKey(outer);
       const b = parsePathKey(inner);
       return a.length <= b.length && a.every((s, i) => s === b[i]);
     };
+    const seededChanges = diffParams(seed(previous), seed(raw));
     const remote = [
-      ...diffParams(seed(previous), seed(raw)).filter(
+      ...seededChanges.filter(
         (patch) =>
           !deletions.some((deletion) => within(deletion.path, patch.path)),
+      ),
+      // Only where the seeded diff is silent, which is a value set to its
+      // default; elsewhere it already says it at a finer path.
+      ...arrivals.filter(
+        (arrival) =>
+          !seededChanges.some(
+            (patch) =>
+              within(patch.path, arrival.path) ||
+              within(arrival.path, patch.path),
+          ),
       ),
       ...deletions,
     ];

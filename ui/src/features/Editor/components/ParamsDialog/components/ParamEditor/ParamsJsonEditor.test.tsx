@@ -133,7 +133,14 @@ const schema: JSONSchema7 = {
 const setup = (value: unknown = {}, restore?: JsonBuffer) => {
   const onPatch = vi.fn();
   const ref = createRef<ParamsJsonEditorHandle>();
-  const props = { nodeId: "n1", schema, value, onPatch, ref, restore };
+  const props = {
+    nodeId: "6f1c2a4e-3b7d-4e9a-8c21-5d0f9b3e7a11",
+    schema,
+    value,
+    onPatch,
+    ref,
+    restore,
+  };
   const view = render(<ParamsJsonEditor {...props} />);
   const editor = screen.getByLabelText<HTMLTextAreaElement>("editor");
   const type = (next: unknown) =>
@@ -208,6 +215,58 @@ describe("ParamsJsonEditor", () => {
     expect(read(editor)).toEqual({ count: 1 });
   });
 
+  it("shows a collaborator setting a locally deleted key back to its default", () => {
+    const { editor, type, rerender } = setup({ count: 1 });
+    type({ count: 1 });
+    act(() => vi.advanceTimersByTime(400));
+    expect(read(editor)).toEqual({ count: 1 });
+
+    rerender({ count: 1, name: "untitled" });
+    expect(read(editor)).toEqual({ count: 1, name: "untitled" });
+  });
+
+  it("sends a default array the store lacks whole, not one element of it", () => {
+    const onPatch = vi.fn();
+    render(
+      <ParamsJsonEditor
+        nodeId="5a7d2c9e-4b1f-4e83-9c6a-0d8f2b7e1c55"
+        schema={{
+          type: "object",
+          properties: {
+            list: {
+              type: "array",
+              items: { type: "string" },
+              default: ["a", "b"],
+            },
+          },
+        }}
+        value={{}}
+        onPatch={onPatch}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("editor"), {
+      target: { value: JSON.stringify({ list: ["a", "B"] }) },
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(onPatch).toHaveBeenCalledWith([{ path: "list", value: ["a", "B"] }]);
+  });
+
+  it("sends one element of an array the store holds", () => {
+    const onPatch = vi.fn();
+    render(
+      <ParamsJsonEditor
+        nodeId="7e4b9a1c-2d6f-4c58-b3e0-9a1d5f8c2e66"
+        value={{ list: ["a", "b"] }}
+        onPatch={onPatch}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("editor"), {
+      target: { value: JSON.stringify({ list: ["a", "B"] }) },
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(onPatch).toHaveBeenCalledWith([{ path: "list.1", value: "B" }]);
+  });
+
   it("applies a collaborator's change as an edit to the model", () => {
     const { editor, rerender } = setup({ count: 1 });
     rerender({ count: 2 });
@@ -218,7 +277,7 @@ describe("ParamsJsonEditor", () => {
   it("lists a required field left out, which has no message of its own", () => {
     render(
       <ParamsJsonEditor
-        nodeId="n2"
+        nodeId="0b9e4d72-1c5a-4f38-9e6d-2a7c8f1b4d22"
         schema={{ ...schema, required: ["count"] }}
         value={{}}
         onPatch={vi.fn()}
@@ -232,7 +291,7 @@ describe("ParamsJsonEditor", () => {
     const onValidationChange = vi.fn();
     render(
       <ParamsJsonEditor
-        nodeId="n4"
+        nodeId="c2e8b1d4-7a9f-4365-b8d0-1f6a3e9c5b44"
         schema={{ ...schema, required: ["name"] }}
         value={{ count: 1 }}
         onPatch={vi.fn()}
@@ -260,7 +319,7 @@ describe("ParamsJsonEditor", () => {
   it("hands back unparsed text when it closes, and nothing once it parses", () => {
     const onClose = vi.fn();
     const props = {
-      nodeId: "n3",
+      nodeId: "9d3a7f15-6e2b-48c4-a1f9-7b5e0c2d8f33",
       schema,
       value: {},
       onPatch: vi.fn(),
