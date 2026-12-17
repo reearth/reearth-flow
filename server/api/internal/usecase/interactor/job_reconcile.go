@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
+	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/notification"
@@ -33,6 +35,61 @@ func (i *Job) ReconcileEvent(ctx context.Context, event *gateway.JobCompleteEven
 	defer lock.Unlock()
 
 	return i.reconcileLocked(ctx, jobID, event)
+}
+
+const (
+	// reconcileDueWindow is how far back ReconcileDue looks for jobs by start time.
+	reconcileDueWindow = 7 * 24 * time.Hour
+	// reconcileDueLimit caps the jobs one ReconcileDue call reconciles.
+	reconcileDueLimit = 200
+	// reconcileDueBudget is how long ReconcileDue keeps starting jobs; it stays under the scheduler's 3-minute attempt deadline.
+	reconcileDueBudget = 2 * time.Minute
+)
+
+// ReconcileDue reconciles the jobs nothing else may be watching, least recently swept first, until its budget runs out.
+func (i *Job) ReconcileDue(ctx context.Context) (interfaces.ReconcileDueResult, error) {
+	var res interfaces.ReconcileDueResult
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	start := i.clock()
+	ids, err := i.jobRepo.FindIDsToReconcile(ctx, start.Add(-reconcileDueWindow), start, reconcileDueLimit)
+	if err != nil {
+		return res, err
+	}
+	for n, jid := range ids {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		if i.clock().Sub(start) >= reconcileDueBudget {
+			res.Deferred = len(ids) - n
+			break
+		}
+		res.Checked++
+		j, err := i.reconcileRecovering(ctx, jid)
+		if markErr := i.jobRepo.MarkSwept(ctx, jid, i.clock()); markErr != nil {
+			log.Warnfc(ctx, "job: failed to record the sweep of job %s: %v", jid, markErr)
+		}
+		if err != nil {
+			res.Errors++
+			log.Errorfc(ctx, "job: failed to reconcile due job %s: %v", jid, err)
+			continue
+		}
+		if !j.Status().IsTerminal() {
+			res.Unfinished++
+		}
+	}
+	return res, ctx.Err()
+}
+
+// reconcileRecovering is Reconcile that turns a panic into an error, so one job cannot stop the sweep.
+func (i *Job) reconcileRecovering(ctx context.Context, jid id.JobID) (j *job.Job, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			j, err = nil, fmt.Errorf("panic: %v\n%s", r, debug.Stack())
+		}
+	}()
+	return i.Reconcile(ctx, jid)
 }
 
 // reconcileLocked is Reconcile for a caller that holds the job's lock; pushed stands in for a completion event the store lacks.
@@ -89,13 +146,23 @@ func (i *Job) reconcileLocked(ctx context.Context, jobID id.JobID, pushed *gatew
 		}
 		return got, err
 	}
-	// A queued Cloud Run job with no result yet runs from its first log, or fails if nothing dispatches it.
+	// A Cloud Run job with no result runs from its first log, and fails if nothing dispatches it or no result can still arrive.
 	if event == nil && eventErr == nil && !changed && i.redis != nil {
-		logged, err := i.startRunningOnFirstLog(ctx, j)
+		moved, err := i.startRunningOnFirstLog(ctx, j)
 		if err != nil {
 			return nil, err
 		}
-		if logged || i.failAbandonedDispatch(ctx, j) {
+		if !moved {
+			if moved, err = i.failAbandonedDispatch(ctx, j); err != nil {
+				return nil, err
+			}
+		}
+		if !moved {
+			if moved, err = i.failOverdueCloudRun(ctx, j); err != nil {
+				return nil, err
+			}
+		}
+		if moved {
 			return i.jobRepo.FindByID(ctx, jobID)
 		}
 	}
@@ -217,6 +284,8 @@ const (
 	notificationPreflightTimeout = 20 * time.Second
 	// notificationClaimLease outlasts the preflight checks plus the notifier's own timeout.
 	notificationClaimLease = notificationPreflightTimeout + notification.SendTimeout + 10*time.Second
+	// notificationRetryMaxDelay caps how long a failed webhook waits before its next attempt.
+	notificationRetryMaxDelay = 12 * time.Hour
 )
 
 // deliverNotification sends an unsent webhook once outputs are listed; a claim keeps instances from sending it twice.
@@ -225,7 +294,7 @@ func (i *Job) deliverNotification(ctx context.Context, j *job.Job) {
 	if url == nil || j.NotifiedAt() != nil || j.ArtifactsPending() {
 		return
 	}
-	now := time.Now()
+	now := i.clock()
 	claimed, err := i.jobRepo.ClaimNotification(ctx, j.ID(), now, now.Add(notificationClaimLease))
 	if err != nil {
 		log.Errorfc(ctx, "job: failed to claim the completion webhook for job %s: %v", j.ID(), err)
@@ -237,8 +306,11 @@ func (i *Job) deliverNotification(ctx context.Context, j *job.Job) {
 	preflightCtx, cancel := context.WithTimeout(ctx, notificationPreflightTimeout)
 	defer cancel()
 	if err := i.sendCompletionNotification(preflightCtx, j, *url); err != nil {
-		// The claim lapses, so a later reconcile retries.
-		log.Errorfc(ctx, "job: failed to send the completion webhook for job %s: %v", j.ID(), err)
+		retryAt := now.Add(notificationRetryDelay(j, now))
+		log.Errorfc(ctx, "job: failed to send the completion webhook for job %s, retrying after %s: %v", j.ID(), retryAt.Format(time.RFC3339), err)
+		if err := i.jobRepo.DeferNotification(ctx, j.ID(), retryAt); err != nil {
+			log.Errorfc(ctx, "job: failed to hold the completion webhook of job %s for a retry: %v", j.ID(), err)
+		}
 		return
 	}
 	sentAt := time.Now()
@@ -246,6 +318,15 @@ func (i *Job) deliverNotification(ctx context.Context, j *job.Job) {
 	if err := i.jobRepo.MarkNotified(ctx, j.ID(), sentAt); err != nil {
 		log.Errorfc(ctx, "job: sent the completion webhook for job %s but could not record it: %v", j.ID(), err)
 	}
+}
+
+// notificationRetryDelay waits as long as the job has been finished, from one claim lease up to notificationRetryMaxDelay.
+func notificationRetryDelay(j *job.Job, now time.Time) time.Duration {
+	delay := notificationClaimLease
+	if c := j.CompletedAt(); c != nil {
+		delay = max(delay, now.Sub(*c))
+	}
+	return min(delay, notificationRetryMaxDelay)
 }
 
 // workerStatusOf is the status a completion event reports, or "" for none.

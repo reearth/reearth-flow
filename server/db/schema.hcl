@@ -567,6 +567,11 @@ table "jobs" {
       desc   = true
     }
   }
+  // Only the jobs the periodic sweep may pick, so it never scans the whole table.
+  index "jobs_reconcile_due_idx" {
+    columns = [column.started_at]
+    where   = "(status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')) OR artifacts_pending OR ((notification_url IS NOT NULL) AND (notified_at IS NULL))"
+  }
 }
 
 table "projects" {
@@ -1198,5 +1203,21 @@ table "view_render_claims" {
 
   primary_key {
     columns = [column.job_id, column.file_id, column.view_key]
+  }
+}
+
+// When the periodic sweep last reconciled each job; a job it never reconciled has no row.
+table "job_sweeps" {
+  schema = schema.public
+
+  column "job_id" {
+    type = text
+  }
+  column "swept_at" {
+    type = timestamptz
+  }
+
+  primary_key {
+    columns = [column.job_id]
   }
 }

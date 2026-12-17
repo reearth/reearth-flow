@@ -118,7 +118,8 @@ type actionsReader interface {
 
 var (
 	// actionsRepo, when set, is the bucket-backed schema source. nil → GitHub.
-	actionsRepo actionsReader
+	actionsRepo   actionsReader
+	actionsRepoMu sync.RWMutex
 	// actionsFallbackBaseURL is used when actionsRepo is unset or a read fails
 	// (local dev / cold bucket). Overridable in tests.
 	actionsFallbackBaseURL = "https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/"
@@ -168,14 +169,27 @@ func loadActionsData(lang string) (ActionsData, error) {
 	return newData, nil
 }
 
+// setActionsRepo sets the schema source; servers started in parallel may call it concurrently.
+func setActionsRepo(repo actionsReader) {
+	actionsRepoMu.Lock()
+	defer actionsRepoMu.Unlock()
+	actionsRepo = repo
+}
+
+func currentActionsRepo() actionsReader {
+	actionsRepoMu.RLock()
+	defer actionsRepoMu.RUnlock()
+	return actionsRepo
+}
+
 // fetchActionsFile returns the bytes of a schema file, preferring the bucket-backed
 // actionsRepo and falling back to GitHub (actionsFallbackBaseURL).
 func fetchActionsFile(filename string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if actionsRepo != nil {
-		rc, err := actionsRepo.ReadActions(ctx, filename)
+	if repo := currentActionsRepo(); repo != nil {
+		rc, err := repo.ReadActions(ctx, filename)
 		if err == nil {
 			defer func() {
 				if cerr := rc.Close(); cerr != nil {

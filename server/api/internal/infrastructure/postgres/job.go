@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -199,6 +200,26 @@ func (r *Job) FindRunningByWorkspace(ctx context.Context, ws accountsid.Workspac
 	return jobsFromRows(rows)
 }
 
+func (r *Job) FindIDsToReconcile(ctx context.Context, since, now time.Time, limit int) (id.JobIDList, error) {
+	rows, err := r.q(ctx).ListJobIDsToReconcile(ctx, gen.ListJobIDsToReconcileParams{
+		Since:   since,
+		Now:     now,
+		MaxJobs: int32(min(limit, math.MaxInt32)),
+	})
+	if err != nil {
+		return nil, rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	ids := make(id.JobIDList, 0, len(rows))
+	for _, row := range rows {
+		jid, err := id.JobIDFrom(row)
+		if err != nil {
+			return nil, rerror.ErrInternalByWithContext(ctx, err)
+		}
+		ids = append(ids, jid)
+	}
+	return ids, nil
+}
+
 // SaveIfRunningBelow serializes admission per workspace with a transaction
 // advisory lock: a concurrent call waits at the lock, and under READ COMMITTED
 // its count then sees the job this call committed. The lock is released when
@@ -342,6 +363,20 @@ func (r *Job) ClaimNotification(ctx context.Context, jid id.JobID, now, until ti
 
 func (r *Job) MarkNotified(ctx context.Context, jid id.JobID, at time.Time) error {
 	if err := r.q(ctx).MarkJobNotified(ctx, gen.MarkJobNotifiedParams{ID: jid.String(), NotifiedAt: &at}); err != nil {
+		return rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	return nil
+}
+
+func (r *Job) MarkSwept(ctx context.Context, jid id.JobID, at time.Time) error {
+	if err := r.q(ctx).MarkJobSwept(ctx, gen.MarkJobSweptParams{JobID: jid.String(), SweptAt: at}); err != nil {
+		return rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
+	}
+	return nil
+}
+
+func (r *Job) DeferNotification(ctx context.Context, jid id.JobID, until time.Time) error {
+	if err := r.q(ctx).DeferJobNotification(ctx, gen.DeferJobNotificationParams{ID: jid.String(), Until: until}); err != nil {
 		return rerror.ErrInternalByWithContext(ctx, pgxx.WrapError(err))
 	}
 	return nil

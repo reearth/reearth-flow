@@ -55,6 +55,22 @@ func (q *Queries) CountRunningJobsByWorkspace(ctx context.Context, arg CountRunn
 	return count, err
 }
 
+const deferJobNotification = `-- name: DeferJobNotification :exec
+UPDATE jobs SET notify_claimed_until = $1::timestamptz
+WHERE id = $2 AND notified_at IS NULL
+`
+
+type DeferJobNotificationParams struct {
+	Until time.Time
+	ID    string
+}
+
+// Holds an unsent webhook until the given time, so no instance retries it sooner.
+func (q *Queries) DeferJobNotification(ctx context.Context, arg DeferJobNotificationParams) error {
+	_, err := q.db.Exec(ctx, deferJobNotification, arg.Until, arg.ID)
+	return err
+}
+
 const deleteJob = `-- name: DeleteJob :exec
 DELETE FROM jobs WHERE id = $1
 `
@@ -157,6 +173,45 @@ func (q *Queries) GetJobByScheduledRun(ctx context.Context, arg GetJobBySchedule
 		&i.WorkflowUrl,
 	)
 	return i, err
+}
+
+const listJobIDsToReconcile = `-- name: ListJobIDsToReconcile :many
+SELECT j.id FROM jobs j
+LEFT JOIN job_sweeps s ON s.job_id = j.id
+WHERE j.started_at >= $1::timestamptz
+  AND (j.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+       OR j.artifacts_pending
+       OR (j.notification_url IS NOT NULL AND j.notified_at IS NULL
+           AND (j.notify_claimed_until IS NULL OR j.notify_claimed_until < $2::timestamptz)))
+ORDER BY s.swept_at NULLS FIRST, j.started_at
+LIMIT $3
+`
+
+type ListJobIDsToReconcileParams struct {
+	Since   time.Time
+	Now     time.Time
+	MaxJobs int32
+}
+
+// Jobs started at or after since that are unfinished, or finished owing outputs or a webhook not held for a retry; never swept first, then least recently swept.
+func (q *Queries) ListJobIDsToReconcile(ctx context.Context, arg ListJobIDsToReconcileParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listJobIDsToReconcile, arg.Since, arg.Now, arg.MaxJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listJobsByIDs = `-- name: ListJobsByIDs :many
@@ -289,6 +344,21 @@ type MarkJobNotifiedParams struct {
 // The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 func (q *Queries) MarkJobNotified(ctx context.Context, arg MarkJobNotifiedParams) error {
 	_, err := q.db.Exec(ctx, markJobNotified, arg.ID, arg.NotifiedAt)
+	return err
+}
+
+const markJobSwept = `-- name: MarkJobSwept :exec
+INSERT INTO job_sweeps (job_id, swept_at) VALUES ($1, $2)
+ON CONFLICT (job_id) DO UPDATE SET swept_at = EXCLUDED.swept_at
+`
+
+type MarkJobSweptParams struct {
+	JobID   string
+	SweptAt time.Time
+}
+
+func (q *Queries) MarkJobSwept(ctx context.Context, arg MarkJobSweptParams) error {
+	_, err := q.db.Exec(ctx, markJobSwept, arg.JobID, arg.SweptAt)
 	return err
 }
 
