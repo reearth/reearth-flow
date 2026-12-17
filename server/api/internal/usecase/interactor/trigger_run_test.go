@@ -21,7 +21,6 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearthx/appx"
-	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -249,11 +248,27 @@ func TestTrigger_ExecuteTimeDrivenTrigger_SavesJobBeforeSubmitting(t *testing.T)
 	assert.NotNil(t, trg.LastTriggered())
 }
 
+// countingJobs counts lookups of the job record.
+type countingJobs struct {
+	repo.Job
+	mu      sync.Mutex
+	lookups int
+}
+
+func (c *countingJobs) FindByID(ctx context.Context, jid id.JobID) (*job.Job, error) {
+	c.mu.Lock()
+	c.lookups++
+	c.mu.Unlock()
+	return c.Job.FindByID(ctx, jid)
+}
+
 func TestJob_MonitoringStopsWhenJobIsMissing(t *testing.T) {
 	t.Parallel()
 
-	repos := &repo.Container{Job: memory.NewJob()}
-	i := NewJob(repos, &gateway.Container{Batch: &runBatch{jobs: repos.Job}}, nil).(*Job)
+	jobs := &countingJobs{Job: memory.NewJob()}
+	repos := &repo.Container{Job: jobs}
+	i := NewJob(repos, &gateway.Container{Batch: &runBatch{jobs: jobs}}, nil).(*Job)
+	i.monitorInterval = 10 * time.Millisecond
 	j := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusPending).MustBuild()
 
 	done := make(chan struct{})
@@ -264,9 +279,10 @@ func TestJob_MonitoringStopsWhenJobIsMissing(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("monitoring kept running for a job that does not exist")
 	}
-	_, err := repos.Job.FindByID(context.Background(), j.ID())
-	assert.ErrorIs(t, err, rerror.ErrNotFound)
+	jobs.mu.Lock()
+	defer jobs.mu.Unlock()
+	assert.Equal(t, 1, jobs.lookups)
 }

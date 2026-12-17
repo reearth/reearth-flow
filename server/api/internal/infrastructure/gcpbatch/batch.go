@@ -313,6 +313,16 @@ func (b *BatchRepo) SubmitJob(
 
 	resp, err := b.client.CreateJob(ctx, req)
 	if err != nil {
+		// CreateJob can fail after Batch has created the job, so a job under this ID means the submission went through.
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if existing, getErr := b.client.GetJob(lookupCtx, &batchpb.GetJobRequest{Name: jobName}); getErr == nil && existing != nil {
+			log.Warnfc(ctx, "[Batch] CreateJob failed but job %s exists, treating it as submitted: %v", jobName, err)
+			if existing.Name != "" {
+				return existing.Name, nil
+			}
+			return jobName, nil
+		}
 		log.Debugfc(ctx, "[Batch] Error creating job: %v", err)
 		return "", fmt.Errorf("failed to create job: %v", err)
 	}

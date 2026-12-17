@@ -155,7 +155,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 	}
 
 	if trigger.EventSource() == "API_DRIVEN" {
-		if p.AuthenticationToken != *trigger.AuthToken() {
+		if token := trigger.AuthToken(); token == nil || p.AuthenticationToken != *token {
 			return nil, fmt.Errorf("invalid auth token")
 		}
 	}
@@ -272,48 +272,29 @@ func (i *Trigger) ExecuteTimeDrivenTrigger(ctx context.Context, p interfaces.Exe
 	return i.startTriggeredJob(ctx, trigger, deployment, j, finalVarMap, nil)
 }
 
-// startTriggeredJob saves the job before submitting it to Batch, outside any transaction, so a submitted job always keeps its record.
+// startTriggeredJob submits j for trigger t and records when t last ran.
 func (i *Trigger) startTriggeredJob(ctx context.Context, t *trigger.Trigger, d *deployment.Deployment, j *job.Job, vars map[string]variable.Variable, notificationURL *string) (*job.Job, error) {
 	metadataURL, err := i.file.UploadMetadata(ctx, j.ID().String(), []string{})
 	if err != nil {
 		return nil, err
 	}
 	j.SetMetadataURL(metadataURL.String())
-	if err := i.jobRepo.Save(ctx, j); err != nil {
-		return nil, err
-	}
 
 	var projectID id.ProjectID
 	if d.Project() != nil {
 		projectID = *d.Project()
 	}
 
-	gcpJobID, err := i.batch.SubmitJob(ctx, j.ID(), d.WorkflowURL(), j.MetadataURL(), variable.ToWorkerMap(vars), projectID, d.Workspace(), nil, nil)
-	if err != nil {
-		log.Errorfc(ctx, "[Trigger] Job submission failed for job %s: %v", j.ID(), err)
-		j.SetStatus(job.StatusFailed)
-		if err := i.jobRepo.Save(ctx, j); err != nil {
-			log.Errorfc(ctx, "[Trigger] Failed to mark job %s failed: %v", j.ID(), err)
-		}
+	if _, err := submitJob(ctx, i.jobRepo, i.job, j, notificationURL, func(ctx context.Context) (string, error) {
+		return i.batch.SubmitJob(ctx, j.ID(), d.WorkflowURL(), j.MetadataURL(), variable.ToWorkerMap(vars), projectID, d.Workspace(), nil, nil)
+	}); err != nil {
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
-	j.SetGCPJobID(gcpJobID)
-	if err := i.jobRepo.Save(ctx, j); err != nil {
-		log.Errorfc(ctx, "[Trigger] Failed to save job %s with GCP ID: %v", j.ID(), err)
-		return nil, err
-	}
-
 	// The job is already submitted and saved, so a failure here does not fail the run.
-	if err := i.triggerRepo.UpdateLastTriggered(ctx, t.ID(), time.Now()); err != nil {
+	if err := i.triggerRepo.UpdateLastTriggered(context.WithoutCancel(ctx), t.ID(), time.Now()); err != nil {
 		log.Errorfc(ctx, "[Trigger] Failed to update last triggered time for trigger %s: %v", t.ID(), err)
 	}
-
-	if err := i.job.StartMonitoring(ctx, j, notificationURL); err != nil {
-		log.Errorfc(ctx, "[Trigger] Failed to start monitoring for job %s: %v", j.ID(), err)
-		return nil, err
-	}
-
 	return j, nil
 }
 

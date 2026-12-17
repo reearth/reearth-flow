@@ -2,6 +2,7 @@ package gcpbatch
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	batch "cloud.google.com/go/batch/apiv1"
@@ -84,6 +85,40 @@ func TestBatchRepo_SubmitJob(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, expectedJobName, jobName)
+	mockClient.AssertExpectations(t)
+}
+
+func TestBatchRepo_SubmitJob_CreateErrorButJobExists(t *testing.T) {
+	ctx := context.Background()
+	mockClient := new(mockBatchClient)
+	batchRepo := &BatchRepo{client: mockClient, config: BatchConfig{ProjectID: "test-project", Region: "us-central1"}}
+
+	jobID := id.NewJobID()
+	expectedJobName := "projects/test-project/locations/us-central1/jobs/" + formatJobID(jobID.String())
+	mockClient.On("CreateJob", ctx, mock.AnythingOfType("*batchpb.CreateJobRequest")).Return((*batchpb.Job)(nil), errors.New("deadline exceeded"))
+	mockClient.On("GetJob", mock.Anything, &batchpb.GetJobRequest{Name: expectedJobName}).Return(&batchpb.Job{Name: expectedJobName}, nil)
+
+	jobName, err := batchRepo.SubmitJob(ctx, jobID, "gs://b/w.yaml", "gs://b/m.json", nil, id.NewProjectID(), accountsid.NewWorkspaceID(), nil, nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, expectedJobName, jobName)
+	mockClient.AssertExpectations(t)
+}
+
+func TestBatchRepo_SubmitJob_CreateErrorAndNoJob(t *testing.T) {
+	ctx := context.Background()
+	mockClient := new(mockBatchClient)
+	batchRepo := &BatchRepo{client: mockClient, config: BatchConfig{ProjectID: "test-project", Region: "us-central1"}}
+
+	jobID := id.NewJobID()
+	expectedJobName := "projects/test-project/locations/us-central1/jobs/" + formatJobID(jobID.String())
+	mockClient.On("CreateJob", ctx, mock.AnythingOfType("*batchpb.CreateJobRequest")).Return((*batchpb.Job)(nil), errors.New("permission denied"))
+	mockClient.On("GetJob", mock.Anything, &batchpb.GetJobRequest{Name: expectedJobName}).Return((*batchpb.Job)(nil), errors.New("rpc error: code = NotFound"))
+
+	jobName, err := batchRepo.SubmitJob(ctx, jobID, "gs://b/w.yaml", "gs://b/m.json", nil, id.NewProjectID(), accountsid.NewWorkspaceID(), nil, nil)
+
+	assert.Error(t, err)
+	assert.Empty(t, jobName)
 	mockClient.AssertExpectations(t)
 }
 

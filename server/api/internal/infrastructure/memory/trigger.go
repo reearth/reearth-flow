@@ -175,7 +175,10 @@ func (r *Trigger) UpdateLastTriggered(ctx context.Context, id id.TriggerID, at t
 	defer r.lock.Unlock()
 
 	if t, ok := r.data[id]; ok && r.f.CanWrite(t.Workspace()) {
-		t.SetLastTriggered(at)
+		// Callers may hold t from FindByID, so a copy is updated and stored instead.
+		updated := *t
+		updated.SetLastTriggered(at)
+		r.data[id] = &updated
 	}
 	return nil
 }
