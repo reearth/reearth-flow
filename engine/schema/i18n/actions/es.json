@@ -4471,6 +4471,16 @@
             "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`."
           }
         },
+        "Require": {
+          "all": {
+            "title": "All",
+            "description": "Every key; one violation for each key not met, at the first node whose value gives it."
+          },
+          "any": {
+            "title": "Any",
+            "description": "At least one key; one violation for each context element that meets none."
+          }
+        },
         "RuleParam": {
           "allowedChildren": {
             "title": "Allowed Children",
@@ -4569,6 +4579,36 @@
               "via": {
                 "title": "Indirect Referrers",
                 "description": "Paths that reference a context element through an intermediate element."
+              }
+            }
+          },
+          "requiredChildren": {
+            "title": "Required Children",
+            "description": "Requires each context element to have the child elements that the keys taken from its values call for. The key of a value is the first group that `pattern` captures from it. A context element is not checked when it has no key, or when it has a key that `children` does not list.",
+            "properties": {
+              "children": {
+                "title": "Children",
+                "description": "For each key, prefixed names of the child elements it calls for, such as `core:lod1Solid`; any one of them meets the key."
+              },
+              "context": {
+                "title": "Context",
+                "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element."
+              },
+              "id": {
+                "title": "Rule ID",
+                "description": "Identifier reported with each violation of the rule."
+              },
+              "pattern": {
+                "title": "Pattern",
+                "description": "Regular expression with a capture group, matched against each value without its leading and trailing whitespace. A value it does not match gives no key."
+              },
+              "require": {
+                "title": "Require",
+                "description": "Whether one key or every key of a context element must be met."
+              },
+              "values": {
+                "title": "Values",
+                "description": "XPath selecting, from each context element, the nodes whose values give the keys."
               }
             }
           }
