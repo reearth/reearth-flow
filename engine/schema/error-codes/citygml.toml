@@ -184,8 +184,8 @@ help = "The CityGML 3 Writer is a preview that does not write point clouds or te
 code = "citygml.v2_content_in_v3"
 category = "schema"
 default_disposition = "warn_drop"
-message = "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content"
-help = "Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer. Check nested property values and the class recorded in `__citygml_feature_type` too, which count even when `attributeKeys.featureType` names another class."
+message = "left an object out of a CityGML 3.0 document because the CityGML 2 Reader produced it"
+help = "Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer. A workflow that has already reshaped the features into CityGML 3.0 must remove `__citygml_version` from them first."
 
 [[codes]]
 code = "citygml.invalid_output_path"

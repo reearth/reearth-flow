@@ -1,9 +1,14 @@
 use std::fs;
+use std::future::Future;
+use std::io::Write;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use bytes::Bytes;
+use futures::StreamExt;
+use futures::TryStreamExt;
 use object_store::ObjectMeta;
 use object_store::Result;
 use reearth_flow_common::uri::Protocol;
@@ -13,6 +18,48 @@ use tracing::debug;
 
 use crate::storage::Storage;
 use crate::storage::format_object_store_error;
+
+/// Runtime that drives the OpenDAL futures behind the `*_sync` methods.
+static SYNC_RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .thread_name("flow-storage-sync")
+        .enable_all()
+        .build()
+        .expect("failed to build the storage sync runtime")
+});
+
+/// Runs `fut` on [`SYNC_RUNTIME`] and blocks the calling thread until it completes.
+/// It waits on a channel instead of `block_on`, so it is safe to call from inside another Tokio runtime.
+fn run_sync<T, F>(fut: F) -> Result<T>
+where
+    F: Future<Output = Result<T>> + Send + 'static,
+    T: Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    SYNC_RUNTIME.spawn(async move {
+        let _ = tx.send(fut.await);
+    });
+    rx.recv().map_err(|_| object_store::Error::Generic {
+        store: "OpenDAL",
+        source: "storage task stopped before completing".into(),
+    })?
+}
+
+impl Storage {
+    /// Synchronous access is offered only for local backends (`file://` and `ram://`).
+    fn sync_operator(&self) -> Result<opendal::Operator> {
+        match self.base_uri.protocol() {
+            Protocol::File | Protocol::Ram => Ok(self.inner.clone()),
+            protocol => Err(object_store::Error::NotSupported {
+                source: format!(
+                    "synchronous storage access is not supported for {}",
+                    protocol.as_str_with_separator()
+                )
+                .into(),
+            }),
+        }
+    }
+}
 
 impl Storage {
     /// Direct sync write to the storage backend.
@@ -34,12 +81,14 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let _ = self
-            .inner
-            .blocking()
-            .write(p, bytes)
-            .map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.sync_operator()?;
+        let p = p.to_string();
+        run_sync(async move {
+            op.write(&p, bytes)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(())
+        })
     }
 
     pub fn create_dir_sync(&self, location: &Path) -> Result<()> {
@@ -53,10 +102,12 @@ impl Storage {
         } else {
             p.to_string()
         };
-        self.inner
-            .blocking()
-            .create_dir(p.as_str())
-            .map_err(|err| format_object_store_error(err, p.as_str()))
+        let op = self.sync_operator()?;
+        run_sync(async move {
+            op.create_dir(&p)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))
+        })
     }
 
     pub fn append_sync(&self, location: &Path, bytes: Bytes) -> Result<()> {
@@ -65,17 +116,22 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let mut w = self
-            .inner
-            .blocking()
-            .writer_with(p)
-            .append(true)
-            .call()
-            .map_err(|err| format_object_store_error(err, p))?;
-        w.write(bytes)
-            .map_err(|err| format_object_store_error(err, p))?;
-        w.close().map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.sync_operator()?;
+        let p = p.to_string();
+        run_sync(async move {
+            let mut w = op
+                .writer_with(&p)
+                .append(true)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            w.write(bytes)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            w.close()
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(())
+        })
     }
 
     pub fn get_sync(&self, location: &Path) -> Result<Bytes> {
@@ -143,12 +199,15 @@ impl Storage {
                         path: format!("{location:?}").into(),
                     },
                 })?;
-                let r = self
-                    .inner
-                    .blocking()
-                    .read(p)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                Ok(r.to_bytes())
+                let op = self.sync_operator()?;
+                let p = p.to_string();
+                run_sync(async move {
+                    let r = op
+                        .read(&p)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    Ok(r.to_bytes())
+                })
             }
         }
     }
@@ -171,15 +230,16 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let bs = self
-            .inner
-            .blocking()
-            .read_with(p)
-            .range(range.start as u64..range.end as u64)
-            .call()
-            .map_err(|err| format_object_store_error(err, p))?;
-
-        Ok(Bytes::from(bs.to_vec()))
+        let op = self.sync_operator()?;
+        let p = p.to_string();
+        run_sync(async move {
+            let bs = op
+                .read_with(&p)
+                .range(range.start as u64..range.end as u64)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))?;
+            Ok(bs.to_bytes())
+        })
     }
 
     pub fn head_sync(&self, location: &Path) -> Result<ObjectMeta> {
@@ -188,15 +248,20 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        let meta = self
-            .inner
-            .blocking()
-            .stat(p)
-            .map_err(|err| format_object_store_error(err, p))?;
+        let op = self.sync_operator()?;
+        let owned = p.to_string();
+        let meta = run_sync(async move {
+            op.stat(&owned)
+                .await
+                .map_err(|err| format_object_store_error(err, &owned))
+        })?;
 
         Ok(ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: meta
+                .last_modified()
+                .map(crate::storage::to_chrono)
+                .unwrap_or_default(),
             size: meta.content_length(),
             e_tag: None,
             version: None,
@@ -209,11 +274,13 @@ impl Storage {
                 path: format!("{location:?}").into(),
             },
         })?;
-        self.inner
-            .blocking()
-            .delete(p)
-            .map_err(|err| format_object_store_error(err, p))?;
-        Ok(())
+        let op = self.sync_operator()?;
+        let p = p.to_string();
+        run_sync(async move {
+            op.delete(&p)
+                .await
+                .map_err(|err| format_object_store_error(err, &p))
+        })
     }
 
     pub fn list_sync(&self, prefix: Option<&Path>, recursive: bool) -> Result<Vec<Uri>> {
@@ -230,21 +297,27 @@ impl Storage {
                     path: format!("{prefix:?}").into(),
                 },
             })?;
-        let ds = self
-            .inner
-            .blocking()
-            .lister_with(&path)
-            .recursive(recursive)
-            .call()
-            .map_err(|err| format_object_store_error(err, ""))?;
-        let result = ds
-            .filter_map(|entry| match entry {
-                Ok(v) => Some(Uri::for_test(&format!(
+        let op = self.sync_operator()?;
+        let entries = run_sync(async move {
+            let ds = op
+                .lister_with(&path)
+                .recursive(recursive)
+                .await
+                .map_err(|err| format_object_store_error(err, ""))?;
+            // Entries that fail to list are skipped.
+            Ok(ds
+                .filter_map(|entry| async move { entry.ok() })
+                .collect::<Vec<_>>()
+                .await)
+        })?;
+        let result = entries
+            .iter()
+            .map(|v| {
+                Uri::for_test(&format!(
                     "{}/{}",
                     self.base_uri.protocol().as_str_with_separator(),
                     v.path()
-                ))),
-                Err(_) => None,
+                ))
             })
             .collect::<Vec<_>>();
         Ok(result)
@@ -323,19 +396,32 @@ impl Storage {
                 Ok(())
             }
             _ => {
-                let reader = self
-                    .inner
-                    .blocking()
-                    .reader(p)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                let mut std_reader = reader
-                    .into_std_read(..)
-                    .map_err(|err| format_object_store_error(err, p))?;
-                std::io::copy(&mut std_reader, dest).map_err(|e| object_store::Error::Generic {
-                    store: "IoError",
-                    source: Box::new(e),
-                })?;
-                Ok(())
+                let op = self.sync_operator()?;
+                let p = p.to_string();
+                // The clone shares `dest`'s file offset, so the caller sees the advanced position.
+                let mut dest_clone =
+                    dest.try_clone().map_err(|e| object_store::Error::Generic {
+                        store: "IoError",
+                        source: Box::new(e),
+                    })?;
+                run_sync(async move {
+                    let reader = op
+                        .reader(&p)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    let mut chunks = reader
+                        .into_bytes_stream(..)
+                        .await
+                        .map_err(|err| format_object_store_error(err, &p))?;
+                    let io_error = |e: std::io::Error| object_store::Error::Generic {
+                        store: "IoError",
+                        source: Box::new(e),
+                    };
+                    while let Some(chunk) = chunks.try_next().await.map_err(io_error)? {
+                        dest_clone.write_all(&chunk).map_err(io_error)?;
+                    }
+                    Ok(())
+                })
             }
         }
     }
@@ -351,10 +437,13 @@ impl Storage {
                 path: format!("{to:?}").into(),
             },
         })?;
-        self.inner
-            .blocking()
-            .copy(from.as_ref(), to.as_ref())
-            .map_err(|err| format_object_store_error(err, from))?;
-        Ok(())
+        let op = self.sync_operator()?;
+        let (from, to) = (from.to_string(), to.to_string());
+        run_sync(async move {
+            op.copy(&from, &to)
+                .await
+                .map(|_| ())
+                .map_err(|err| format_object_store_error(err, &from))
+        })
     }
 }

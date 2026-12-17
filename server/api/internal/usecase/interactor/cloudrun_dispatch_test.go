@@ -450,6 +450,10 @@ func TestJob_Reconcile_FailsAnAbandonedDispatch(t *testing.T) {
 
 	assert.Equal(t, job.StatusFailed, repo.status())
 	assert.Equal(t, []job.Status{job.StatusFailed}, repo.savedStatuses(), "failed by the first check only")
+	got, err := repo.FindByID(context.Background(), queued.ID())
+	require.NoError(t, err)
+	require.NotNil(t, got.FailureReason())
+	assert.Equal(t, failureReasonNotStarted, *got.FailureReason())
 }
 
 func TestJob_RunCloudRunWorker_StaysQueuedWhileItWaits(t *testing.T) {

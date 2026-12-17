@@ -1,7 +1,8 @@
 package app
 
-// baseActions is the curated set of actions exposed in the Re:Earth Flow SaaS UI palette.
-// All other actions in the schema are available for workflow execution but hidden from the UI.
+// baseActions is the curated set of actions the Re:Earth Flow SaaS UI can use: GET /actions/:id
+// serves them, and the palette lists them less paletteHidden. All other actions in the schema
+// are available for workflow execution but hidden from the UI.
 //
 // An action is listed here only if it BOTH runs in the shipped build (action-standard.md §7.1)
 // and has passed an engine-side review against that standard. Four reasons an action is absent,
@@ -153,4 +154,17 @@ var baseActions = map[string]bool{
 	"PLATEAU6.TransportationXlinkDetector":             true,
 	"PLATEAU6.UDXFolderExtractor":                      true,
 	"PLATEAU6.UnmatchedXlinkDetector":                  true,
+}
+
+// paletteHidden lists base actions the palette no longer offers, each superseded by another.
+// Their details are still served, so workflows that already use them keep loading and editing.
+var paletteHidden = map[string]bool{
+	// Superseded by JP Mesh Code Extractor.
+	"PLATEAU4.DestinationMeshCodeExtractor": true,
+	"PLATEAU6.DestinationMeshCodeExtractor": true,
+}
+
+// inPalette reports whether the palette lists the action named name.
+func inPalette(name string) bool {
+	return baseActions[name] && !paletteHidden[name]
 }

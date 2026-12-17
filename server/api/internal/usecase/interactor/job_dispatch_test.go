@@ -2,14 +2,18 @@ package interactor
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/job"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // retryingTransactor runs the callback twice, the way pgxx re-runs a closure
@@ -107,10 +111,34 @@ func TestFailJob_DetachesFromCancelledContext(t *testing.T) {
 	jobRepo := &ctxRecordingJobRepo{}
 	j := job.New().NewID().Status(job.StatusPending).MustBuild()
 
-	failJob(parentCtx, jobRepo, j)
+	failJob(parentCtx, jobRepo, j, gateway.ErrJobNotSubmitted)
 
 	assert.True(t, jobRepo.saveCalled)
 	assert.NoError(t, jobRepo.saveCtxErr)
 	assert.Equal(t, "trace-id", jobRepo.saveCtxVal)
 	assert.Equal(t, job.StatusFailed, jobRepo.saved.Status())
+}
+
+func TestFailJob_Reason(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Batch made no job", func(t *testing.T) {
+		t.Parallel()
+		j := job.New().NewID().Status(job.StatusPending).MustBuild()
+
+		failJob(context.Background(), memory.NewJob(), j, fmt.Errorf("%w: quota", gateway.ErrJobNotSubmitted))
+
+		require.NotNil(t, j.FailureReason())
+		assert.Equal(t, failureReasonNotStarted, *j.FailureReason())
+	})
+
+	t.Run("Batch's answer was lost", func(t *testing.T) {
+		t.Parallel()
+		j := job.New().NewID().Status(job.StatusPending).MustBuild()
+
+		failJob(context.Background(), memory.NewJob(), j, errors.New("deadline exceeded"))
+
+		require.NotNil(t, j.FailureReason())
+		assert.Equal(t, failureReasonSubmitUnknown, *j.FailureReason())
+	})
 }
