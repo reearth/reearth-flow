@@ -57,17 +57,11 @@ Put whatever applies under Not checked in the PR description.
 
 ## 5. Write the PR description
 
-Use the sections of `.github/pull_request_template.md`. The title follows conventional commits like recent PRs on main (`fix(ui): ...`); `pr.yml` fails a subject that starts with a capital letter.
+Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For UI changes, also:
 
-- **What this changes.** What the change does, what it breaks and what is out of scope. Link the issue or Notion ticket.
-- **Fixes a regression from.** The PR that introduced the bug (`#1234`). Find it with `git log` or `git blame` on the lines you fixed. Otherwise write "none".
-- **Evidence.** How you know the change does what it says. CI's results already show on the PR, so don't paste output from section 1's checks.
-  - For a fix, name the test that fails on main and passes on this branch, and paste the result line from both runs. If no test can show it, say how you reproduced the bug and how you confirmed it's gone.
-  - For new behaviour, name the tests that pin it.
-  - For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed.
-  - Don't write "tests pass" or "verified".
-- **Not checked.** Everything from section 4 that applies. Write "nothing" only if that is true.
-- **Sensitive areas.** Tick every box that applies. For the UI that usually means the Yjs document layer (`ui/src/lib/yjs/`).
-- **Review focus.** Where a reviewer should look hardest, such as a state change that affects collaboration or a component shared across features.
+- **Title.** Conventional commits like recent PRs on main (`fix(ui): ...`); `pr.yml` fails a subject that starts with a capital letter.
+- **Evidence.** For visible changes, the author attaches screenshots or a recording. An agent can't attach them, so list for the author what to capture: which screen, which state, light and dark theme if colours changed.
+- **Not checked.** Everything from section 4 that applies.
+- **Sensitive areas.** For the UI this is usually the Yjs document layer (`ui/src/lib/yjs/`).
 
-Describe the finished change only, not how it was developed. No AI attribution.
+No AI attribution in the title or description.
