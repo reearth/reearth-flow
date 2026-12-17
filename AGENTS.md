@@ -18,7 +18,7 @@ Re:Earth Flow is a monorepo containing a geospatial workflow platform with three
 - Do not include AI agent attribution in commit messages
 - `main` is the production branch; use feature branches for development
 - PR descriptions describe the finished change: what it does, what a reviewer should check, what breaks. Leave out how it was developed or discovered.
-- PR descriptions use the sections of `.github/pull_request_template.md`. Under Evidence, paste the commands you ran and their real output; under Not checked, list what you did not verify.
+- PR descriptions use the sections of `.github/pull_request_template.md`. Under Evidence, show how you know the change works: a test that fails on main and passes on the branch, or the relevant lines of real output copied as-is, not summarised. Don't repeat CI results. Under Not checked, list what you did not verify.
 
 ## Code Comments
 

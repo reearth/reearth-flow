@@ -8,7 +8,7 @@
 
 ## Evidence
 
-<!-- What you ran and what it showed: commands with their output, CI links, screenshots or recordings for UI changes. Paste the output, not a summary of it. -->
+<!-- How you know the change works. CI results already show on the PR, so don't repeat them. For a fix, name the test that fails on main and passes here. Otherwise give the commands you ran and the relevant lines of their output, copied as-is rather than retold, with anything long in a <details> block. Screenshots or recordings for UI changes. -->
 
 ## Not checked
 
