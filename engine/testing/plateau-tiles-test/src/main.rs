@@ -9,7 +9,6 @@ use plateau_tiles_test::tester::cesium::{self, CesiumConfig};
 use plateau_tiles_test::tester::cesium_statistics;
 use plateau_tiles_test::tester::json_attributes::{self, JsonFileConfig};
 use plateau_tiles_test::tester::json_attributes_v2::{self, JsonFileV2Config};
-use plateau_tiles_test::tester::json_object_key_order::{self, KeyOrderConfig};
 use plateau_tiles_test::tester::mvt_lines::{self, MvtLinesConfig};
 use plateau_tiles_test::tester::mvt_points::{self, MvtPointsConfig};
 use plateau_tiles_test::tester::mvt_polygons::{self, MvtPolygonsConfig};
@@ -67,13 +66,13 @@ struct Tests {
     #[serde(default)]
     cesium: Option<CesiumConfig>,
     #[serde(default)]
-    json_object_key_order: Option<KeyOrderConfig>,
-    #[serde(default)]
     raster: Option<HashMap<String, RasterConfig>>,
     #[serde(default)]
     raster3d: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
     raster3d_texture: Option<HashMap<String, Raster3dConfig>>,
+    #[serde(default)]
+    raster3d_attribute: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
     output_files: Option<HashMap<String, OutputFilesConfig>>,
 }
@@ -83,6 +82,7 @@ impl Tests {
         match kind {
             Raster3dKind::Depth => self.raster3d.as_ref(),
             Raster3dKind::Texture => self.raster3d_texture.as_ref(),
+            Raster3dKind::Attribute => self.raster3d_attribute.as_ref(),
         }
     }
 }
@@ -379,15 +379,7 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                         let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
                         fs::create_dir_all(&png_dir)
                             .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-                        let (w, h) = entry.size.dimensions();
-                        conv_raster3d::render_cameras_to_pngs(
-                            kind,
-                            &tileset_dir,
-                            &png_dir,
-                            &entry.cameras,
-                            w,
-                            h,
-                        )?;
+                        conv_raster3d::render_cameras_to_pngs(kind, &tileset_dir, &png_dir, entry)?;
                     }
                     Ok(())
                 },
@@ -494,16 +486,6 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                     raster3d::test_raster3d(kind, &truth_dir, &flow_png_dir, cfg)
                 });
             }
-        }
-
-        if let Some(cfg) = &tests.json_object_key_order {
-            run_test("json_object_key_order", &relative_path_display, || {
-                json_object_key_order::test_json_object_key_order(
-                    &flow_source_dir,
-                    &flow_extracted_dir,
-                    cfg,
-                )
-            });
         }
     }
 

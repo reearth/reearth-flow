@@ -82,6 +82,14 @@ pub struct ConvRaster3dEntry {
     #[serde(default = "default_raster3d_size")]
     pub size: RasterSize,
     pub cameras: HashMap<String, CameraConfig>,
+    /// `raster3d_attribute` only: the feature property each pixel is colored by, as a
+    /// path such as `feature_type` or `a.b[0].c`.
+    #[serde(default)]
+    pub value: Option<String>,
+    /// `raster3d_attribute` only: the values drawn, the `i`th in palette color `i`.
+    /// Features with any other value are left out, so they hide nothing behind them.
+    #[serde(default)]
+    pub colors: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -109,23 +117,28 @@ pub struct Convs {
     pub raster3d: HashMap<String, ConvRaster3dEntry>,
     #[serde(default)]
     pub raster3d_texture: HashMap<String, ConvRaster3dEntry>,
+    #[serde(default)]
+    pub raster3d_attribute: HashMap<String, ConvRaster3dEntry>,
 }
 
-/// What a 3D raster renders: depth, or unlit textured color.
+/// What a 3D raster renders: depth, unlit textured color, or one flat color per
+/// attribute value.
 #[derive(Debug, Clone, Copy)]
 pub enum Raster3dKind {
     Depth,
     Texture,
+    Attribute,
 }
 
 impl Raster3dKind {
-    pub const ALL: [Self; 2] = [Self::Depth, Self::Texture];
+    pub const ALL: [Self; 3] = [Self::Depth, Self::Texture, Self::Attribute];
 
     /// The profile section name, under both `convs` and `tests`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Depth => "raster3d",
             Self::Texture => "raster3d_texture",
+            Self::Attribute => "raster3d_attribute",
         }
     }
 
@@ -133,6 +146,7 @@ impl Raster3dKind {
         match self {
             Self::Depth => &convs.raster3d,
             Self::Texture => &convs.raster3d_texture,
+            Self::Attribute => &convs.raster3d_attribute,
         }
     }
 }
