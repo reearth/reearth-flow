@@ -11,14 +11,24 @@ export type UploadedAsset = { id: string; name: string; url: string };
 export class AssetsPage {
   readonly heading: Locator;
   readonly uploadButton: Locator;
+  readonly uploadDialog: Locator;
+  readonly uploadDialogSubmit: Locator;
   readonly fileInput: Locator;
   readonly searchInput: Locator;
   readonly assetCreatedToast: Locator;
 
   constructor(private page: Page) {
     this.heading = page.locator("p.text-lg", { hasText: "Workspace Assets" });
-    this.uploadButton = page.getByRole("button", { name: "Upload" });
-    this.fileInput = page.locator('input[type="file"]');
+    this.uploadButton = page.getByRole("button", {
+      name: "Upload",
+      exact: true,
+    });
+    this.uploadDialog = page.getByRole("dialog", { name: "Asset Uploader" });
+    this.uploadDialogSubmit = this.uploadDialog.getByRole("button", {
+      name: "Upload",
+      exact: true,
+    });
+    this.fileInput = this.uploadDialog.locator('input[type="file"]');
     this.searchInput = page.getByPlaceholder("Search...");
     this.assetCreatedToast = page.getByText("Asset Created", { exact: true });
   }
@@ -37,6 +47,15 @@ export class AssetsPage {
   }
 
   async upload(filePath: string): Promise<UploadedAsset> {
+    await this.uploadButton.click();
+    await this.uploadDialog.waitFor({ state: "visible", timeout: 30_000 });
+    await this.fileInput.setInputFiles({
+      name: `e2e-${Date.now()}-${Math.floor(Math.random() * 1000)}-${path.basename(filePath)}`,
+      mimeType: "application/octet-stream",
+      buffer: fs.readFileSync(filePath),
+    });
+
+    // Nothing is sent until the dialog's Upload button is pressed.
     const [response] = await Promise.all([
       this.page.waitForResponse(
         async (r) => {
@@ -50,14 +69,12 @@ export class AssetsPage {
         },
         { timeout: 180_000 },
       ),
-      this.fileInput.setInputFiles({
-        name: `e2e-${Date.now()}-${Math.floor(Math.random() * 1000)}-${path.basename(filePath)}`,
-        mimeType: "application/octet-stream",
-        buffer: fs.readFileSync(filePath),
-      }),
+      this.uploadDialogSubmit.click(),
     ]);
 
     const asset = (await response.json()).data.createAsset.asset;
+    // The dialog closes once every file is created; the next upload opens it anew.
+    await this.uploadDialog.waitFor({ state: "hidden", timeout: 30_000 });
     await expect(this.assetCreatedToast)
       .toBeVisible({ timeout: 30_000 })
       .catch(() => {});
