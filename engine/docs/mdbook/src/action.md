@@ -1059,7 +1059,7 @@ Classifies a numeric attribute by looking its value up in a table of ranges and 
 ### Type
 * processor
 ### Description
-Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a feature type attribute. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.
+Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a per-feature expression. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.
 ### Parameters
 ```json
 {
@@ -1068,7 +1068,7 @@ Copies values between nested map/list attribute paths, following a table of sour
   "description": "Configures the table of source/destination path pairs used to move nested attribute values. Supply the table either as a file, via Dataset URI, or directly, via Inline Table — one of the two is required.",
   "type": "object",
   "required": [
-    "typeAttribute"
+    "typeExpression"
   ],
   "properties": {
     "dataset": {
@@ -1098,7 +1098,7 @@ Copies values between nested map/list attribute paths, following a table of sour
     },
     "inline": {
       "title": "Inline Table",
-      "description": "Extraction table given directly, keyed by feature type. Each key is a feature type name as it appears in the type attribute, and its value is the list of rules applied to features of that type. Provide either this or Dataset URI.",
+      "description": "Extraction table given directly. Each key is a value the Type Expression returns, and its value is the list of rules applied to features with that key. Provide either this or Dataset URI.",
       "type": [
         "object",
         "null"
@@ -1110,10 +1110,26 @@ Copies values between nested map/list attribute paths, following a table of sour
         }
       }
     },
-    "typeAttribute": {
-      "title": "Feature Type Attribute",
-      "description": "Attribute whose value selects which rule set in the table applies to the feature. Features whose value matches no key in the table pass through unchanged.",
-      "type": "string"
+    "typeExpression": {
+      "title": "Type Expression",
+      "description": "Expression evaluated per feature whose string result selects the rule set in the table, e.g. `attributes[\"__citygml_feature_type\"]`. Features for which it returns null, fails, or returns a key not in the table pass through unchanged.",
+      "type": "object",
+      "format": "code",
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "flowExpr"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      }
     }
   },
   "definitions": {
