@@ -722,7 +722,7 @@ func (i *Project) Run(ctx context.Context, p interfaces.RunProjectParam) (_ *job
 		// unless the job is known not to exist.
 		admission.markSubmitted(err)
 		if err != nil {
-			failJob(ctx, i.jobRepo, j)
+			failJob(ctx, i.jobRepo, j, err)
 			return nil, fmt.Errorf("failed to submit job: %v", err)
 		}
 		j.SetGCPJobID(gcpJobID)
@@ -866,7 +866,7 @@ func (i *Project) PreviewSchema(ctx context.Context, p interfaces.PreviewSchemaP
 		// here leaves a job the user can see rather than an untracked probe job.
 		gcpJobID, err := i.batch.SubmitProbeJob(ctx, j.ID(), workflowURLStr, variables, sampleSize, reportURL, p.ProjectID, prj.Workspace())
 		if err != nil {
-			failJob(ctx, i.jobRepo, j)
+			failJob(ctx, i.jobRepo, j, err)
 			return nil, fmt.Errorf("failed to submit probe job: %v", err)
 		}
 		j.SetGCPJobID(gcpJobID)

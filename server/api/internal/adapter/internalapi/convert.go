@@ -350,6 +350,7 @@ func toJob(j *job.Job) *flowv1.Job {
 	}
 	res.Origin = toJobOrigin(j.Origin())
 	res.RunBy = j.RunBy().StringRef()
+	res.FailureReason = j.FailureReason()
 	for _, u := range j.OutputURLs() {
 		res.Outputs = append(res.Outputs, &flowv1.JobOutput{Name: outputName(u), Url: u})
 	}

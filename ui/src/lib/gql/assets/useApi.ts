@@ -1,12 +1,16 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 
 import { useToast } from "@flow/features/NotificationSystem/useToast";
 import { useT } from "@flow/lib/i18n";
-import type { Asset, CreateAsset, DeleteAsset, UpdateAsset } from "@flow/types";
+import type {
+  Asset,
+  CreateAssetResult,
+  DeleteAsset,
+  UpdateAsset,
+} from "@flow/types";
 import type { PaginationOptions } from "@flow/types/paginationOptions";
 
 import type {
-  CreateAssetInput,
   UpdateAssetInput,
   DeleteAssetInput,
   CreateAssetUploadInput,
@@ -28,6 +32,18 @@ const UPLOAD_STALL_TIMEOUT_MS = 2 * 60 * 1000;
 // server checks it against the plan once it is in storage instead.
 const MAX_GRAPHQL_INT = 2 ** 31 - 1;
 
+// Matched by name: a DOMException is not an Error instance in every runtime.
+const isAbortError = (err: unknown) =>
+  typeof err === "object" &&
+  err !== null &&
+  (err as { name?: unknown }).name === "AbortError";
+
+export type CreateAssetOptions = {
+  onProgress?: (progress: UploadProgress) => void;
+  /** Aborting cancels the upload until the file has been fully sent. */
+  signal?: AbortSignal;
+};
+
 export const useAsset = () => {
   const {
     useGetAssetsQuery,
@@ -40,9 +56,6 @@ export const useAsset = () => {
   const t = useT();
   const planLimitMessage = usePlanLimitMessage();
 
-  const [uploadProgress, setUploadProgress] = useState<
-    UploadProgress | undefined
-  >(undefined);
   const useGetAssets = (
     workspaceId?: string,
     keyword?: string,
@@ -102,7 +115,7 @@ export const useAsset = () => {
   };
 
   const createAssetUploadUrl = useCallback(
-    async (input: CreateAssetUploadInput) => {
+    async (input: CreateAssetUploadInput & { signal?: AbortSignal }) => {
       const { mutateAsync, ...rest } = createAssetDirectUploadMutation;
 
       try {
@@ -110,6 +123,7 @@ export const useAsset = () => {
           filename: input.filename,
           workspaceId: input.workspaceId,
           contentLength: input.contentLength,
+          signal: input.signal,
         });
 
         return { assetUpload, requestError: undefined, ...rest };
@@ -122,45 +136,48 @@ export const useAsset = () => {
 
   // Create asset with standard upload for files < 30MB
   const createAssetWithStandardUpload = useCallback(
-    async (input: CreateAssetInput): Promise<CreateAsset> => {
-      const { mutateAsync, ...rest } = createAssetWithStandardUploadMutation;
-
+    async ({
+      workspaceId,
+      file,
+      onProgress,
+      signal,
+    }: CreateAssetOptions & {
+      workspaceId: string;
+      file: File;
+    }): Promise<CreateAssetResult> => {
       try {
-        const asset: Asset | undefined = await mutateAsync({
-          workspaceId: input.workspaceId,
-          file: input.file,
-          token: input.token,
+        const asset = await createAssetWithStandardUploadMutation.mutateAsync({
+          workspaceId,
+          file,
+          onProgress,
+          signal,
         });
-        toast({
-          title: t("Asset Created"),
-          description: t("Asset has been successfully created."),
-        });
-        return { asset, ...rest };
+        return { status: "created", asset };
       } catch (err) {
-        toast({
-          title: t("Asset Could Not Be Created"),
-          description:
+        if (isAbortError(err)) return { status: "cancelled" };
+        return {
+          status: "failed",
+          error:
             planLimitMessage(err) ??
             t("There was an error when creating the asset."),
-          variant: "destructive",
-        });
-        return { asset: undefined, ...rest };
+        };
       }
     },
-    [createAssetWithStandardUploadMutation, toast, t, planLimitMessage],
+    [createAssetWithStandardUploadMutation, t, planLimitMessage],
   );
 
   // Create asset with direct upload for files > 30MB
   const createAssetWithDirectUpload = useCallback(
-    async (input: {
+    async ({
+      workspaceId,
+      file,
+      onProgress,
+      signal,
+    }: CreateAssetOptions & {
       workspaceId: string;
       file: File;
-    }): Promise<CreateAsset> => {
-      const { workspaceId, file } = input;
-      const { mutateAsync, ...rest } = createAssetWithStandardUploadMutation;
-
+    }): Promise<CreateAssetResult> => {
       let stage: "sign" | "upload" | "register" = "sign";
-      setUploadProgress({ loaded: 0, total: file.size, percent: 0 });
       try {
         // Sending the size lets the server refuse a file the plan does not
         // allow before any of it is uploaded.
@@ -168,6 +185,7 @@ export const useAsset = () => {
           workspaceId,
           filename: file.name,
           contentLength: file.size <= MAX_GRAPHQL_INT ? file.size : undefined,
+          signal,
         });
 
         if (requestError) throw requestError;
@@ -188,9 +206,11 @@ export const useAsset = () => {
               "Content-Encoding": assetUpload.contentEncoding,
             },
             stallTimeoutMs: UPLOAD_STALL_TIMEOUT_MS,
-            onProgress: setUploadProgress,
+            onProgress,
+            signal,
           });
         } catch (networkErr) {
+          if (isAbortError(networkErr)) throw networkErr;
           throw new Error(
             `PUT to storage never completed: ${(networkErr as Error).message}. No HTTP response was received.`,
             { cause: networkErr },
@@ -203,58 +223,51 @@ export const useAsset = () => {
           );
         }
 
+        // Registering is not cancellable: the file is already in storage, and
+        // an unregistered upload would be left there with no asset to show it.
         stage = "register";
-        const asset: Asset | undefined = await mutateAsync({
+        const asset = await createAssetWithStandardUploadMutation.mutateAsync({
           workspaceId,
           token: assetUpload.token,
         });
 
-        toast({
-          title: t("Asset Created"),
-          description: t("Asset has been successfully created."),
-        });
-
-        return { asset, ...rest };
+        return { status: "created", asset };
       } catch (err) {
+        if (isAbortError(err)) return { status: "cancelled" };
         const limitMessage = planLimitMessage(err);
-        if (limitMessage) {
-          toast({
-            title: t("Asset Could Not Be Created"),
-            description: limitMessage,
-            variant: "destructive",
-          });
-          return { asset: undefined, ...rest };
-        }
+        if (limitMessage) return { status: "failed", error: limitMessage };
         const stageLabel = {
           sign: t("Requesting the upload URL"),
           upload: t("Uploading the file to storage"),
           register: t("Registering the uploaded asset"),
         }[stage];
-        toast({
-          title: t("Asset Could Not Be Created"),
-          description: t("Failed while {{stage}}: {{reason}}", {
+        return {
+          status: "failed",
+          error: t("Failed while {{stage}}: {{reason}}", {
             stage: stageLabel,
             reason: (err as Error).message,
           }),
-          variant: "destructive",
-        });
-        return { asset: undefined, ...rest };
-      } finally {
-        setUploadProgress(undefined);
+        };
       }
     },
     [
       createAssetUploadUrl,
       createAssetWithStandardUploadMutation,
-      toast,
       t,
       planLimitMessage,
     ],
   );
 
-  // Unified createAsset function
+  /**
+   * Uploads one file as an asset, choosing the upload path by its size. It
+   * never throws: the outcome, including a message for a failure, is returned.
+   */
   const createAsset = useCallback(
-    async (workspaceId: string, file: File) => {
+    async (
+      workspaceId: string,
+      file: File,
+      options: CreateAssetOptions = {},
+    ): Promise<CreateAssetResult> => {
       const bytesInAMegabyte = 1024 * 1024;
       const maxStandardUploadSize =
         MAX_STANDARD_UPLOAD_SIZE_MB * bytesInAMegabyte;
@@ -262,28 +275,24 @@ export const useAsset = () => {
         return await createAssetWithDirectUpload({
           workspaceId,
           file,
+          ...options,
         });
       } else {
         return await createAssetWithStandardUpload({
           workspaceId,
           file,
+          ...options,
         });
       }
     },
     [createAssetWithStandardUpload, createAssetWithDirectUpload],
   );
 
-  const isCreatingAsset =
-    createAssetWithStandardUploadMutation.isPending ||
-    createAssetDirectUploadMutation.isPending ||
-    uploadProgress !== undefined;
   return {
     useGetAssets,
     createAsset,
     createAssetUploadUrl,
     createAssetWithDirectUpload,
-    isCreatingAsset,
-    uploadProgress,
     updateAsset,
     deleteAsset,
   };
