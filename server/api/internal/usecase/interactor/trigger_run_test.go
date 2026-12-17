@@ -31,6 +31,8 @@ type runBatch struct {
 	gateway.Batch
 	jobs      repo.Job
 	submitErr error
+	// errName is the job name returned with submitErr, as Batch does when the outcome is unknown.
+	errName   string
 	submitted []id.JobID
 	mu        sync.Mutex
 }
@@ -43,7 +45,7 @@ func (b *runBatch) SubmitJob(ctx context.Context, jobID id.JobID, _ string, _ st
 	defer b.mu.Unlock()
 	b.submitted = append(b.submitted, jobID)
 	if b.submitErr != nil {
-		return "", b.submitErr
+		return b.errName, b.submitErr
 	}
 	return "projects/p/locations/r/jobs/" + jobID.String(), nil
 }
@@ -230,6 +232,37 @@ func TestTrigger_ExecuteAPITrigger_SubmitFailureMarksJobFailed(t *testing.T) {
 	saved, err := f.repos.Job.FindByID(f.ctx, f.batch.submitted[0])
 	require.NoError(t, err)
 	assert.Equal(t, job.StatusFailed, saved.Status())
+}
+
+func TestTrigger_ExecuteAPITrigger_UnknownSubmitOutcomeKeepsJob(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t, "API_DRIVEN", nil)
+	f.batch.submitErr = errors.New("create timed out and lookup failed")
+	f.batch.errName = "projects/p/locations/r/jobs/maybe"
+
+	got, err := f.runAPI()
+	require.NoError(t, err)
+
+	saved, err := f.repos.Job.FindByID(f.ctx, got.ID())
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusPending, saved.Status())
+	assert.Equal(t, "projects/p/locations/r/jobs/maybe", saved.GCPJobID())
+	assert.Equal(t, 1, f.monitor.count())
+}
+
+func TestTrigger_ExecuteAPITrigger_DefiniteSubmitFailureWithNameMarksJobFailed(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t, "API_DRIVEN", nil)
+	f.batch.submitErr = gateway.ErrJobNotSubmitted
+	f.batch.errName = "projects/p/locations/r/jobs/none"
+
+	_, err := f.runAPI()
+	assert.ErrorIs(t, err, interfaces.ErrJobCreationFailed)
+
+	saved, err := f.repos.Job.FindByID(f.ctx, f.batch.submitted[0])
+	require.NoError(t, err)
+	assert.Equal(t, job.StatusFailed, saved.Status())
+	assert.Equal(t, 0, f.monitor.count())
 }
 
 func TestTrigger_ExecuteTimeDrivenTrigger_SavesJobBeforeSubmitting(t *testing.T) {

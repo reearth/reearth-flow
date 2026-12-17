@@ -13,6 +13,8 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type mockBatchClient struct {
@@ -113,12 +115,30 @@ func TestBatchRepo_SubmitJob_CreateErrorAndNoJob(t *testing.T) {
 	jobID := id.NewJobID()
 	expectedJobName := "projects/test-project/locations/us-central1/jobs/" + formatJobID(jobID.String())
 	mockClient.On("CreateJob", ctx, mock.AnythingOfType("*batchpb.CreateJobRequest")).Return((*batchpb.Job)(nil), errors.New("permission denied"))
-	mockClient.On("GetJob", mock.Anything, &batchpb.GetJobRequest{Name: expectedJobName}).Return((*batchpb.Job)(nil), errors.New("rpc error: code = NotFound"))
+	mockClient.On("GetJob", mock.Anything, &batchpb.GetJobRequest{Name: expectedJobName}).Return((*batchpb.Job)(nil), status.Error(codes.NotFound, "no such job"))
+
+	jobName, err := batchRepo.SubmitJob(ctx, jobID, "gs://b/w.yaml", "gs://b/m.json", nil, id.NewProjectID(), accountsid.NewWorkspaceID(), nil, nil)
+
+	assert.ErrorIs(t, err, gateway.ErrJobNotSubmitted)
+	assert.Empty(t, jobName)
+	mockClient.AssertExpectations(t)
+}
+
+func TestBatchRepo_SubmitJob_CreateErrorAndLookupFails(t *testing.T) {
+	ctx := context.Background()
+	mockClient := new(mockBatchClient)
+	batchRepo := &BatchRepo{client: mockClient, config: BatchConfig{ProjectID: "test-project", Region: "us-central1"}}
+
+	jobID := id.NewJobID()
+	expectedJobName := "projects/test-project/locations/us-central1/jobs/" + formatJobID(jobID.String())
+	mockClient.On("CreateJob", ctx, mock.AnythingOfType("*batchpb.CreateJobRequest")).Return((*batchpb.Job)(nil), status.Error(codes.DeadlineExceeded, "deadline exceeded"))
+	mockClient.On("GetJob", mock.Anything, &batchpb.GetJobRequest{Name: expectedJobName}).Return((*batchpb.Job)(nil), status.Error(codes.Unavailable, "unavailable"))
 
 	jobName, err := batchRepo.SubmitJob(ctx, jobID, "gs://b/w.yaml", "gs://b/m.json", nil, id.NewProjectID(), accountsid.NewWorkspaceID(), nil, nil)
 
 	assert.Error(t, err)
-	assert.Empty(t, jobName)
+	assert.NotErrorIs(t, err, gateway.ErrJobNotSubmitted)
+	assert.Equal(t, expectedJobName, jobName)
 	mockClient.AssertExpectations(t)
 }
 

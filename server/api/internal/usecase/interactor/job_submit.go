@@ -2,7 +2,9 @@ package interactor
 
 import (
 	"context"
+	"errors"
 
+	"github.com/reearth/reearth-flow/api/internal/usecase/gateway"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
 	"github.com/reearth/reearth-flow/api/internal/usecase/repo"
 	"github.com/reearth/reearth-flow/api/pkg/job"
@@ -18,6 +20,11 @@ func submitJob(ctx context.Context, jobRepo repo.Job, jobs interfaces.Job, j *jo
 	gcpJobID, err := submit(ctx)
 	// Writes after the submit must not be lost to a cancelled request, since Batch may already run the job.
 	bg := context.WithoutCancel(ctx)
+	if err != nil && gcpJobID != "" && !errors.Is(err, gateway.ErrJobNotSubmitted) {
+		// The monitor settles a job Batch may hold: a missing Batch job reads as cancelled.
+		log.Warnfc(ctx, "job: Batch may hold job %s after a submission error, monitoring it as %s: %v", j.ID(), gcpJobID, err)
+		err = nil
+	}
 	if err != nil {
 		log.Errorfc(ctx, "job: submission failed for job %s: %v", j.ID(), err)
 		j.SetStatus(job.StatusFailed)
