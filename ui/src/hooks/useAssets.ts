@@ -1,5 +1,4 @@
-import type { ChangeEvent } from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { useToast } from "@flow/features/NotificationSystem/useToast";
 import { ALLOWED_ASSET_IMPORT_EXTENSIONS } from "@flow/global-constants";
@@ -9,30 +8,12 @@ import { useT } from "@flow/lib/i18n";
 import type { Asset } from "@flow/types";
 import { AssetOrderBy } from "@flow/types";
 import { OrderDirection } from "@flow/types/paginationOptions";
-import { formatFileSize } from "@flow/utils";
 import { copyToClipboard } from "@flow/utils/copyToClipboard";
 
 export default ({ workspaceId }: { workspaceId: string }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
   const { toast } = useToast();
-  const {
-    useGetAssets,
-    createAsset,
-    updateAsset,
-    deleteAsset,
-    isCreatingAsset,
-    uploadProgress,
-  } = useAsset();
-
-  const uploadPercent = uploadProgress?.percent;
-  const uploadingTitle =
-    uploadProgress && uploadPercent !== undefined
-      ? t("Uploading Asset... {{loaded}} of {{total}}", {
-          loaded: formatFileSize(uploadProgress.loaded),
-          total: formatFileSize(uploadProgress.total),
-        })
-      : t("Uploading Asset...");
+  const { useGetAssets, updateAsset, deleteAsset } = useAsset();
 
   const availableExtensions = ALLOWED_ASSET_IMPORT_EXTENSIONS.split(",").map(
     (ext) => ext.trim(),
@@ -56,6 +37,7 @@ export default ({ workspaceId }: { workspaceId: string }) => {
   });
 
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
 
   const [assetToBeEdited, setAssetToBeEdited] = useState<Asset | undefined>(
     undefined,
@@ -96,18 +78,8 @@ export default ({ workspaceId }: { workspaceId: string }) => {
   const handleListView = () => setLayoutView("list");
 
   const handleAssetUploadClick = useCallback(() => {
-    fileInputRef.current?.click();
+    setIsUploadDialogOpen(true);
   }, []);
-
-  const handleAssetCreate = useCallback(
-    async (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      if (!workspaceId) return console.error("Missing current workspace");
-      createAsset(workspaceId, file);
-    },
-    [createAsset, workspaceId],
-  );
 
   const handleAssetUpdate = useCallback(
     async (updatedName: string) => {
@@ -187,7 +159,7 @@ export default ({ workspaceId }: { workspaceId: string }) => {
     isFetching,
     isDebouncingSearch,
     isDeleting,
-    fileInputRef,
+    isUploadDialogOpen,
     assetToBeDeleted,
     assetToBeEdited,
     currentPage,
@@ -196,15 +168,12 @@ export default ({ workspaceId }: { workspaceId: string }) => {
     sortOptions,
     searchTerm,
     layoutView,
-    isCreatingAsset,
-    uploadingTitle,
-    uploadPercent,
+    setIsUploadDialogOpen,
     setAssetToBeDeleted,
     setAssetToBeEdited,
     setCurrentPage,
     setSearchTerm,
     handleAssetUploadClick,
-    handleAssetCreate,
     handleAssetUpdate,
     handleAssetDelete,
     handleSortChange,

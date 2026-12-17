@@ -244,24 +244,28 @@ func listActions(c echo.Context) error {
 		return c.JSON(status, map[string]string{"error": err.Error()})
 	}
 
-	var summaries []ActionSummary
+	return c.JSON(http.StatusOK, paletteSummaries(data.Actions, query, category, actionType))
+}
 
-	for _, action := range data.Actions {
-		if !baseActions[action.Name] {
-			continue
-		}
-		if matchesSearch(action, query, category, actionType) {
-			summaries = append(summaries, ActionSummary{
-				Name:        action.Name,
-				Description: action.Description,
-				Type:        string(action.Type),
-				Categories:  action.Categories,
-				Tags:        action.Tags,
-			})
+// paletteSummaries lists the palette actions among actions that match the search.
+func paletteSummaries(actions []Action, query, category, actionType string) []ActionSummary {
+	var summaries []ActionSummary
+	for _, action := range actions {
+		if inPalette(action.Name) && matchesSearch(action, query, category, actionType) {
+			summaries = append(summaries, summarize(action))
 		}
 	}
+	return summaries
+}
 
-	return c.JSON(http.StatusOK, summaries)
+func summarize(action Action) ActionSummary {
+	return ActionSummary{
+		Name:        action.Name,
+		Description: action.Description,
+		Type:        string(action.Type),
+		Categories:  action.Categories,
+		Tags:        action.Tags,
+	}
 }
 
 // getSegregatedActions godoc
@@ -289,37 +293,26 @@ func getSegregatedActions(c echo.Context) error {
 		return c.JSON(status, map[string]string{"error": err.Error()})
 	}
 
+	return c.JSON(http.StatusOK, segregatePalette(data.Actions, query))
+}
+
+// segregatePalette groups the palette actions among actions that match query by category and type.
+func segregatePalette(actions []Action, query string) SegregatedActions {
 	segregated := SegregatedActions{
 		ByCategory: make(map[string][]ActionSummary),
 		ByType:     make(map[string][]ActionSummary),
 	}
-
-	for _, action := range data.Actions {
-		if !baseActions[action.Name] {
-			continue
-		}
-		if matchesSearch(action, query, "", "") {
-			summary := ActionSummary{
-				Name:        action.Name,
-				Description: action.Description,
-				Type:        string(action.Type),
-				Categories:  action.Categories,
-				Tags:        action.Tags,
+	for _, summary := range paletteSummaries(actions, query, "", "") {
+		if len(summary.Categories) > 0 {
+			for _, category := range summary.Categories {
+				segregated.ByCategory[category] = append(segregated.ByCategory[category], summary)
 			}
-
-			if len(action.Categories) > 0 {
-				for _, category := range action.Categories {
-					segregated.ByCategory[category] = append(segregated.ByCategory[category], summary)
-				}
-			} else {
-				segregated.ByCategory["Uncategorized"] = append(segregated.ByCategory["Uncategorized"], summary)
-			}
-
-			segregated.ByType[string(action.Type)] = append(segregated.ByType[string(action.Type)], summary)
+		} else {
+			segregated.ByCategory["Uncategorized"] = append(segregated.ByCategory["Uncategorized"], summary)
 		}
+		segregated.ByType[summary.Type] = append(segregated.ByType[summary.Type], summary)
 	}
-
-	return c.JSON(http.StatusOK, segregated)
+	return segregated
 }
 
 func matchesSearch(action Action, query, category, actionType string) bool {
@@ -409,16 +402,21 @@ func getActionDetails(c echo.Context) error {
 		return c.JSON(status, map[string]string{"error": err.Error()})
 	}
 
-	for _, action := range data.Actions {
-		if !baseActions[action.Name] {
-			continue
-		}
-		if action.Name == id {
-			return c.JSON(http.StatusOK, action)
+	if action, ok := findBaseAction(data.Actions, id); ok {
+		return c.JSON(http.StatusOK, action)
+	}
+	return c.JSON(http.StatusNotFound, map[string]string{"error": "Action not found"})
+}
+
+// findBaseAction finds the base action named id among actions, palette-hidden ones included,
+// so a workflow that already holds one still loads it.
+func findBaseAction(actions []Action, id string) (Action, bool) {
+	for _, action := range actions {
+		if baseActions[action.Name] && action.Name == id {
+			return action, true
 		}
 	}
-
-	return c.JSON(http.StatusNotFound, map[string]string{"error": "Action not found"})
+	return Action{}, false
 }
 
 func SetupActionRoutes(e *echo.Echo) {

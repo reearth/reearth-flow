@@ -11,8 +11,13 @@ import type {
   DeleteAssetInput,
   CreateAssetUploadInput,
 } from "../__gen__/graphql";
+import { CreateAssetDocument } from "../__gen__/plugins/graphql-request";
+import type { CreateAssetMutation } from "../__gen__/plugins/graphql-request";
 import { toAsset } from "../convert";
-import { useGraphQLContext } from "../provider";
+import { useGraphQLContext, useGraphQLTransport } from "../provider";
+
+import { postGraphQLWithProgress } from "./postGraphQLWithProgress";
+import type { UploadProgress } from "./putFileWithProgress";
 
 export enum AssetQueryKeys {
   GetAssets = "getAssets",
@@ -20,8 +25,14 @@ export enum AssetQueryKeys {
 
 export const ASSET_FETCH_RATE = 30;
 
+export type CreateAssetVariables = CreateAssetInput & {
+  onProgress?: (progress: UploadProgress) => void;
+  signal?: AbortSignal;
+};
+
 export const useQueries = () => {
   const graphQLContext = useGraphQLContext();
+  const graphQLTransport = useGraphQLTransport();
   const queryClient = useQueryClient();
 
   const useGetAssetsQuery = (
@@ -64,15 +75,23 @@ export const useQueries = () => {
       name,
       token,
       workspaceId,
-    }: CreateAssetInput) => {
-      const data = await graphQLContext?.CreateAsset({
-        input: {
-          file,
-          name,
-          token,
-          workspaceId,
-        },
-      });
+      onProgress,
+      signal,
+    }: CreateAssetVariables) => {
+      const input = { file, name, token, workspaceId };
+      // A request carrying the file goes through XHR, since fetch cannot report
+      // upload progress; registering a direct upload sends no file.
+      const data =
+        file instanceof Blob && graphQLTransport
+          ? await postGraphQLWithProgress<CreateAssetMutation>({
+              transport: graphQLTransport,
+              document: CreateAssetDocument,
+              variables: { input },
+              size: file.size,
+              onProgress,
+              signal,
+            })
+          : await graphQLContext?.CreateAsset({ input }, undefined, signal);
 
       if (data?.createAsset?.asset) {
         return toAsset(data.createAsset.asset);
@@ -119,10 +138,15 @@ export const useQueries = () => {
   });
 
   const createAssetDirectUploadMutation = useMutation({
-    mutationFn: async (input: CreateAssetUploadInput) => {
-      const data = await graphQLContext?.CreateAssetUpload({
-        input,
-      });
+    mutationFn: async ({
+      signal,
+      ...input
+    }: CreateAssetUploadInput & { signal?: AbortSignal }) => {
+      const data = await graphQLContext?.CreateAssetUpload(
+        { input },
+        undefined,
+        signal,
+      );
 
       if (data?.createAssetUpload) {
         return {
