@@ -1,7 +1,12 @@
 import { GraphQLRequestProvider } from "./GraphQLRequestProvider";
 import { TanStackQueryProvider } from "./TanStackQueryProvider";
 
-export { useGraphQLContext, useGraphQLClient } from "./GraphQLRequestProvider";
+export {
+  useGraphQLContext,
+  useGraphQLClient,
+  useGraphQLTransport,
+} from "./GraphQLRequestProvider";
+export type { GraphQLTransport } from "./GraphQLRequestProvider";
 
 const GraphQLProvider = ({
   getAccessToken,

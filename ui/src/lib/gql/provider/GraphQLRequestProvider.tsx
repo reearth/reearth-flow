@@ -1,6 +1,14 @@
 import { GraphQLClient } from "graphql-request";
 import type { ReactNode } from "react";
-import { createContext, useState, useEffect, useContext, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useMemo,
+  useState,
+  useEffect,
+  useContext,
+  useRef,
+} from "react";
 
 import { config } from "@flow/config";
 
@@ -20,7 +28,23 @@ const GraphQLClientContext = createContext<GraphQLClient | undefined>(
   undefined,
 );
 
+export type GraphQLTransport = {
+  endpoint: string;
+  /** Resolves headers with a fresh access token for each request. */
+  getAuthHeaders: () => Promise<Record<string, string>>;
+};
+
+/**
+ * What a request sent outside the SDK needs to reach the API as the signed-in
+ * user — see `postGraphQLWithProgress`, which uploads through XHR for progress.
+ */
+const GraphQLTransportContext = createContext<GraphQLTransport | undefined>(
+  undefined,
+);
+
 export const useGraphQLContext = () => useContext(GraphQLContext);
+
+export const useGraphQLTransport = () => useContext(GraphQLTransportContext);
 
 export const useGraphQLClient = () => useContext(GraphQLClientContext);
 
@@ -44,15 +68,22 @@ export const GraphQLRequestProvider = ({
     ? `${window.location.origin}/api/graphql`
     : `${config().api}/api/graphql`;
 
+  const getAuthHeaders = useCallback(async (): Promise<
+    Record<string, string>
+  > => {
+    if (isMockMode) return { authorization: "Bearer mock-token" };
+    const getToken = getAccessTokenRef.current;
+    if (!getToken) return {};
+    return { authorization: `Bearer ${await getToken()}` };
+  }, [isMockMode]);
+
+  const transport = useMemo(
+    () => ({ endpoint, getAuthHeaders }),
+    [endpoint, getAuthHeaders],
+  );
+
   useEffect(() => {
     if (graphQLSdk) return;
-
-    const getAuthHeaders = async (): Promise<Record<string, string>> => {
-      if (isMockMode) return { authorization: "Bearer mock-token" };
-      const getToken = getAccessTokenRef.current;
-      if (!getToken) return {};
-      return { authorization: `Bearer ${await getToken()}` };
-    };
 
     const graphQLClient = new GraphQLClient(endpoint, {
       requestMiddleware: requestMiddleware(getAuthHeaders),
@@ -61,12 +92,14 @@ export const GraphQLRequestProvider = ({
     const sdk = getSdk(graphQLClient);
     setGraphQLClient(graphQLClient);
     setGraphQLSdk(sdk);
-  }, [graphQLSdk, endpoint, setGraphQLSdk, isMockMode]);
+  }, [graphQLSdk, endpoint, setGraphQLSdk, getAuthHeaders]);
 
   return graphQLSdk ? (
     <GraphQLContext.Provider value={graphQLSdk}>
       <GraphQLClientContext.Provider value={graphQLClient}>
-        {children}
+        <GraphQLTransportContext.Provider value={transport}>
+          {children}
+        </GraphQLTransportContext.Provider>
       </GraphQLClientContext.Provider>
     </GraphQLContext.Provider>
   ) : null;

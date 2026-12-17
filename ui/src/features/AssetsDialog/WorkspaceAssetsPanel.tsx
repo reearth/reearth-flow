@@ -12,9 +12,7 @@ import {
   SelectValue,
   SelectContent,
   SelectItem,
-  LoadingSkeleton,
 } from "@flow/components";
-import { ALLOWED_ASSET_IMPORT_EXTENSIONS } from "@flow/global-constants";
 import { useAssets } from "@flow/hooks";
 import { useT } from "@flow/lib/i18n";
 import { usePermissions } from "@flow/lib/permissions";
@@ -23,6 +21,7 @@ import type { Asset } from "@flow/types";
 import {
   AssetDeletionDialog,
   AssetEditDialog,
+  AssetUploadDialog,
   AssetsGridView,
   AssetsListView,
 } from "./components";
@@ -51,7 +50,7 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
     isFetching,
     isDebouncingSearch,
     isDeleting,
-    fileInputRef,
+    isUploadDialogOpen,
     assetToBeDeleted,
     assetToBeEdited,
     currentPage,
@@ -60,15 +59,12 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
     sortOptions,
     searchTerm,
     layoutView,
-    isCreatingAsset,
-    uploadingTitle,
-    uploadPercent,
+    setIsUploadDialogOpen,
     setAssetToBeDeleted,
     setAssetToBeEdited,
     setCurrentPage,
     setSearchTerm,
     handleAssetUploadClick,
-    handleAssetCreate,
     handleAssetUpdate,
     handleAssetDelete,
     handleSortChange,
@@ -128,7 +124,7 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
         <Button
           variant="default"
           onClick={handleAssetUploadClick}
-          disabled={isCreatingAsset || readonly}>
+          disabled={readonly}>
           <FileArrowUpIcon weight="thin" />
           <p className="text-xs dark:font-light">{t("Upload")}</p>
         </Button>
@@ -136,48 +132,40 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
 
       <DialogContentSection
         className={`flex flex-col overflow-hidden ${className ?? "h-[500px]"}`}>
-        {!isCreatingAsset ? (
-          <>
-            {layoutView === "list" ? (
-              <AssetsListView
-                assets={assets}
-                readonly={readonly}
-                selectedAssetId={selectedAssetId}
-                isFetching={isFetching}
-                isDebouncingSearch={isDebouncingSearch}
-                isDeleting={isDeleting}
-                currentPage={currentPage}
-                totalPages={totalPages}
-                setAssetToBeDeleted={setAssetToBeDeleted}
-                setAssetToBeEdited={setAssetToBeEdited}
-                setCurrentPage={setCurrentPage}
-                setSearchTerm={setSearchTerm}
-                onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
-                onAssetDownload={handleAssetDownload}
-                onAssetClick={onAssetClick}
-                onAssetDoubleClick={handleAssetDoubleClick}
-              />
-            ) : (
-              <AssetsGridView
-                assets={assets}
-                readonly={readonly}
-                selectedAssetId={selectedAssetId}
-                isFetching={isFetching}
-                isDebouncingSearch={isDebouncingSearch}
-                isDeleting={isDeleting}
-                setAssetToBeDeleted={setAssetToBeDeleted}
-                setAssetToBeEdited={setAssetToBeEdited}
-                onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
-                onAssetDownload={handleAssetDownload}
-                onAssetClick={onAssetClick}
-                onAssetDoubleClick={handleAssetDoubleClick}
-              />
-            )}
-          </>
+        {layoutView === "list" ? (
+          <AssetsListView
+            assets={assets}
+            readonly={readonly}
+            selectedAssetId={selectedAssetId}
+            isFetching={isFetching}
+            isDebouncingSearch={isDebouncingSearch}
+            isDeleting={isDeleting}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            setAssetToBeDeleted={setAssetToBeDeleted}
+            setAssetToBeEdited={setAssetToBeEdited}
+            setCurrentPage={setCurrentPage}
+            setSearchTerm={setSearchTerm}
+            onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
+            onAssetDownload={handleAssetDownload}
+            onAssetClick={onAssetClick}
+            onAssetDoubleClick={handleAssetDoubleClick}
+          />
         ) : (
-          <div className="h-full">
-            <LoadingSkeleton title={uploadingTitle} progress={uploadPercent} />
-          </div>
+          <AssetsGridView
+            assets={assets}
+            readonly={readonly}
+            selectedAssetId={selectedAssetId}
+            isFetching={isFetching}
+            isDebouncingSearch={isDebouncingSearch}
+            isDeleting={isDeleting}
+            setAssetToBeDeleted={setAssetToBeDeleted}
+            setAssetToBeEdited={setAssetToBeEdited}
+            onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
+            onAssetDownload={handleAssetDownload}
+            onAssetClick={onAssetClick}
+            onAssetDoubleClick={handleAssetDoubleClick}
+          />
         )}
         {assets && assets.length > 0 && (
           <div className="mb-3">
@@ -197,6 +185,11 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
           handleAssetDelete(id);
         }}
       />
+      <AssetUploadDialog
+        open={isUploadDialogOpen}
+        workspaceId={workspaceId}
+        onOpenChange={setIsUploadDialogOpen}
+      />
       {assetToBeEdited && (
         <AssetEditDialog
           assetToBeEdited={assetToBeEdited}
@@ -204,13 +197,6 @@ const WorkspaceAssetsPanel: React.FC<Props> = ({
           onUpdateAsset={handleAssetUpdate}
         />
       )}
-      <input
-        type="file"
-        accept={ALLOWED_ASSET_IMPORT_EXTENSIONS}
-        ref={fileInputRef}
-        onChange={handleAssetCreate}
-        style={{ display: "none" }}
-      />
     </>
   );
 };
