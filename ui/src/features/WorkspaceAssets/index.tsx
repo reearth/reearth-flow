@@ -8,7 +8,6 @@ import {
   Button,
   IconButton,
   Input,
-  LoadingSkeleton,
   Pagination,
   Select,
   SelectContent,
@@ -16,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@flow/components";
-import { ALLOWED_ASSET_IMPORT_EXTENSIONS } from "@flow/global-constants";
 import { useAssets } from "@flow/hooks";
 import { useT } from "@flow/lib/i18n";
 import { usePermissions } from "@flow/lib/permissions";
@@ -26,6 +24,7 @@ import type { Asset } from "@flow/types";
 import {
   AssetDeletionDialog,
   AssetEditDialog,
+  AssetUploadDialog,
   AssetsGridView,
   AssetsListView,
 } from "../AssetsDialog/components";
@@ -39,7 +38,7 @@ const AssetsManager: React.FC = () => {
     isFetching,
     isDebouncingSearch,
     isDeleting,
-    fileInputRef,
+    isUploadDialogOpen,
     assetToBeDeleted,
     assetToBeEdited,
     currentPage,
@@ -48,15 +47,12 @@ const AssetsManager: React.FC = () => {
     sortOptions,
     searchTerm,
     layoutView,
-    isCreatingAsset,
-    uploadingTitle,
-    uploadPercent,
+    setIsUploadDialogOpen,
     setAssetToBeDeleted,
     setAssetToBeEdited,
     setCurrentPage,
     setSearchTerm,
     handleAssetUploadClick,
-    handleAssetCreate,
     handleAssetUpdate,
     handleAssetDelete,
     handleSortChange,
@@ -81,7 +77,7 @@ const AssetsManager: React.FC = () => {
         <Button
           className="flex gap-2"
           variant="default"
-          disabled={isCreatingAsset || disabled}
+          disabled={disabled}
           onClick={handleAssetUploadClick}>
           <FileArrowUpIcon weight="thin" />
           <p className="text-xs">{t("Upload")}</p>
@@ -131,45 +127,39 @@ const AssetsManager: React.FC = () => {
             />
           </div>
         </div>
-        {!isCreatingAsset ? (
-          <div className="flex min-h-0 flex-1 flex-col">
-            {layoutView === "list" ? (
-              <AssetsListView
-                assets={assets}
-                readonly={disabled}
-                isFetching={isFetching}
-                isDebouncingSearch={isDebouncingSearch}
-                isDeleting={isDeleting}
-                currentPage={currentPage}
-                totalPages={totalPages}
-                setAssetToBeDeleted={setAssetToBeDeleted}
-                setAssetToBeEdited={setAssetToBeEdited}
-                setCurrentPage={setCurrentPage}
-                setSearchTerm={setSearchTerm}
-                onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
-                onAssetDownload={handleAssetDownload}
-                onAssetDoubleClick={handleAssetDoubleClick}
-              />
-            ) : (
-              <AssetsGridView
-                assets={assets}
-                readonly={disabled}
-                isFetching={isFetching}
-                isDebouncingSearch={isDebouncingSearch}
-                isDeleting={isDeleting}
-                setAssetToBeDeleted={setAssetToBeDeleted}
-                setAssetToBeEdited={setAssetToBeEdited}
-                onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
-                onAssetDownload={handleAssetDownload}
-                onAssetDoubleClick={handleAssetDoubleClick}
-              />
-            )}
-          </div>
-        ) : (
-          <div className="h-full">
-            <LoadingSkeleton title={uploadingTitle} progress={uploadPercent} />
-          </div>
-        )}
+        <div className="flex min-h-0 flex-1 flex-col">
+          {layoutView === "list" ? (
+            <AssetsListView
+              assets={assets}
+              readonly={disabled}
+              isFetching={isFetching}
+              isDebouncingSearch={isDebouncingSearch}
+              isDeleting={isDeleting}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              setAssetToBeDeleted={setAssetToBeDeleted}
+              setAssetToBeEdited={setAssetToBeEdited}
+              setCurrentPage={setCurrentPage}
+              setSearchTerm={setSearchTerm}
+              onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
+              onAssetDownload={handleAssetDownload}
+              onAssetDoubleClick={handleAssetDoubleClick}
+            />
+          ) : (
+            <AssetsGridView
+              assets={assets}
+              readonly={disabled}
+              isFetching={isFetching}
+              isDebouncingSearch={isDebouncingSearch}
+              isDeleting={isDeleting}
+              setAssetToBeDeleted={setAssetToBeDeleted}
+              setAssetToBeEdited={setAssetToBeEdited}
+              onCopyUrlToClipBoard={handleCopyUrlToClipBoard}
+              onAssetDownload={handleAssetDownload}
+              onAssetDoubleClick={handleAssetDoubleClick}
+            />
+          )}
+        </div>
         {assets && assets.length > 0 && (
           <div className="mt-4 flex-shrink-0">
             <Pagination
@@ -185,6 +175,11 @@ const AssetsManager: React.FC = () => {
         setAssetToBeDeleted={setAssetToBeDeleted}
         onDeleteAsset={handleAssetDelete}
       />
+      <AssetUploadDialog
+        open={isUploadDialogOpen}
+        workspaceId={currentWorkspace?.id ?? ""}
+        onOpenChange={setIsUploadDialogOpen}
+      />
       {assetToBeEdited && (
         <AssetEditDialog
           assetToBeEdited={assetToBeEdited}
@@ -192,13 +187,6 @@ const AssetsManager: React.FC = () => {
           onUpdateAsset={handleAssetUpdate}
         />
       )}
-      <input
-        type="file"
-        accept={ALLOWED_ASSET_IMPORT_EXTENSIONS}
-        ref={fileInputRef}
-        onChange={handleAssetCreate}
-        style={{ display: "none" }}
-      />
     </div>
   );
 };
