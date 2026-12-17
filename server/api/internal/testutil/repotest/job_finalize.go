@@ -123,6 +123,21 @@ func JobSaveIfNotTerminal(t *testing.T, newRepo func(*testing.T) repo.Job) {
 		assert.True(t, notifiedAt.Equal(*got.NotifiedAt()))
 		assert.True(t, got.ArtifactsPending())
 	})
+
+	t.Run("keeps the failure reason", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		jid := id.NewJobID()
+		reason := "Quality check failed: 12 buildings have invalid geometry."
+		failed := copyOf(jid, job.StatusFailed)
+		failed.SetFailureReason(&reason)
+		require.NoError(t, r.Save(ctx, failed))
+
+		got, err := r.FindByID(ctx, jid)
+		require.NoError(t, err)
+		require.NotNil(t, got.FailureReason())
+		assert.Equal(t, reason, *got.FailureReason())
+	})
 }
 
 // JobClaimNotification checks one webhook claim is live at a time, lapses, and ends once the webhook is marked sent.

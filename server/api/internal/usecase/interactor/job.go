@@ -197,11 +197,11 @@ func (i *Job) RunCloudRunWorker(j *job.Job, p gateway.RunJobParam, notStarted fu
 			}
 		}
 		if errors.Is(err, errPoolStayedFull) {
-			i.failCloudRunJobNow(ctx, j.ID())
+			i.failCloudRunJobNow(ctx, j.ID(), err)
 			return
 		}
 		if err != nil || status == gateway.JobStatusFailed {
-			i.failCloudRunJob(ctx, j.ID())
+			i.failCloudRunJob(ctx, j.ID(), err)
 		}
 	}()
 }
@@ -250,11 +250,11 @@ func (i *Job) PreviewSchemaCloudRunWorker(j *job.Job, p gateway.ProbeSchemaParam
 			log.Errorfc(ctx, "job: preview-schema cloud run worker %s run error: %v", j.ID(), err)
 		}
 		if errors.Is(err, errPoolStayedFull) {
-			i.failCloudRunJobNow(ctx, j.ID())
+			i.failCloudRunJobNow(ctx, j.ID(), err)
 			return
 		}
 		if err != nil || status == gateway.JobStatusFailed {
-			i.failCloudRunJob(ctx, j.ID())
+			i.failCloudRunJob(ctx, j.ID(), err)
 		}
 	}()
 }
@@ -263,16 +263,17 @@ func (i *Job) PreviewSchemaCloudRunWorker(j *job.Job, p gateway.ProbeSchemaParam
 // client-side error may still yield a result, so it waits a grace period and
 // bails if the loop already finalized or a worker event arrived; it sets the
 // legacy status (not batchStatus) so a late success isn't forced to FAILED.
-func (i *Job) failCloudRunJob(ctx context.Context, jobID id.JobID) {
+func (i *Job) failCloudRunJob(ctx context.Context, jobID id.JobID, runErr error) {
 	select {
 	case <-ctx.Done():
 		return
 	case <-time.After(cloudRunInfraFailureGrace):
 	}
-	i.failCloudRunJobNow(ctx, jobID)
+	i.failCloudRunJobNow(ctx, jobID, runErr)
 }
 
-func (i *Job) failCloudRunJobNow(ctx context.Context, jobID id.JobID) {
+// failCloudRunJobNow fails an unfinished debug job; runErr says whether the worker started the run.
+func (i *Job) failCloudRunJobNow(ctx context.Context, jobID id.JobID, runErr error) {
 	lock := i.getJobLock(jobID.String())
 	lock.Lock()
 	defer lock.Unlock()
@@ -291,6 +292,10 @@ func (i *Job) failCloudRunJobNow(ctx context.Context, jobID id.JobID) {
 	}
 
 	latest.SetStatus(job.StatusFailed)
+	if errors.Is(runErr, gateway.ErrRunNotStarted) {
+		reason := failureReasonNotStarted
+		latest.SetFailureReason(&reason)
+	}
 	if _, _, err := i.finalize(ctx, latest, nil); err != nil {
 		log.Errorfc(ctx, "job: failed to save cloud run job %s: %v", jobID, err)
 	}
@@ -543,6 +548,9 @@ func (i *Job) sendCompletionNotification(
 		Status:       status,
 		Logs:         logs,
 		Outputs:      j.OutputURLs(),
+	}
+	if r := j.FailureReason(); r != nil {
+		payload.FailureReason = *r
 	}
 
 	log.Debugfc(ctx, "job: sending notification for jobID=%s to URL=%s", jobID, notificationURL)
