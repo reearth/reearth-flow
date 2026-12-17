@@ -164,8 +164,15 @@ impl XmlValidator {
     ) -> Result<()> {
         let feature = &ctx.feature;
         let xml_bytes = self.get_xml_content_bytes(&ctx, feature)?;
+        let xml = match self.params.input_type {
+            XmlInputType::File => decode_document(&xml_bytes),
+            // Text input comes from a string, so it is UTF-8 whatever its declaration says.
+            XmlInputType::Text => std::str::from_utf8(&xml_bytes)
+                .map(Cow::Borrowed)
+                .map_err(|e| XmlProcessorError::Validator(format!("Failed to parse XML: {e}"))),
+        };
 
-        match Self::check_namespace_streaming(&xml_bytes) {
+        match xml.and_then(|xml| Self::check_namespace_streaming(&xml)) {
             Ok(result) => {
                 if result.is_empty() {
                     fw.send(ctx.new_with_feature_and_port(feature.clone(), SUCCESS_PORT.clone()));
@@ -336,12 +343,11 @@ impl XmlValidator {
         fw.send(ctx.new_with_feature_and_port(feature, FAILED_PORT.clone()));
     }
 
-    fn check_namespace_streaming(xml_bytes: &[u8]) -> Result<Vec<ValidationResult>> {
+    fn check_namespace_streaming(xml: &str) -> Result<Vec<ValidationResult>> {
         use quick_xml::Reader;
         use quick_xml::events::Event;
 
-        let xml = decode_document(xml_bytes)?;
-        let mut reader = Reader::from_str(&xml);
+        let mut reader = Reader::from_str(xml);
         reearth_flow_common::xml_text::configure(reader.config_mut());
 
         let mut buf = Vec::new();
@@ -532,9 +538,8 @@ mod tests {
     use reearth_flow_runtime::forwarder::{NoopChannelForwarder, ProcessorChannelForwarder};
     use reearth_flow_types::{Attribute, AttributeValue, Feature, Geometry};
 
-    #[cfg(not(feature = "new-geometry"))]
     #[test]
-    fn namespace_check_reads_the_declared_encoding() {
+    fn file_input_is_read_in_its_declared_encoding() {
         let mut latin1 =
             b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r xmlns=\"urn:r\">caf".to_vec();
         latin1.extend_from_slice(b"\xe9</r>");
@@ -548,11 +553,22 @@ mod tests {
             .encode_utf16()
             .for_each(|unit| utf16.extend_from_slice(&unit.to_le_bytes()));
         for xml in [latin1, sjis, utf8, utf16] {
-            let errors = XmlValidator::check_namespace_streaming(&xml)
+            let errors = decode_document(&xml)
+                .and_then(|xml| XmlValidator::check_namespace_streaming(&xml))
                 .unwrap_or_else(|e| panic!("{e:?} for {}", String::from_utf8_lossy(&xml)));
             assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&xml));
         }
     }
+
+    #[test]
+    fn text_input_is_read_as_utf8() {
+        // Text input is a Rust string, so it is UTF-8 whatever its declaration says.
+        let xml = r#"<?xml version="1.0" encoding="Shift_JIS"?><r xmlns="urn:r">さいたま市</r>"#;
+        let (port, _) = run_validator_test(xml, ValidationType::SyntaxAndNamespace);
+        assert_eq!(port, *SUCCESS_PORT);
+    }
+
+    #[cfg(not(feature = "new-geometry"))]
     #[test]
     fn test_xml_validator_syntax_validation() {
         let xml_content = r#"<?xml version="1.0" encoding="UTF-8"?>
