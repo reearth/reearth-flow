@@ -22,8 +22,9 @@
 - [ ] Auth, RBAC or permissions
 - [ ] GCP gateways (Batch, Pub/Sub, GCS), deploy or IAM config
 - [ ] Secrets or credentials
+- [ ] Yjs document layer (`ui/src/lib/yjs/`)
 - [ ] Action schema or i18n (`engine/schema/`)
-- [ ] Engine execution or geometry behaviour
+- [ ] Engine actions, execution or geometry behaviour
 
 ## Review focus
 
