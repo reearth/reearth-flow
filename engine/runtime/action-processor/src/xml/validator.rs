@@ -532,6 +532,8 @@ fn declared_encoding(xml: &[u8]) -> Option<&'static encoding_rs::Encoding> {
 mod tests {
     use std::{io::ErrorKind, net::TcpListener, path::Path, sync::Arc};
 
+    use pretty_assertions::assert_eq;
+
     use super::*;
     use crate::tests::utils;
     use indexmap::IndexMap;
