@@ -11,15 +11,18 @@ const text = JSON.stringify(
   null,
   2,
 );
-const locations = scanJsonLocations(text)!;
+const locations = scanJsonLocations(text);
+if (!locations) throw new Error("Locations not found");
 const at = (needle: string, shift = 0) =>
   pathKeyAtOffset(locations, text.indexOf(needle) + shift);
 
 describe("scanJsonLocations", () => {
   it("spans a property from its key to the end of its value", () => {
-    const name = locations.get("name")!;
+    const name = locations.get("name");
+    if (!name) throw new Error("Name location not found");
     expect(text.slice(name.start, name.end)).toBe('"name": "a"');
-    const x = locations.get("opts.list.1.x")!;
+    const x = locations.get("opts.list.1.x");
+    if (!x) throw new Error("X location not found");
     expect(text.slice(x.start, x.end)).toBe('"x": true');
   });
 
@@ -34,7 +37,8 @@ describe("scanJsonLocations", () => {
   });
 
   it("handles escapes inside strings", () => {
-    const escaped = scanJsonLocations('{"q\\"k": "v\\\\"}')!;
+    const escaped = scanJsonLocations('{"q\\"k": "v\\\\"}');
+    if (!escaped) throw new Error("Escaped location not found");
     expect(escaped.has('q"k')).toBe(true);
   });
 });
