@@ -228,6 +228,24 @@ describe("ParamsJsonEditor", () => {
     expect(screen.getByText(/Required/)).toBeInTheDocument();
   });
 
+  it("accepts a required key with a default left out, as the form and Update do", () => {
+    const onValidationChange = vi.fn();
+    render(
+      <ParamsJsonEditor
+        nodeId="n4"
+        schema={{ ...schema, required: ["name"] }}
+        value={{ count: 1 }}
+        onPatch={vi.fn()}
+        onValidationChange={onValidationChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("editor"), {
+      target: { value: '{"count": 1}' },
+    });
+    expect(screen.queryByText(/Required/)).not.toBeInTheDocument();
+    expect(onValidationChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("reopens unparsed text and hands it back while it still does not parse", () => {
     const buffer = {
       text: '{"count": ',

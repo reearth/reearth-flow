@@ -117,8 +117,8 @@ const registerSchema = (
 /**
  * Raw JSON view of an action's params.
  *
- * Shows the same defaults-seeded value the form shows and validates it with
- * the same AJV check. Edits are sent after a typing pause as per-path draft
+ * Opens on the same defaults-seeded value the form shows, and validates the
+ * text with defaults filled in, as the form does and as Update saves it. Edits are sent after a typing pause as per-path draft
  * patches against the value last sent, never as a whole-object replace.
  */
 const ParamsJsonEditor: React.FC<Props> = ({
@@ -302,13 +302,12 @@ const ParamsJsonEditor: React.FC<Props> = ({
 
   useJsonPresence({ editor, text, fieldFocusMap, onFieldFocus });
 
-  const errors = useMemo(
-    () =>
-      parsed.ok && schema
-        ? validate(schema, parsed.value === undefined ? {} : parsed.value)
-        : {},
-    [parsed, schema],
-  );
+  // A defaulted key left out of the text is valid: Update writes the default.
+  const errors = useMemo(() => {
+    if (!parsed.ok || !schema) return {};
+    const seeded = node ? applyDefaults(node, parsed.value) : parsed.value;
+    return validate(schema, seeded === undefined ? {} : seeded);
+  }, [parsed, schema, node]);
   const valid = parsed.ok && isValid(errors);
 
   useEffect(() => {
