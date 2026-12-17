@@ -1,5 +1,4 @@
 import {
-  BracketsCurlyIcon,
   InfoIcon,
   NutIcon,
   PuzzlePieceIcon,
@@ -10,7 +9,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SchemaForm,
   Button,
-  IconButton,
   Tabs,
   TabsContent,
   TabsTrigger,
@@ -42,6 +40,8 @@ import { schemasMatch } from "../../utils/schemaFingerprint";
 
 import ParamsJsonEditor from "./ParamsJsonEditor";
 import type { JsonBuffer, ParamsJsonEditorHandle } from "./ParamsJsonEditor";
+import ParamsViewSwitch from "./ParamsViewSwitch";
+import type { ParamsView } from "./ParamsViewSwitch";
 import SchemaMigrationView from "./SchemaMigrationView";
 
 /** Valid as the form would judge it: with the schema's defaults filled in. */
@@ -121,7 +121,7 @@ const ParamEditor: React.FC<Props> = ({
 
   const [migrationComplete, setMigrationComplete] = useState(false);
 
-  const [paramsView, setParamsView] = useState<"form" | "json">("form");
+  const [paramsView, setParamsView] = useState<ParamsView>("form");
   const jsonEditorRef = useRef<ParamsJsonEditorHandle>(null);
   // JSON that did not parse when the editor last closed, for the node it came
   // from. Fixing the text and closing again replaces it with nothing.
@@ -140,9 +140,6 @@ const ParamEditor: React.FC<Props> = ({
     setParamsView("form");
     setJsonBuffer(undefined);
   }, [nodeId]);
-
-  const handleParamsViewToggle = () =>
-    setParamsView((view) => (view === "form" ? "json" : "form"));
 
   const [isParamsValid, setIsParamsValid] = useState(true);
   const [isCustomizationsValid, setIsCustomizationsValid] = useState(true);
@@ -227,6 +224,7 @@ const ParamEditor: React.FC<Props> = ({
   const customizationDescriptions = extractDescriptions(
     createdAction?.customizations,
   );
+  const paramDescriptions = extractDescriptions(originalSchema);
 
   return (
     <div className="relative flex h-[60vh] flex-col gap-4">
@@ -265,6 +263,50 @@ const ParamEditor: React.FC<Props> = ({
               onKeyDown={handleFormKeyDown}
             />
           }>
+          {createdAction?.parameter && (
+            <div className="shrink-0 px-2">
+              <div className="mb-1 flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-1">
+                  <p className="truncate text-sm font-bold">
+                    {originalSchema?.title ?? t("Parameters")}
+                  </p>
+                  {Object.keys(paramDescriptions).length > 0 && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <div className="cursor-pointer p-1">
+                            <QuestionIcon className="h-5 w-5" weight="thin" />
+                          </div>
+                        }
+                      />
+                      <TooltipContent
+                        side="top"
+                        align="start"
+                        className="bg-primary">
+                        <div className="max-w-75 text-xs text-muted-foreground">
+                          {Object.entries(paramDescriptions).map(
+                            ([key, value]) => (
+                              <div key={key}>
+                                <span className="font-medium">{key}:</span>{" "}
+                                {String(value)}
+                              </div>
+                            ),
+                          )}
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+                <ParamsViewSwitch value={paramsView} onChange={setParamsView} />
+              </div>
+              <div className="border-b" />
+              {originalSchema?.description && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {originalSchema.description}
+                </p>
+              )}
+            </div>
+          )}
           {paramsView === "json" && createdAction?.parameter ? (
             <ParamsJsonEditor
               ref={jsonEditorRef}
@@ -286,7 +328,7 @@ const ParamEditor: React.FC<Props> = ({
               onFieldFocus={onParamFieldFocus}
             />
           ) : (
-            <div className="min-h-0 min-w-0 overflow-scroll rounded px-2">
+            <div className="min-h-0 min-w-0 flex-1 overflow-scroll rounded px-2">
               {!createdAction?.parameter && (
                 <BasicBoiler
                   text={t("No Parameters Available")}
@@ -306,23 +348,12 @@ const ParamEditor: React.FC<Props> = ({
                   onValidationChange={handleParamsValidationChange}
                   onPythonEditorOpen={onPythonEditorOpen}
                   onFlowExprEditorOpen={onFlowExprEditorOpen}
+                  hideRootHeading
                 />
               )}
             </div>
           )}
-          <div className="flex shrink-0 items-center justify-between">
-            {createdAction?.parameter ? (
-              <IconButton
-                className="text-muted-foreground"
-                icon={<BracketsCurlyIcon />}
-                tooltipText={
-                  paramsView === "form" ? t("Edit as JSON") : t("Edit as form")
-                }
-                onClick={handleParamsViewToggle}
-              />
-            ) : (
-              <span />
-            )}
+          <div className="flex shrink-0 justify-end">
             <Button
               size="lg"
               onClick={handleUpdate}
