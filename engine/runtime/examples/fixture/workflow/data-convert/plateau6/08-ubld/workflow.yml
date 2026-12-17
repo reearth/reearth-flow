@@ -190,14 +190,22 @@ graphs:
               }
               results
 
-      # runs after AttributeChainMapper so that the rows of split-out features can read the building
-      # through "attributes ancestors [0]"
+      # runs after AttributeChainMapper so that split-out features can read the building through
+      # "attributes ancestors [0]"; all but building parts share the "<building type> children" rows
       - id: aa9d5af8-dd07-432b-974f-7309ccc7ce58
         name: AttributeTableExtractor
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: |
+              key = attributes["__citygml_feature_type"];
+              ancestors = attributes["attributes"].get("ancestors", []);
+              if len(ancestors) > 0 and key != "bldg:BuildingPart" {
+                key = ancestors[0]["feature_type"] + " children";
+              }
+              key
           inline: !include ../../../../config/plateau6_ubld_flat_attributes.json
 
       - id: 6c3d692b-a7ce-411d-a66e-8d5c03145357

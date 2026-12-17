@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr};
+use std::{collections::HashMap, str::FromStr, sync::Arc};
 
 use bytes::Bytes;
 use reearth_flow_common::uri::Uri;
@@ -10,7 +10,9 @@ use reearth_flow_runtime::{
     forwarder::ProcessorChannelForwarder,
     node::{FEATURES_PORT, Port, Processor, ProcessorFactory},
 };
-use reearth_flow_types::{Attribute, AttributeValue, Attributes, Code, Feature};
+use reearth_flow_types::{
+    Attribute, AttributeValue, Attributes, Code, CodeType, CompiledCode, Feature,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,7 +29,7 @@ impl ProcessorFactory for AttributeTableExtractorFactory {
     }
 
     fn description(&self) -> &str {
-        "Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a feature type attribute. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed."
+        "Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a per-feature expression. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed."
     }
 
     fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
@@ -123,8 +125,13 @@ impl ProcessorFactory for AttributeTableExtractorFactory {
             })
             .collect::<Result<HashMap<_, _>, AttributeProcessorError>>()?;
 
+        let type_expression = params.type_expression.compile().map_err(|e| {
+            AttributeProcessorError::TableExtractorFactory(format!(
+                "Failed to compile type expression: {e:?}"
+            ))
+        })?;
         let process = AttributeTableExtractor {
-            type_attribute: params.type_attribute,
+            type_expression,
             table,
         };
         Ok(Box::new(process))
@@ -143,14 +150,15 @@ struct AttributeTableExtractorParam {
     /// Table.
     dataset: Option<Code>,
     /// # Inline Table
-    /// Extraction table given directly, keyed by feature type. Each key is a feature type name
-    /// as it appears in the type attribute, and its value is the list of rules applied to
-    /// features of that type. Provide either this or Dataset URI.
+    /// Extraction table given directly. Each key is a value the Type Expression returns, and its
+    /// value is the list of rules applied to features with that key. Provide either this or
+    /// Dataset URI.
     inline: Option<HashMap<String, Vec<ExtractRule>>>,
-    /// # Feature Type Attribute
-    /// Attribute whose value selects which rule set in the table applies to the feature.
-    /// Features whose value matches no key in the table pass through unchanged.
-    type_attribute: String,
+    /// # Type Expression
+    /// Expression evaluated per feature whose string result selects the rule set in the table,
+    /// e.g. `attributes["__citygml_feature_type"]`. Features for which it returns null, fails, or
+    /// returns a key not in the table pass through unchanged.
+    type_expression: Code<{ CodeType::FlowExpr as u32 }>,
 }
 
 /// # Extraction Rule
@@ -224,7 +232,7 @@ impl CompiledRule {
 
 #[derive(Debug, Clone)]
 struct AttributeTableExtractor {
-    type_attribute: String,
+    type_expression: CompiledCode,
     table: HashMap<String, Vec<CompiledRule>>,
 }
 
@@ -235,9 +243,27 @@ impl Processor for AttributeTableExtractor {
         fw: &ProcessorChannelForwarder,
     ) -> Result<(), BoxedError> {
         let mut feature = ctx.feature.clone();
-        let feature_type = feature
-            .get(&self.type_attribute)
-            .and_then(|v| v.as_string());
+        let feature_type = match self
+            .type_expression
+            .eval(&feature, Arc::clone(&ctx.variables))
+        {
+            Ok(AttributeValue::Null) => None,
+            Ok(AttributeValue::String(key)) => Some(key),
+            Ok(other) => {
+                ctx.event_hub.error_log(
+                    Some(ctx.error_span()),
+                    format!("type expression returned a non-string value = {other:?}"),
+                );
+                None
+            }
+            Err(err) => {
+                ctx.event_hub.error_log(
+                    Some(ctx.error_span()),
+                    format!("type expression eval error = {err:?}"),
+                );
+                None
+            }
+        };
 
         if let Some(feature_type) = feature_type
             && let Some(rules) = self.table.get(&feature_type)
