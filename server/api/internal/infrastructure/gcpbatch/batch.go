@@ -19,6 +19,8 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/id"
 	"github.com/reearth/reearthx/log"
 	"google.golang.org/api/iterator"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -313,8 +315,24 @@ func (b *BatchRepo) SubmitJob(
 
 	resp, err := b.client.CreateJob(ctx, req)
 	if err != nil {
-		log.Debugfc(ctx, "[Batch] Error creating job: %v", err)
-		return "", fmt.Errorf("failed to create job: %v", err)
+		// CreateJob can fail after Batch has created the job, so a job under this ID means the submission went through.
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		existing, getErr := b.client.GetJob(lookupCtx, &batchpb.GetJobRequest{Name: jobName})
+		switch {
+		case getErr == nil && existing != nil:
+			log.Warnfc(ctx, "[Batch] CreateJob failed but job %s exists, treating it as submitted: %v", jobName, err)
+			if existing.Name != "" {
+				return existing.Name, nil
+			}
+			return jobName, nil
+		case isNotFound(getErr):
+			log.Debugfc(ctx, "[Batch] Error creating job: %v", err)
+			return "", fmt.Errorf("failed to create job: %v: %w", err, gateway.ErrJobNotSubmitted)
+		default:
+			log.Warnfc(ctx, "[Batch] CreateJob failed and job %s could not be looked up, it may exist: %v; lookup: %v", jobName, err, getErr)
+			return jobName, fmt.Errorf("failed to create job, outcome unknown: %v", err)
+		}
 	}
 
 	log.Debugfc(ctx, "[Batch] Job created successfully: name=%s, uid=%s", resp.Name, resp.Uid)
@@ -450,6 +468,14 @@ func convertGCPStatusToGatewayStatus(gcpStatus batchpb.JobStatus_State) gateway.
 	default:
 		return gateway.JobStatusUnknown
 	}
+}
+
+// isNotFound reports whether err says the Batch job does not exist.
+func isNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	return status.Code(err) == codes.NotFound || strings.Contains(err.Error(), "NotFound") || strings.Contains(err.Error(), "404")
 }
 
 func formatJobID(jobID string) string {

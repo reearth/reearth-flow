@@ -213,18 +213,6 @@ func (i *Project) Run(ctx context.Context, p interfaces.RunProjectParam) (_ *job
 		return nil, nil
 	}
 
-	tx, err := i.transaction.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	ctx = tx.Context()
-	defer func() {
-		if err2 := tx.End(ctx); err == nil && err2 != nil {
-			err = err2
-		}
-	}()
-
 	prj, err := i.projectRepo.FindByID(ctx, p.ProjectID)
 	if err != nil {
 		return nil, err
@@ -257,27 +245,10 @@ func (i *Project) Run(ctx context.Context, p interfaces.RunProjectParam) (_ *job
 		j.SetMetadataURL(metadataURL.String())
 	}
 
-	if err := i.jobRepo.Save(ctx, j); err != nil {
-		return nil, err
-	}
-
-	gcpJobID, err := i.batch.SubmitJob(ctx, j.ID(), workflowURL.String(), j.MetadataURL(), nil, p.ProjectID, prj.Workspace(), p.PreviousJobID, p.StartNodeID)
-	if err != nil {
+	if _, err := submitJob(ctx, i.jobRepo, i.job, j, nil, func(ctx context.Context) (string, error) {
+		return i.batch.SubmitJob(ctx, j.ID(), workflowURL.String(), j.MetadataURL(), nil, p.ProjectID, prj.Workspace(), p.PreviousJobID, p.StartNodeID)
+	}); err != nil {
 		return nil, fmt.Errorf("failed to submit job: %v", err)
 	}
-	j.SetGCPJobID(gcpJobID)
-
-	if err := i.jobRepo.Save(ctx, j); err != nil {
-		return nil, err
-	}
-
-	tx.Commit()
-
-	if i.job != nil {
-		if err := i.job.StartMonitoring(ctx, j, nil); err != nil {
-			return j, fmt.Errorf("failed to start job monitoring: %v", err)
-		}
-	}
-
 	return j, nil
 }

@@ -2,6 +2,7 @@ package interactor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/notification"
 	"github.com/reearth/reearth-flow/api/pkg/subscription"
 	"github.com/reearth/reearthx/log"
+	"github.com/reearth/reearthx/rerror"
 	"github.com/reearth/reearthx/usecasex"
 )
 
@@ -34,6 +36,7 @@ type Job struct {
 	subscriptions     *subscription.JobManager
 	activeWatchers    map[string]bool
 	jobLocks          map[string]*sync.Mutex
+	monitorInterval   time.Duration // 0 polls every 5 seconds
 	jobLocksMu        sync.RWMutex
 	watchersMu        sync.Mutex
 }
@@ -228,7 +231,11 @@ func (i *Job) StartMonitoring(ctx context.Context, j *job.Job, notificationURL *
 }
 
 func (i *Job) runMonitoringLoop(ctx context.Context, j *job.Job) {
-	ticker := time.NewTicker(5 * time.Second)
+	interval := i.monitorInterval
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	jobID := j.ID().String()
@@ -258,9 +265,17 @@ func (i *Job) runMonitoringLoop(ctx context.Context, j *job.Job) {
 			}
 
 			currentJob, err := i.jobRepo.FindByID(context.Background(), j.ID())
+			if errors.Is(err, rerror.ErrNotFound) {
+				log.Warnf("Job ID %s no longer exists, stopping monitoring", jobID)
+				return
+			}
 			if err != nil {
 				log.Errorf("Failed to fetch current job state for job ID %s: %v", jobID, err)
 				continue
+			}
+			// The GCP job ID may be missing from the record if saving it after the submit failed.
+			if currentJob.GCPJobID() == "" {
+				currentJob.SetGCPJobID(j.GCPJobID())
 			}
 
 			status := currentJob.Status()
