@@ -14,6 +14,8 @@ use tracing::debug;
 
 /// init_operator will init an opendal operator based on storage config.
 pub(crate) fn resolve_operator(uri: &Uri) -> Result<Operator> {
+    // OpenDAL's HTTP client is built without a bundled TLS provider.
+    reearth_flow_common::tls::install_crypto_provider();
     match uri.protocol() {
         Protocol::File => build_operator(init_fs_operator(uri)),
         Protocol::Ram => build_operator(init_memory_operator()),
@@ -38,8 +40,7 @@ pub(crate) fn build_operator<B: Builder>(builder: B) -> Result<Operator> {
         // Add retry
         .layer(RetryLayer::new().with_jitter())
         .layer(LoggingLayer::default())
-        .layer(MetricsLayer::default())
-        .finish();
+        .layer(MetricsLayer::default());
     Ok(op)
 }
 
@@ -59,7 +60,7 @@ fn init_gcs_operator(uri: &Uri) -> impl Builder + use<> {
         let builder = services::Gcs::default().endpoint(host.as_str());
         let builder = builder.disable_vm_metadata();
         let builder = builder.disable_config_load();
-        let builder = builder.allow_anonymous();
+        let builder = builder.skip_signature();
         return builder.bucket(uri.root());
     }
     let builder = services::Gcs::default();

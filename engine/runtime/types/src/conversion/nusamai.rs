@@ -369,8 +369,7 @@ fn process_attribute(key: &str, value: &nusamai_citygml::Value) -> Attributes {
             }
         }
         nusamai_citygml::Value::Measure(v) => {
-            let value = serde_json::Number::from_string_unchecked(v.value().to_string());
-            result.insert(Attribute::new(key), AttributeValue::Number(value));
+            result.insert(Attribute::new(key), measure_value(v.value()));
             if let Some(uom) = v.uom() {
                 result.insert(
                     Attribute::new(format!("{key}_uom")),
@@ -542,6 +541,23 @@ fn convert_generic_attributes(attributes: &nusamai_citygml::object::Map) -> Vec<
     result
 }
 
+/// Converts a measure's text to a number, keeping its exact digits when it is valid JSON.
+/// Text that is not a finite number is kept as a string.
+fn measure_value(raw: &str) -> AttributeValue {
+    let text = raw.trim();
+    if let Ok(number) = text.parse::<serde_json::Number>() {
+        return AttributeValue::Number(number);
+    }
+    match text
+        .parse::<f64>()
+        .ok()
+        .and_then(serde_json::Number::from_f64)
+    {
+        Some(number) => AttributeValue::Number(number),
+        None => AttributeValue::String(raw.to_owned()),
+    }
+}
+
 fn citygml_value_to_attribute_value(value: nusamai_citygml::Value) -> AttributeValue {
     use serde_json::Number;
     match value {
@@ -550,9 +566,7 @@ fn citygml_value_to_attribute_value(value: nusamai_citygml::Value) -> AttributeV
         nusamai_citygml::Value::Integer(v) => AttributeValue::Number(Number::from(v)),
         nusamai_citygml::Value::NonNegativeInteger(v) => AttributeValue::Number(Number::from(v)),
         nusamai_citygml::Value::Double(v) => AttributeValue::Number(Number::from_f64(v).unwrap()),
-        nusamai_citygml::Value::Measure(v) => {
-            AttributeValue::Number(Number::from_string_unchecked(v.value().to_string()))
-        }
+        nusamai_citygml::Value::Measure(v) => measure_value(v.value()),
         nusamai_citygml::Value::Boolean(v) => AttributeValue::Bool(v),
         nusamai_citygml::Value::Uri(v) => AttributeValue::String(v.value().to_string()),
         nusamai_citygml::Value::Date(v) => {
@@ -626,5 +640,40 @@ pub fn attribute_value_to_citygml_attribute(
     nusamai_citygml::schema::Attribute {
         type_ref: attribute_value_to_citygml_type_ref(value),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn number_text(value: AttributeValue) -> String {
+        match value {
+            AttributeValue::Number(n) => n.to_string(),
+            other => panic!("expected a number, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn measure_keeps_json_digits() {
+        assert_eq!(number_text(measure_value("12.50")), "12.50");
+        assert_eq!(number_text(measure_value(" 3 ")), "3");
+    }
+
+    #[test]
+    fn measure_accepts_xml_doubles_json_cannot_spell() {
+        assert_eq!(number_text(measure_value(".5")), "0.5");
+        assert_eq!(number_text(measure_value("+1")), "1.0");
+    }
+
+    #[test]
+    fn measure_that_is_not_a_finite_number_stays_text() {
+        for raw in ["NaN", "INF", "abc", ""] {
+            assert!(
+                matches!(measure_value(raw), AttributeValue::String(ref s) if s == raw),
+                "{raw:?}"
+            );
+        }
     }
 }
