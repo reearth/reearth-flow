@@ -176,6 +176,7 @@ const AssetsManager: React.FC = () => {
         onDeleteAsset={handleAssetDelete}
       />
       <AssetUploadDialog
+        key={currentWorkspace?.id}
         open={isUploadDialogOpen}
         workspaceId={currentWorkspace?.id ?? ""}
         onOpenChange={setIsUploadDialogOpen}
