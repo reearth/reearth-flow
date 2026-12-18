@@ -58,6 +58,7 @@ graphs:
             - uom
           extractTags:
             - uro:UndergroundBuilding
+            - bldg:BuildingPart
             - bldg:BuildingRoom
             - bldg:BuildingInstallation
             - con:GroundSurface
@@ -126,8 +127,8 @@ graphs:
         type: action
         action: Geometry Splitter
 
-      # At LOD2 the building is drawn by its boundary surfaces, so its own solid is dropped. This
-      # runs after AttributeChainMapper, which needs the building in the group to resolve ancestors.
+      # At LOD2 a building or part is drawn by its boundary surfaces, so its own solid is dropped.
+      # This runs after AttributeChainMapper, which needs them in the group to resolve ancestors.
       - id: a06f3bc0-3fae-49a1-bbdd-ee41ef599fad
         name: FeatureTypeFilterLod2
         type: action
@@ -138,7 +139,7 @@ graphs:
                 type: flowExpr
                 value: |
                   lod = attributes.get("lod");
-                  not (lod != null and int(lod) >= 2 and attributes["__citygml_feature_type"] == "uro:UndergroundBuilding")
+                  not (lod != null and int(lod) >= 2 and attributes["__citygml_feature_type"] in ["uro:UndergroundBuilding", "bldg:BuildingPart"])
               outputPort: features
 
       - id: 979ce81e-8508-48d8-97d2-4cba133a7a65
