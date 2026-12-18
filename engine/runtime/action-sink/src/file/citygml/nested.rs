@@ -1,9 +1,10 @@
 //! A placed property's nested content, checked against the content model of
 //! each element that holds it.
 //!
-//! A child the enclosing model accepts by name is kept and checked in turn,
-//! and siblings take their model's slot order, source order within a slot. A
-//! child the model does not accept is left out and reported. Content with no
+//! A child the enclosing model accepts by name, its own or one it substitutes
+//! for, is kept and checked against its own type's model, and siblings take
+//! their model's slot order, source order within a slot. A child the model
+//! does not accept is left out and reported. Content with no
 //! model to check against passes through, only reordered where its own
 //! element has a model: GML content, content a wildcard accepts, and any
 //! element whose type the schema set does not model. An element that lost a
@@ -71,6 +72,8 @@ fn settle_value(
     let before = element.children.len();
     element.children.retain_mut(|child| {
         let name = child.qname(prefixes);
+        // `accepts.elements` holds each named element's substitution group, so
+        // only a wildcard match is left out of `named`.
         let named = model
             .slots()
             .iter()
@@ -220,5 +223,97 @@ mod tests {
 
         assert!(placed.is_empty(), "{placed:?}");
         assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced]);
+    }
+
+    const BLDG_3_0: &str = "http://www.opengis.net/citygml/building/3.0";
+
+    /// A 3.0 ADE whose `ade:Detail` substitutes into `bldg:adeOfAbstractBuilding`:
+    /// a required `ade:kind`, then an optional `ade:note`.
+    fn detail_ade() -> (SchemaSet, Prefixes) {
+        use reearth_flow_citygml::schema::{AdeSource, CityGmlVersion};
+
+        let ade = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:bldg="{BLDG_3_0}" xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="{BLDG_3_0}"
+      schemaLocation="http://schemas.opengis.net/citygml/building/3.0/building.xsd"/>
+  <xs:element name="Detail" type="ade:DetailType" substitutionGroup="bldg:ADEOfAbstractBuilding"/>
+  <xs:complexType name="DetailType">
+    <xs:complexContent>
+      <xs:extension base="bldg:ADEOfAbstractBuildingType">
+        <xs:sequence>
+          <xs:element name="kind" type="xs:string"/>
+          <xs:element name="note" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>"#
+        );
+        let schema = SchemaSet::with_ade_from(
+            CityGmlVersion::V3,
+            &[AdeSource {
+                namespace: TEST_ADE.into(),
+                location: "gs://b/ade.xsd".into(),
+            }],
+            &|url: &str| {
+                (url == "gs://b/ade.xsd")
+                    .then(|| ade.clone().into_bytes())
+                    .ok_or_else(|| format!("unexpected read of {url}"))
+            },
+        )
+        .unwrap();
+        let prefixes =
+            Prefixes::with_ade_for(CityGmlVersion::V3, &[("ade".into(), TEST_ADE.into())]);
+        (schema, prefixes)
+    }
+
+    /// `ade:Detail` holding `children`, inside its hook property.
+    fn hooked_detail(children: Vec<XmlProperty>) -> XmlProperty {
+        let mut detail = XmlProperty::new("ade", "Detail");
+        detail.children = children;
+        let mut hook = XmlProperty::new("bldg", "adeOfAbstractBuilding");
+        hook.children.push(detail);
+        hook
+    }
+
+    /// An ADE object reached through its hook's substitution group is
+    /// checked against its own model.
+    #[test]
+    fn an_ade_object_in_its_hook_is_checked_against_its_own_model() {
+        let (schema, prefixes) = detail_ade();
+        let building = QName::new(BLDG_3_0, "Building");
+
+        let valid = hooked_detail(vec![text("ade", "kind"), text("ade", "note")]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![valid.clone()]);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(placed[0].property, valid);
+
+        let unknown = hooked_detail(vec![
+            text("ade", "note"),
+            text("core", "fooBar"),
+            text("ade", "kind"),
+        ]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![unknown]);
+        assert_eq!(skipped, [Skip::NotPlaced]);
+        assert_eq!(
+            names(&placed[0].property.children[0]),
+            ["ade:kind", "ade:note"]
+        );
+    }
+
+    /// An ADE object that loses its required child goes, with its hook.
+    #[test]
+    fn an_ade_object_left_without_its_required_child_goes_with_its_hook() {
+        let (schema, prefixes) = detail_ade();
+        let building = QName::new(BLDG_3_0, "Building");
+
+        let hook = hooked_detail(vec![text("core", "fooBar")]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![hook]);
+
+        assert!(placed.is_empty(), "{placed:?}");
+        assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced, Skip::NotPlaced]);
     }
 }

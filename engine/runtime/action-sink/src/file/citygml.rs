@@ -6447,6 +6447,32 @@ mod hierarchy_tests {
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     }
 
+    /// A generic attribute reached through `core:genericAttribute`'s
+    /// substitution group is checked against its own model.
+    #[test]
+    fn a_child_3_0_does_not_allow_in_a_string_attribute_is_left_out_and_the_attribute_stays() {
+        let gml = building_3_0(
+            r#"<core:genericAttribute><gen:StringAttribute xmlns:gen="http://www.opengis.net/citygml/generics/3.0"><gen:name>kept</gen:name><gen:value>v</gen:value><core:fooBar>x</core:fooBar></gen:StringAttribute></core:genericAttribute>"#,
+        );
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+        let id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("fooBar"), "{xml}");
+        assert!(
+            xml.contains(
+                "<core:genericAttribute><gen:StringAttribute><gen:name>kept</gen:name><gen:value>v</gen:value></gen:StringAttribute></core:genericAttribute>"
+            ),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
     #[test]
     fn nested_children_out_of_schema_order_are_written_in_it() {
         let mut building = one_lod2_building();
