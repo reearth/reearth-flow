@@ -1,0 +1,16 @@
+{
+  "description": "A CityGML 3.0 group G1 read and written back keeps its grp:Role members and its parent as links to objects written once in the document. R1 is a member with grp:role office and R2 is a member without a role, both inside building B1, and grp:parent is an xlink:href to B1.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_roundtrip.yml",
+  "workflowVariables": [
+    {
+      "name": "cityGmlPath",
+      "value": "input.gml"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml"
+    ]
+  }
+}
