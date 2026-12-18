@@ -342,39 +342,18 @@ pub fn write_citygml_documents(
     }
 
     let unplaced: Vec<bool> = document_of.iter().map(Option::is_none).collect();
-    let mut joined = hierarchy::join(objects, schema, prefixes, &unplaced, &marked);
-    // Taken out before anything else looks at them, so a tree left out as 2.0
-    // content is reported as that and nothing else.
+    let mut only_2_0 = vec![false; features.len()];
+    // The trees a 3.0 write leaves out as 2.0 content, and the copies stamped
+    // 2.0 that a first join left out, each reported as 2.0 content.
     let mut left_out_2_0: Vec<TopLevel> = Vec::new();
-    if leaves_out_2_0 {
-        let top = std::mem::take(&mut joined.top);
-        (left_out_2_0, joined.top) = top.into_iter().partition(|tree| {
-            let mut holds = tree.roots.iter().any(|&source| marked[source]);
-            for_each_object(&tree.object, &mut |object| holds |= marked[object.source]);
-            holds
-        });
-        // A tree that holds anything of a feature a left-out tree holds, such
-        // as its orphan or its joined object, is left out with it, so nothing
-        // of that feature is written.
-        loop {
-            let mut held = vec![false; features.len()];
-            for tree in &left_out_2_0 {
-                for &source in &tree.roots {
-                    held[source] = true;
-                }
-                for_each_object(&tree.object, &mut |object| held[object.source] = true);
-            }
-            let top = std::mem::take(&mut joined.top);
-            let (more, rest): (Vec<TopLevel>, Vec<TopLevel>) = top.into_iter().partition(|tree| {
-                held[tree.object.source] || tree.roots.iter().any(|&source| held[source])
-            });
-            joined.top = rest;
-            if more.is_empty() {
-                break;
-            }
-            left_out_2_0.extend(more);
-        }
+    let mut copies_2_0: Vec<usize> = Vec::new();
+    if marked.contains(&true) {
+        let first = hierarchy::join(objects.clone(), schema, prefixes, &unplaced, &only_2_0);
+        (left_out_2_0, copies_2_0) = leave_out_2_0(first, &objects, &marked, &mut only_2_0);
     }
+    // The features of 2.0 content are not given to this join, so its copy
+    // choice only weighs features that can be written.
+    let joined = hierarchy::join(objects, schema, prefixes, &unplaced, &only_2_0);
     // Terrain that cannot be written is rejected here, before the gate below
     // decides which trees have geometry and whether there is a document.
     #[cfg(feature = "new-geometry")]
@@ -405,30 +384,6 @@ pub fn write_citygml_documents(
         }
         written[tree.object.source] = true;
         trees.push(tree);
-    }
-    // The features only a tree left out as 2.0 content holds, which report
-    // nothing else.
-    let mut only_2_0 = vec![false; features.len()];
-    for tree in &left_out_2_0 {
-        for &source in &tree.roots {
-            only_2_0[source] = true;
-        }
-        for_each_object(&tree.object, &mut |object| only_2_0[object.source] = true);
-    }
-    for (only, written) in only_2_0.iter_mut().zip(&written) {
-        *only &= !written;
-    }
-    // A copy that is 2.0 content itself, or whose kept copy is left out as
-    // such, is reported as 2.0 content rather than as already written.
-    let copies_2_0: Vec<usize> = joined
-        .copy_of
-        .iter()
-        .enumerate()
-        .filter(|&(source, kept)| kept.is_some_and(|kept| marked[source] || only_2_0[kept]))
-        .map(|(source, _)| source)
-        .collect();
-    for &source in &copies_2_0 {
-        only_2_0[source] = true;
     }
     not_yet_written_in_3_0.retain(|&source| !only_2_0[source]);
 
@@ -923,6 +878,68 @@ fn read_as_2_0(feature: &Feature) -> bool {
         feature.get(CITYGML_VERSION_KEY),
         Some(AttributeValue::String(version)) if version == CityGmlVersion::V2.as_str()
     )
+}
+
+/// Splits the 2.0 content off a first join of `objects`: every tree holding
+/// a feature `marked` 2.0, every tree holding anything of a feature those
+/// hold, and the copies that join left out which are stamped 2.0 or name a
+/// parent only those trees hold. Marks each such feature in `only_2_0`, and
+/// returns the trees and the stamped copies.
+fn leave_out_2_0(
+    first: hierarchy::Joined,
+    objects: &[FeatureObjects],
+    marked: &[bool],
+    only_2_0: &mut [bool],
+) -> (Vec<TopLevel>, Vec<usize>) {
+    let (mut left_out, mut kept): (Vec<TopLevel>, Vec<TopLevel>) =
+        first.top.into_iter().partition(|tree| {
+            let mut holds = tree.roots.iter().any(|&source| marked[source]);
+            for_each_object(&tree.object, &mut |object| holds |= marked[object.source]);
+            holds
+        });
+    // A tree that holds anything of a feature a left-out tree holds, such as
+    // its orphan or its joined object, is left out with it.
+    loop {
+        for tree in &left_out {
+            for &source in &tree.roots {
+                only_2_0[source] = true;
+            }
+            for_each_object(&tree.object, &mut |object| only_2_0[object.source] = true);
+        }
+        let (more, rest): (Vec<TopLevel>, Vec<TopLevel>) = kept.into_iter().partition(|tree| {
+            only_2_0[tree.object.source] || tree.roots.iter().any(|&source| only_2_0[source])
+        });
+        kept = rest;
+        if more.is_empty() {
+            break;
+        }
+        left_out.extend(more);
+    }
+    let keys = |trees: &[TopLevel]| {
+        let mut keys: HashSet<String> = HashSet::new();
+        for tree in trees {
+            for_each_object(&tree.object, &mut |object| {
+                keys.extend(object.key.clone());
+            });
+        }
+        keys
+    };
+    let (keys_left_out, keys_kept) = (keys(&left_out), keys(&kept));
+    let mut copies = Vec::new();
+    for (source, kept) in first.copy_of.iter().enumerate() {
+        if kept.is_none() {
+            continue;
+        }
+        let parent_left_out = objects[source]
+            .parent_key
+            .as_ref()
+            .is_some_and(|key| keys_left_out.contains(key) && !keys_kept.contains(key));
+        if marked[source] {
+            copies.push(source);
+        }
+        only_2_0[source] |= marked[source] || parent_left_out;
+    }
+    (left_out, copies)
 }
 
 /// Call `f` on `object` and every object nested in it, parents first.
@@ -7246,6 +7263,125 @@ mod hierarchy_tests {
                 codes(&diagnostics),
                 HashSet::from([ErrorCode::CitygmlV2ContentInV3]),
                 "stamped first: {stamped_first}"
+            );
+        }
+    }
+
+    /// `members` in a 3.0 document that also binds the construction and
+    /// XLink namespaces.
+    fn citygml3_with_walls(members: &str) -> String {
+        citygml3(members).replace(
+            "xmlns:gml=",
+            r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:gml="#,
+        )
+    }
+
+    /// `features` as given, and in reverse.
+    fn both_orders(features: Vec<Feature>) -> [(bool, Vec<Feature>); 2] {
+        let mut reversed = features.clone();
+        reversed.reverse();
+        [(true, features), (false, reversed)]
+    }
+
+    /// Two buildings sharing wall `w1`, the one holding it stamped 2.0 and
+    /// the other linking it: the wall is written once, in the building that
+    /// is written, whichever arrives first.
+    #[test]
+    fn a_nested_object_shared_with_a_2_0_building_is_written_in_the_other() {
+        let gml = citygml3_with_walls(&format!(
+            r##"<core:cityObjectMember><bldg:Building gml:id="b1">{own1}<core:boundary><con:WallSurface gml:id="w1">{wall}</con:WallSurface></core:boundary></bldg:Building></core:cityObjectMember>
+<core:cityObjectMember><bldg:Building gml:id="b2">{own2}<core:boundary xlink:href="#w1"/></bldg:Building></core:cityObjectMember>"##,
+            own1 = surface_3_0("lod2MultiSurface", 0),
+            own2 = surface_3_0("lod2MultiSurface", 2),
+            wall = surface_3_0("lod2MultiSurface", 1),
+        ));
+        let mut features = read_as(CityGmlVersion::V3, &[("shared.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+        let b1 = features
+            .iter_mut()
+            .find(|feature| gml_id_of(feature).as_deref() == Some("b1"))
+            .unwrap();
+        stamp(b1, Some("2.0"));
+        let b1 = b1.id.to_string();
+
+        for (as_read, features) in both_orders(features) {
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                gml_ids(&xml).iter().filter(|id| **id == "w1").count(),
+                1,
+                "as read: {as_read}: {xml}"
+            );
+            assert!(!xml.contains(r#"gml:id="b1""#), "as read: {as_read}: {xml}");
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b2""#, "</bldg:Building>")
+                    .contains(r#"<con:WallSurface gml:id="w1">"#),
+                "as read: {as_read}: {xml}"
+            );
+            assert_eq!(
+                reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+                std::slice::from_ref(&b1),
+                "as read: {as_read}"
+            );
+            assert_eq!(
+                codes(&diagnostics),
+                HashSet::from([ErrorCode::CitygmlV2ContentInV3]),
+                "as read: {as_read}"
+            );
+        }
+    }
+
+    /// Wall `w1` read from two documents, once under a building stamped 2.0
+    /// and once under one that is not: the copy under the building written is
+    /// kept, whichever arrives first.
+    #[test]
+    fn of_two_copies_of_a_wall_the_one_in_the_tree_written_is_kept() {
+        let document = |building: &str, z: u32| {
+            citygml3_with_walls(&format!(
+                r#"<core:cityObjectMember><bldg:Building gml:id="{building}">{own}<core:boundary><con:WallSurface gml:id="w1">{wall}</con:WallSurface></core:boundary></bldg:Building></core:cityObjectMember>"#,
+                own = surface_3_0("lod2MultiSurface", z),
+                wall = surface_3_0("lod2MultiSurface", 1),
+            ))
+        };
+        let (stamped, clean) = (document("bA", 0), document("bB", 2));
+        let mut features = read_as(
+            CityGmlVersion::V3,
+            &[("a.gml", &stamped), ("b.gml", &clean)],
+            &["Building", "WallSurface"],
+            true,
+            None,
+        );
+        assert_eq!(features.len(), 4);
+        let b_a = features
+            .iter_mut()
+            .find(|feature| gml_id_of(feature).as_deref() == Some("bA"))
+            .unwrap();
+        stamp(b_a, Some("2.0"));
+        let b_a = b_a.id.to_string();
+
+        for (as_read, features) in both_orders(features) {
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                gml_ids(&xml).iter().filter(|id| **id == "w1").count(),
+                1,
+                "as read: {as_read}: {xml}"
+            );
+            assert!(!xml.contains(r#"gml:id="bA""#), "as read: {as_read}: {xml}");
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="bB""#, "</bldg:Building>")
+                    .contains(r#"<con:WallSurface gml:id="w1">"#),
+                "as read: {as_read}: {xml}"
+            );
+            assert_eq!(
+                reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+                std::slice::from_ref(&b_a),
+                "as read: {as_read}"
+            );
+            assert_eq!(
+                codes(&diagnostics),
+                HashSet::from([ErrorCode::CitygmlV2ContentInV3]),
+                "as read: {as_read}"
             );
         }
     }
