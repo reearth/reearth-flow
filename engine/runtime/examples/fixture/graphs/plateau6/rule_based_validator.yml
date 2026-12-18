@@ -56,11 +56,6 @@ nodes:
             | core:boundary/*/core:lod3MultiSurface[../../../core:lod3MultiCurve]
           max: 0
           reportPer: match
-        - kind: count
-          id: 道路のLOD1モデル必須
-          context: .//tran:Road//tran:TrafficArea
-          select: core:lod1MultiSurface
-          min: 1
 
   - id: 2547e0f0-e807-4ffe-a2a9-2c0ad9a672ac
     name: FeaturesRouter
