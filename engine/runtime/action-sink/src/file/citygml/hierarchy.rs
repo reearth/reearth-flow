@@ -286,6 +286,9 @@ pub struct FeatureParts {
     /// The city object holding each keyed object of its attribute tree that
     /// is not a city object ([`data_owners`]).
     pub data_owners: HashMap<String, Option<String>>,
+    /// One entry per empty property on the feature itself that can nest a
+    /// city object, which is where the reader took out an object it extracted.
+    pub emptied_holders: Vec<QName>,
 }
 
 /// One feature's object tree.
@@ -294,6 +297,8 @@ pub struct FeatureObjects {
     pub key: Option<String>,
     pub parent_key: Option<String>,
     pub document_root: Option<String>,
+    /// See [`FeatureParts::emptied_holders`].
+    pub emptied_holders: Vec<QName>,
     pub root: ObjectNode,
     /// Objects that could not be nested, to be written top-level.
     pub orphans: Vec<ObjectNode>,
@@ -387,6 +392,7 @@ pub fn build_feature_objects(
         tree,
         referenced,
         data_owners,
+        emptied_holders,
     } = parts;
     let mut reports = HashSet::new();
 
@@ -528,6 +534,7 @@ pub fn build_feature_objects(
         key: gml_id,
         parent_key,
         document_root,
+        emptied_holders,
         root,
         orphans: built.into_iter().map(|(_, object)| object).collect(),
         reports: builder.reports,
@@ -998,8 +1005,9 @@ pub struct Joined {
 /// Joins each feature into the object its parent key names, another feature
 /// or an object nested in one, after keeping one of each set of copies
 /// ([`whole_copies`], [`drop_copies`]). A copy left out is reported, except
-/// that under 3.0 one whose parent holds it, such as a unit's copy of a room,
-/// is written there as an `xlink:href` to the kept object ([`link_whole_copy`]).
+/// that under 3.0 one placed worse than the kept copy, such as a unit's copy
+/// of a room, is written in its parent as an `xlink:href` to the kept object
+/// ([`link_whole_copy`]).
 ///
 /// A feature whose parent key names no object or several, names an object
 /// inside the feature itself, or names one whose class cannot hold it, stays
@@ -1023,7 +1031,11 @@ pub fn join(
     let mut features = features;
     let mut reports = Reports::default();
 
-    let copy_of = whole_copies(&features, schema, prefixes, unplaced, excluded);
+    let chosen = whole_copies(&features, schema, prefixes, unplaced, excluded);
+    let copy_of: Vec<Option<usize>> = chosen
+        .iter()
+        .map(|choice| choice.map(|(kept, _)| kept))
+        .collect();
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     let absent: Vec<bool> = copies.iter().zip(excluded).map(|(a, b)| *a || *b).collect();
     let mut nested_reports = Reports::default();
@@ -1056,11 +1068,14 @@ pub fn join(
             index_objects(object, location, &mut index);
         }
     }
-    for (source, kept) in copy_of.iter().enumerate() {
-        let Some(kept) = *kept else {
+    for (source, choice) in chosen.iter().enumerate() {
+        let Some((kept, placed_worse)) = *choice else {
             continue;
         };
-        if !link_whole_copy(&mut features, source, kept, &index, schema, prefixes) {
+        // A copy placed as well as the kept one may be the real object, so
+        // it is reported rather than linked from where it may not belong.
+        if !placed_worse || !link_whole_copy(&mut features, source, kept, &index, schema, prefixes)
+        {
             report(
                 &mut reports,
                 source,
@@ -1317,8 +1332,9 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 }
 
 /// Per feature that is a copy of another, to be left out whole, the copy
-/// kept in its place. Features are one feature when their key and document
-/// repeat, as when one document is read twice with `extractTags`, or when
+/// kept in its place and whether that copy is placed better than it, rather
+/// than only arriving first. Features are one feature when their key and
+/// document repeat, as when one document is read twice with `extractTags`, or when
 /// they are the same object, orphans included; features that share only a
 /// key may be different objects, so they stay.
 ///
@@ -1328,7 +1344,8 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// two arrive. Of copies placed equally well, one not marked `unplaced` is
 /// kept, so a copy whose output path failed does not displace one whose path
 /// works, then under 3.0 the shallowest in the joined tree
-/// ([`feature_depths`]), then the first to arrive. A feature marked
+/// ([`feature_depths`]), then one its parent holds directly
+/// ([`DirectHolds::held_directly`]), then the first to arrive. A feature marked
 /// `excluded` is in no set.
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
@@ -1337,7 +1354,7 @@ fn whole_copies(
     prefixes: &Prefixes,
     unplaced: &[bool],
     excluded: &[bool],
-) -> Vec<Option<usize>> {
+) -> Vec<Option<(usize, bool)>> {
     let same_feature = |a: &FeatureObjects, b: &FeatureObjects| {
         (a.document_root.is_some() && a.document_root == b.document_root)
             || (same_object(&a.root, &b.root)
@@ -1374,6 +1391,7 @@ fn whole_copies(
         return copies;
     }
     let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
+    let direct = DirectHolds::new(features, excluded, schema);
     // Under 3.0 the shallower of copies placed alike is kept, before arrival.
     let depths = if prefixes.version() == CityGmlVersion::V3 {
         feature_depths(features, excluded, schema, prefixes)
@@ -1381,16 +1399,120 @@ fn whole_copies(
         vec![0; features.len()]
     };
     for mut set in sets {
-        let ranks: HashMap<usize, CopyRank> = set
+        let placed: HashMap<usize, (CopyRank, bool, usize, bool)> = set
             .iter()
-            .map(|&feature| (feature, places.rank(feature)))
+            .map(|&feature| {
+                let indirect = !direct.held_directly(feature);
+                (
+                    feature,
+                    (
+                        places.rank(feature),
+                        unplaced[feature],
+                        depths[feature],
+                        indirect,
+                    ),
+                )
+            })
             .collect();
-        set.sort_by_key(|&feature| (ranks[&feature], unplaced[feature], depths[feature], feature));
+        set.sort_by_key(|&feature| (placed[&feature], feature));
+        let kept = set[0];
         for &copy in &set[1..] {
-            copies[copy] = Some(set[0]);
+            copies[copy] = Some((kept, placed[&kept] < placed[&copy]));
         }
     }
     copies
+}
+
+/// The features by key and by parent key, to tell whether a parent holds a
+/// feature directly.
+#[cfg(feature = "new-geometry")]
+struct DirectHolds<'a> {
+    features: &'a [FeatureObjects],
+    schema: &'a SchemaSet,
+    by_key: HashMap<&'a str, Vec<usize>>,
+    by_parent: HashMap<&'a str, Vec<usize>>,
+}
+
+#[cfg(feature = "new-geometry")]
+impl<'a> DirectHolds<'a> {
+    /// A feature marked `excluded` is neither a parent nor a child.
+    fn new(features: &'a [FeatureObjects], excluded: &[bool], schema: &'a SchemaSet) -> Self {
+        let mut by_key: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_parent: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (index, feature) in features.iter().enumerate() {
+            if excluded[index] {
+                continue;
+            }
+            if let Some(key) = feature.key.as_deref() {
+                by_key.entry(key).or_default().push(index);
+            }
+            if let Some(parent) = feature.parent_key.as_deref() {
+                by_parent.entry(parent).or_default().push(index);
+            }
+        }
+        Self {
+            features,
+            schema,
+            by_key,
+            by_parent,
+        }
+    }
+
+    /// The properties of `holder` that can nest an object of class `child`.
+    fn holding(&self, holder: &QName, child: &QName) -> Vec<QName> {
+        let Some(class) = self.schema.class_for_element(holder) else {
+            return Vec::new();
+        };
+        self.schema
+            .slots_holding(holder, child)
+            .into_iter()
+            .filter_map(|index| class.slots()[index].declared.clone())
+            .collect()
+    }
+
+    /// Whether `feature`'s parent is known to hold it directly: a feature
+    /// keyed as its parent has an emptied property that can hold it for each
+    /// feature naming that parent that such a property can hold. A copy the
+    /// reader inlined through an object it did not extract, such as a unit
+    /// referencing a room of another building, leaves its emptied property in
+    /// that object instead.
+    fn held_directly(&self, feature: usize) -> bool {
+        let Some(parent_key) = self.features[feature].parent_key.as_deref() else {
+            return false;
+        };
+        let class = &self.features[feature].root.class.element;
+        let named = self
+            .by_parent
+            .get(parent_key)
+            .map_or(&[][..], Vec::as_slice);
+        self.by_key
+            .get(parent_key)
+            .into_iter()
+            .flatten()
+            .filter(|&&holder| holder != feature)
+            .any(|&holder| {
+                let parent = &self.features[holder];
+                let holder_class = &parent.root.class.element;
+                let properties = self.holding(holder_class, class);
+                if properties.is_empty() {
+                    return false;
+                }
+                let emptied = parent
+                    .emptied_holders
+                    .iter()
+                    .filter(|&emptied| properties.contains(emptied))
+                    .count();
+                let held = named
+                    .iter()
+                    .filter(|&&child| {
+                        self.holding(holder_class, &self.features[child].root.class.element)
+                            .iter()
+                            .any(|property| properties.contains(property))
+                    })
+                    .count();
+                emptied >= held
+            })
+    }
 }
 
 /// The legacy writer joins nothing, so it writes every feature, as before.
@@ -1401,7 +1523,7 @@ fn whole_copies(
     _prefixes: &Prefixes,
     _unplaced: &[bool],
     _excluded: &[bool],
-) -> Vec<Option<usize>> {
+) -> Vec<Option<(usize, bool)>> {
     vec![None; features.len()]
 }
 
@@ -2213,6 +2335,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
+            emptied_holders: Vec::new(),
         }
     }
 
@@ -2976,6 +3099,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
+            emptied_holders: Vec::new(),
         })
     }
 
@@ -3577,6 +3701,46 @@ mod tests {
         assert_eq!(joined.copies, [false, false, true]);
     }
 
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn of_whole_copies_placed_alike_the_one_its_parent_held_directly_is_kept() {
+        // `b2` held its copy of `r1` only inside an object not extracted, so
+        // the emptied property for it is not on `b2` itself.
+        let prefixes = Prefixes::citygml2();
+        let interior_room = QName::new(prefixes.namespace("bldg").unwrap(), "interiorRoom");
+        for holder_first in [false, true] {
+            let mut holder = in_document(0, "bldg:Building", "b1", None, "b1");
+            holder.emptied_holders = vec![interior_room.clone()];
+            let pairs = [
+                vec![
+                    in_document(0, "bldg:Building", "b2", None, "b2"),
+                    in_document(0, "bldg:Room", "r1", Some("b2"), "b2"),
+                ],
+                vec![holder, in_document(0, "bldg:Room", "r1", Some("b1"), "b1")],
+            ];
+            let mut features: Vec<FeatureObjects> = if holder_first {
+                pairs.into_iter().rev().flatten().collect()
+            } else {
+                pairs.into_iter().flatten().collect()
+            };
+            for (source, feature) in features.iter_mut().enumerate() {
+                feature.root.source = source;
+            }
+
+            let joined = join_all(features);
+
+            let mut shapes = top_shapes(&joined);
+            shapes.sort();
+            assert_eq!(shapes, ["b1[interiorRoom:r1[]]", "b2[]"], "{holder_first}");
+            let copy = if holder_first { 3 } else { 1 };
+            assert_eq!(
+                joined.reports,
+                [(copy, ErrorCode::CitygmlDuplicateObjectNotWritten)],
+                "{holder_first}"
+            );
+        }
+    }
+
     /// An id-less wall of class `bldg:WallSurface`, one triangle at height
     /// `z`: its member, which names no owner `gml:id`, and its entry in the
     /// attribute tree.
@@ -3785,6 +3949,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
+            emptied_holders: Vec::new(),
         };
         let mut classes = ClassResolver::new(&prefixes, &schema);
         let objects = build_feature_objects(parts, &schema, &prefixes, &mut classes);
