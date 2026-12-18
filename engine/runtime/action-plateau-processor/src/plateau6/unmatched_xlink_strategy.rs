@@ -2,9 +2,10 @@
 //!
 //! Solids hang off `core:` and boundary surfaces off `core:boundary` (`con:`
 //! surfaces); `gml:id` resolves in the GML 3.2 namespace. LOD4 is abolished, so
-//! only LOD2/LOD3 solids are scanned. The difference from PLATEAU 4 is purely in
-//! these constants, so only the config accessors are provided and the common
-//! default extraction is reused.
+//! LOD2/LOD3 solids are scanned, plus `core:lod3MultiSurface`, which carries the
+//! references of a building modelled without an LOD3 solid. The difference from
+//! PLATEAU 4 is purely in these constants, so only the config accessors are
+//! provided and the common default extraction is reused.
 
 use crate::citygml::v3::GML_NS;
 use crate::common::unmatched_xlink_detector::UnmatchedXlinkStrategy;
@@ -19,7 +20,7 @@ impl UnmatchedXlinkStrategy for Plateau6XlinkStrategy {
         &["bldg:Building", "bldg:BuildingPart", "bldg:BuildingRoom"]
     }
     fn lod_geometry_tags(&self) -> &[&str] {
-        &["core:lod2Solid", "core:lod3Solid"]
+        &["core:lod2Solid", "core:lod3Solid", "core:lod3MultiSurface"]
     }
     fn boundary_container(&self) -> &str {
         "core:boundary"

@@ -19,8 +19,7 @@ use super::srsname;
 pub use super::utils::CityGmlVersion;
 use super::utils::{
     EMPTY_NS_ID, ElementGroup, GML_NS_311_ID, GML_NS_ID, NamespaceRegistry, QName, XLINK_NS_ID,
-    XmlChild, XmlNode, gml_id_attr, hoisted_attributes, local_name as utils_local_name,
-    srs_name_attr, xlink_href_attr,
+    XmlChild, XmlNode, gml_id_attr, hoisted_attributes, local_name, srs_name_attr, xlink_href_attr,
 };
 
 pub(super) type RawNodeKey = (String, String); // (file_url, gml_id)
@@ -683,10 +682,6 @@ fn build_feature(
         feature.update_feature_id(id.to_string());
     }
     feature
-}
-
-fn local_name(name: &str) -> &str {
-    utils_local_name(name)
 }
 
 #[cfg(test)]
