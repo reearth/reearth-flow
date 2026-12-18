@@ -2,15 +2,14 @@
 //!
 //! The top level is strict: a property no slot accepts, or one past its
 //! slot's `maxOccurs`, is left out and reported, so the document stays valid.
-//! Below it, content is only reordered. It almost always came from a source
-//! document, so a gap in the model there must not lose valid data; anything
-//! out of place is still visible to the schema gate. The one exception is an
-//! element whose required child was left out for having no value: it is
+//! Below it, `nested` checks each value against the content model that holds
+//! it. An element whose required child was left out for having no value is
 //! dropped and reported, rather than written invalid.
 
 use reearth_flow_citygml::schema::{CityGmlVersion, MaxOccurs, QName, SchemaSet};
 
 use super::classes::Prefixes;
+use super::nested;
 use super::properties::{Skip, XmlProperty, has_geometry_name};
 
 /// The GML property types that hold a geometry, named alike in GML 3.1.1 and 3.2.
@@ -82,8 +81,10 @@ pub fn place(
         });
         match free {
             Some((index, _)) => {
+                if !nested::settle(schema, prefixes, class, &mut property, &mut skipped) {
+                    continue;
+                }
                 used[index] += 1;
-                reorder_nested(schema, prefixes, &mut property);
                 placed.push(Placed {
                     slot: index,
                     property,
@@ -192,21 +193,6 @@ pub(super) fn is_city_object(schema: &SchemaSet, prefixes: &Prefixes, element: &
         }
     }
     false
-}
-
-/// Sort each element's children by its own content model where it has one,
-/// depth first. Children no slot accepts keep their order after the rest.
-fn reorder_nested(schema: &SchemaSet, prefixes: &Prefixes, property: &mut XmlProperty) {
-    for child in &mut property.children {
-        reorder_nested(schema, prefixes, child);
-    }
-    if let Some(class) = schema.class_for_element(&property.qname(prefixes)) {
-        property.children.sort_by_cached_key(|child| {
-            class
-                .slot_index(&child.qname(prefixes))
-                .unwrap_or(usize::MAX)
-        });
-    }
 }
 
 /// Drops, depth first, every element that an empty value left without a child
@@ -353,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_children_are_reordered_but_never_dropped() {
+    fn nested_children_take_schema_order_and_one_the_model_lacks_is_dropped() {
         let schema = SchemaSet::core().unwrap();
         let mut address = XmlProperty::new("core", "Address");
         address.children.push(prop("core", "multiPoint"));
@@ -361,13 +347,14 @@ mod tests {
         address.children.push(prop("core", "xalAddress"));
         let mut wrapper = XmlProperty::new("bldg", "address");
         wrapper.children.push(address);
-        let (placed, _) = place(schema, &Prefixes::citygml2(), &building(), vec![wrapper]);
+        let (placed, skipped) = place(schema, &Prefixes::citygml2(), &building(), vec![wrapper]);
         let children: Vec<&str> = placed[0].property.children[0]
             .children
             .iter()
             .map(|c| c.local.as_str())
             .collect();
-        assert_eq!(children, ["xalAddress", "multiPoint", "class"]);
+        assert_eq!(children, ["xalAddress", "multiPoint"]);
+        assert_eq!(skipped, [Skip::NotPlaced]);
     }
 
     /// A generic attribute whose `gen:value` was left out: the name, no
