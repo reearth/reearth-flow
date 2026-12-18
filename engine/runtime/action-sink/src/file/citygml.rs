@@ -5,6 +5,8 @@ pub mod destination;
 pub mod hierarchy;
 /// The converter→writer seam. Shared and unconditional.
 pub mod model;
+/// Nested property values checked against their content models.
+mod nested;
 pub mod placement;
 pub mod properties;
 /// Writing one `gml:Polygon` once and referencing it everywhere else.
@@ -6323,6 +6325,178 @@ mod hierarchy_tests {
             xml.contains(r#"<xAL:Address xmlns:xAL="urn:oasis:names:tc:ciq:xal:3">"#),
             "{xml}"
         );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// A 3.0 address holding `extra` after its `core:xalAddress`.
+    fn address_3_0(extra: &str) -> String {
+        format!(
+            r#"<bldg:address><core:Address><core:xalAddress><xAL:Address xmlns:xAL="urn:oasis:names:tc:ciq:xal:3"><xAL:Country><xAL:NameElement>日本</xAL:NameElement></xAL:Country></xAL:Address></core:xalAddress>{extra}</core:Address></bldg:address>"#
+        )
+    }
+
+    #[test]
+    fn a_child_3_0_does_not_allow_in_an_address_is_left_out_and_reported() {
+        let gml = building_3_0(&address_3_0("<core:fooBar>x</core:fooBar>"));
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+        let id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("fooBar"), "{xml}");
+        assert!(
+            xml.contains(
+                r#"<bldg:address><core:Address><core:xalAddress><xAL:Address xmlns:xAL="urn:oasis:names:tc:ciq:xal:3"><xAL:Country><xAL:NameElement>日本</xAL:NameElement></xAL:Country></xAL:Address></core:xalAddress></core:Address></bldg:address>"#
+            ),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    /// A 3.0 `gen:GenericAttributeSet` named `set` holding `members`.
+    fn generic_set_3_0(members: &str) -> String {
+        building_3_0(&format!(
+            r#"<core:genericAttribute><gen:GenericAttributeSet xmlns:gen="http://www.opengis.net/citygml/generics/3.0"><gen:name>set</gen:name>{members}</gen:GenericAttributeSet></core:genericAttribute>"#
+        ))
+    }
+
+    const STRING_ATTRIBUTE_3_0: &str = "<gen:genericAttribute><gen:StringAttribute><gen:name>kept</gen:name><gen:value>v</gen:value></gen:StringAttribute></gen:genericAttribute>";
+
+    #[test]
+    fn a_2_0_generic_attribute_in_a_3_0_set_is_left_out_beside_a_valid_one() {
+        let gml = generic_set_3_0(&format!(
+            "<gen:stringAttribute><gen:value>x</gen:value></gen:stringAttribute>{STRING_ATTRIBUTE_3_0}"
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+        let id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains("stringAttribute"), "{xml}");
+        assert!(
+            xml.contains(
+                "<gen:GenericAttributeSet><gen:name>set</gen:name><gen:genericAttribute><gen:StringAttribute><gen:name>kept</gen:name><gen:value>v</gen:value></gen:StringAttribute></gen:genericAttribute></gen:GenericAttributeSet>"
+            ),
+            "{xml}"
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    /// A set requires a member, so one whose only member is left out goes
+    /// too, with the property holding it.
+    #[test]
+    fn a_set_left_without_a_member_is_left_out_and_reported() {
+        let gml =
+            generic_set_3_0("<gen:stringAttribute><gen:value>x</gen:value></gen:stringAttribute>");
+        let features = read_as(CityGmlVersion::V3, &[("b3.gml", &gml)], &[], true, None);
+        let id = features[0].id.to_string();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(xml.contains(r#"<bldg:Building gml:id="b3">"#), "{xml}");
+        assert!(!xml.contains("genericAttribute"), "{xml}");
+        assert!(!xml.contains("GenericAttributeSet"), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    #[test]
+    fn nested_children_out_of_schema_order_are_written_in_it() {
+        let mut building = one_lod2_building();
+        building[0].insert(
+            "core:externalReference",
+            AttributeValue::from(json!({ "core:ExternalReference": {
+                "core:relationType": "http://example.org/rel",
+                "core:informationSystem": "http://example.org/",
+                "core:targetResource": "http://example.org/abc",
+            } })),
+        );
+
+        let (xml, diagnostics) = write3(building, json!({}));
+
+        assert!(
+            xml.contains(
+                "<core:ExternalReference><core:targetResource>http://example.org/abc</core:targetResource><core:informationSystem>http://example.org/</core:informationSystem><core:relationType>http://example.org/rel</core:relationType></core:ExternalReference>"
+            ),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// A 2.0 building `b2` with an LOD 2 surface and `content` before it.
+    fn building_2_0(content: &str) -> String {
+        format!(
+            r#"{HEADER}<bldg:Building gml:id="b2" xmlns:xAL="urn:oasis:names:tc:ciq:xsdschema:xAL:2.0">{content}{surface}</bldg:Building>{FOOTER}"#,
+            surface = surface("lod2MultiSurface", 0),
+        )
+    }
+
+    const ADDRESS_DETAILS_2_0: &str = "<xAL:AddressDetails><xAL:Country><xAL:CountryName>日本</xAL:CountryName></xAL:Country></xAL:AddressDetails>";
+
+    /// `xml` as the writer writes it, which declares xAL on its first element.
+    fn with_xal_2_0_declared(xml: &str) -> String {
+        xml.replace(
+            "<xAL:AddressDetails>",
+            r#"<xAL:AddressDetails xmlns:xAL="urn:oasis:names:tc:ciq:xsdschema:xAL:2.0">"#,
+        )
+    }
+
+    #[test]
+    fn a_child_2_0_does_not_allow_in_an_address_is_left_out_and_a_valid_one_is_unchanged() {
+        let address = |extra: &str| {
+            format!(
+                "<bldg:address><core:Address><core:xalAddress>{ADDRESS_DETAILS_2_0}</core:xalAddress>{extra}</core:Address></bldg:address>"
+            )
+        };
+        let valid = read(&[("b2.gml", &building_2_0(&address("")))], &[], true, None);
+        let (valid_xml, diagnostics) = write(valid, json!({}));
+        assert!(
+            valid_xml.contains(&with_xal_2_0_declared(&address(""))),
+            "{valid_xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let features = read(
+            &[(
+                "b2.gml",
+                &building_2_0(&address("<core:fooBar>x</core:fooBar>")),
+            )],
+            &[],
+            true,
+            None,
+        );
+        let id = features[0].id.to_string();
+        let (xml, diagnostics) = write(features, json!({}));
+
+        assert_eq!(xml, valid_xml);
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAttributeNotPlaced),
+            [id]
+        );
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    /// xAL 2.0 types its parts anonymously, which the 2.0 set does not model,
+    /// and GML content is never checked: both are written as given.
+    #[test]
+    fn content_with_no_model_and_gml_content_are_written_unchanged() {
+        let content = "<bldg:address><core:Address><gml:name>n<core:fooBar>x</core:fooBar></gml:name><core:xalAddress><xAL:AddressDetails><xAL:Country><xAL:Unknown>u</xAL:Unknown><xAL:CountryName>日本</xAL:CountryName></xAL:Country></xAL:AddressDetails></core:xalAddress></core:Address></bldg:address>";
+        let features = read(&[("b2.gml", &building_2_0(content))], &[], true, None);
+
+        let (xml, diagnostics) = write(features, json!({}));
+
+        assert!(xml.contains(&with_xal_2_0_declared(content)), "{xml}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
