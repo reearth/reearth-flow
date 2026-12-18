@@ -37,9 +37,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 pub use reearth_flow_citygml::schema::CityGmlVersion;
-#[cfg(feature = "new-geometry")]
-use reearth_flow_citygml::schema::QName;
-use reearth_flow_citygml::schema::{AdeSource, SchemaSet};
+use reearth_flow_citygml::schema::{AdeSource, QName, SchemaSet};
 use reearth_flow_common::uri::Uri;
 use reearth_flow_diagnostics::{Diagnostic, DiagnosticDraft, ErrorCode};
 use reearth_flow_runtime::diagnostics::NodeDiagnosticsHandle;
@@ -332,6 +330,7 @@ pub fn write_citygml_documents(
             tree: properties.tree,
             referenced: properties.referenced,
             data_owners: properties.data_owners,
+            emptied_holders: properties.emptied_holders,
         };
         let mut built = build_feature_objects(parts, schema, prefixes, &mut classes);
         codes.extend(std::mem::take(&mut built.reports));
@@ -756,6 +755,8 @@ struct FeatureProperties {
     referenced: HashSet<String>,
     /// The city object holding each keyed object that is not one.
     data_owners: HashMap<String, Option<String>>,
+    /// The empty properties on the feature itself that can nest a city object.
+    emptied_holders: Vec<QName>,
     /// The codelist URLs any of them may reference that can be staged.
     code_spaces: Vec<String>,
 }
@@ -812,10 +813,10 @@ fn place_properties(
     // held it behind as an empty string, and the object is joined back into
     // that property. Such an empty property is absent, not a lost value.
     #[cfg(feature = "new-geometry")]
-    let mut wrappers = converted
+    let holders: Vec<(bool, QName)> = converted
         .blank_elements
         .iter()
-        .filter(|blank| {
+        .filter_map(|blank| {
             let parent = match &blank.parent {
                 None => Some(class.element.clone()),
                 Some((prefix, local)) => prefixes
@@ -825,18 +826,27 @@ fn place_properties(
             let property = prefixes
                 .namespace(&blank.prefix)
                 .map(|namespace| QName::new(namespace, blank.local.as_str()));
-            matches!(
-                (parent, property),
-                (Some(parent), Some(property)) if containment.holds_objects(schema, prefixes, &parent, &property)
-            )
+            match (parent, property) {
+                (Some(parent), Some(property))
+                    if containment.holds_objects(schema, prefixes, &parent, &property) =>
+                {
+                    Some((blank.parent.is_none(), property))
+                }
+                _ => None,
+            }
         })
-        .count();
+        .collect();
     // The legacy writer joins nothing, so every empty property is reported.
     #[cfg(not(feature = "new-geometry"))]
-    let mut wrappers = {
+    let holders: Vec<(bool, QName)> = {
         let _ = containment;
-        0
+        Vec::new()
     };
+    let mut wrappers = holders.len();
+    let emptied_holders: Vec<QName> = holders
+        .into_iter()
+        .filter_map(|(own, property)| own.then_some(property))
+        .collect();
     // Each wrapper was counted once as an empty value.
     let reported_skips = converted.skipped.iter().filter(|skip| {
         let wrapper = **skip == Skip::EmptyValue && wrappers > 0;
@@ -859,6 +869,7 @@ fn place_properties(
         tree,
         referenced,
         data_owners,
+        emptied_holders,
         code_spaces: converted.code_spaces,
     }
 }
@@ -6708,36 +6719,46 @@ mod hierarchy_tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
-    /// Building `b2`, holding unit `u2` that references room `r1`, then
-    /// building `b1` holding `r1`, read with `tags` extracted.
-    fn cross_building_unit_3_0(tags: &[&str]) -> Vec<Feature> {
-        let gml = linked_3_0(&format!(
-            "{}\n{}",
-            building_member_3_0(
-                "b2",
-                4,
-                r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
-            ),
-            building_member_3_0("b1", 0, &room_3_0("r1")),
-        ));
+    /// Building `b2`, holding unit `u2` that references room `r1`, and
+    /// building `b1` holding `r1`, `b2` first unless `holder_first`, read with
+    /// `tags` extracted.
+    fn cross_building_unit_3_0(tags: &[&str], holder_first: bool) -> Vec<Feature> {
+        let referencing = building_member_3_0(
+            "b2",
+            4,
+            r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+        );
+        let holding = building_member_3_0("b1", 0, &room_3_0("r1"));
+        let gml = linked_3_0(&if holder_first {
+            format!("{holding}\n{referencing}")
+        } else {
+            format!("{referencing}\n{holding}")
+        });
         read_as(CityGmlVersion::V3, &[("cross.gml", &gml)], tags, true, None)
     }
 
     #[test]
-    fn a_unit_in_an_earlier_building_links_to_the_room_when_units_are_extracted() {
-        for tags in [
+    fn a_unit_in_another_building_links_to_the_room_when_units_are_extracted() {
+        for (tags, holder_first) in [
             &["bldg:Building", "bldg:BuildingUnit"][..],
             &["bldg:Building", "bldg:BuildingRoom", "bldg:BuildingUnit"][..],
-        ] {
-            let features = cross_building_unit_3_0(tags);
+        ]
+        .into_iter()
+        .flat_map(|tags| [(tags, false), (tags, true)])
+        {
+            let features = cross_building_unit_3_0(tags, holder_first);
 
             let (xml, diagnostics) = write3(features, json!({}));
 
-            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{tags:?}: {xml}");
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{tags:?} {holder_first}: {xml}"
+            );
             assert!(
                 inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
                     .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
-                "{tags:?}: {xml}"
+                "{tags:?} {holder_first}: {xml}"
             );
             assert!(
                 inside(
@@ -6746,15 +6767,89 @@ mod hierarchy_tests {
                     "</bldg:BuildingUnit>"
                 )
                 .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
-                "{tags:?}: {xml}"
+                "{tags:?} {holder_first}: {xml}"
             );
-            assert!(diagnostics.is_empty(), "{tags:?}: {diagnostics:?}");
+            assert!(
+                diagnostics.is_empty(),
+                "{tags:?} {holder_first}: {diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_room_another_building_references_stays_in_its_holder_without_units_extracted() {
+        // The unit is not extracted, so the reader names `b2` as the parent of
+        // the room copy it inlines there, alike in place and depth to `b1`'s.
+        for holder_first in [false, true] {
+            let features =
+                cross_building_unit_3_0(&["bldg:Building", "bldg:BuildingRoom"], holder_first);
+            assert_eq!(features.len(), 4);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+                "{holder_first}: {xml}"
+            );
+            let b2 = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert_eq!(
+                b2.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                    .count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(!b2.contains("<bldg:BuildingRoom"), "{holder_first}: {xml}");
+            assert!(diagnostics.is_empty(), "{holder_first}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_room_two_buildings_hold_alike_is_written_once_and_reported() {
+        // Each building holds the room directly, so neither is known to be
+        // its real holder: the first is kept and the other copy reported.
+        for b1_first in [false, true] {
+            let referencing =
+                building_member_3_0("b2", 4, r##"<bldg:buildingRoom xlink:href="#r1"/>"##);
+            let holding = building_member_3_0("b1", 0, &room_3_0("r1"));
+            let gml = linked_3_0(&if b1_first {
+                format!("{holding}\n{referencing}")
+            } else {
+                format!("{referencing}\n{holding}")
+            });
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("cross.gml", &gml)],
+                &["bldg:Building", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            assert_eq!(features.len(), 4);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{b1_first}: {xml}"
+            );
+            assert!(!xml.contains(r##"xlink:href="#r1""##), "{b1_first}: {xml}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+                1,
+                "{b1_first}"
+            );
         }
     }
 
     #[test]
     fn a_copy_link_whose_room_goes_to_another_document_dangles_and_warns() {
-        let mut features = cross_building_unit_3_0(&[]);
+        let mut features = cross_building_unit_3_0(&[], false);
         assert_eq!(features.len(), 2);
         for feature in &mut features {
             let document = match gml_id_of(feature).as_deref() {

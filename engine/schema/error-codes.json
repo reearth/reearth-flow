@@ -46,7 +46,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left out a second copy of a city object already written in the document",
-    "help": "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the best-placed copy is written. The CityGML Writer leaves every other copy out, and the CityGML 3 Writer writes it as an xlink:href instead unless its parent is not written or cannot hold it, as when extractTags names the room but not the unit."
+    "help": "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the best-placed copy is written. The CityGML Writer leaves every other copy out. The CityGML 3 Writer writes a copy placed worse as an xlink:href in its parent instead, unless that parent is not written or cannot hold it; a copy placed as well as the written one is left out, as when extractTags names the room but not a unit of the room's own building that references it."
   },
   {
     "code": "citygml.empty_geometry",
