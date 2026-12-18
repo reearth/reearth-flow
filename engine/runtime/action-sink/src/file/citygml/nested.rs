@@ -31,7 +31,8 @@ pub(super) fn settle(
 }
 
 /// The content model of `element`'s value inside `owner`: the type a slot of
-/// `owner` declares it with, else the type of its global declaration. `None`
+/// `owner` declares it with, a choice or nested sequence included, else the
+/// type of its global declaration. `None`
 /// where there is nothing to check against: an untyped declaration, a GML
 /// type, a type with no element content, or one the set does not model.
 fn value_model<'s>(
@@ -43,9 +44,9 @@ fn value_model<'s>(
     let type_name = match owner
         .slots()
         .iter()
-        .find(|slot| slot.declared.as_ref() == Some(element))
+        .find_map(|slot| slot.declared_type(element))
     {
-        Some(slot) => slot.property_type.clone(),
+        Some(declared) => declared,
         None => schema.element_type(element).cloned(),
     }?;
     if type_name.namespace == prefixes.profile().gml {
@@ -320,6 +321,74 @@ mod tests {
         let (placed, skipped) = place(&schema, &prefixes, &building, vec![one_left]);
         assert!(placed.is_empty(), "{placed:?}");
         assert_eq!(skipped, [Skip::EmptyValue, Skip::EmptyValue]);
+    }
+
+    /// An ADE hooking `ade:note` into `bldg:Building`: a choice of a local
+    /// `ade:Detail`, whose type requires `ade:text`, or an `ade:summary`. A
+    /// global `ade:Detail` of another type requires `ade:kind` instead.
+    fn choice_ade() -> (tempfile::TempDir, SchemaSet, Prefixes) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r###"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:bldg="{BLDG}" xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="{BLDG}"
+      schemaLocation="http://schemas.opengis.net/citygml/building/2.0/building.xsd"/>
+  <xs:element name="note" type="ade:NoteType"
+      substitutionGroup="bldg:_GenericApplicationPropertyOfAbstractBuilding"/>
+  <xs:complexType name="NoteType">
+    <xs:choice>
+      <xs:element name="Detail" type="ade:LocalDetailType"/>
+      <xs:element name="summary" type="xs:string"/>
+    </xs:choice>
+  </xs:complexType>
+  <xs:complexType name="LocalDetailType">
+    <xs:sequence>
+      <xs:element name="text" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="Detail" type="ade:GlobalDetailType"/>
+  <xs:complexType name="GlobalDetailType">
+    <xs:sequence>
+      <xs:element name="kind" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+</xs:schema>"###
+            ),
+        )
+        .unwrap();
+        let schema = SchemaSet::with_ade(&[path]).unwrap();
+        let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
+        (dir, schema, prefixes)
+    }
+
+    /// A local element in a choice is checked against the type it is declared
+    /// with there, not against the global element of the same name.
+    #[test]
+    fn a_local_element_in_a_choice_is_checked_against_its_own_type() {
+        let (_dir, schema, prefixes) = choice_ade();
+        let building = QName::new(BLDG, "Building");
+        let note = |child: XmlProperty| {
+            let mut detail = XmlProperty::new("ade", "Detail");
+            detail.children.push(child);
+            let mut note = XmlProperty::new("ade", "note");
+            note.children.push(detail);
+            note
+        };
+
+        let valid = note(text("ade", "text"));
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![valid.clone()]);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(placed[0].property, valid);
+
+        let global_shape = note(text("ade", "kind"));
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![global_shape]);
+        assert!(placed.is_empty(), "{placed:?}");
+        assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced, Skip::NotPlaced]);
     }
 
     const BLDG_3_0: &str = "http://www.opengis.net/citygml/building/3.0";
