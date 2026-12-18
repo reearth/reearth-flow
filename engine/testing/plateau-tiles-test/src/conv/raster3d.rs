@@ -1,4 +1,4 @@
-use crate::profile_config::{CameraConfig, ConvRaster3dEntry, Raster3dKind};
+use crate::profile_config::{CameraConfig, Convs, Raster3dKind};
 use crate::render3d::camera::Camera3d;
 use crate::render3d::input::recenter_and_cast;
 use crate::render3d::shade::{self, TexturedMesh};
@@ -26,7 +26,8 @@ fn to_camera3d(cfg: &CameraConfig) -> Camera3d {
     }
 }
 
-/// Renders every named camera of `entry`, writing one PNG per camera into `out_dir`.
+/// Renders every named camera of the `kind` entry `id`, writing one PNG per camera into
+/// `out_dir`.
 /// Depth is stored as lossless-f32 inverse depth (`1/distance`, background `0.0`), so
 /// error matters less the farther away it is; texture as unlit sRGB RGBA8; attribute as
 /// RGB8 with the palette color of each value in `colors`.
@@ -34,24 +35,23 @@ pub fn render_cameras_to_pngs(
     kind: Raster3dKind,
     tileset_dir: &Path,
     out_dir: &Path,
-    entry: &ConvRaster3dEntry,
+    convs: &Convs,
+    id: &str,
 ) -> Result<(), String> {
+    let entry = kind.entries(convs)[id];
     if !tileset_dir.exists() {
         return Err(format!("tileset_dir does not exist: {:?}", tileset_dir));
     }
     let (width, height) = entry.size.dimensions();
     let cameras = &entry.cameras;
     if let Raster3dKind::Attribute = kind {
-        let value = entry
-            .value
-            .as_deref()
-            .ok_or("raster3d_attribute needs a value path")?;
+        let attribute = &convs.raster3d_attribute[id];
         return render_attribute(
             tileset_dir,
             out_dir,
             cameras,
-            value,
-            &entry.colors,
+            &attribute.value,
+            &attribute.colors,
             width,
             height,
         );
@@ -140,7 +140,7 @@ fn render_attribute(
         .features
         .iter()
         .map(|f| {
-            let value = value_text(crate::path::get(&Value::Object(f.clone()), value_path));
+            let value = value_text(f.get(value_path));
             colors.iter().position(|c| *c == value).map(|i| palette[i])
         })
         .collect();

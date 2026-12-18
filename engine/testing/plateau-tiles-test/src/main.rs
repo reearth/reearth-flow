@@ -374,12 +374,18 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                 &format!("convs_{}", kind.name()),
                 &relative_path_display,
                 || {
-                    for entry in entries.values() {
+                    for (id, entry) in &entries {
                         let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
                         let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
                         fs::create_dir_all(&png_dir)
                             .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-                        conv_raster3d::render_cameras_to_pngs(kind, &tileset_dir, &png_dir, entry)?;
+                        conv_raster3d::render_cameras_to_pngs(
+                            kind,
+                            &tileset_dir,
+                            &png_dir,
+                            &profile.convs,
+                            id,
+                        )?;
                     }
                     Ok(())
                 },
@@ -475,7 +481,7 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             };
             for (id, cfg) in raster3d_tests {
                 let name = kind.name();
-                let conv_entry = kind.entries(&profile.convs).get(id).unwrap_or_else(|| {
+                let conv_entry = kind.entries(&profile.convs).get(id.as_str()).copied().unwrap_or_else(|| {
                     panic!("tests.{name}.{id} references missing convs.{name}.{id}")
                 });
                 let flow_png_dir = output_dir
