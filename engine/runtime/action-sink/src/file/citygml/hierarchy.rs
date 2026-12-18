@@ -1010,16 +1010,21 @@ pub struct Joined {
 /// `unplaced` marks the features the caller could not place by themselves,
 /// such as one whose output path failed: of copies placed equally well, one
 /// not marked is kept.
+///
+/// `left_out` marks the features the caller leaves out after the join, such
+/// as CityGML 2.0 content in a 3.0 write: a copy not marked is always kept
+/// over one that is.
 pub fn join(
     features: Vec<FeatureObjects>,
     schema: &SchemaSet,
     prefixes: &Prefixes,
     unplaced: &[bool],
+    left_out: &[bool],
 ) -> Joined {
     let mut features = features;
     let mut reports = Reports::default();
 
-    let copy_of = whole_copies(&features, schema, prefixes, unplaced);
+    let copy_of = whole_copies(&features, schema, prefixes, unplaced, left_out);
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     let mut nested_reports = Reports::default();
     drop_copies(
@@ -1320,14 +1325,17 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// The copy kept is the one placed best ([`FeaturePlaces`]), so one the
 /// reader extracted through a group's `grp:groupMember` or `grp:parent` loses
 /// to the real object however the two arrive. Of copies placed equally well,
-/// one not marked `unplaced` is kept, then under 3.0 the shallowest in the
-/// joined tree ([`feature_depths`]), then the first to arrive.
+/// one not marked `unplaced` is kept, so a copy whose output path failed does
+/// not displace one whose path works, then under 3.0 the shallowest in the
+/// joined tree ([`feature_depths`]), then the first to arrive. A copy marked
+/// `left_out` is kept only when every copy is.
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
     features: &[FeatureObjects],
     schema: &SchemaSet,
     prefixes: &Prefixes,
     unplaced: &[bool],
+    left_out: &[bool],
 ) -> Vec<Option<usize>> {
     let same_feature = |a: &FeatureObjects, b: &FeatureObjects| {
         (a.document_root.is_some() && a.document_root == b.document_root)
@@ -1376,7 +1384,15 @@ fn whole_copies(
             .iter()
             .map(|&feature| (feature, places.rank(feature)))
             .collect();
-        set.sort_by_key(|&feature| (ranks[&feature], unplaced[feature], depths[feature], feature));
+        set.sort_by_key(|&feature| {
+            (
+                left_out[feature],
+                ranks[&feature],
+                unplaced[feature],
+                depths[feature],
+                feature,
+            )
+        });
         for &copy in &set[1..] {
             copies[copy] = Some(set[0]);
         }
@@ -1391,6 +1407,7 @@ fn whole_copies(
     _schema: &SchemaSet,
     _prefixes: &Prefixes,
     _unplaced: &[bool],
+    _left_out: &[bool],
 ) -> Vec<Option<usize>> {
     vec![None; features.len()]
 }
@@ -2990,8 +3007,14 @@ mod tests {
     }
 
     fn join_all(features: Vec<FeatureObjects>) -> Joined {
-        let unplaced = vec![false; features.len()];
-        join(features, schema(), &Prefixes::citygml2(), &unplaced)
+        let unmarked = vec![false; features.len()];
+        join(
+            features,
+            schema(),
+            &Prefixes::citygml2(),
+            &unmarked,
+            &unmarked,
+        )
     }
 
     #[test]

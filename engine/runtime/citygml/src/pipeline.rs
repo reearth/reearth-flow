@@ -918,6 +918,7 @@ mod build_next {
 mod version_stamp_tests {
     use std::collections::{HashMap, HashSet};
 
+    use pretty_assertions::assert_eq;
     use reearth_flow_types::{AttributeValue, CITYGML_VERSION_KEY, Feature};
     use url::Url;
 

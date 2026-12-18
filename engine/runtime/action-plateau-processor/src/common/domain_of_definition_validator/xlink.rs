@@ -387,6 +387,7 @@ fn read_gml_ids(
     let storage = storage_resolver.resolve(uri).ok()?;
     let content = storage.get_sync(uri.path().as_path()).ok()?;
     let mut reader = NsReader::from_reader(content.as_ref());
+    reearth_flow_common::xml_text::configure(reader.config_mut());
     let mut buf = Vec::new();
     let mut gml_ids = HashSet::new();
     let mut depth = 0usize;

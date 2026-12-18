@@ -1527,15 +1527,16 @@ enum XmlNode {
 /// comments, processing instructions, and whitespace-only text.
 fn parse_xml_tree(xml: &str) -> Result<XmlElement> {
     use quick_xml::events::{BytesStart, Event};
+    use reearth_flow_common::xml_text;
 
     fn start(event: &BytesStart) -> Result<XmlElement> {
-        let name = String::from_utf8(event.name().as_ref().to_vec())?;
+        let name = event.name().as_ref().to_owned();
         let mut attributes = std::collections::BTreeMap::new();
         for attribute in event.attributes() {
             let attribute = attribute?;
             attributes.insert(
-                String::from_utf8(attribute.key.as_ref().to_vec())?,
-                attribute.unescape_value()?.into_owned(),
+                attribute.key.as_ref().to_owned(),
+                xml_text::attribute_value(&attribute)?.into_owned(),
             );
         }
         Ok(XmlElement {
@@ -1546,7 +1547,9 @@ fn parse_xml_tree(xml: &str) -> Result<XmlElement> {
     }
 
     let mut reader = quick_xml::Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    // `push_text` trims each joined text run, as `trim_text(true)` did.
+    xml_text::configure(reader.config_mut());
+    let mut buf = Vec::new();
 
     let mut stack: Vec<XmlElement> = Vec::new();
     let mut root: Option<XmlElement> = None;
@@ -1575,7 +1578,8 @@ fn parse_xml_tree(xml: &str) -> Result<XmlElement> {
     }
 
     loop {
-        match reader.read_event()? {
+        buf.clear();
+        match xml_text::read_event_into(&mut reader, &mut buf)? {
             Event::Start(event) => stack.push(start(&event)?),
             Event::Empty(event) => close(start(&event)?, &mut stack, &mut root)?,
             Event::End(event) => {
@@ -1584,10 +1588,8 @@ fn parse_xml_tree(xml: &str) -> Result<XmlElement> {
                     .with_context(|| format!("unbalanced end tag {:?}", event.name()))?;
                 close(element, &mut stack, &mut root)?;
             }
-            Event::Text(event) => push_text(event.unescape()?.into_owned(), &mut stack),
-            Event::CData(event) => {
-                push_text(String::from_utf8(event.into_inner().to_vec())?, &mut stack)
-            }
+            Event::Text(event) => push_text(xml_text::unescape(&event)?.into_owned(), &mut stack),
+            Event::CData(event) => push_text(event.into_inner().into_owned(), &mut stack),
             Event::Eof => break,
             _ => {}
         }
