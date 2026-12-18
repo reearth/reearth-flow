@@ -8,7 +8,8 @@
 //! model to check against passes through, only reordered where its own
 //! element has a model: GML content, content a wildcard accepts, and any
 //! element whose type the schema set does not model. An element that lost a
-//! child here and is left without one its model requires is left out too.
+//! child here and is left with fewer of one than its model requires is left
+//! out too.
 
 use reearth_flow_citygml::schema::{ClassModel, QName, SchemaSet};
 
@@ -30,7 +31,8 @@ pub(super) fn settle(
 }
 
 /// The content model of `element`'s value inside `owner`: the type a slot of
-/// `owner` declares it with, else the type of its global declaration. `None`
+/// `owner` declares it with, a choice or nested sequence included, else the
+/// type of its global declaration. `None`
 /// where there is nothing to check against: an untyped declaration, a GML
 /// type, a type with no element content, or one the set does not model.
 fn value_model<'s>(
@@ -42,9 +44,9 @@ fn value_model<'s>(
     let type_name = match owner
         .slots()
         .iter()
-        .find(|slot| slot.declared.as_ref() == Some(element))
+        .find_map(|slot| slot.declared_type(element))
     {
-        Some(slot) => slot.property_type.clone(),
+        Some(declared) => declared,
         None => schema.element_type(element).cloned(),
     }?;
     if type_name.namespace == prefixes.profile().gml {
@@ -97,18 +99,29 @@ fn settle_value(
     if element.children.len() == before {
         return true;
     }
-    let complete = element.has_content()
-        && model.slots().iter().all(|slot| {
-            slot.min == 0
-                || element
-                    .children
-                    .iter()
-                    .any(|child| slot.accepts(&child.qname(prefixes)))
-        });
+    let complete = element.has_content() && holds_required(prefixes, model, &element.children);
     if !complete {
         skipped.push(Skip::NotPlaced);
     }
     complete
+}
+
+/// Whether `children` give each slot of `model` at least as many elements as
+/// its `minOccurs` requires.
+pub(super) fn holds_required(
+    prefixes: &Prefixes,
+    model: &ClassModel,
+    children: &[XmlProperty],
+) -> bool {
+    model.slots().iter().all(|slot| {
+        slot.min == 0
+            || children
+                .iter()
+                .filter(|child| slot.accepts(&child.qname(prefixes)))
+                .take(slot.min as usize)
+                .count()
+                == slot.min as usize
+    })
 }
 
 /// Sorts each element's children by its own global element's content model
@@ -223,6 +236,159 @@ mod tests {
 
         assert!(placed.is_empty(), "{placed:?}");
         assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced]);
+    }
+
+    /// An ADE hooking `ade:pair` into `bldg:Building`: two or more
+    /// `ade:entry`, each holding a required `ade:text`.
+    fn pair_ade() -> (tempfile::TempDir, SchemaSet, Prefixes) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r###"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:bldg="{BLDG}" xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="{BLDG}"
+      schemaLocation="http://schemas.opengis.net/citygml/building/2.0/building.xsd"/>
+  <xs:element name="pair" type="ade:PairType"
+      substitutionGroup="bldg:_GenericApplicationPropertyOfAbstractBuilding"/>
+  <xs:complexType name="PairType">
+    <xs:sequence>
+      <xs:element name="entry" type="ade:EntryType" minOccurs="2" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="EntryType">
+    <xs:sequence>
+      <xs:element name="text" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+</xs:schema>"###
+            ),
+        )
+        .unwrap();
+        let schema = SchemaSet::with_ade(&[path]).unwrap();
+        let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
+        (dir, schema, prefixes)
+    }
+
+    fn entry(children: Vec<XmlProperty>) -> XmlProperty {
+        let mut entry = XmlProperty::new("ade", "entry");
+        entry.children = children;
+        entry
+    }
+
+    fn pair(entries: Vec<XmlProperty>) -> XmlProperty {
+        let mut pair = XmlProperty::new("ade", "pair");
+        pair.children = entries;
+        pair
+    }
+
+    /// A slot's `minOccurs` is a count: one entry left of two required
+    /// leaves the pair out, and two valid entries keep it.
+    #[test]
+    fn a_value_left_with_fewer_entries_than_its_model_requires_is_dropped() {
+        let (_dir, schema, prefixes) = pair_ade();
+        let building = QName::new(BLDG, "Building");
+
+        let valid = pair(vec![
+            entry(vec![text("ade", "text")]),
+            entry(vec![text("ade", "text")]),
+        ]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![valid.clone()]);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(placed[0].property, valid);
+
+        let one_left = pair(vec![
+            entry(vec![text("ade", "text")]),
+            entry(vec![text("ade", "bogus")]),
+        ]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![one_left]);
+        assert!(placed.is_empty(), "{placed:?}");
+        assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced, Skip::NotPlaced]);
+    }
+
+    /// The same count holds where an empty value removed the entry.
+    #[test]
+    fn a_value_an_empty_entry_leaves_short_of_its_required_count_is_dropped() {
+        let (_dir, schema, prefixes) = pair_ade();
+        let building = QName::new(BLDG, "Building");
+        let mut emptied = entry(Vec::new());
+        emptied.emptied = true;
+
+        let one_left = pair(vec![entry(vec![text("ade", "text")]), emptied]);
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![one_left]);
+        assert!(placed.is_empty(), "{placed:?}");
+        assert_eq!(skipped, [Skip::EmptyValue, Skip::EmptyValue]);
+    }
+
+    /// An ADE hooking `ade:note` into `bldg:Building`: a choice of a local
+    /// `ade:Detail`, whose type requires `ade:text`, or an `ade:summary`. A
+    /// global `ade:Detail` of another type requires `ade:kind` instead.
+    fn choice_ade() -> (tempfile::TempDir, SchemaSet, Prefixes) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ade.xsd");
+        std::fs::write(
+            &path,
+            format!(
+                r###"<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:bldg="{BLDG}" xmlns:ade="{TEST_ADE}"
+    targetNamespace="{TEST_ADE}" elementFormDefault="qualified">
+  <xs:import namespace="{BLDG}"
+      schemaLocation="http://schemas.opengis.net/citygml/building/2.0/building.xsd"/>
+  <xs:element name="note" type="ade:NoteType"
+      substitutionGroup="bldg:_GenericApplicationPropertyOfAbstractBuilding"/>
+  <xs:complexType name="NoteType">
+    <xs:choice>
+      <xs:element name="Detail" type="ade:LocalDetailType"/>
+      <xs:element name="summary" type="xs:string"/>
+    </xs:choice>
+  </xs:complexType>
+  <xs:complexType name="LocalDetailType">
+    <xs:sequence>
+      <xs:element name="text" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="Detail" type="ade:GlobalDetailType"/>
+  <xs:complexType name="GlobalDetailType">
+    <xs:sequence>
+      <xs:element name="kind" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+</xs:schema>"###
+            ),
+        )
+        .unwrap();
+        let schema = SchemaSet::with_ade(&[path]).unwrap();
+        let prefixes = Prefixes::with_ade(&[("ade".into(), TEST_ADE.into())]);
+        (dir, schema, prefixes)
+    }
+
+    /// A local element in a choice is checked against the type it is declared
+    /// with there, not against the global element of the same name.
+    #[test]
+    fn a_local_element_in_a_choice_is_checked_against_its_own_type() {
+        let (_dir, schema, prefixes) = choice_ade();
+        let building = QName::new(BLDG, "Building");
+        let note = |child: XmlProperty| {
+            let mut detail = XmlProperty::new("ade", "Detail");
+            detail.children.push(child);
+            let mut note = XmlProperty::new("ade", "note");
+            note.children.push(detail);
+            note
+        };
+
+        let valid = note(text("ade", "text"));
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![valid.clone()]);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(placed[0].property, valid);
+
+        let global_shape = note(text("ade", "kind"));
+        let (placed, skipped) = place(&schema, &prefixes, &building, vec![global_shape]);
+        assert!(placed.is_empty(), "{placed:?}");
+        assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced, Skip::NotPlaced]);
     }
 
     const BLDG_3_0: &str = "http://www.opengis.net/citygml/building/3.0";

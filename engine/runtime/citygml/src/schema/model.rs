@@ -562,6 +562,9 @@ pub struct SlotAccepts {
     /// The `xs:any` wildcards in the slot, each resolved against the schema
     /// that declared it.
     pub wildcards: Vec<Wildcard>,
+    /// The type of each element the slot declares locally, at any depth.
+    /// `None` where `Slot::property_type` would be, as for an inline simple type.
+    pub local_types: HashMap<QName, Option<QName>>,
 }
 
 impl SlotAccepts {
@@ -573,6 +576,17 @@ impl SlotAccepts {
 impl Slot {
     pub fn accepts(&self, child: &QName) -> bool {
         self.accepts.contains(child)
+    }
+
+    /// The type this slot declares `element` with, if it declares it at all:
+    /// `Some(None)` for a declaration with no type to check against. `None`
+    /// for an element the slot only accepts by reference, substitution or
+    /// wildcard.
+    pub fn declared_type(&self, element: &QName) -> Option<Option<QName>> {
+        if self.declared.as_ref() == Some(element) {
+            return Some(self.property_type.clone());
+        }
+        self.accepts.local_types.get(element).cloned()
     }
 }
 
