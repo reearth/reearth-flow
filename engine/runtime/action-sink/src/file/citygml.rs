@@ -6133,6 +6133,75 @@ mod hierarchy_tests {
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 1);
     }
 
+    /// A 3.0 water body whose LOD 1 surface sits on a water surface with no
+    /// gml:id, so the reader keeps the geometry on the water body.
+    const WATER_BODY_3_0: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:wtr="http://www.opengis.net/citygml/waterbody/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><wtr:WaterBody gml:id="wb1"><core:boundary><wtr:WaterSurface><core:lod1MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod1MultiSurface></wtr:WaterSurface></core:boundary><wtr:class>1140</wtr:class></wtr:WaterBody></core:cityObjectMember>
+</core:CityModel>
+"#;
+
+    #[test]
+    fn a_3_0_surface_geometry_kept_on_a_water_body_is_not_written_and_warns() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("water.gml", WATER_BODY_3_0)],
+            &[],
+            true,
+            None,
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(xml.contains(r#"<wtr:WaterBody gml:id="wb1""#), "{xml}");
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlGeometryNotWritten),
+            1
+        );
+    }
+
+    /// A 3.0 building holding a part that holds another part.
+    const PART_IN_PART_3_0: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<core:CityModel xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:core="http://www.opengis.net/citygml/3.0" xmlns:bldg="http://www.opengis.net/citygml/building/3.0">
+<gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/6697" srsDimension="3"><gml:lowerCorner>35.0 135.0 0</gml:lowerCorner><gml:upperCorner>35.001 135.001 0</gml:upperCorner></gml:Envelope></gml:boundedBy>
+<core:cityObjectMember><bldg:Building gml:id="b1"><gml:name>whole</gml:name><core:lod1Solid><gml:Solid><gml:exterior><gml:Shell><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.0 135.001 0 35.001 135.0 0 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.0 0 35.001 135.0 0 35.0 135.0 10 35.0 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.001 135.0 0 35.0 135.001 0 35.0 135.0 10 35.001 135.0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.0 135.001 0 35.0 135.0 0 35.0 135.0 10 35.0 135.001 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:Shell></gml:exterior></gml:Solid></core:lod1Solid><bldg:buildingPart><bldg:BuildingPart gml:id="outer"><gml:name>outer</gml:name><bldg:buildingPart><bldg:BuildingPart gml:id="inner"><gml:name>inner</gml:name></bldg:BuildingPart></bldg:buildingPart></bldg:BuildingPart></bldg:buildingPart></bldg:Building></core:cityObjectMember>
+</core:CityModel>
+"#;
+
+    #[test]
+    fn a_3_0_part_inside_a_part_is_not_placed_and_warns() {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("parts.gml", PART_IN_PART_3_0)],
+            &[],
+            true,
+            None,
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let outer = inside(
+            &xml,
+            "<bldg:BuildingPart gml:id=\"outer\"",
+            "</bldg:BuildingPart>",
+        );
+        assert!(!outer.contains("bldg:buildingPart"), "{xml}");
+        assert_eq!(xml.matches("<core:cityObjectMember>").count(), 2, "{xml}");
+        assert!(
+            xml.contains(r#"<bldg:BuildingPart gml:id="inner""#),
+            "{xml}"
+        );
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlParentCannotHold),
+            1
+        );
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlParentCannotHold])
+        );
+    }
+
     #[test]
     fn under_2_0_the_same_building_is_written_and_nothing_is_reported() {
         let features = read(&[("building.gml", SHARED_GEOMETRY)], &[], true, None);
@@ -6845,6 +6914,46 @@ mod hierarchy_tests {
             codes(&diagnostics),
             HashSet::from([ErrorCode::CitygmlV2ContentInV3])
         );
+    }
+
+    /// A 3.0 building `b3` holding room `r1` with `content`, read with the room
+    /// extracted as its own feature.
+    fn extracted_room_3_0(content: &str) -> Vec<Feature> {
+        let gml = building_3_0(&format!(
+            r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1"><gml:name>r</gml:name>{content}</bldg:BuildingRoom></bldg:buildingRoom>"#
+        ));
+        read_as(
+            CityGmlVersion::V3,
+            &[("b3.gml", &gml)],
+            &["bldg:Building", "bldg:BuildingRoom"],
+            true,
+            None,
+        )
+    }
+
+    #[test]
+    fn an_extracted_3_0_room_is_written_inside_its_building() {
+        let features = extracted_room_3_0(
+            "<core:creationDate>2020-01-01T00:00:00</core:creationDate><bldg:function>office</bldg:function>",
+        );
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let room = inside(
+            &xml,
+            r#"<bldg:BuildingRoom gml:id="r1""#,
+            "</bldg:BuildingRoom>",
+        );
+        assert!(
+            room.contains("<core:creationDate>2020-01-01T00:00:00</core:creationDate>"),
+            "{xml}"
+        );
+        assert!(
+            room.contains("<bldg:function>office</bldg:function>"),
+            "{xml}"
+        );
+        assert_eq!(codes(&diagnostics), HashSet::new());
     }
 
     /// The ids of the features `code` was reported for.
