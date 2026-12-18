@@ -354,6 +354,27 @@ fn a_slot_that_is_not_one_declared_element_has_no_property_type() {
 }
 
 #[test]
+fn a_choice_records_the_type_of_each_local_element() {
+    let xs = |local| QName::new("http://www.w3.org/2001/XMLSchema", local);
+    let reference = core()
+        .class_for_type(&q("core:ExternalObjectReferenceType"))
+        .unwrap();
+    let [choice] = reference.slots() else {
+        panic!("{:?}", reference.slots());
+    };
+    assert_eq!(choice.declared, None);
+    assert_eq!(
+        choice.declared_type(&q("core:name")),
+        Some(Some(xs("string")))
+    );
+    assert_eq!(
+        choice.declared_type(&q("core:uri")),
+        Some(Some(xs("anyURI")))
+    );
+    assert_eq!(choice.declared_type(&q("core:informationSystem")), None);
+}
+
+#[test]
 fn a_referenced_element_takes_the_type_of_the_global_element() {
     // core:generalizesTo is declared by a reference to a global element.
     assert_eq!(
