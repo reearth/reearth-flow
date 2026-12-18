@@ -26,6 +26,60 @@ pub(crate) const IUR4_NAMESPACES: &[(&str, &str)] = &[
     ("urc", "https://www.geospatial.jp/iur/urc/4.0"),
 ];
 
+/// The `TopLevelFeatureType` feature types of the PLATEAU product specification
+/// for CityGML 3.0, those of `urf` aside.
+const CITYGML3_TOP_LEVEL_FEATURE_TYPES: &[&str] = &[
+    "bldg:Building",
+    "brid:Bridge",
+    "con:OtherConstruction",
+    "dem:ReliefFeature",
+    "frn:CityFurniture",
+    "gen:GenericLogicalSpace",
+    "gen:GenericOccupiedSpace",
+    "gen:GenericThematicSurface",
+    "gen:GenericUnoccupiedSpace",
+    "grp:CityObjectGroup",
+    "luse:LandUse",
+    "tran:Railway",
+    "tran:Road",
+    "tran:Square",
+    "tran:Track",
+    "tran:Waterway",
+    "tun:Tunnel",
+    "uro:Appurtenance",
+    "uro:Cable",
+    "uro:Duct",
+    "uro:ElectricityCable",
+    "uro:Handhole",
+    "uro:Manhole",
+    "uro:OilGasChemicalsPipe",
+    "uro:Pipe",
+    "uro:SewerPipe",
+    "uro:TelecommunicationsCable",
+    "uro:ThermalPipe",
+    "uro:UndergroundBuilding",
+    "uro:WaterPipe",
+    "veg:PlantCover",
+    "veg:SolitaryVegetationObject",
+    "wtr:WaterBody",
+];
+
+/// The `urf` feature types that are not `TopLevelFeatureType`: the parts of a
+/// district plan, and the extent of an urban facility.
+const CITYGML3_URF_PART_TYPES: &[&str] = &[
+    "urf:District",
+    "urf:DistrictDevelopmentPlan",
+    "urf:DistrictFacility",
+    "urf:DistrictImprovementPlanForDisasterPreventionBlockImprovementZonePlan",
+    "urf:DistrictImprovementPlanForHistoricSceneryMaintenanceAndImprovementDistrict",
+    "urf:PromotionDistrict",
+    "urf:RoadsideDistrictImprovementPlan",
+    "urf:RuralDistrictImprovementPlan",
+    "urf:SpecifiedBuildingZoneImprovementPlan",
+    "urf:ThreeDimensionalExtent",
+    "urf:ZonalDisasterPreventionFacility",
+];
+
 /// A profile representing a single PLATEAU generation.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PlateauProfile {
@@ -77,6 +131,15 @@ impl PlateauProfile {
     /// CityGML 3.0 reports DataQuality error paths with the `urc` prefix.
     pub fn dataquality_prefix(&self) -> &'static str {
         if self.is_citygml3() { "urc" } else { "uro" }
+    }
+
+    /// Whether a feature type must have a data quality attribute (C07): in
+    /// CityGML 3.0, every `TopLevelFeatureType`.
+    pub fn requires_dataquality_attribute(&self, feature_type: &str) -> bool {
+        self.is_citygml3()
+            && (CITYGML3_TOP_LEVEL_FEATURE_TYPES.contains(&feature_type)
+                || (feature_type.starts_with("urf:")
+                    && !CITYGML3_URF_PART_TYPES.contains(&feature_type)))
     }
 
     /// Property through which a root feature type (e.g. `bldg:Building`) holds

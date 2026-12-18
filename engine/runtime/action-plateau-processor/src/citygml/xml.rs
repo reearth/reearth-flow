@@ -3,6 +3,7 @@ use quick_xml::{
     events::BytesStart,
     name::{Namespace, ResolveResult},
 };
+use reearth_flow_common::xml_text;
 
 /// The gml:id of `element`, or `None` when it has none.
 pub(crate) fn gml_id<R>(
@@ -11,11 +12,11 @@ pub(crate) fn gml_id<R>(
     gml_ns: &str,
 ) -> quick_xml::Result<Option<String>> {
     for attr in element.attributes().flatten() {
-        let (ns, local_name) = reader.resolve_attribute(attr.key);
-        if local_name.as_ref() == b"id"
-            && matches!(ns, ResolveResult::Bound(Namespace(uri)) if uri == gml_ns.as_bytes())
+        let (ns, local_name) = reader.resolver().resolve_attribute(attr.key);
+        if local_name.as_ref() == "id"
+            && matches!(ns, ResolveResult::Bound(Namespace(uri)) if uri == gml_ns)
         {
-            return Ok(Some(attr.unescape_value()?.into_owned()));
+            return Ok(Some(xml_text::attribute_value(&attr)?.into_owned()));
         }
     }
     Ok(None)
