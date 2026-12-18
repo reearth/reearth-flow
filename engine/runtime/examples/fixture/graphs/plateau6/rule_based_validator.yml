@@ -46,6 +46,21 @@ nodes:
           when: not(bldg:buildingPart)
           select: core:lod1Solid
           min: 1
+        - kind: count
+          id: 空間と境界の幾何次元の整合
+          context: .//*[core:boundary]
+          select: >-
+            core:boundary/*/core:lod0MultiCurve[../../../core:lod0Point]
+            | core:boundary/*/core:lod0MultiSurface[../../../core:lod0Point or ../../../core:lod0MultiCurve]
+            | core:boundary/*/core:lod2MultiSurface[../../../core:lod2MultiCurve]
+            | core:boundary/*/core:lod3MultiSurface[../../../core:lod3MultiCurve]
+          max: 0
+          reportPer: match
+        - kind: count
+          id: 道路のLOD1モデル必須
+          context: .//tran:Road//tran:TrafficArea
+          select: core:lod1MultiSurface
+          min: 1
 
   - id: 2547e0f0-e807-4ffe-a2a9-2c0ad9a672ac
     name: FeaturesRouter
