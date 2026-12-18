@@ -481,9 +481,13 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             };
             for (id, cfg) in raster3d_tests {
                 let name = kind.name();
-                let conv_entry = kind.entries(&profile.convs).get(id.as_str()).copied().unwrap_or_else(|| {
-                    panic!("tests.{name}.{id} references missing convs.{name}.{id}")
-                });
+                let conv_entry = kind
+                    .entries(&profile.convs)
+                    .get(id.as_str())
+                    .copied()
+                    .unwrap_or_else(|| {
+                        panic!("tests.{name}.{id} references missing convs.{name}.{id}")
+                    });
                 let flow_png_dir = output_dir
                     .join("flow_extracted")
                     .join(&conv_entry.truth_path);
