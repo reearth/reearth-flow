@@ -25,7 +25,7 @@
  *
  * The escapes follow JSON Pointer's convention: `~0` for a literal `~`, `~1`
  * for a literal `.`, plus `~2` prefixing a string that would otherwise read as
- * an index. Array indices stay bare digits, which is what keeps the existing
+ * an index or as the root. Array indices stay bare digits, which is what keeps the existing
  * wire format intact.
  */
 import type { FieldPath } from "./types";
@@ -38,7 +38,8 @@ const readsAsIndex = (segment: string): boolean => INDEX.test(segment);
 const escapeSegment = (segment: string): string => {
   // `~` first, so the markers introduced below are never re-escaped.
   const escaped = segment.replace(/~/g, "~0").replace(/\./g, "~1");
-  return readsAsIndex(escaped) ? `~2${escaped}` : escaped;
+  // An empty name takes the `~2` marker too, since a bare `""` is the root key.
+  return readsAsIndex(escaped) || escaped === "" ? `~2${escaped}` : escaped;
 };
 
 const unescapeSegment = (segment: string): string =>
@@ -70,14 +71,28 @@ export const childPath = (
   segment: string | number,
 ): FieldPath => [...path, segment];
 
-export const getAtPath = (value: unknown, path: FieldPath): unknown =>
-  path.reduce<unknown>(
-    (current, segment) =>
-      current === null || current === undefined
-        ? undefined
-        : (current as Record<string | number, unknown>)[segment],
+/** An own property only, so a key named `__proto__` reads as data. */
+const ownValue = (target: unknown, segment: string | number): unknown =>
+  target !== null &&
+  typeof target === "object" &&
+  Object.prototype.hasOwnProperty.call(target, segment)
+    ? (target as Record<string | number, unknown>)[segment]
+    : undefined;
+
+/**
+ * Writes a data property, never through the `__proto__` setter. Yjs's decoder
+ * still assigns keys, so such a key does not survive a sync.
+ */
+const defineOwn = (target: object, segment: string | number, value: unknown) =>
+  Object.defineProperty(target, segment, {
     value,
-  );
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+export const getAtPath = (value: unknown, path: FieldPath): unknown =>
+  path.reduce<unknown>(ownValue, value);
 
 /**
  * Immutably set `value` at `path`, creating containers as needed. A numeric
@@ -102,7 +117,11 @@ export const setAtPath = (
         ? []
         : {};
 
-  container[segment] = setAtPath(container[segment], rest, value);
+  defineOwn(
+    container,
+    segment,
+    setAtPath(ownValue(container, segment), rest, value),
+  );
   return container;
 };
 
@@ -136,6 +155,10 @@ export const deleteAtPath = (target: unknown, path: FieldPath): unknown => {
   const container: any = Array.isArray(target)
     ? [...target]
     : { ...(target as object) };
-  container[segment] = deleteAtPath(container[segment], rest);
+  defineOwn(
+    container,
+    segment,
+    deleteAtPath(ownValue(container, segment), rest),
+  );
   return container;
 };

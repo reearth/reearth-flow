@@ -4,7 +4,7 @@ import {
   PuzzlePieceIcon,
   QuestionIcon,
 } from "@phosphor-icons/react";
-import { memo, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   SchemaForm,
@@ -25,13 +25,35 @@ import { useNodeSchemaGenerate } from "@flow/hooks";
 import { useAction } from "@flow/lib/fetch";
 import { useT } from "@flow/lib/i18n";
 import i18n from "@flow/lib/i18n/i18n";
+import {
+  applyDefaults,
+  compile,
+  isValid,
+  validate,
+} from "@flow/lib/schemaForm";
 import type { FlowSchema } from "@flow/lib/schemaForm";
 import type { AwarenessUser, NodeData, NodeParams } from "@flow/types";
 
 import { extractDescriptions } from "../../utils/extractDescriptions";
+import type { JsonEditPatch } from "../../utils/paramsJsonPatch";
 import { schemasMatch } from "../../utils/schemaFingerprint";
 
+import ParamsJsonEditor from "./ParamsJsonEditor";
+import type { JsonBuffer, ParamsJsonEditorHandle } from "./ParamsJsonEditor";
+import ParamsViewSwitch from "./ParamsViewSwitch";
+import type { ParamsView } from "./ParamsViewSwitch";
 import SchemaMigrationView from "./SchemaMigrationView";
+
+/** Valid as the form would judge it: with the schema's defaults filled in. */
+const isDataValid = (
+  schema: FlowSchema | undefined,
+  data: unknown,
+  actionName?: string,
+) => {
+  if (!schema) return true;
+  const seeded = applyDefaults(compile(schema, { actionName }), data);
+  return isValid(validate(schema, seeded === undefined ? {} : seeded));
+};
 
 type Props = {
   readonly?: boolean;
@@ -43,6 +65,7 @@ type Props = {
   fieldFocusMap?: Record<string, AwarenessUser[]>;
   onParamsUpdate: (data: any, changedFieldId?: string) => void;
   onCustomizationsUpdate: (data: any, changedFieldId?: string) => void;
+  onParamsJsonPatch: (patches: JsonEditPatch[]) => void;
   onUpdate: (
     nodeId: string,
     updatedParams: any,
@@ -70,6 +93,7 @@ const ParamEditor: React.FC<Props> = ({
   fieldFocusMap,
   onParamsUpdate,
   onCustomizationsUpdate,
+  onParamsJsonPatch,
   onUpdate,
   onMigrate,
   onWorkflowRename,
@@ -97,8 +121,24 @@ const ParamEditor: React.FC<Props> = ({
 
   const [migrationComplete, setMigrationComplete] = useState(false);
 
+  const [paramsView, setParamsView] = useState<ParamsView>("form");
+  const jsonEditorRef = useRef<ParamsJsonEditorHandle>(null);
+  // JSON that did not parse when the editor last closed, for the node it came
+  // from. Fixing the text and closing again replaces it with nothing.
+  const [jsonBuffer, setJsonBuffer] = useState<{
+    nodeId: string;
+    buffer: JsonBuffer;
+  }>();
+  const handleJsonEditorClose = useCallback(
+    (buffer: JsonBuffer | undefined) =>
+      setJsonBuffer(buffer ? { nodeId, buffer } : undefined),
+    [nodeId],
+  );
+
   useEffect(() => {
     setMigrationComplete(false);
+    setParamsView("form");
+    setJsonBuffer(undefined);
   }, [nodeId]);
 
   const [isParamsValid, setIsParamsValid] = useState(true);
@@ -122,11 +162,36 @@ const ParamEditor: React.FC<Props> = ({
     }
   }, [activeTab, createdAction]);
 
-  const isCurrentTabValid =
-    activeTab === "params" ? isParamsValid : isCustomizationsValid;
+  // Update saves params and customizations together, so both must be valid.
+  // The tab on screen reports its own; the others are checked from the data.
+  const paramsDataValid = useMemo(
+    () =>
+      // Params awaiting migration are judged by the migration view, not here.
+      (needsMigration && !migrationComplete) ||
+      isDataValid(originalSchema, nodeParams, nodeMeta.officialName),
+    [
+      needsMigration,
+      migrationComplete,
+      originalSchema,
+      nodeParams,
+      nodeMeta.officialName,
+    ],
+  );
+  const customizationsDataValid = useMemo(
+    () => isDataValid(createdAction?.customizations, nodeCustomizations),
+    [createdAction?.customizations, nodeCustomizations],
+  );
+  const canUpdate =
+    (activeTab === "params" ? isParamsValid : paramsDataValid) &&
+    (activeTab === "customizations"
+      ? isCustomizationsValid
+      : customizationsDataValid);
 
   const handleUpdate = () => {
-    if (!isCurrentTabValid) return;
+    if (!canUpdate) return;
+    // The update reads drafts from the document, so an edit still waiting for
+    // the typing pause must be written first.
+    jsonEditorRef.current?.flush();
     if (nodeType === "subworkflow" && nodeMeta.subworkflowId) {
       onWorkflowRename?.(
         nodeMeta?.subworkflowId,
@@ -159,6 +224,7 @@ const ParamEditor: React.FC<Props> = ({
   const customizationDescriptions = extractDescriptions(
     createdAction?.customizations,
   );
+  const paramDescriptions = extractDescriptions(originalSchema);
 
   return (
     <div className="relative flex h-[60vh] flex-col gap-4">
@@ -197,36 +263,104 @@ const ParamEditor: React.FC<Props> = ({
               onKeyDown={handleFormKeyDown}
             />
           }>
-          <div className="min-h-0 min-w-0 overflow-scroll rounded px-2">
-            {!createdAction?.parameter && (
-              <BasicBoiler
-                text={t("No Parameters Available")}
-                className="size-4 pt-16 [&>div>p]:text-sm"
-                icon={<FlowLogo className="size-12 text-accent" />}
-              />
-            )}
-            {createdAction && (
-              <SchemaForm
-                readonly={readonly}
-                schema={originalSchema}
-                actionName={nodeMeta.officialName}
-                defaultFormData={nodeParams}
-                fieldFocusMap={fieldFocusMap}
-                onFieldFocus={onParamFieldFocus}
-                onChange={onParamsUpdate}
-                onValidationChange={handleParamsValidationChange}
-                onPythonEditorOpen={onPythonEditorOpen}
-                onFlowExprEditorOpen={onFlowExprEditorOpen}
-              />
-            )}
+          {createdAction?.parameter && (
+            <div className="shrink-0 px-2">
+              <div className="mb-1 flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-1">
+                  <p className="truncate text-sm font-bold">
+                    {originalSchema?.title ?? t("Parameters")}
+                  </p>
+                  {Object.keys(paramDescriptions).length > 0 && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <div className="cursor-pointer p-1">
+                            <QuestionIcon className="h-5 w-5" weight="thin" />
+                          </div>
+                        }
+                      />
+                      <TooltipContent
+                        side="top"
+                        align="start"
+                        className="bg-primary">
+                        <div className="max-w-75 text-xs text-muted-foreground">
+                          {Object.entries(paramDescriptions).map(
+                            ([key, value]) => (
+                              <div key={key}>
+                                <span className="font-medium">{key}:</span>{" "}
+                                {String(value)}
+                              </div>
+                            ),
+                          )}
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+                <ParamsViewSwitch value={paramsView} onChange={setParamsView} />
+              </div>
+              <div className="border-b" />
+              {originalSchema?.description && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {originalSchema.description}
+                </p>
+              )}
+            </div>
+          )}
+          {paramsView === "json" && createdAction?.parameter ? (
+            <ParamsJsonEditor
+              ref={jsonEditorRef}
+              key={nodeId}
+              readonly={readonly}
+              nodeId={nodeId}
+              schema={originalSchema}
+              actionName={nodeMeta.officialName}
+              value={nodeParams}
+              // A field edited both in the form and in restored JSON keeps the
+              // JSON value once it parses: the later edit wins, as everywhere.
+              restore={
+                jsonBuffer?.nodeId === nodeId ? jsonBuffer.buffer : undefined
+              }
+              onClose={handleJsonEditorClose}
+              onPatch={onParamsJsonPatch}
+              onValidationChange={handleParamsValidationChange}
+              fieldFocusMap={fieldFocusMap}
+              onFieldFocus={onParamFieldFocus}
+            />
+          ) : (
+            <div className="min-h-0 min-w-0 flex-1 overflow-scroll rounded px-2">
+              {!createdAction?.parameter && (
+                <BasicBoiler
+                  text={t("No Parameters Available")}
+                  className="size-4 pt-16 [&>div>p]:text-sm"
+                  icon={<FlowLogo className="size-12 text-accent" />}
+                />
+              )}
+              {createdAction && (
+                <SchemaForm
+                  readonly={readonly}
+                  schema={originalSchema}
+                  actionName={nodeMeta.officialName}
+                  defaultFormData={nodeParams}
+                  fieldFocusMap={fieldFocusMap}
+                  onFieldFocus={onParamFieldFocus}
+                  onChange={onParamsUpdate}
+                  onValidationChange={handleParamsValidationChange}
+                  onPythonEditorOpen={onPythonEditorOpen}
+                  onFlowExprEditorOpen={onFlowExprEditorOpen}
+                  hideRootHeading
+                />
+              )}
+            </div>
+          )}
+          <div className="flex shrink-0 justify-end">
+            <Button
+              size="lg"
+              onClick={handleUpdate}
+              disabled={readonly || !canUpdate}>
+              {t("Update")}
+            </Button>
           </div>
-          <Button
-            className="shrink-0 self-end"
-            size="lg"
-            onClick={handleUpdate}
-            disabled={readonly || !isCurrentTabValid}>
-            {t("Update")}
-          </Button>
         </TabsContent>
         <TabsContent
           className="px-4 pb-2"
@@ -293,7 +427,7 @@ const ParamEditor: React.FC<Props> = ({
             className="shrink-0 self-end"
             size="lg"
             onClick={handleUpdate}
-            disabled={readonly || !isCurrentTabValid}>
+            disabled={readonly || !canUpdate}>
             {t("Update")}
           </Button>
         </TabsContent>

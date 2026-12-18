@@ -804,3 +804,25 @@ describe("a union of bare scalars", () => {
     );
   });
 });
+
+describe("SchemaForm root heading", () => {
+  const schema: FlowSchema = {
+    title: "Thing Parameters",
+    description: "What the thing does.",
+    type: "object",
+    properties: { size: { type: "number", title: "Size" } },
+  };
+
+  it("draws the root title and description by default", () => {
+    render(<SchemaForm schema={schema} onChange={() => {}} />);
+    expect(screen.getByText("Thing Parameters")).toBeInTheDocument();
+    expect(screen.getByText("What the thing does.")).toBeInTheDocument();
+  });
+
+  it("leaves them out, but keeps the fields, when the heading is drawn outside", () => {
+    render(<SchemaForm schema={schema} onChange={() => {}} hideRootHeading />);
+    expect(screen.queryByText("Thing Parameters")).not.toBeInTheDocument();
+    expect(screen.queryByText("What the thing does.")).not.toBeInTheDocument();
+    expect(screen.getByText("Size")).toBeInTheDocument();
+  });
+});
