@@ -195,8 +195,8 @@ pub(super) fn is_city_object(schema: &SchemaSet, prefixes: &Prefixes, element: &
     false
 }
 
-/// Drops, depth first, every element that an empty value left without a child
-/// its schema requires, such as a `gen:stringAttribute` without `gen:value`
+/// Drops, depth first, every element that an empty value left with fewer of a
+/// child than its schema requires, such as a `gen:stringAttribute` without `gen:value`
 /// or a `core:Address` without `core:xalAddress`, and every element that is
 /// left with nothing to write. Each drop is reported in `skipped`. Returns
 /// whether `property` itself stays.
@@ -220,15 +220,7 @@ fn prune_emptied(
     let complete = property.has_content()
         && schema
             .class_for_element(&property.qname(prefixes))
-            .is_none_or(|class| {
-                class.slots().iter().all(|slot| {
-                    slot.min == 0
-                        || property
-                            .children
-                            .iter()
-                            .any(|child| slot.accepts(&child.qname(prefixes)))
-                })
-            });
+            .is_none_or(|class| nested::holds_required(prefixes, class, &property.children));
     if !complete {
         skipped.push(Skip::EmptyValue);
     }
