@@ -10,11 +10,13 @@
     },
     {
       "destinationPath": "__flat uro:branchID",
-      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID"
+      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:partID",
-      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID"
+      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:prefecture",
@@ -44,11 +46,13 @@
     },
     {
       "destinationPath": "__flat uro:branchID",
-      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID"
+      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:partID",
-      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID"
+      "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:prefecture",
@@ -78,11 +82,13 @@
     },
     {
       "destinationPath": "__flat uro:branchID",
-      "sourcePath": "attributes ancestors [0] bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID"
+      "sourcePath": "attributes ancestors [0] bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:branchID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:partID",
-      "sourcePath": "attributes ancestors [0] bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID"
+      "sourcePath": "attributes ancestors [0] bldg:adeOfAbstractBuilding [] [*] [uro:BuildingIDAttribute] [0] uro:partID",
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:prefecture",
