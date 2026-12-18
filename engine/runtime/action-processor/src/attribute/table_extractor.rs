@@ -250,16 +250,16 @@ impl Processor for AttributeTableExtractor {
             Ok(AttributeValue::Null) => None,
             Ok(AttributeValue::String(key)) => Some(key),
             Ok(other) => {
-                ctx.event_hub.error_log(
-                    Some(ctx.error_span()),
-                    format!("type expression returned a non-string value = {other:?}"),
+                ctx.warn(
+                    DiagnosticDraft::new(ErrorCode::TableExtractorTypeExpressionFailed)
+                        .with_message(format!("non-string value={other:?}")),
                 );
                 None
             }
             Err(err) => {
-                ctx.event_hub.error_log(
-                    Some(ctx.error_span()),
-                    format!("type expression eval error = {err:?}"),
+                ctx.warn(
+                    DiagnosticDraft::new(ErrorCode::TableExtractorTypeExpressionFailed)
+                        .with_message(format!("eval error={err:?}")),
                 );
                 None
             }
