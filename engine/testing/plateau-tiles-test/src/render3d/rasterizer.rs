@@ -88,10 +88,10 @@ pub fn render_depth(
 struct ScreenVert {
     x: f32,
     y: f32,
-    /// 1/clip.w, for perspective-correct interpolation of `dist_over_w`.
+    /// 1/clip.w, for perspective-correct interpolation of `pos_over_w`.
     inv_w: f32,
-    /// Euclidean distance from the camera to this vertex, divided by clip.w.
-    dist_over_w: f32,
+    /// Camera-relative position of this vertex, divided by clip.w.
+    pos_over_w: Vec3,
     /// This vertex as weights of the source triangle's vertices.
     source: [f32; 3],
 }
@@ -155,7 +155,7 @@ fn project_triangle(
             x: (v.clip.x * inv_w * 0.5 + 0.5) * width as f32,
             y: (1.0 - (v.clip.y * inv_w * 0.5 + 0.5)) * height as f32,
             inv_w,
-            dist_over_w: v.position.length() * inv_w,
+            pos_over_w: v.position * inv_w,
             source: v.source,
         })
     };
@@ -214,9 +214,9 @@ fn rasterize_triangle(
             // Perspective-correct interpolation: 1/w and (attr/w) are affine in
             // screen space, so interpolate those, then recover the attribute.
             let inv_w = (w0 * v[0].inv_w + w1 * v[1].inv_w + w2 * v[2].inv_w) / area;
-            let dist_over_w =
-                (w0 * v[0].dist_over_w + w1 * v[1].dist_over_w + w2 * v[2].dist_over_w) / area;
-            let depth = dist_over_w / inv_w;
+            let pos_over_w =
+                (w0 * v[0].pos_over_w + w1 * v[1].pos_over_w + w2 * v[2].pos_over_w) / area;
+            let depth = (pos_over_w / inv_w).length();
             let idx = py * width + px;
             if depth.is_finite() && fragments[idx].as_ref().is_none_or(|old| wins(depth, old)) {
                 let s = 1.0 / (area * inv_w);
@@ -342,6 +342,25 @@ mod tests {
             Vec3::new(-1.0, -1.0, -1.0),
             Vec3::new(1.0, -1.0, -1.0),
             Vec3::new(0.0, 1.0, -1.0),
+        ];
+        let colors = [[255, 0, 0], [0, 255, 0]];
+        let image = render_colors(&[near, far], &colors, [0; 3], view_proj, 16, 16);
+        assert_eq!(image.get_pixel(8, 8).0, colors[0]);
+    }
+
+    #[test]
+    fn test_large_near_triangle_hides_small_far_one() {
+        // The near triangle's corners are farther from the camera than the far one's.
+        let view_proj = directx::perspective(std::f32::consts::FRAC_PI_2, 1.0, 1.0, 100.0);
+        let near = [
+            Vec3::new(-10.0, -10.0, -2.0),
+            Vec3::new(10.0, -10.0, -2.0),
+            Vec3::new(0.0, 10.0, -2.0),
+        ];
+        let far = [
+            Vec3::new(-1.0, -1.0, -3.0),
+            Vec3::new(1.0, -1.0, -3.0),
+            Vec3::new(0.0, 1.0, -3.0),
         ];
         let colors = [[255, 0, 0], [0, 255, 0]];
         let image = render_colors(&[near, far], &colors, [0; 3], view_proj, 16, 16);
