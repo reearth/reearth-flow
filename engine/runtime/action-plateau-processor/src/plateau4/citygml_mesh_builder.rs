@@ -6,6 +6,7 @@ use std::sync::Arc;
 use approx::AbsDiffEq;
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use reearth_flow_common::xml_text;
 use reearth_flow_geometry::types::{
     coordinate::Coordinate3D, geometry::Geometry3D, line_string::LineString3D,
     triangular_mesh::TriangularMesh,
@@ -330,7 +331,7 @@ impl CityGmlMeshBuilder {
         let file = File::open(file_path)?;
         let buf_reader = BufReader::new(file);
         let mut reader = Reader::from_reader(buf_reader);
-        reader.config_mut().trim_text(true);
+        xml_text::configure(reader.config_mut());
 
         let mut errors = Vec::new();
         let mut buf = Vec::new();
@@ -352,21 +353,21 @@ impl CityGmlMeshBuilder {
             ))
         })?;
         loop {
-            match reader.read_event_into(&mut buf) {
-                Ok(Event::Start(ref e)) => {
+            match xml_text::read_event_into(&mut reader, &mut buf).map(xml_text::trim_event) {
+                Ok(Some(Event::Start(ref e))) => {
                     let name = e.name();
 
-                    if name.as_ref() == b"gml:Triangle" {
+                    if name.as_ref() == "gml:Triangle" {
                         inside_triangle = true;
-                    } else if inside_triangle && name.as_ref() == b"gml:posList" {
+                    } else if inside_triangle && name.as_ref() == "gml:posList" {
                         inside_pos_list = true;
-                    } else if name.as_ref() == b"dem:ReliefFeature" {
+                    } else if name.as_ref() == "dem:ReliefFeature" {
                         self.relief_feature_counter += 1;
                     }
                 }
-                Ok(Event::Text(e)) if inside_pos_list => {
+                Ok(Some(Event::Text(e))) if inside_pos_list => {
                     // Parse the coordinate list
-                    let text = e.unescape()?;
+                    let text = xml_text::unescape(&e)?;
                     let coords_text = text.trim();
 
                     // Split by whitespace and parse as f64
@@ -478,15 +479,15 @@ impl CityGmlMeshBuilder {
                     // If no errors, add this triangle as a valid face
                     valid_faces.push([coords[0], coords[1], coords[2]]);
                 }
-                Ok(Event::End(ref e)) => {
+                Ok(Some(Event::End(ref e))) => {
                     let name = e.name();
-                    if name.as_ref() == b"gml:posList" {
+                    if name.as_ref() == "gml:posList" {
                         inside_pos_list = false;
-                    } else if name.as_ref() == b"gml:Triangle" {
+                    } else if name.as_ref() == "gml:Triangle" {
                         inside_triangle = false;
                     }
                 }
-                Ok(Event::Eof) => break,
+                Ok(Some(Event::Eof)) => break,
                 Err(e) => {
                     return Err(format!(
                         "XML parse error at position {}: {}",
