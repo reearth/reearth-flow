@@ -1343,8 +1343,8 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// `grp:groupMember` or `grp:parent` loses to the real object however the
 /// two arrive. Of copies placed equally well, one not marked `unplaced` is
 /// kept, so a copy whose output path failed does not displace one whose path
-/// works, then under 3.0 the shallowest in the joined tree
-/// ([`feature_depths`]), then one its parent holds directly
+/// works, then under 3.0 only the shallowest in the joined tree
+/// ([`feature_depths`]) and one its parent holds directly
 /// ([`DirectHolds::held_directly`]), then the first to arrive. A feature marked
 /// `excluded` is in no set.
 #[cfg(feature = "new-geometry")]
@@ -1391,18 +1391,23 @@ fn whole_copies(
         return copies;
     }
     let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
-    let direct = DirectHolds::new(features, excluded, schema);
-    // Under 3.0 the shallower of copies placed alike is kept, before arrival.
-    let depths = if prefixes.version() == CityGmlVersion::V3 {
-        feature_depths(features, excluded, schema, prefixes)
+    // Under 3.0 the shallower of copies placed alike is kept, then the one
+    // held directly, before arrival.
+    let (depths, direct) = if prefixes.version() == CityGmlVersion::V3 {
+        (
+            feature_depths(features, excluded, schema, prefixes),
+            Some(DirectHolds::new(features, excluded, schema)),
+        )
     } else {
-        vec![0; features.len()]
+        (vec![0; features.len()], None)
     };
     for mut set in sets {
         let placed: HashMap<usize, (CopyRank, bool, usize, bool)> = set
             .iter()
             .map(|&feature| {
-                let indirect = !direct.held_directly(feature);
+                let indirect = direct
+                    .as_ref()
+                    .is_some_and(|direct| !direct.held_directly(feature));
                 (
                     feature,
                     (
@@ -1472,10 +1477,10 @@ impl<'a> DirectHolds<'a> {
 
     /// Whether `feature`'s parent is known to hold it directly: a feature
     /// keyed as its parent has an emptied property that can hold it for each
-    /// feature naming that parent that such a property can hold. A copy the
-    /// reader inlined through an object it did not extract, such as a unit
-    /// referencing a room of another building, leaves its emptied property in
-    /// that object instead.
+    /// distinct object, by key, naming that parent that such a property can
+    /// hold. A copy the reader inlined through an object it did not extract,
+    /// such as a unit referencing a room, leaves its emptied property in that
+    /// object instead.
     fn held_directly(&self, feature: usize) -> bool {
         let Some(parent_key) = self.features[feature].parent_key.as_deref() else {
             return false;
@@ -1502,12 +1507,19 @@ impl<'a> DirectHolds<'a> {
                     .iter()
                     .filter(|&emptied| properties.contains(emptied))
                     .count();
+                let mut keys = HashSet::new();
                 let held = named
                     .iter()
                     .filter(|&&child| {
                         self.holding(holder_class, &self.features[child].root.class.element)
                             .iter()
                             .any(|property| properties.contains(property))
+                    })
+                    .filter(|&&child| {
+                        self.features[child]
+                            .key
+                            .as_deref()
+                            .is_none_or(|key| keys.insert(key))
                     })
                     .count();
                 emptied >= held
@@ -3701,22 +3713,60 @@ mod tests {
         assert_eq!(joined.copies, [false, false, true]);
     }
 
+    /// [`in_document`] as a 3.0 feature.
+    #[cfg(feature = "new-geometry")]
+    fn in_document_3_0(
+        source: usize,
+        ty: &str,
+        id: &str,
+        parent: Option<&str>,
+        document: &str,
+    ) -> FeatureObjects {
+        let prefixes = Prefixes::for_version(CityGmlVersion::V3);
+        let schema = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let mut classes = ClassResolver::new(&prefixes, schema);
+        let mut objects = build_feature_objects(
+            FeatureParts {
+                source,
+                class: classes::resolve(ty, &prefixes, schema).unwrap(),
+                gml_id: Some(id.to_owned()),
+                parent_key: parent.map(str::to_owned),
+                document_root: None,
+                geometries: vec![entry(Some(id), Some(ty), 2)],
+                properties: Vec::new(),
+                tree: Vec::new(),
+                referenced: HashSet::new(),
+                data_owners: HashMap::new(),
+                emptied_holders: Vec::new(),
+            },
+            schema,
+            &prefixes,
+            &mut classes,
+        );
+        objects.document_root = Some(document.to_owned());
+        objects
+    }
+
     #[cfg(feature = "new-geometry")]
     #[test]
     fn of_whole_copies_placed_alike_the_one_its_parent_held_directly_is_kept() {
         // `b2` held its copy of `r1` only inside an object not extracted, so
         // the emptied property for it is not on `b2` itself.
-        let prefixes = Prefixes::citygml2();
-        let interior_room = QName::new(prefixes.namespace("bldg").unwrap(), "interiorRoom");
+        let prefixes = Prefixes::for_version(CityGmlVersion::V3);
+        let schema = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let building_room = QName::new(prefixes.namespace("bldg").unwrap(), "buildingRoom");
         for holder_first in [false, true] {
-            let mut holder = in_document(0, "bldg:Building", "b1", None, "b1");
-            holder.emptied_holders = vec![interior_room.clone()];
+            let mut holder = in_document_3_0(0, "bldg:Building", "b1", None, "b1");
+            holder.emptied_holders = vec![building_room.clone()];
             let pairs = [
                 vec![
-                    in_document(0, "bldg:Building", "b2", None, "b2"),
-                    in_document(0, "bldg:Room", "r1", Some("b2"), "b2"),
+                    in_document_3_0(0, "bldg:Building", "b2", None, "b2"),
+                    in_document_3_0(0, "bldg:BuildingRoom", "r1", Some("b2"), "b2"),
                 ],
-                vec![holder, in_document(0, "bldg:Room", "r1", Some("b1"), "b1")],
+                vec![
+                    holder,
+                    in_document_3_0(0, "bldg:BuildingRoom", "r1", Some("b1"), "b1"),
+                ],
             ];
             let mut features: Vec<FeatureObjects> = if holder_first {
                 pairs.into_iter().rev().flatten().collect()
@@ -3726,16 +3776,63 @@ mod tests {
             for (source, feature) in features.iter_mut().enumerate() {
                 feature.root.source = source;
             }
+            let unmarked = vec![false; features.len()];
 
-            let joined = join_all(features);
+            let joined = join(features, schema, &prefixes, &unmarked, &unmarked);
 
             let mut shapes = top_shapes(&joined);
             shapes.sort();
-            assert_eq!(shapes, ["b1[interiorRoom:r1[]]", "b2[]"], "{holder_first}");
+            assert_eq!(shapes, ["b1[buildingRoom:r1[]]", "b2[]"], "{holder_first}");
             let copy = if holder_first { 3 } else { 1 };
+            let mut copies = vec![false; 4];
+            copies[copy] = true;
+            assert_eq!(joined.copies, copies, "{holder_first}");
+            assert!(joined.reports.is_empty(), "{holder_first}");
+        }
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn of_whole_copies_placed_alike_one_parent_names_twice_counts_once() {
+        // `b1` is named the parent of two copies of `r1`, as when its own
+        // unit references the room it holds, but holds the room once.
+        let prefixes = Prefixes::for_version(CityGmlVersion::V3);
+        let schema = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let building_room = QName::new(prefixes.namespace("bldg").unwrap(), "buildingRoom");
+        for holder_first in [false, true] {
+            let mut holder = in_document_3_0(0, "bldg:Building", "b1", None, "b1");
+            holder.emptied_holders = vec![building_room.clone()];
+            let pairs = [
+                vec![
+                    in_document_3_0(0, "bldg:Building", "b2", None, "b2"),
+                    in_document_3_0(0, "bldg:BuildingRoom", "r1", Some("b2"), "b2"),
+                ],
+                vec![
+                    holder,
+                    in_document_3_0(0, "bldg:BuildingRoom", "r1", Some("b1"), "b1"),
+                    in_document_3_0(0, "bldg:BuildingRoom", "r1", Some("b1"), "b1"),
+                ],
+            ];
+            let mut features: Vec<FeatureObjects> = if holder_first {
+                pairs.into_iter().rev().flatten().collect()
+            } else {
+                pairs.into_iter().flatten().collect()
+            };
+            for (source, feature) in features.iter_mut().enumerate() {
+                feature.root.source = source;
+            }
+            let unmarked = vec![false; features.len()];
+
+            let joined = join(features, schema, &prefixes, &unmarked, &unmarked);
+
+            let mut shapes = top_shapes(&joined);
+            shapes.sort();
+            assert_eq!(shapes, ["b1[buildingRoom:r1[]]", "b2[]"], "{holder_first}");
+            // The second copy `b1` names is left out; `b2`'s is linked.
+            let second = if holder_first { 2 } else { 4 };
             assert_eq!(
                 joined.reports,
-                [(copy, ErrorCode::CitygmlDuplicateObjectNotWritten)],
+                [(second, ErrorCode::CitygmlDuplicateObjectNotWritten)],
                 "{holder_first}"
             );
         }
