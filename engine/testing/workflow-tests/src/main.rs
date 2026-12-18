@@ -12,6 +12,9 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::{Arc, Once};
 
+#[cfg(test)]
+mod citygml_references;
+
 static INIT: Once = Once::new();
 
 /// Initialize tracing subscriber once for all tests
