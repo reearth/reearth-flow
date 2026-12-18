@@ -82,13 +82,16 @@ pub struct ConvRaster3dEntry {
     #[serde(default = "default_raster3d_size")]
     pub size: RasterSize,
     pub cameras: HashMap<String, CameraConfig>,
-    /// `raster3d_attribute` only: the feature property each pixel is colored by, as a
-    /// path such as `feature_type` or `a.b[0].c`.
-    #[serde(default)]
-    pub value: Option<String>,
-    /// `raster3d_attribute` only: the values drawn, the `i`th in palette color `i`.
-    /// Features with any other value are left out, so they hide nothing behind them.
-    #[serde(default)]
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConvRaster3dAttributeEntry {
+    #[serde(flatten)]
+    pub base: ConvRaster3dEntry,
+    /// The feature property each feature is colored by, such as `feature_type`.
+    pub value: String,
+    /// The values drawn, the `i`th in palette color `i`. Features with any other value
+    /// are left out, so they hide nothing behind them.
     pub colors: Vec<String>,
 }
 
@@ -118,7 +121,7 @@ pub struct Convs {
     #[serde(default)]
     pub raster3d_texture: HashMap<String, ConvRaster3dEntry>,
     #[serde(default)]
-    pub raster3d_attribute: HashMap<String, ConvRaster3dEntry>,
+    pub raster3d_attribute: HashMap<String, ConvRaster3dAttributeEntry>,
 }
 
 /// What a 3D raster renders: depth, unlit textured color, or one flat color per
@@ -142,11 +145,19 @@ impl Raster3dKind {
         }
     }
 
-    pub fn entries(self, convs: &Convs) -> &HashMap<String, ConvRaster3dEntry> {
-        match self {
+    /// Each entry's settings common to all kinds, by id.
+    pub fn entries(self, convs: &Convs) -> HashMap<&str, &ConvRaster3dEntry> {
+        let plain = match self {
             Self::Depth => &convs.raster3d,
             Self::Texture => &convs.raster3d_texture,
-            Self::Attribute => &convs.raster3d_attribute,
-        }
+            Self::Attribute => {
+                return convs
+                    .raster3d_attribute
+                    .iter()
+                    .map(|(k, e)| (k.as_str(), &e.base))
+                    .collect();
+            }
+        };
+        plain.iter().map(|(k, e)| (k.as_str(), e)).collect()
     }
 }
