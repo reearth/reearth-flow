@@ -146,6 +146,11 @@ impl Parser {
         }
     }
 
+    /// The CityGML edition this parser reads.
+    pub fn version(&self) -> CityGmlVersion {
+        self.version
+    }
+
     pub fn coordinate_handling(mut self, handling: CoordinateHandling) -> Self {
         self.coordinate_handling = handling;
         self

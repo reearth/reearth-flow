@@ -84,6 +84,11 @@ impl Parser {
         }
     }
 
+    /// The CityGML edition this parser reads.
+    pub fn version(&self) -> CityGmlVersion {
+        self.version
+    }
+
     /// Same shape as the new-geometry `Parser`'s constructor, ignored here: this
     /// legacy parser doesn't do `gml:id` synthesis.
     pub fn with_extract_tags(

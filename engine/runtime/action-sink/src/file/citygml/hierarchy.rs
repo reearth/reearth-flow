@@ -890,16 +890,20 @@ pub struct Joined {
 /// `unplaced` marks the features the caller could not place by themselves,
 /// such as one whose output path failed: of copies placed equally well, one
 /// not marked is kept.
+///
+/// `excluded` marks the features the join treats as not given: none is
+/// written, reported, chosen among copies or joined into.
 pub fn join(
     features: Vec<FeatureObjects>,
     schema: &SchemaSet,
     prefixes: &Prefixes,
     unplaced: &[bool],
+    excluded: &[bool],
 ) -> Joined {
     let mut features = features;
     let mut reports = Reports::default();
 
-    let copy_of = whole_copies(&features, schema, prefixes, unplaced);
+    let copy_of = whole_copies(&features, schema, prefixes, unplaced, excluded);
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     for (source, _) in copies.iter().enumerate().filter(|(_, copy)| **copy) {
         report(
@@ -908,11 +912,12 @@ pub fn join(
             ErrorCode::CitygmlDuplicateObjectNotWritten,
         );
     }
-    drop_copies(&mut features, &copies, &mut reports);
+    let absent: Vec<bool> = copies.iter().zip(excluded).map(|(a, b)| *a || *b).collect();
+    drop_copies(&mut features, &absent, &mut reports);
 
     let mut index: HashMap<String, Vec<Location>> = HashMap::new();
     for (feature, objects) in features.iter().enumerate() {
-        if copies[feature] {
+        if absent[feature] {
             continue;
         }
         let tops = std::iter::once((None, &objects.root)).chain(
@@ -937,7 +942,7 @@ pub fn join(
         let Some(parent_key) = features[child].parent_key.as_deref() else {
             continue;
         };
-        if copies[child] {
+        if absent[child] {
             continue;
         }
         let matches: Vec<&Location> = index.get(parent_key).into_iter().flatten().collect();
@@ -993,7 +998,7 @@ pub fn join(
 
     let mut top = Vec::new();
     for (feature, feature_orphans) in orphans.into_iter().enumerate() {
-        if copies[feature] {
+        if absent[feature] {
             continue;
         }
         if !nested[feature]
@@ -1187,13 +1192,14 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// `grp:groupMember` or `grp:parent` loses to the real object however the
 /// two arrive. Of copies placed equally well, one not marked `unplaced` is
 /// kept, so a copy whose output path failed does not displace one whose path
-/// works.
+/// works. A feature marked `excluded` is in no set.
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
     features: &[FeatureObjects],
     schema: &SchemaSet,
     prefixes: &Prefixes,
     unplaced: &[bool],
+    excluded: &[bool],
 ) -> Vec<Option<usize>> {
     let same_feature = |a: &FeatureObjects, b: &FeatureObjects| {
         (a.document_root.is_some() && a.document_root == b.document_root)
@@ -1207,7 +1213,7 @@ fn whole_copies(
     let mut sets: Vec<Vec<usize>> = Vec::new();
     let mut sets_by_key: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, feature) in features.iter().enumerate() {
-        let Some(key) = feature.key.as_deref() else {
+        let Some(key) = feature.key.as_deref().filter(|_| !excluded[index]) else {
             continue;
         };
         let keyed = sets_by_key.entry(key).or_default();
@@ -1225,7 +1231,7 @@ fn whole_copies(
         }
     }
 
-    let mut places = FeaturePlaces::new(features, schema, prefixes);
+    let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
     let mut copies = vec![None; features.len()];
     for mut set in sets.into_iter().filter(|set| set.len() > 1) {
         let ranks: HashMap<usize, CopyRank> = set
@@ -1247,6 +1253,7 @@ fn whole_copies(
     _schema: &SchemaSet,
     _prefixes: &Prefixes,
     _unplaced: &[bool],
+    _excluded: &[bool],
 ) -> Vec<Option<usize>> {
     vec![None; features.len()]
 }
@@ -1269,7 +1276,13 @@ struct FeaturePlaces<'a> {
 
 #[cfg(feature = "new-geometry")]
 impl<'a> FeaturePlaces<'a> {
-    fn new(features: &'a [FeatureObjects], schema: &'a SchemaSet, prefixes: &'a Prefixes) -> Self {
+    /// Objects of a feature marked `excluded` hold nothing.
+    fn new(
+        features: &'a [FeatureObjects],
+        excluded: &[bool],
+        schema: &'a SchemaSet,
+        prefixes: &'a Prefixes,
+    ) -> Self {
         fn walk<'a>(
             object: &'a ObjectNode,
             feature: usize,
@@ -1287,6 +1300,9 @@ impl<'a> FeaturePlaces<'a> {
         }
         let mut objects = HashMap::new();
         for (feature, parts) in features.iter().enumerate() {
+            if excluded[feature] {
+                continue;
+            }
             walk(&parts.root, feature, false, &mut objects);
             for orphan in &parts.orphans {
                 walk(orphan, feature, true, &mut objects);
@@ -2583,8 +2599,14 @@ mod tests {
     }
 
     fn join_all(features: Vec<FeatureObjects>) -> Joined {
-        let unplaced = vec![false; features.len()];
-        join(features, schema(), &Prefixes::citygml2(), &unplaced)
+        let unmarked = vec![false; features.len()];
+        join(
+            features,
+            schema(),
+            &Prefixes::citygml2(),
+            &unmarked,
+            &unmarked,
+        )
     }
 
     #[test]
