@@ -9,11 +9,12 @@ import (
 )
 
 type Payload struct {
-	RunID        string   `json:"runId"`
-	DeploymentID string   `json:"deploymentId"`
-	Status       string   `json:"status"`
-	Logs         []string `json:"logs"`
-	Outputs      []string `json:"outputs"`
+	RunID         string   `json:"runId"`
+	DeploymentID  string   `json:"deploymentId"`
+	Status        string   `json:"status"`
+	FailureReason string   `json:"failureReason,omitempty"`
+	Logs          []string `json:"logs"`
+	Outputs       []string `json:"outputs"`
 }
 
 type Notifier interface {

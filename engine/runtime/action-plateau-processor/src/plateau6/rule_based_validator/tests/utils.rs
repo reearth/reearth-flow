@@ -26,7 +26,7 @@ pub(crate) fn city_model(members: &str) -> String {
 <core:CityModel xmlns:core="http://www.opengis.net/citygml/3.0"
   xmlns:b="http://www.opengis.net/citygml/building/3.0"
   xmlns:con="http://www.opengis.net/citygml/construction/3.0"
-  xmlns:gml="http://www.opengis.net/gml/3.2"
+  xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:urc="https://www.geospatial.jp/iur/urc/4.0"
   xmlns:xlink="http://www.w3.org/1999/xlink">
 {members}
 </core:CityModel>"##
@@ -89,15 +89,11 @@ pub(crate) fn build(rules: Value) -> Result<Box<dyn Processor>, BoxedError> {
 }
 
 /// The fields `keys` of the outputs of the `violations` port.
-pub(crate) fn violations(outputs: &[(String, Value)], keys: &[&str]) -> Vec<Vec<String>> {
+pub(crate) fn violations(outputs: &[(String, Value)], keys: &[&str]) -> Vec<Vec<Value>> {
     outputs
         .iter()
         .filter(|(port, _)| port == "violations")
-        .map(|(_, value)| {
-            keys.iter()
-                .map(|key| value[key].as_str().unwrap_or_default().to_string())
-                .collect()
-        })
+        .map(|(_, value)| keys.iter().map(|key| value[key].clone()).collect())
         .collect()
 }
 

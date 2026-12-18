@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+pub(super) use reearth_flow_common::xml::local_name;
 #[cfg(feature = "new-geometry")]
 use reearth_flow_geometry::coordinate::{CoordinateFrame, EpsgCode};
 use reearth_flow_types::{Attribute, AttributeValue, Attributes};
@@ -220,10 +221,6 @@ impl NamespaceRegistry {
     pub(super) fn get(&self, uri: &str) -> Option<NsId> {
         self.index.get(uri).copied()
     }
-}
-
-pub(super) fn local_name(qname: &str) -> &str {
-    qname.rfind(':').map(|i| &qname[i + 1..]).unwrap_or(qname)
 }
 
 pub(super) fn gml_id_attr(attrs: &[(QName, String)]) -> Option<String> {

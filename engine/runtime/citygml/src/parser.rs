@@ -14,7 +14,7 @@ pub use super::coordinate_handling::CoordinateHandling;
 pub use super::utils::CityGmlVersion;
 use super::utils::{
     EMPTY_NS_ID, ElementGroup, NamespaceRegistry, NsId, QName, XLINK_NS_ID, XmlChild, XmlNode,
-    gml_id_attr, hoisted_attributes, local_name as utils_local_name, xlink_href_attr,
+    gml_id_attr, hoisted_attributes, local_name, xlink_href_attr,
 };
 
 pub(super) type RawNodeKey = (String, String); // (file_url, gml_id)
@@ -499,10 +499,6 @@ fn build_feature(
         feature.update_feature_id(id.to_string());
     }
     feature
-}
-
-fn local_name(name: &str) -> &str {
-    utils_local_name(name)
 }
 
 #[cfg(test)]

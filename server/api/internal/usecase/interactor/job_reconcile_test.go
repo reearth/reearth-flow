@@ -3,10 +3,13 @@ package interactor
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
@@ -730,4 +733,162 @@ func TestJob_deliverNotification_FitsWithinTheClaim(t *testing.T) {
 	require.False(t, file.deadline.IsZero(), "the log checks have a deadline")
 	assert.WithinDuration(t, start.Add(notificationPreflightTimeout), file.deadline, 5*time.Second)
 	assert.Less(t, notificationPreflightTimeout+notification.SendTimeout, notificationClaimLease)
+}
+
+func TestJob_Reconcile_RecordsAndSendsTheFailureReason(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the first failed node's message", func(t *testing.T) {
+		t.Parallel()
+		jobs := memory.NewJob()
+		j := runningTriggerJob(t, jobs, "https://example.com/hook")
+		live := &reconcileLiveStore{event: &gateway.JobCompleteEvent{
+			Timestamp: time.Now(), JobID: j.ID().String(), Result: "failed",
+			FailedNodes: []gateway.WireDiagnostic{
+				{Code: "E0", Severity: "error", Message: "  "},
+				{Code: "E1", Severity: "error", Message: "Quality check failed: 12 buildings have invalid geometry."},
+				{Code: "E2", Severity: "error", Message: "A later node failed."},
+			},
+		}}
+		n := &recordingNotifier{}
+		i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusFailed}, n)
+
+		got, err := i.Reconcile(context.Background(), j.ID())
+
+		require.NoError(t, err)
+		assert.Equal(t, job.StatusFailed, got.Status())
+		want := "Quality check failed: 12 buildings have invalid geometry."
+		stored, err := jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		require.NotNil(t, stored.FailureReason())
+		assert.Equal(t, want, *stored.FailureReason())
+		require.Equal(t, 1, n.count())
+		assert.Equal(t, "failed", n.sent[0].Status)
+		assert.Equal(t, want, n.sent[0].FailureReason)
+	})
+
+	t.Run("a fixed sentence when the engine reported no failed node", func(t *testing.T) {
+		t.Parallel()
+		jobs := memory.NewJob()
+		j := runningTriggerJob(t, jobs, "https://example.com/hook")
+		n := &recordingNotifier{}
+		i := newReconcileJob(jobs, &reconcileLiveStore{}, &reconcileBatch{status: gateway.JobStatusFailed}, n)
+
+		got, err := i.Reconcile(context.Background(), j.ID())
+
+		require.NoError(t, err)
+		require.NotNil(t, got.FailureReason())
+		assert.Equal(t, failureReasonStopped, *got.FailureReason())
+		require.Equal(t, 1, n.count())
+		assert.Equal(t, failureReasonStopped, n.sent[0].FailureReason)
+	})
+
+	t.Run("none for a job that succeeded", func(t *testing.T) {
+		t.Parallel()
+		jobs := memory.NewJob()
+		j := runningTriggerJob(t, jobs, "https://example.com/hook")
+		live := &reconcileLiveStore{event: &gateway.JobCompleteEvent{Timestamp: time.Now(), JobID: j.ID().String(), Result: "success"}}
+		n := &recordingNotifier{}
+		i := newReconcileJob(jobs, live, &reconcileBatch{status: gateway.JobStatusCompleted}, n)
+
+		got, err := i.Reconcile(context.Background(), j.ID())
+
+		require.NoError(t, err)
+		assert.Nil(t, got.FailureReason())
+		require.Equal(t, 1, n.count())
+		assert.Empty(t, n.sent[0].FailureReason)
+	})
+}
+
+func TestFailureReasonOf(t *testing.T) {
+	t.Parallel()
+
+	t.Run("removes NUL from the message", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "bad\x00 geometry"}}}
+
+		assert.Equal(t, "bad geometry", failureReasonOf(ev))
+	})
+
+	t.Run("skips a message that is only NUL", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "\x00"}, {Message: "second"}}}
+
+		assert.Equal(t, "second", failureReasonOf(ev))
+	})
+
+	t.Run("falls back when no message is left", func(t *testing.T) {
+		t.Parallel()
+		ev := &gateway.JobCompleteEvent{FailedNodes: []gateway.WireDiagnostic{{Message: "\x00 "}}}
+
+		assert.Equal(t, failureReasonStopped, failureReasonOf(ev))
+	})
+}
+
+func TestTruncateFailureReason(t *testing.T) {
+	t.Parallel()
+
+	t.Run("keeps a short message", func(t *testing.T) {
+		t.Parallel()
+
+		assert.Equal(t, "bad geometry", truncateFailureReason("bad geometry"))
+	})
+
+	t.Run("cuts a long message and marks the cut", func(t *testing.T) {
+		t.Parallel()
+
+		got := truncateFailureReason(strings.Repeat("a", 5000))
+
+		assert.Len(t, got, maxFailureReasonBytes)
+		assert.True(t, strings.HasSuffix(got, "…"))
+	})
+
+	t.Run("cuts on a rune boundary", func(t *testing.T) {
+		t.Parallel()
+
+		got := truncateFailureReason("a" + strings.Repeat("建", 1000))
+
+		assert.True(t, utf8.ValidString(got))
+		assert.LessOrEqual(t, len(got), maxFailureReasonBytes)
+		assert.True(t, strings.HasSuffix(got, "建…"))
+	})
+}
+
+func TestJob_failCloudRunJobNow_Reason(t *testing.T) {
+	t.Parallel()
+
+	fail := func(t *testing.T, runErr error) *string {
+		t.Helper()
+		jobs := memory.NewJob()
+		debug := true
+		j := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Debug(&debug).
+			Status(job.StatusRunning).StartedAt(time.Now()).MustBuild()
+		require.NoError(t, jobs.Save(context.Background(), j))
+		i := newReconcileJob(jobs, &reconcileLiveStore{}, nil, &recordingNotifier{})
+
+		i.failCloudRunJobNow(context.Background(), j.ID(), runErr)
+
+		got, err := jobs.FindByID(context.Background(), j.ID())
+		require.NoError(t, err)
+		require.Equal(t, job.StatusFailed, got.Status())
+		return got.FailureReason()
+	}
+
+	t.Run("a run the worker never started", func(t *testing.T) {
+		t.Parallel()
+
+		got := fail(t, fmt.Errorf("%w: pool stayed full", gateway.ErrRunNotStarted))
+
+		require.NotNil(t, got)
+		assert.Equal(t, failureReasonNotStarted, *got)
+	})
+
+	t.Run("a run that may have started", func(t *testing.T) {
+		t.Parallel()
+
+		got := fail(t, errors.New("connection reset"))
+
+		require.NotNil(t, got)
+		assert.Equal(t, failureReasonStopped, *got)
+	})
 }

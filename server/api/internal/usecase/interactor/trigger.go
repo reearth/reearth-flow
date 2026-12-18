@@ -292,7 +292,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] Job submission failed: %v\n", err)
-		failJob(ctx, i.jobRepo, j)
+		i.failRefusedJob(ctx, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -457,7 +457,7 @@ func (i *Trigger) ExecuteTimeDrivenTrigger(ctx context.Context, p interfaces.Exe
 		// The scheduled time is given up, so the scheduler's retry starts the
 		// run again.
 		j.SetScheduledRun(nil)
-		failJob(ctx, i.jobRepo, j)
+		failJob(ctx, i.jobRepo, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -485,7 +485,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	if t == nil {
 		return nil, rerror.ErrNotFound
 	}
-	if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceJob, rbac.ActionCreate, t.Workspace()); err != nil {
+	if err := checkPermission(ctx, i.permissionChecker, rbac.ResourceJob, rbac.ActionAny, t.Workspace()); err != nil {
 		return nil, err
 	}
 	if t.EventSource() != trigger.EventSourceTypeCMS {
@@ -495,12 +495,9 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 		return nil, interfaces.ErrTriggerDisabled
 	}
 
-	d, err := i.deploymentRepo.FindByID(ctx, t.Deployment())
+	d, err := i.ensureDeploymentInWorkspace(ctx, t.Deployment(), t.Workspace())
 	if err != nil {
 		return nil, err
-	}
-	if d == nil {
-		return nil, rerror.ErrNotFound
 	}
 
 	projectParams := projectParametersToMap(parameter.NewParameterList(d.Parameters()))
@@ -564,6 +561,8 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 		j.SetMetadataURL(metadataURL.String())
 	}
 	j.SetParameters(runParameters(d.Parameters(), finalVarMap, d.Project()))
+	// Stored on the job so any instance can send the webhook.
+	j.SetNotificationURL(p.NotificationURL)
 
 	t.SetLastTriggered(time.Now())
 	if err := i.saveTriggeredJob(ctx, admission, j, t); err != nil {
@@ -579,7 +578,7 @@ func (i *Trigger) ExecuteCMSTrigger(ctx context.Context, p interfaces.ExecuteCMS
 	admission.markSubmitted(err)
 	if err != nil {
 		log.Debugfc(ctx, "[Trigger] CMS job submission failed: %v\n", err)
-		failJob(ctx, i.jobRepo, j)
+		i.failRefusedJob(ctx, j, err)
 		return nil, interfaces.ErrJobCreationFailed
 	}
 
@@ -834,6 +833,21 @@ func (i *Trigger) recordRefusal(ctx context.Context, t *trigger.Trigger, schedul
 	if err := i.triggerRepo.SaveLastRefusal(context.WithoutCancel(ctx), t.ID(), r); err != nil {
 		log.Errorfc(ctx, "Failed to record the refused run of trigger %s: %v", t.ID(), err)
 	}
+}
+
+// failRefusedJob fails a job whose submission failed; only a job Batch is known not to have made sends its webhook.
+// The webhook is sent in the background, through the usual claim.
+func (i *Trigger) failRefusedJob(ctx context.Context, j *job.Job, submitErr error) {
+	failJob(ctx, i.jobRepo, j, submitErr)
+	if j.NotificationURL() == nil || !errors.Is(submitErr, gateway.ErrJobNotSubmitted) {
+		return
+	}
+	ctx, jid := context.WithoutCancel(ctx), j.ID()
+	go func() {
+		if _, err := i.job.Reconcile(ctx, jid); err != nil {
+			log.Errorfc(ctx, "[Trigger] could not send the webhook of refused job %s: %v", jid, err)
+		}
+	}()
 }
 
 // saveTriggeredJob saves a trigger's new job and then the trigger's last

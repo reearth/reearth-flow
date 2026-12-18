@@ -364,14 +364,14 @@ impl RuleBasedValidator {
                     feature_type: feature_type.clone(),
                     context_tag: member.shown_name(&violation.context),
                     context_gml_id: member.gml_id(&violation.context).unwrap_or_default(),
-                    context_xpath: member.path(&violation.context, &violation.context),
+                    context_xpath: member.path(&violation.context),
                     tag: violation
                         .node
                         .as_ref()
                         .map(|node| member.shown_name(node))
                         .unwrap_or_default(),
-                    xpath: member.path(at, &violation.context),
-                    line: member.line(at, &violation.context),
+                    xpath: member.path(at),
+                    line: member.line(at),
                 });
             }
         }
