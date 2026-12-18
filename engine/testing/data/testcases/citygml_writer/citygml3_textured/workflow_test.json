@@ -1,0 +1,16 @@
+{
+  "description": "A textured CityGML 3.0 building and piece of furniture read and written back as CityGML 3.0 keep their appearance in core:appearanceMember after the city objects, one per feature: the building's holds app:X3DMaterial elements and an app:ParameterizedTexture whose app:TextureAssociation targets the wall with a hole, and the furniture's holds its own app:ParameterizedTexture naming the same image path. Every app:target and app:ring names a gml:id written in the document, the wall's app:TexCoordList lists the exterior ring's coordinates before the hole's and its app:ring values in the same order, and every texture coordinate is flipped back to CityGML's bottom-left origin.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_roundtrip.yml",
+  "workflowVariables": [
+    {
+      "name": "cityGmlPath",
+      "value": "input.gml"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml"
+    ]
+  }
+}

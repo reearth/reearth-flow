@@ -178,7 +178,7 @@ code = "citygml.v3_not_yet_written"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet"
-help = "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
+help = "The CityGML 3 Writer is a preview that does not write point clouds or terrain yet. Point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
 
 [[codes]]
 code = "citygml.v2_content_in_v3"

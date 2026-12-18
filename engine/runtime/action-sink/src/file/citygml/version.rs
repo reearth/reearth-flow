@@ -29,6 +29,8 @@ pub(super) struct Profile {
     pub triangle_patches: &'static str,
     /// The `core:CityModel` property each appearance is written in.
     pub appearance_member: &'static str,
+    /// The `app:Appearance` property each material or texture is written in.
+    pub surface_data_member: &'static str,
 }
 
 pub(super) fn profile(version: CityGmlVersion) -> &'static Profile {
@@ -105,6 +107,7 @@ static V2: Profile = Profile {
     shell: "gml:CompositeSurface",
     triangle_patches: "gml:trianglePatches",
     appearance_member: "app:appearanceMember",
+    surface_data_member: "app:surfaceDataMember",
 };
 
 static V3: Profile = Profile {
@@ -192,6 +195,7 @@ static V3: Profile = Profile {
     shell: "gml:Shell",
     triangle_patches: "gml:patches",
     appearance_member: "core:appearanceMember",
+    surface_data_member: "app:surfaceData",
 };
 
 #[cfg(test)]
