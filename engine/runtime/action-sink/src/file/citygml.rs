@@ -343,7 +343,7 @@ pub fn write_citygml_documents(
     }
 
     let unplaced: Vec<bool> = document_of.iter().map(Option::is_none).collect();
-    let mut joined = hierarchy::join(objects, schema, prefixes, &unplaced);
+    let mut joined = hierarchy::join(objects, schema, prefixes, &unplaced, &marked);
     // Taken out before anything else looks at them, so a tree left out as 2.0
     // content is reported as that and nothing else.
     let mut left_out_2_0: Vec<TopLevel> = Vec::new();
@@ -421,13 +421,13 @@ pub fn write_citygml_documents(
     for (only, written) in only_2_0.iter_mut().zip(&written) {
         *only &= !written;
     }
-    // A copy of a feature left out as 2.0 content is that content too, so it
-    // is reported as such rather than as already written.
+    // A copy that is 2.0 content itself, or whose kept copy is left out as
+    // such, is reported as 2.0 content rather than as already written.
     let copies_2_0: Vec<usize> = joined
         .copy_of
         .iter()
         .enumerate()
-        .filter(|(_, kept)| kept.is_some_and(|kept| only_2_0[kept]))
+        .filter(|&(source, kept)| kept.is_some_and(|kept| marked[source] || only_2_0[kept]))
         .map(|(source, _)| source)
         .collect();
     for &source in &copies_2_0 {
@@ -6170,6 +6170,42 @@ mod hierarchy_tests {
         let (xml, diagnostics) = write3(building, json!({}));
         assert!(xml.contains("<bldg:Building "), "{xml}");
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// Of two copies of one building, the stamped one never displaces the
+    /// other, whichever arrives first.
+    #[test]
+    fn of_two_copies_the_unstamped_one_is_written_in_either_order() {
+        for stamped_first in [true, false] {
+            let mut stamped = one_lod2_building().remove(0);
+            stamp(&mut stamped, Some("2.0"));
+            let plain = one_lod2_building().remove(0);
+            assert_ne!(stamped.id, plain.id);
+            let stamped_id = stamped.id.to_string();
+            let features = if stamped_first {
+                vec![stamped, plain]
+            } else {
+                vec![plain, stamped]
+            };
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches("<bldg:Building ").count(),
+                1,
+                "stamped first: {stamped_first}: {xml}"
+            );
+            assert_eq!(
+                reported_for(&diagnostics, ErrorCode::CitygmlV2ContentInV3),
+                [stamped_id],
+                "stamped first: {stamped_first}"
+            );
+            assert_eq!(
+                codes(&diagnostics),
+                HashSet::from([ErrorCode::CitygmlV2ContentInV3]),
+                "stamped first: {stamped_first}"
+            );
+        }
     }
 
     /// A 3.0 building `b1` holding wall `w1`, each with an LOD 2 surface.
