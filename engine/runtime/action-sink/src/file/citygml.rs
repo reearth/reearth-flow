@@ -4272,6 +4272,7 @@ mod attributes_tests {
 
     /// Under 2.0 only a reference property's own link is resolved, so a link
     /// nested in its data is written as given, even when its target is absent.
+    /// The link sits in xAL content, which the 2.0 schema set does not model.
     #[test]
     fn a_2_0_link_nested_in_data_is_written_as_given_and_not_reported() {
         let job = Job::new();
@@ -4279,15 +4280,17 @@ mod attributes_tests {
         let feature = building_with_source_properties(&[(
             "bldg:address",
             json!({ "core:Address": {
-                "core:generalizesTo": "",
-                "core:generalizesTo@xlink:href": "#gone",
+                "core:xalAddress": { "xAL:AddressDetails": {
+                    "core:generalizesTo": "",
+                    "core:generalizesTo@xlink:href": "#gone",
+                } },
             } }),
         )]);
 
         let gml = job.write(feature, &ResolvedKeys::default(), Some(&handle));
 
         assert!(
-            gml.contains(r##"<core:generalizesTo xlink:href="#gone"/>"##),
+            gml.contains(r##"<core:generalizesTo xlink:href="#gone"/></xAL:AddressDetails>"##),
             "{gml}"
         );
         assert_eq!(reported(&handle, ErrorCode::CitygmlLinkTargetNotWritten), 0);
