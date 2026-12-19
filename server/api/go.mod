@@ -1,59 +1,59 @@
 module github.com/reearth/reearth-flow/api
 
-go 1.26.2
+go 1.27.5
 
 // The Postgres schema is shared with the subscriber, so it lives in its own
 // module rather than under api/internal.
 replace github.com/reearth/reearth-flow/db => ../db
 
 require (
-	cloud.google.com/go/profiler v0.4.3
-	cloud.google.com/go/scheduler v1.11.8
-	cloud.google.com/go/storage v1.57.2
-	github.com/99designs/gqlgen v0.17.84
-	github.com/exaring/otelpgx v0.7.0
+	cloud.google.com/go/profiler v0.7.2
+	cloud.google.com/go/scheduler v1.19.0
+	cloud.google.com/go/storage v1.71.1
+	github.com/99designs/gqlgen v0.17.98
+	github.com/exaring/otelpgx v0.14.0
 	github.com/gavv/httpexpect/v2 v2.17.0
-	github.com/go-faker/faker/v4 v4.7.0
+	github.com/go-faker/faker/v4 v4.12.1
 	github.com/go-redis/redismock/v9 v9.2.0
 	github.com/google/uuid v1.6.0
 	github.com/hellofresh/health-go/v5 v5.5.5
-	github.com/jackc/pgx/v5 v5.9.2
-	github.com/jarcoal/httpmock v1.4.1
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jarcoal/httpmock v1.4.2
 	github.com/joho/godotenv v1.5.1
-	github.com/k0kubun/pp/v3 v3.5.0
+	github.com/k0kubun/pp/v3 v3.5.5
 	github.com/kelseyhightower/envconfig v1.4.0
 	github.com/kennygrant/sanitize v1.2.4
-	github.com/labstack/echo/v4 v4.16.3
+	github.com/labstack/echo/v5 v5.5.0
 	github.com/ravilushqa/otelgqlgen v0.19.0
-	github.com/redis/go-redis/extra/redisotel/v9 v9.14.1
-	github.com/redis/go-redis/v9 v9.14.1
+	github.com/redis/go-redis/extra/redisotel/v9 v9.24.1
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/reearth/reearth-accounts/server v0.0.0-20261106140637-96d8201afdf7
 	github.com/reearth/reearth-flow/db v0.0.0-00010101000000-000000000000
 	github.com/reearth/reearth-proto v1.6.1-0.20261209233344-5f01172ecccb
 	github.com/reearth/reearthx v0.0.0-20261126113950-961ea2e2b719
-	github.com/samber/lo v1.52.0
-	github.com/spf13/afero v1.15.0
+	github.com/samber/lo v1.53.0
+	github.com/spf13/afero v1.16.1
 	github.com/stretchr/testify v1.12.1
-	github.com/swaggo/echo-swagger v1.5.2
+	github.com/swaggo/echo-swagger/v2 v2.0.1
 	github.com/swaggo/swag v1.16.6
 	github.com/vektah/dataloaden v0.3.0
-	github.com/vektah/gqlparser/v2 v2.5.31
+	github.com/vektah/gqlparser/v2 v2.5.66
 	github.com/xeipuuv/gojsonschema v1.2.0
-	go.mongodb.org/mongo-driver v1.17.7
-	go.opentelemetry.io/contrib/detectors/gcp v1.47.0
-	go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho v0.63.0
-	go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo v0.63.0
-	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.63.0
-	go.opentelemetry.io/otel v1.47.0
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.45.0
-	go.opentelemetry.io/otel/sdk v1.47.0
+	go.mongodb.org/mongo-driver/v2 v2.11.0
+	go.opentelemetry.io/contrib/detectors/gcp v1.48.0
+	go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho v0.71.0
+	go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo v0.73.0
+	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0
+	go.opentelemetry.io/otel v1.48.0
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0
+	go.opentelemetry.io/otel/sdk v1.48.0
 	go.uber.org/mock v0.6.0
 	golang.org/x/net v0.60.0
-	golang.org/x/oauth2 v0.37.0
-	golang.org/x/text v0.42.0
-	google.golang.org/api v0.264.0
-	google.golang.org/grpc v1.83.2
-	google.golang.org/protobuf v1.36.11
+	golang.org/x/oauth2 v0.38.0
+	golang.org/x/text v0.45.0
+	google.golang.org/api v0.319.0
+	google.golang.org/grpc v1.86.0
+	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -126,7 +126,7 @@ require (
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.18.2 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.2.8 // indirect
-	cloud.google.com/go/batch v1.14.0
+	cloud.google.com/go/batch v1.27.0
 	cloud.google.com/go/compute/metadata v0.10.0
 	cloud.google.com/go/iam v1.5.3 // indirect
 	cloud.google.com/go/longrunning v0.8.0 // indirect
@@ -165,7 +165,7 @@ require (
 	github.com/google/pprof v0.0.0-20250923004556-9e5a51aed1e8 // indirect
 	github.com/google/s2a-go v0.1.9 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.11 // indirect
-	github.com/googleapis/gax-go/v2 v2.17.0
+	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
 	github.com/gorilla/securecookie v1.1.2 // indirect
@@ -205,15 +205,15 @@ require (
 	github.com/yudai/golcs v0.0.0-20170316035057-ecda9a501e82 // indirect
 	github.com/zitadel/logging v0.6.2 // indirect
 	go.opentelemetry.io/contrib v1.38.0 // indirect
-	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.63.0
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
-	go.opentelemetry.io/otel/trace v1.47.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	go.uber.org/atomic v1.11.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.27.1 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/mod v0.41.0 // indirect
-	golang.org/x/sync v0.23.0
+	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect

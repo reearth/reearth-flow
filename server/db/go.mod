@@ -1,11 +1,11 @@
 module github.com/reearth/reearth-flow/db
 
-go 1.26.2
+go 1.27.5
 
 require (
-	github.com/jackc/pgx/v5 v5.9.2
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/reearth/reearthx v0.0.0-20261126113950-961ea2e2b719
-	github.com/stretchr/testify v1.11.1
+	github.com/stretchr/testify v1.12.1
 )
 
 require (
