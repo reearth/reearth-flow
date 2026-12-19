@@ -14,10 +14,10 @@ serde.workspace = true
 uuid.workspace = true
 
 [build-dependencies]
-proc-macro2 = "1.0"
-quote = "1.0"
-serde = { version = "1.0", features = ["derive"] }
-toml = "1.0"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
 
 [dev-dependencies]
 pretty_assertions.workspace = true
