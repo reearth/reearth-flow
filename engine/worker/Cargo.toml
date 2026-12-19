@@ -54,7 +54,7 @@ reearth-flow-types.workspace = true
 axum = "0.8.9"
 
 async-trait.workspace = true
-backon = "1.6.0"
+backon = "1.7.1"
 bytes.workspace = true
 chrono.workspace = true
 clap.workspace = true
