@@ -3,6 +3,7 @@ import { Decompress } from "fzstd";
 import { analyzeDataType } from "./geometryType";
 import { LineStore, RowFilter } from "./lineStore";
 import type { LineStoreOptions } from "./lineStore";
+import { matchKeyOf } from "./matchKey";
 import type {
   FeatureRowRecord,
   StatusMessage,
@@ -33,7 +34,21 @@ type Entry = {
   lastPostAt: number;
   statusTimer: ReturnType<typeof setTimeout> | null;
   pumping: boolean;
+  // Rows by key for `find`, built as far as the rows loaded so far.
+  keyIndex: KeyIndex | null;
 };
+
+type KeyIndex = {
+  key: string | null;
+  rows: Map<string, number>;
+  upTo: number;
+  // Roughly what `rows` holds in memory, counted in the cache's budget.
+  bytes: number;
+  building: Promise<void> | null;
+};
+
+// A rough per-entry cost of the key index's map, on top of the key itself.
+const KEY_INDEX_ENTRY_BYTES = 64;
 
 export type HostOptions = {
   post: (message: WorkerResponse) => void;
@@ -93,6 +108,11 @@ export class FeatureRowsHost {
           id: request.id,
           index: this.viewIndex(request.url, request.row),
         });
+        return;
+      case "find":
+        void this.find(request.url, request.key, request.value).then((row) =>
+          this.post({ type: "find", id: request.id, row }),
+        );
         return;
     }
   }
@@ -164,6 +184,55 @@ export class FeatureRowsHost {
     return rows;
   }
 
+  // The first row with the key is the match. Later rows sharing it, such as the
+  // parts of a split feature, are never returned.
+  private async find(url: string, key: string | null, value: string) {
+    const entry = this.entries.get(url);
+    if (!entry) return -1;
+    let index = entry.keyIndex;
+    if (!index || index.key !== key || index.upTo > entry.store.rowCount) {
+      index = { key, rows: new Map(), upTo: 0, bytes: 0, building: null };
+      entry.keyIndex = index;
+    }
+    while (index.upTo < entry.store.rowCount) {
+      if (this.entries.get(url) !== entry || entry.keyIndex !== index) {
+        return -1;
+      }
+      index.building ??= this.extendIndex(entry, index).finally(() => {
+        index.building = null;
+      });
+      await index.building;
+    }
+    if (this.entries.get(url) !== entry || entry.keyIndex !== index) return -1;
+    return index.rows.get(value) ?? -1;
+  }
+
+  // Indexes the rows loaded since the last call, in slices so the worker keeps
+  // answering. Stops once the index is replaced or the file is discarded.
+  private async extendIndex(entry: Entry, index: KeyIndex) {
+    const { store } = entry;
+    let deadline = this.now() + SEARCH_SLICE_MS;
+    for (; index.upTo < store.rowCount; index.upTo++) {
+      if (this.now() > deadline) {
+        await yieldToEvents();
+        if (this.entries.get(entry.url) !== entry || entry.keyIndex !== index) {
+          return;
+        }
+        deadline = this.now() + SEARCH_SLICE_MS;
+      }
+      const found = matchKeyOf(
+        index.key === null
+          ? store.rowId(index.upTo)
+          : store.tableRow(index.upTo)?.attributes[index.key],
+      );
+      if (found !== null && !index.rows.has(found)) {
+        index.rows.set(found, index.upTo);
+        index.bytes += found.length * 2 + KEY_INDEX_ENTRY_BYTES;
+      }
+    }
+    if (entry.url !== this.active) this.evict();
+  }
+
   private viewIndex(url: string, row: number) {
     const entry = this.entries.get(url);
     if (!entry) return -1;
@@ -187,6 +256,7 @@ export class FeatureRowsHost {
       lastPostAt: -Infinity,
       statusTimer: null,
       pumping: false,
+      keyIndex: null,
     };
   }
 
@@ -202,7 +272,9 @@ export class FeatureRowsHost {
       .sort((a, b) => a.lastUsed - b.lastUsed);
 
     const sizeOf = (entry: Entry) =>
-      entry.store.bytes + (entry.filter?.bytes ?? 0);
+      entry.store.bytes +
+      (entry.filter?.bytes ?? 0) +
+      (entry.keyIndex?.bytes ?? 0);
     let bytes = 0;
     for (const entry of this.entries.values()) bytes += sizeOf(entry);
     let inactiveBytes = 0;

@@ -50,11 +50,14 @@ export default () => {
 
   // Separate intermediate data URLs (for dropdown) from output data URLs (for download)
   const dataURLs = useMemo(() => {
-    const urls: { key: string; name: string }[] = [];
+    const urls: { key: string; name: string; fileId?: string }[] = [];
     if (debugJobState?.selectedIntermediateData) {
       debugJobState.selectedIntermediateData.forEach((selectedData) => {
         urls.push({
           key: selectedData.url,
+          fileId:
+            selectedData.fileId ??
+            fileIdFromIntermediateDataUrl(selectedData.url),
           name:
             selectedData.displayName ||
             selectedData.url.split("/").pop() ||
@@ -181,6 +184,23 @@ export default () => {
   };
 
   const handleFullscreenExit = useCallback(() => setFullscreenDebug(false), []);
+
+  // A second port shown beside the main one, which opens with the panel
+  // expanded. It hides while fewer than two ports are selected, and closes when a new run starts.
+  const [compareFor, setCompareFor] = useState<string | null>(null);
+  // Whether the two panes' maps move together; off again each time compare opens.
+  const [mapsLinked, setMapsLinked] = useState(false);
+  const canCompare = (dataURLs?.length ?? 0) >= 2;
+  const compareOpen = canCompare && !!debugJobId && compareFor === debugJobId;
+  const handleToggleCompare = useCallback(() => {
+    if (!compareOpen) {
+      setExpanded(true);
+      setMinimized(false);
+      setMapsLinked(false);
+    }
+    setCompareFor(compareOpen ? null : (debugJobId ?? null));
+  }, [compareOpen, debugJobId]);
+  const handleCloseCompare = useCallback(() => setCompareFor(null), []);
 
   const { requestView } = useIntermediateDataView();
 
@@ -332,6 +352,13 @@ export default () => {
   return {
     debugJobId,
     isDebugJobActive,
+    compareOpen,
+    canCompare,
+    handleToggleCompare,
+    handleCloseCompare,
+    mapsLinked,
+    setMapsLinked,
+    mainURL: metadataUrl,
     fullscreenDebug,
     expanded,
     minimized,
@@ -384,6 +411,8 @@ export function toSelectedFeature(text: string, row: number) {
   return {
     id: JSON.stringify(feature.id || row),
     _row: row,
+    // The feature's own id, as the file holds it, to match it in another port.
+    _featureId: feature.id,
     _values: {
       geometry: feature.geometry ?? {},
       attributes: feature.properties ?? {},

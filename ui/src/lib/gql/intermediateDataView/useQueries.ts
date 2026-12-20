@@ -1,6 +1,7 @@
 import {
   queryOptions,
   skipToken,
+  useIsFetching,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -134,6 +135,10 @@ export const useQueries = () => {
 
   return { useViewQuery, fetchView };
 };
+
+/** How many renders are running now, of the `MAX_RENDERS_IN_FLIGHT` allowed. */
+export const useRendersInFlight = () =>
+  useIsFetching({ queryKey: [IntermediateDataViewQueryKeys.View] });
 
 /** When the render for `request` started, or undefined when none is running. */
 export const getRenderStartedAt = (

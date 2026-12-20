@@ -161,6 +161,14 @@ export class LineStore {
     };
   }
 
+  /** The row's feature id alone, without parsing its attributes. */
+  rowId(row: number): unknown {
+    if (row < 0 || row >= this.rowCount) return undefined;
+    const [chunk, start, end] = this.locate(row);
+    const spans = scanFeature(chunk, start, end);
+    return spans ? this.parseSpan(chunk, spans.id) : undefined;
+  }
+
   private locate(row: number): [Uint8Array, number, number] {
     const start = this.rowStart[row];
     return [

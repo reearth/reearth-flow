@@ -2,6 +2,7 @@ import {
   CaretDownIcon,
   CaretUpIcon,
   CodeIcon,
+  ColumnsIcon,
   CornersInIcon,
   CornersOutIcon,
   CubeIcon,
@@ -29,9 +30,11 @@ import {
   TabsTrigger,
 } from "@flow/components";
 import type { MapControls } from "@flow/components/visualizations/TilesViewer";
+import { createCameraLink } from "@flow/components/visualizations/TilesViewer/cameraLink";
 import { useT } from "@flow/lib/i18n";
 import { cn } from "@flow/lib/utils";
 
+import ComparePane from "./ComparePane";
 import DebugLogs from "./DebugLogs";
 import useHooks from "./hooks";
 import ModelView from "./ModelView";
@@ -47,6 +50,13 @@ const DebugPanel: React.FC = () => {
   const {
     debugJobId,
     isDebugJobActive,
+    compareOpen,
+    canCompare,
+    handleToggleCompare,
+    handleCloseCompare,
+    mapsLinked,
+    setMapsLinked,
+    mainURL,
     fullscreenDebug,
     expanded,
     minimized,
@@ -82,6 +92,10 @@ const DebugPanel: React.FC = () => {
   } = useHooks();
   const t = useT();
   const [tabValue, setTabValue] = useState("debug-logs");
+
+  // Both panes' maps join this link, so with compare open they move together.
+  const [cameraLink] = useState(createCameraLink);
+  useEffect(() => cameraLink.setEnabled(mapsLinked), [cameraLink, mapsLinked]);
 
   // With the map open, the selected row shows as a card over it; its full
   // details take the map's place until the user goes back to it.
@@ -278,147 +292,190 @@ const DebugPanel: React.FC = () => {
               hidden={tabValue !== "debug-viewer"}
               className="h-[calc(100%-32px)] overflow-hidden">
               <ResizablePanelGroup orientation="horizontal">
-                {/* Sizes are strings because a bare number means pixels. Each
-                    panel has an id because the ones beside the table come and
-                    go. */}
-                <ResizablePanel
-                  id="debug-table"
-                  defaultSize="60%"
-                  minSize="20%"
-                  className="flex flex-col">
-                  <div className="flex items-center justify-between gap-2 py-2">
-                    <Select
-                      defaultValue={dataURLs[0].key}
-                      value={selectedDataURL}
-                      onValueChange={(v) =>
-                        v != null && handleSelectedDataChange(v)
-                      }
-                      items={dataURLs.map(({ key, name }) => ({
-                        value: key,
-                        label: name,
-                      }))}>
-                      <SelectTrigger className="h-[26px] w-auto max-w-[300px] text-xs font-bold">
-                        <SelectValue
-                          placeholder={t("Select Data to Preview")}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {dataURLs.map(({ key, name }) => (
-                          <SelectItem
-                            key={key}
-                            value={key}
-                            className="group relative z-0 pr-8">
-                            {name}
-                            <IconButton
-                              icon={<XIcon weight="light" />}
-                              variant={"default"}
-                              className="absolute top-1/2 right-2 z-50 h-4 w-4 -translate-y-1/2 bg-accent opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
-                              onPointerDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleRemoveDataURL(key);
-                              }}
+                {/* The compare pane sits beside everything the main port
+                    shows, so opening it leaves the main view mounted. */}
+                <ResizablePanel id="debug-main" defaultSize="55%" minSize="25%">
+                  <ResizablePanelGroup orientation="horizontal">
+                    {/* Sizes are strings because a bare number means pixels.
+                        Each panel has an id because the ones beside the table
+                        come and go. */}
+                    <ResizablePanel
+                      id="debug-table"
+                      defaultSize="60%"
+                      minSize="20%"
+                      className="flex flex-col">
+                      <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <Select
+                          defaultValue={dataURLs[0].key}
+                          value={selectedDataURL}
+                          onValueChange={(v) =>
+                            v != null && handleSelectedDataChange(v)
+                          }
+                          items={dataURLs.map(({ key, name }) => ({
+                            value: key,
+                            label: name,
+                          }))}>
+                          <SelectTrigger className="h-[26px] w-auto max-w-[300px] text-xs font-bold">
+                            <SelectValue
+                              placeholder={t("Select Data to Preview")}
                             />
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <div className="flex items-center gap-2 pr-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-[26px] gap-1 text-xs"
-                        disabled={!canShowOnMap}
-                        onClick={handleShowOnMap}>
-                        <MapTrifoldIcon size={14} />
-                        {t("Show on map")}
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="min-h-0 flex-1">
-                    <TableViewer
-                      rows={rows}
-                      selectedRow={selectedRow}
-                      onSingleClick={handleRowSingleClick}
-                      onDoubleClick={(row) => {
-                        handleRowDoubleClick(row);
-                        if (!mapViewRequest) {
-                          flyOnLoadRow.current = null;
-                        } else if (selectedFeature?._row === row._row) {
-                          flyOnLoadRow.current = null;
-                          flyToRow(selectedFeature);
-                        } else {
-                          flyOnLoadRow.current = row._row;
-                        }
-                      }}
-                    />
-                  </div>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {dataURLs.map(({ key, name }) => (
+                              <SelectItem
+                                key={key}
+                                value={key}
+                                className="group relative z-0 pr-8">
+                                {name}
+                                <IconButton
+                                  icon={<XIcon weight="light" />}
+                                  variant={"default"}
+                                  className="absolute top-1/2 right-2 z-50 h-4 w-4 -translate-y-1/2 bg-accent opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
+                                  onPointerDown={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleRemoveDataURL(key);
+                                  }}
+                                />
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <div className="flex items-center gap-2 pr-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-[26px] gap-1 text-xs"
+                            disabled={!canShowOnMap}
+                            onClick={handleShowOnMap}>
+                            <MapTrifoldIcon size={14} />
+                            {t("Show on map")}
+                          </Button>
+                          <Button
+                            variant={compareOpen ? "default" : "outline"}
+                            size="sm"
+                            className="h-[26px] gap-1 text-xs"
+                            disabled={!canCompare}
+                            onClick={handleToggleCompare}>
+                            <ColumnsIcon size={14} />
+                            {t("Compare")}
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="min-h-0 flex-1">
+                        <TableViewer
+                          rows={rows}
+                          selectedRow={selectedRow}
+                          onSingleClick={handleRowSingleClick}
+                          onDoubleClick={(row) => {
+                            handleRowDoubleClick(row);
+                            if (!mapViewRequest) {
+                              flyOnLoadRow.current = null;
+                            } else if (selectedFeature?._row === row._row) {
+                              flyOnLoadRow.current = null;
+                              flyToRow(selectedFeature);
+                            } else {
+                              flyOnLoadRow.current = row._row;
+                            }
+                          }}
+                        />
+                      </div>
+                    </ResizablePanel>
+                    {(mapViewRequest || hasSelection) && (
+                      <>
+                        {!minimized && (
+                          <ResizableHandle className="mx-2 w-1" withHandle />
+                        )}
+                        <ResizablePanel
+                          id="debug-details"
+                          defaultSize="40%"
+                          minSize="20%">
+                          {mapViewRequest ? (
+                            <>
+                              {/* Hidden rather than removed while the row's
+                              details show, so going back is instant. */}
+                              <div
+                                className={cn(
+                                  "h-full",
+                                  showingRowOverMap && "hidden",
+                                )}>
+                                <TilesView
+                                  request={mapViewRequest}
+                                  openError={mapViewOpenError}
+                                  selectedRow={selectedFeature?._row}
+                                  overlay={({ view }) =>
+                                    selectedFeature ? (
+                                      <RowCard
+                                        feature={selectedFeature}
+                                        layers={view.layers}
+                                        onZoomTo={
+                                          mapControls &&
+                                          canFlyTo(selectedFeature)
+                                            ? () => flyToRow(selectedFeature)
+                                            : undefined
+                                        }
+                                        onShowDetails={() =>
+                                          setRowOverMap(true)
+                                        }
+                                        onOpenIn3D={
+                                          canOpenIn3D
+                                            ? () => {
+                                                setRowOverMap(true);
+                                                handleOpenIn3D();
+                                              }
+                                            : undefined
+                                        }
+                                      />
+                                    ) : (
+                                      pickedUnloadedRow && (
+                                        <UnloadedRowCard
+                                          loadedRows={loadedRowCount}
+                                        />
+                                      )
+                                    )
+                                  }
+                                  onPickRow={handlePickRow}
+                                  onRetry={handleShowOnMap}
+                                  onControls={setMapControls}
+                                  cameraLink={cameraLink}
+                                  onClose={() => {
+                                    setRowOverMap(false);
+                                    handleCloseMap();
+                                  }}
+                                />
+                              </div>
+                              {showingRowOverMap &&
+                                renderRowDetails(() => setRowOverMap(false))}
+                            </>
+                          ) : (
+                            renderRowDetails()
+                          )}
+                        </ResizablePanel>
+                      </>
+                    )}
+                  </ResizablePanelGroup>
                 </ResizablePanel>
-                {(mapViewRequest || hasSelection) && (
+                {compareOpen && (
                   <>
                     {!minimized && (
                       <ResizableHandle className="mx-2 w-1" withHandle />
                     )}
                     <ResizablePanel
-                      id="debug-details"
-                      defaultSize="40%"
-                      minSize="20%">
-                      {mapViewRequest ? (
-                        <>
-                          {/* Hidden rather than removed while the row's
-                              details show, so going back is instant. */}
-                          <div
-                            className={cn(
-                              "h-full",
-                              showingRowOverMap && "hidden",
-                            )}>
-                            <TilesView
-                              request={mapViewRequest}
-                              openError={mapViewOpenError}
-                              selectedRow={selectedFeature?._row}
-                              overlay={({ view }) =>
-                                selectedFeature ? (
-                                  <RowCard
-                                    feature={selectedFeature}
-                                    layers={view.layers}
-                                    onZoomTo={
-                                      mapControls && canFlyTo(selectedFeature)
-                                        ? () => flyToRow(selectedFeature)
-                                        : undefined
-                                    }
-                                    onShowDetails={() => setRowOverMap(true)}
-                                    onOpenIn3D={
-                                      canOpenIn3D
-                                        ? () => {
-                                            setRowOverMap(true);
-                                            handleOpenIn3D();
-                                          }
-                                        : undefined
-                                    }
-                                  />
-                                ) : (
-                                  pickedUnloadedRow && (
-                                    <UnloadedRowCard
-                                      loadedRows={loadedRowCount}
-                                    />
-                                  )
-                                )
-                              }
-                              onPickRow={handlePickRow}
-                              onRetry={handleShowOnMap}
-                              onControls={setMapControls}
-                              onClose={() => {
-                                setRowOverMap(false);
-                                handleCloseMap();
-                              }}
-                            />
-                          </div>
-                          {showingRowOverMap &&
-                            renderRowDetails(() => setRowOverMap(false))}
-                        </>
-                      ) : (
-                        renderRowDetails()
-                      )}
+                      id="debug-compare"
+                      defaultSize="45%"
+                      minSize="25%">
+                      <ComparePane
+                        debugJobId={debugJobId}
+                        dataURLs={dataURLs}
+                        mainURL={mainURL}
+                        mainStatus={rows.status}
+                        mainFeature={selectedFeature}
+                        mainMapOpen={!!mapViewRequest}
+                        cameraLink={cameraLink}
+                        mapsLinked={mapsLinked}
+                        onMapsLinkedChange={setMapsLinked}
+                        onClose={handleCloseCompare}
+                      />
                     </ResizablePanel>
                   </>
                 )}

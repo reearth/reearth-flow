@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { FeatureRowsHost } from "./host";
 import type { StatusMessage, WorkerResponse } from "./protocol";
@@ -121,6 +121,70 @@ describe("FeatureRowsHost", () => {
       error: expect.stringContaining("window"),
     });
     expect(cancelled).toEqual(["big.jsonl.zst"]);
+  });
+
+  test("finds a row by feature id or by an attribute", async () => {
+    const lines = [
+      feature(0, { gml_id: "bldg_a", height: 10 }),
+      feature(1, { gml_id: "bldg_b", height: 12 }),
+      feature(2, { gml_id: "bldg_b", height: 14 }),
+    ];
+    const { host, reply } = setup({
+      "k.jsonl": encoder.encode(lines.join("\n") + "\n"),
+    });
+    host.handle({ type: "open", url: "k.jsonl" });
+    await host.settled("k.jsonl");
+
+    const find = async (id: number, key: string | null, value: string) => {
+      host.handle({ type: "find", id, url: "k.jsonl", key, value });
+      await vi.waitFor(() => expect(reply("find", id)).toBeDefined());
+      return reply("find", id).row;
+    };
+    expect(await find(1, null, "f-2")).toBe(2);
+    expect(await find(2, "gml_id", "bldg_b")).toBe(1);
+    expect(await find(3, "height", "14")).toBe(2);
+    expect(await find(4, "gml_id", "bldg_z")).toBe(-1);
+    expect(await find(5, "gml_id", "bldg_a")).toBe(0);
+  });
+
+  test("answers finds asked at once, while the index is still being built", async () => {
+    const { host, reply } = setup({ "a.jsonl": encoder.encode(jsonl(3000)) });
+    host.handle({ type: "open", url: "a.jsonl" });
+    await host.settled("a.jsonl");
+
+    host.handle({
+      type: "find",
+      id: 1,
+      url: "a.jsonl",
+      key: null,
+      value: "f-2999",
+    });
+    host.handle({
+      type: "find",
+      id: 2,
+      url: "a.jsonl",
+      key: null,
+      value: "f-7",
+    });
+    await vi.waitFor(() => {
+      expect(reply("find", 1)).toBeDefined();
+      expect(reply("find", 2)).toBeDefined();
+    });
+    expect(reply("find", 1).row).toBe(2999);
+    expect(reply("find", 2).row).toBe(7);
+  });
+
+  test("finds nothing in a file it has not opened", async () => {
+    const { host, reply } = setup({});
+    host.handle({
+      type: "find",
+      id: 1,
+      url: "none.jsonl",
+      key: null,
+      value: "x",
+    });
+    await vi.waitFor(() => expect(reply("find", 1)).toBeDefined());
+    expect(reply("find", 1).row).toBe(-1);
   });
 
   test("returns a window of rows with their attributes", async () => {

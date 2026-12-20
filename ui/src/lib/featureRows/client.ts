@@ -108,6 +108,18 @@ export class FeatureRowsClient {
     return reply.type === "line" ? reply.text : null;
   }
 
+  /** The first loaded row whose key matches `value`, or -1. */
+  async find(url: string, key: string | null, value: string): Promise<number> {
+    const reply = await this.request((id) => ({
+      type: "find",
+      id,
+      url,
+      key,
+      value,
+    }));
+    return reply.type === "find" ? reply.row : -1;
+  }
+
   async viewIndexOf(url: string, row: number): Promise<number> {
     const reply = await this.request((id) => ({
       type: "viewIndex",
@@ -227,12 +239,21 @@ function emptyStatus(url: string, session: number): FeatureRowsStatus {
   };
 }
 
+const createRowsWorker = () =>
+  new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+
 let shared: FeatureRowsClient | null = null;
 
 export function featureRowsClient(): FeatureRowsClient {
-  shared ??= new FeatureRowsClient(
-    () =>
-      new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
-  );
+  shared ??= new FeatureRowsClient(createRowsWorker);
   return shared;
+}
+
+let compare: FeatureRowsClient | null = null;
+
+// The data preview's compare pane reads through its own worker, as opening a
+// file cancels any other the worker is loading. Its memory budget is separate.
+export function compareRowsClient(): FeatureRowsClient {
+  compare ??= new FeatureRowsClient(createRowsWorker);
+  return compare;
 }

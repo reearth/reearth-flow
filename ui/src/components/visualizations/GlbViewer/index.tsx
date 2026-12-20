@@ -1,7 +1,15 @@
 import { Grid, OrbitControls, PerspectiveCamera } from "@react-three/drei";
 import { Canvas, useLoader, useThree } from "@react-three/fiber";
-import { memo, Suspense, useLayoutEffect, useMemo, useState } from "react";
+import {
+  memo,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { PerspectiveCamera as ThreePerspectiveCamera } from "three";
+import type { Vector3 } from "three";
 import dracoDecoderWasmUrl from "three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url";
 import dracoWasmWrapperUrl from "three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
@@ -10,6 +18,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import type { Framing } from "./frameModel";
 import { frameModel } from "./frameModel";
+import type { OrbitLink } from "./orbitLink";
 import { placeUpright } from "./placeUpright";
 import { showBackFaces } from "./showBackFaces";
 import { tintDefaultMaterials } from "./tintDefaultMaterials";
@@ -29,12 +38,62 @@ const extendLoader = (loader: GLTFLoader) => {
 type Props = {
   /** A glb, such as the entry point of a rendered row. */
   url: string;
+  /** Orbits this viewer together with the others on the same link. */
+  orbitLink?: OrbitLink;
 };
 
-const Model: React.FC<Props & { onFramed: (framing: Framing) => void }> = ({
-  url,
-  onFramed,
-}) => {
+// What the orbit sync needs of the scene's default controls.
+type SyncedControls = {
+  target: Vector3;
+  enableDamping: boolean;
+  update: () => void;
+  addEventListener: (type: "start" | "change", listener: () => void) => void;
+  removeEventListener: (type: "start" | "change", listener: () => void) => void;
+};
+
+// Joins the scene's camera and controls to `link`: grabbing this viewer makes
+// it lead, and while another leads this one takes its pose.
+const OrbitSync: React.FC<{ link: OrbitLink }> = ({ link }) => {
+  const controls = useThree(
+    (state) => state.controls as unknown as SyncedControls | null,
+  );
+  const camera = useThree((state) => state.camera);
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    if (!controls) return;
+    const member = link.join(({ position, target }) => {
+      camera.position.fromArray(position);
+      controls.target.fromArray(target);
+      // Updated once without damping, which drops any motion of its own.
+      const damping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = damping;
+      invalidate();
+    });
+    const onStart = () => member.lead();
+    const onChange = () =>
+      member.moved({
+        position: camera.position.toArray(),
+        target: controls.target.toArray(),
+      });
+    controls.addEventListener("start", onStart);
+    controls.addEventListener("change", onChange);
+    return () => {
+      controls.removeEventListener("start", onStart);
+      controls.removeEventListener("change", onChange);
+      member.leave();
+    };
+  }, [controls, camera, invalidate, link]);
+
+  return null;
+};
+
+const Model: React.FC<{
+  url: string;
+  onFramed: (framing: Framing) => void;
+}> = ({ url, onFramed }) => {
   const gltf: GLTF = useLoader(GLTFLoader, url, extendLoader);
   const model = useMemo(
     () => showBackFaces(tintDefaultMaterials(placeUpright(gltf.scene))),
@@ -66,7 +125,7 @@ const Model: React.FC<Props & { onFramed: (framing: Framing) => void }> = ({
  * globe, and framed by the camera once it has loaded. The back of any face is
  * drawn in `BACK_FACE_COLOR` rather than hidden.
  */
-const GlbViewer: React.FC<Props> = ({ url }) => {
+const GlbViewer: React.FC<Props> = ({ url, orbitLink }) => {
   const [framing, setFraming] = useState<Framing>();
 
   return (
@@ -103,6 +162,7 @@ const GlbViewer: React.FC<Props> = ({ url }) => {
           target={framing?.target}
           maxDistance={framing?.maxDistance ?? Infinity}
         />
+        {orbitLink && <OrbitSync link={orbitLink} />}
       </Canvas>
     </div>
   );
