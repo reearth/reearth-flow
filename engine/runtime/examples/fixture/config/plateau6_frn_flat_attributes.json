@@ -65,7 +65,8 @@
     },
     {
       "destinationPath": "veg:averageHeight",
-      "sourcePath": "__city_gml_attributes veg:averageHeight"
+      "sourcePath": "__city_gml_attributes veg:averageHeight",
+      "dataType": "float"
     },
     {
       "destinationPath": "urc:geometrySrcDescLod1",
