@@ -952,6 +952,20 @@ mod tests {
             assert_eq!(skipped, [Skip::NotPlaced]);
         }
 
+        /// An ADE city object substitutes for no `ADEOf…` head, so it is no
+        /// hook object and keeps the old warning.
+        #[test]
+        fn an_ade_city_object_given_flat_is_not_wrapped() {
+            let underground = object(
+                "uro",
+                "UndergroundBuilding",
+                vec![text("bldg", "storeysBelowGround", "2")],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![underground]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
         #[test]
         fn a_replayed_container_is_placed_as_before() {
             let container = object(

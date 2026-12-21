@@ -36,7 +36,7 @@ pub(super) fn as_ade_object(
         return AdeObject::No;
     }
     let name = property.qname(prefixes);
-    if schema.element_type(&name).is_none() {
+    if !is_hook_object(schema, prefixes, &name) {
         return AdeObject::No;
     }
     if schema.is_abstract(&name) {
@@ -63,6 +63,31 @@ pub(super) fn as_ade_object(
     AdeObject::Wrapped { slot, container }
 }
 
+/// Whether `element` substitutes, through its chain of substitution groups,
+/// for an `ADEOf…` head outside every listed ADE.
+fn is_hook_object(schema: &SchemaSet, prefixes: &Prefixes, element: &QName) -> bool {
+    let mut current = element;
+    // A substitution chain is short; the bound only guards a cyclic schema.
+    for _ in 0..32 {
+        let Some(head) = schema.substitution_group(current) else {
+            return false;
+        };
+        if is_ade_hook_head(prefixes, head) {
+            return true;
+        }
+        current = head;
+    }
+    false
+}
+
+/// Whether `head` is an `ADEOf…` element outside every listed ADE.
+fn is_ade_hook_head(prefixes: &Prefixes, head: &QName) -> bool {
+    head.local.starts_with("ADEOf")
+        && !prefixes
+            .ade()
+            .any(|(_, namespace)| namespace == head.namespace)
+}
+
 /// Whether `slot` is a hook property: its type holds exactly one slot, which
 /// declares an `ADEOf…` head outside every listed ADE.
 fn is_hook(schema: &SchemaSet, prefixes: &Prefixes, slot: &Slot) -> bool {
@@ -76,12 +101,10 @@ fn is_hook(schema: &SchemaSet, prefixes: &Prefixes, slot: &Slot) -> bool {
     let [inner] = model.slots() else {
         return false;
     };
-    inner.declared.as_ref().is_some_and(|head| {
-        head.local.starts_with("ADEOf")
-            && !prefixes
-                .ade()
-                .any(|(_, namespace)| namespace == head.namespace)
-    })
+    inner
+        .declared
+        .as_ref()
+        .is_some_and(|head| is_ade_hook_head(prefixes, head))
 }
 
 #[cfg(test)]
