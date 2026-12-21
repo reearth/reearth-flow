@@ -2093,7 +2093,7 @@ const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 8] = [
     ),
     (
         "/properties/output/description",
-        "Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their codelists, written whole by this writer, so every feature for that archive must reach this writer.",
+        "Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their textures and codelists, written whole by this writer, so every feature for that archive must reach this writer.",
     ),
     (
         "/properties/lodFilter/description",

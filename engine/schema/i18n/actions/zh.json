@@ -1136,7 +1136,7 @@
         },
         "output": {
           "title": "Output File",
-          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
+          "description": "要创建的CityGML文件的路径，以文本或基于工作流变量和要素属性的表达式给出，例如每个网格一个文件时使用`\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"`，每个嵌套对象与其所属的顶层对象写入同一文件。以`.zip`结尾的路径是一个包含CityGML文件及其纹理和代码列表的zip压缩包，由本操作整体写出，因此该压缩包的所有要素都必须传给本操作。"
         },
         "pathInArchive": {
           "title": "压缩包内路径",
