@@ -30,7 +30,7 @@
 # The websocket service stores the shared documents in GCS.
 /server/websocket-go/                             @jasonkarel @billcookie @KaWaite @bnimit
 
-# API authorization: RBAC policy, permission checker, tokens and authenticated routes.
+# API authorization: RBAC policy, permission checker, tokens, and the app package that wires routes, auth and config.
 /server/api/internal/rbac/                        @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/permission/   @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/policy/       @jasonkarel @billcookie @KaWaite
@@ -39,21 +39,14 @@
 /server/api/internal/infrastructure/auth0/        @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/accountsdb/   @jasonkarel @billcookie @KaWaite
 /server/api/internal/adapter/internalapi/         @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/app.go                   @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/main.go                  @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/auth_middleware.go       @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/service_account_auth.go  @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/grpc.go                  @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/graphql_ws.go            @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/trigger.go               @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/job.go                   @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/job_complete_push.go     @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/file.go                  @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/config/config.go         @jasonkarel @billcookie @KaWaite
-/server/api/internal/app/config/auth*.go          @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/                         @jasonkarel @billcookie @KaWaite
 /server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
 /server/api/internal/usecase/interactor/common.go @jasonkarel @billcookie @KaWaite
 /server/api/internal/usecase/interactor/trigger.go @jasonkarel @billcookie @KaWaite
+
+# The action palette list and the schema loading in the app package change with engine work, not with routes or auth.
+/server/api/internal/app/actions*.go              @reearth/flow
+/server/api/internal/app/base_actions*.go         @reearth/flow
 
 # Job finalization and the live store the subscriber writes; each side is tested only on its own.
 /server/api/internal/usecase/interactor/job_reconcile.go  @jasonkarel @billcookie @KaWaite
