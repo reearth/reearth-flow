@@ -1,0 +1,19 @@
+{
+  "description": "Flat i-UR 4.0 attributes from GeoJSON written as CityGML 3.0. The bldg:Building carries uro:BuildingIDAttribute, a uro:BuildingDetailAttribute array of two objects, urc:KeyValuePairAttribute and uro:ConstructionBaseAttribute, and must come out with one core:adeOfAbstractCityObject, one con:adeOfAbstractConstruction and three bldg:adeOfAbstractBuilding (the ID, then the two details) in schema slot order. The uro:UndergroundBuilding carries uro:BuildingIDAttribute, written in one bldg:adeOfAbstractBuilding, and uro:IndoorFacilityAttribute, which its class has no hook for and which is left out with citygml.ade_object_not_placed. The case ships a validation.xsd so check-citygml-schema validates it against i-UR 4.0 too.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_iur_geojson.yml",
+  "workflowVariables": [
+    { "name": "geojsonPath", "value": "input.geojson" },
+    {
+      "name": "uroSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/uro/4.0/urbanObject.xsd"
+    },
+    {
+      "name": "urcSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/urc/4.0/urbanCore.xsd"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": "expected_output.gml"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "level": "0",
+        "kind": "bldg:Building",
+        "id": "bldg_iur_geojson_1",
+        "uro:BuildingIDAttribute": {
+          "uro:buildingID": "13101-bldg-0001",
+          "uro:city": "13101"
+        },
+        "uro:BuildingDetailAttribute": [
+          { "uro:surveyYear": "2024-04-01", "uro:note": "main block", "uro:implementingBody": "test body" },
+          { "uro:surveyYear": "2023-04-01", "uro:note": "annex", "uro:reference": "test reference" }
+        ],
+        "urc:KeyValuePairAttribute": {
+          "urc:key": "management",
+          "urc:stringValue": "test only"
+        },
+        "uro:ConstructionBaseAttribute": {
+          "uro:administrator": "test administrator"
+        }
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[139.70, 35.60, 10.0], [139.71, 35.60, 10.0], [139.71, 35.61, 12.0], [139.70, 35.61, 12.0], [139.70, 35.60, 10.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "level": "0",
+        "kind": "uro:UndergroundBuilding",
+        "id": "ub_iur_geojson_1",
+        "uro:BuildingIDAttribute": {
+          "uro:buildingID": "13101-ub-0001",
+          "uro:city": "13101"
+        },
+        "uro:IndoorFacilityAttribute": {
+          "uro:note": "has no hook on this class"
+        }
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[139.72, 35.60, 10.0], [139.73, 35.60, 10.0], [139.73, 35.61, 12.0], [139.72, 35.61, 12.0], [139.72, 35.60, 10.0]]]
+      }
+    }
+  ]
+}
