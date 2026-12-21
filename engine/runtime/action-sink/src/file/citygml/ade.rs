@@ -168,6 +168,8 @@ pub(super) fn iur31() -> (SchemaSet, Prefixes) {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
 
     const BLDG3: &str = "http://www.opengis.net/citygml/building/3.0";

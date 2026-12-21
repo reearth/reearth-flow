@@ -1,10 +1,9 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
 #
 # i-UR 4.0 classes from GeoJSON written as CityGML 3.0, each as itself:
-# uro:UndergroundBuilding, uro:PublicLand and urf:AdministrativeArea. `adeSchemas`
-# lists uro, urc and urf 4.0, read from the `*SchemaPath` variables, while the
-# output declares the public locations. New-geometry only: CityGML 3.0 output and
-# `lod` from attributes need it.
+# uro:UndergroundBuilding, uro:PublicLand and urf:AdministrativeArea, on the
+# new-geometry engine. `adeSchemas` lists uro, urc and urf 4.0, read from the
+# `*SchemaPath` variables, while the output declares the public locations.
 id: 5e1a2b3c-7d4f-4c68-9b0a-3f2e1d0c9b8a
 name: "CityGML 3 Writer i-UR 4.0 classes from GeoJSON"
 entryGraphId: 6f2b3c4d-8e5a-4d79-8c1b-4a3f2e1d0c9b

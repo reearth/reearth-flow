@@ -1,11 +1,10 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
 #
-# Flat i-UR 4.0 attributes from GeoJSON written as CityGML 3.0: each object
-# property such as `uro:BuildingDetailAttribute` is wrapped into the `adeOf...`
-# container its class declares. `adeSchemas` lists uro and urc 4.0, read from
-# `uroSchemaPath` and `urcSchemaPath`, while the output declares the public
-# locations. New-geometry only: CityGML 3.0 output and `lod` from attributes
-# need it.
+# Flat i-UR 4.0 attributes from GeoJSON written as CityGML 3.0 on the
+# new-geometry engine: each object property such as `uro:BuildingDetailAttribute`
+# is wrapped into the `adeOf...` container its class declares. `adeSchemas` lists
+# uro and urc 4.0, read from `uroSchemaPath` and `urcSchemaPath`, while the
+# output declares the public locations.
 id: 3d0f9f0e-6f4e-4a57-9a0e-5b7a4c1d2e61
 name: "CityGML 3 Writer flat i-UR 4.0 from GeoJSON"
 entryGraphId: 8c1b7d52-2a3e-4f0b-9d64-1e5a6f7b8c90
