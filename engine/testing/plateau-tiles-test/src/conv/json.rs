@@ -16,14 +16,9 @@ pub fn write_json(
         .map_err(|e| format!("Failed to parse JSON {:?}: {}", source, e))?;
 
     if let Some(json_path) = json_path {
-        data = json_path
-            .split('.')
-            .filter(|t| !t.is_empty())
-            .try_fold(data, |cur, token| {
-                cur.get(token)
-                    .cloned()
-                    .ok_or_else(|| format!("json_path '{}' not found in {:?}", json_path, source))
-            })?;
+        data = crate::path::get(&data, json_path)
+            .cloned()
+            .ok_or_else(|| format!("json_path '{}' not found in {:?}", json_path, source))?;
     }
 
     if !casts.is_empty() {
