@@ -120,6 +120,8 @@ make gql              # If schema changed
 golangci-lint run --new-from-rev=origin/main
 ```
 
+Before opening or updating a PR, use the `server-pr` skill: it covers every check CI runs for each service, generated files that must ship together, and deploy order.
+
 ## Documentation
 
 - [Server Architecture](docs/architecture.md) - Architecture patterns, GraphQL design, real-time collaboration, job execution

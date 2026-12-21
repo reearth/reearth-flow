@@ -97,6 +97,8 @@ yarn format:write   # Apply Prettier formatting (critical for CI/CD)
 yarn test --run     # Ensure all tests pass
 ```
 
+Before opening or updating a PR, use the `ui-pr` skill: it covers every check CI runs, generated files and translations that must ship together, and what previews can't show.
+
 ## Common Tasks
 
 ### Changing the Action Parameter Form
