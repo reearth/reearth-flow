@@ -115,10 +115,11 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
 - **Evidence.** For behaviour no test covers, a request against a local server and its real response (a GraphQL query, a REST call, a Pub/Sub message handled by the subscriber). For a migration that carries data, how you checked the rows survive. Say which database variables were set for DB-backed tests.
 - **Not checked.** Everything from section 4 that applies.
 - **Sensitive areas.** Tick a box only for what you touched:
-  - "DB schema, migrations or data migrations" for `server/db/` or `postgres/migration/`.
-  - "Auth, RBAC or permissions" for `internal/rbac/`, auth code, or adding or changing a `checkPermission` call in any file.
-  - "GCP gateways…" for the `gcpbatch`, `cloudrunworker`, `gcs` and `gcpscheduler` gateways, Pub/Sub handling, deploy config, or an env var that has to be set outside this repo.
-  - "Contract between components" for the GraphQL schema, the job, log and diagnostic messages, Redis keys shared by the API and subscriber, and the websocket auth or document API.
+  - "DB schema or migrations (`server/db/`), or a data migration" for `server/db/` or `postgres/migration/`.
+  - "Auth, RBAC or permissions, including a permission check in any file" for `internal/rbac/`, auth code, or adding or changing a `checkPermission` call in any file.
+  - "GCP gateways (Batch, Pub/Sub, GCS, Scheduler), deploy or IAM config, or an env var that needs an infrastructure change" for the `gcpbatch`, `cloudrunworker`, `gcs` and `gcpscheduler` gateways, Pub/Sub handling, deploy config, or an env var that has to be set outside this repo.
+  - "Contract between components: GraphQL schema, Pub/Sub messages, Redis keys, websocket protocol or workflow JSON" for the GraphQL schema, the job, log and diagnostic messages, Redis keys shared by the API and subscriber, and the websocket auth or document API.
   - "Secrets or credentials" for code that reads or stores them.
+  - "CI, CODEOWNERS or top-level agent instructions" for anything under `.github/` or `.claude/`, or the root `AGENTS.md` or `CLAUDE.md`.
 
 No AI attribution in the title or description.

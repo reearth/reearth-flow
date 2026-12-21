@@ -12,7 +12,7 @@
 /.coderabbit.yaml                                 @KaWaite
 /.github/                                         @KaWaite
 
-# Engine: wrong output is silent, and nearly every engine PR touches engine code.
+# Engine: wrong geometry or output raises no error, so engine changes need someone who knows the engine.
 /engine/                                          @n4to4 @asrcpq @shunski @KaWaite
 
 # Engine CI is edited alongside engine work.
@@ -21,7 +21,7 @@
 /.github/actions/install-ktx-toolchain/           @n4to4 @asrcpq @shunski @KaWaite
 /.github/actions/fetch-plateau-tests/             @n4to4 @asrcpq @shunski @KaWaite
 
-# Migrations are applied to production on deploy, and the subscriber writes the API's tables.
+# Migrations are applied to production on deploy, and the API and the subscriber share the schema.
 /server/db/                                       @jasonkarel @billcookie @KaWaite
 
 # The subscriber decodes worker messages and writes job state, logs and diagnostics.
@@ -43,8 +43,11 @@
 /server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
 /server/api/internal/usecase/interactor/common.go @jasonkarel @billcookie @KaWaite
 /server/api/internal/usecase/interactor/trigger.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/projectAccess.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/project_access.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/trigger.go @jasonkarel @billcookie @KaWaite
 
-# The action palette list and the schema loading in the app package change with engine work, not with routes or auth.
+# The action palette list and the action schema loader in the app package hold no routes or auth.
 /server/api/internal/app/actions*.go              @reearth/flow
 /server/api/internal/app/base_actions*.go         @reearth/flow
 
@@ -56,11 +59,14 @@
 /server/api/internal/infrastructure/postgres/live_store*  @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/postgres/migration/   @jasonkarel @billcookie @KaWaite
 
-# GCP gateways and the API's websocket client: they only fail against real GCP or several instances.
+# GCP gateways, the interactors that manage GCP resources, and the API's websocket client.
+# They only fail against real GCP or several instances.
 /server/api/internal/infrastructure/cloudrunworker/ @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcs/          @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcpbatch/     @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcpscheduler/ @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/trigger_reconcile.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/cloudrun_dispatch.go @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/websocket/    @jasonkarel @billcookie @KaWaite
 /server/api/Dockerfile                            @jasonkarel @billcookie @KaWaite
 
@@ -68,11 +74,15 @@
 /ui/src/lib/yjs/                                  @jasonkarel @billcookie @KaWaite
 /ui/src/utils/toEngineWorkflow/                   @jasonkarel @billcookie @KaWaite
 /ui/src/utils/fromEngineWorkflow/                 @jasonkarel @billcookie @KaWaite
-/ui/src/features/Editor/components/OverlayUI/components/Version/recoveryHooks.ts  @jasonkarel @billcookie @KaWaite
-/ui/src/features/Editor/components/OverlayUI/components/Version/yjsRevert.ts      @jasonkarel @billcookie @KaWaite
+/ui/src/features/Editor/components/OverlayUI/components/Version/ @jasonkarel @billcookie @KaWaite
 /ui/src/lib/auth/                                 @jasonkarel @billcookie @KaWaite
 /ui/src/lib/embedBridge/                          @jasonkarel @billcookie @KaWaite
 /ui/docker/                                       @jasonkarel @billcookie @KaWaite
+/ui/Dockerfile                                     @jasonkarel @billcookie @KaWaite
+
+# Production deploy of the API, and the migrations it applies to the production database.
+/.github/workflows/db_migrate.yml                 @jasonkarel @KaWaite
+/.github/workflows/build_deploy_api.yml           @jasonkarel @KaWaite
 
 # Last, so no rule above can override it.
 /.github/CODEOWNERS                               @KaWaite

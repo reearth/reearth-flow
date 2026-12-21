@@ -18,15 +18,15 @@
 
 <!-- Tick every area this PR touches. A ticked box needs a reviewer who knows that area. -->
 
-- [ ] DB schema, migrations or data migrations (`server/db/`)
+- [ ] DB schema or migrations (`server/db/`), or a data migration
 - [ ] Auth, RBAC or permissions, including a permission check in any file
 - [ ] GCP gateways (Batch, Pub/Sub, GCS, Scheduler), deploy or IAM config, or an env var that needs an infrastructure change
 - [ ] Secrets or credentials
-- [ ] Shared Yjs document: code that writes to it, in any file, or converts it to or from the engine workflow
+- [ ] Shared Yjs document: code in any file that writes to it, or that converts it to or from the engine workflow
 - [ ] Contract between components: GraphQL schema, Pub/Sub messages, Redis keys, websocket protocol or workflow JSON
 - [ ] Renames or removes an action, port or parameter that saved workflows use
 - [ ] Engine actions, execution or geometry behaviour
-- [ ] CI, CODEOWNERS or agent instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`)
+- [ ] CI, CODEOWNERS or top-level agent instructions (`/AGENTS.md`, `/CLAUDE.md`, `.claude/`)
 
 ## Review focus
 
