@@ -40,6 +40,7 @@ CLAUDE.md                                         @KaWaite
 /server/api/internal/infrastructure/accountsdb/   @jasonkarel @billcookie @KaWaite
 /server/api/internal/adapter/internalapi/         @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/app.go                   @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/main.go                  @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/auth_middleware.go       @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/service_account_auth.go  @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/grpc.go                  @jasonkarel @billcookie @KaWaite
@@ -48,8 +49,10 @@ CLAUDE.md                                         @KaWaite
 /server/api/internal/app/job.go                   @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/job_complete_push.go     @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/file.go                  @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/config/config.go         @jasonkarel @billcookie @KaWaite
 /server/api/internal/app/config/auth*.go          @jasonkarel @billcookie @KaWaite
 /server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/common.go @jasonkarel @billcookie @KaWaite
 
 # Job finalization and the live store the subscriber writes; each side is tested only on its own.
 /server/api/internal/usecase/interactor/job_reconcile.go  @jasonkarel @billcookie @KaWaite
@@ -60,6 +63,7 @@ CLAUDE.md                                         @KaWaite
 /server/api/internal/infrastructure/postgres/migration/   @jasonkarel @billcookie @KaWaite
 
 # GCP gateways and the API's websocket client: they only fail against real GCP or several instances.
+/server/api/internal/infrastructure/cloudrunworker/ @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcs/          @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcpbatch/     @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/gcpscheduler/ @jasonkarel @billcookie @KaWaite

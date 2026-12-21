@@ -117,7 +117,7 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
 - **Sensitive areas.** Tick a box only for what you touched:
   - "DB schema, migrations or data migrations" for `server/db/` or `postgres/migration/`.
   - "Auth, RBAC or permissions" for `internal/rbac/`, auth code, or adding or changing a `checkPermission` call in any file.
-  - "GCP gateways…" for the `gcpbatch`, `gcs` and `gcpscheduler` gateways, Pub/Sub handling, deploy config, or an env var that has to be set outside this repo.
+  - "GCP gateways…" for the `gcpbatch`, `cloudrunworker`, `gcs` and `gcpscheduler` gateways, Pub/Sub handling, deploy config, or an env var that has to be set outside this repo.
   - "Contract between components" for the GraphQL schema, the job, log and diagnostic messages, Redis keys shared by the API and subscriber, and the websocket auth or document API.
   - "Secrets or credentials" for code that reads or stores them.
 
