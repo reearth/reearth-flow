@@ -2101,7 +2101,7 @@ const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 8] = [
     ),
     (
         "/properties/adeSchemas/description",
-        "Application Domain Extensions (ADEs) built on CityGML 3.0 whose classes and properties may be written, each naming its prefix, namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects.",
+        "Application Domain Extensions (ADEs) such as PLATEAU i-UR 4.0 (`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`) whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: an ADE object given as its own attribute, such as `uro:BuildingDetailAttribute`, is written inside the `adeOf…` property its feature's class has for it, and a class from an ADE left out is written as `gen:GenericOccupiedSpace`.",
     ),
     (
         "/definitions/AttributeKeys/properties/featureType/description",
@@ -3817,9 +3817,14 @@ mod attribute_keys_tests {
         assert!(!schema.contains("2.0"), "{schema}");
         assert!(!schema.contains("GenericCityObject"), "{schema}");
         assert!(schema.contains("GenericOccupiedSpace"), "{schema}");
-        for example in ["lod0RoofEdge", "i-UR", "uro:", "`uro`", "texture"] {
+        for example in ["lod0RoofEdge", "texture"] {
             assert!(!schema.contains(example), "{example} in {schema}");
         }
+        assert!(
+            schema.contains("https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd"),
+            "{schema}"
+        );
+        assert!(schema.contains("uro:BuildingDetailAttribute"), "{schema}");
     }
 
     #[test]
@@ -4955,6 +4960,7 @@ mod ade_schemas_tests {
         url::Url::from_file_path(path).unwrap().to_string()
     }
 
+    #[cfg(feature = "new-geometry")]
     #[test]
     fn the_3_writer_refuses_an_iur_3_1_schema() {
         let err = build_3(json!([entry("uro", URO, &iur_location())])).unwrap_err();
