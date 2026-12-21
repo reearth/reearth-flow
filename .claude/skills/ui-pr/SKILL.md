@@ -64,5 +64,3 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
   - "Shared Yjs document: code in any file that writes to it, or that converts it to or from the engine workflow" if you changed code that writes to the document (`transact`, `applyUpdate`, or a Y-map `set` or `delete`, in any file) or `utils/toEngineWorkflow/` or `utils/fromEngineWorkflow/`.
   - "GCP gateways (Batch, Pub/Sub, GCS, Scheduler), deploy or IAM config, or an env var that needs an infrastructure change" if you added a key to `ui/docker/reearth_config.json.template`, which the deployment must also set.
   - "CI, CODEOWNERS or top-level agent instructions" for anything under `.github/` or `.claude/`, or the root `AGENTS.md` or `CLAUDE.md`.
-
-No AI attribution in the title or description.

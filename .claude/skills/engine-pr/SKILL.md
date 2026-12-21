@@ -65,5 +65,3 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
   - "Renames or removes an action, port or parameter that saved workflows use" when a saved workflow would stop loading.
   - "Contract between components: GraphQL schema, Pub/Sub messages, Redis keys, websocket protocol or workflow JSON" when the worker's Pub/Sub messages or `workflow.json` change.
   - "CI, CODEOWNERS or top-level agent instructions" for anything under `.github/` or `.claude/`, or the root `AGENTS.md` or `CLAUDE.md`.
-
-No AI attribution in the title or description.

@@ -121,5 +121,3 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
   - "Contract between components: GraphQL schema, Pub/Sub messages, Redis keys, websocket protocol or workflow JSON" for the GraphQL schema, the job, log and diagnostic messages, Redis keys shared by the API and subscriber, and the websocket auth or document API.
   - "Secrets or credentials" for code that reads or stores them.
   - "CI, CODEOWNERS or top-level agent instructions" for anything under `.github/` or `.claude/`, or the root `AGENTS.md` or `CLAUDE.md`.
-
-No AI attribution in the title or description.
