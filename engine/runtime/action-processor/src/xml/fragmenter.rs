@@ -313,9 +313,7 @@ fn generate_fragment_streaming(
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
                 let name_bytes = e.name();
-                let name = std::str::from_utf8(name_bytes.as_ref())
-                    .unwrap_or("")
-                    .to_string();
+                let name = name_bytes.as_ref().to_string();
 
                 if match_tags_set.contains(name.as_str()) {
                     let xml_id = compute_xml_id_from_start_event(uri, e, &name);
@@ -330,7 +328,7 @@ fn generate_fragment_streaming(
                         .attributes()
                         .flatten()
                         .filter_map(|attr| {
-                            let key = std::str::from_utf8(attr.key.as_ref()).ok()?;
+                            let key = attr.key.as_ref();
                             key.strip_prefix("xmlns:")
                                 .map(|p| p.to_string())
                                 .or_else(|| {
@@ -396,9 +394,7 @@ fn generate_fragment_streaming(
                         .attributes()
                         .flatten()
                         .map(|attr| {
-                            let key = std::str::from_utf8(attr.key.as_ref())
-                                .unwrap_or("")
-                                .to_string();
+                            let key = attr.key.as_ref().to_string();
                             let val = attribute_value(&attr);
                             (key, val)
                         })
@@ -496,11 +492,9 @@ fn inject_ns_into_opening_tag(raw_slice: &str, ns_inject: &str) -> String {
 }
 
 /// The unescaped value of an attribute with its whitespace kept as written, or an empty
-/// string if it is not valid UTF-8 or has an undefined entity.
+/// string if it has an undefined entity.
 fn attribute_value(attr: &quick_xml::events::attributes::Attribute<'_>) -> String {
-    std::str::from_utf8(&attr.value)
-        .ok()
-        .and_then(|raw| quick_xml::escape::unescape(raw).ok())
+    quick_xml::escape::unescape(&attr.value)
         .map(|v| v.into_owned())
         .unwrap_or_default()
 }
@@ -515,7 +509,7 @@ fn compute_xml_id_from_start_event(
     // quick_xml exposes the raw attribute name including any prefix, so we treat any *:id
     // as an ID attribute to match the DOM-based get_attributes().get("id") behavior.
     for attr in e.attributes().flatten() {
-        let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+        let key = attr.key.as_ref();
         if key == "id" || key.ends_with(":id") {
             return attribute_value(&attr);
         }
@@ -526,7 +520,7 @@ fn compute_xml_id_from_start_event(
         .attributes()
         .flatten()
         .filter_map(|attr| {
-            let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+            let key = attr.key.as_ref();
             if key == "xmlns" || key.starts_with("xmlns:") {
                 return None;
             }

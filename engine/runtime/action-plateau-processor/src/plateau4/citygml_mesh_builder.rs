@@ -364,17 +364,17 @@ impl CityGmlMeshBuilder {
                 Ok(Event::Start(ref e)) => {
                     let name = e.name();
 
-                    if name.as_ref() == b"gml:Triangle" {
+                    if name.as_ref() == "gml:Triangle" {
                         inside_triangle = true;
-                    } else if inside_triangle && name.as_ref() == b"gml:posList" {
+                    } else if inside_triangle && name.as_ref() == "gml:posList" {
                         inside_pos_list = true;
-                    } else if name.as_ref() == b"dem:ReliefFeature" {
+                    } else if name.as_ref() == "dem:ReliefFeature" {
                         self.relief_feature_counter += 1;
                     }
                 }
                 Ok(Event::Text(e)) if inside_pos_list => {
                     // Parse the coordinate list
-                    let text = e.decode()?;
+                    let text: &str = &e;
                     let coords_text = text.trim();
 
                     // Split by whitespace and parse as f64
@@ -488,9 +488,9 @@ impl CityGmlMeshBuilder {
                 }
                 Ok(Event::End(ref e)) => {
                     let name = e.name();
-                    if name.as_ref() == b"gml:posList" {
+                    if name.as_ref() == "gml:posList" {
                         inside_pos_list = false;
-                    } else if name.as_ref() == b"gml:Triangle" {
+                    } else if name.as_ref() == "gml:Triangle" {
                         inside_triangle = false;
                     }
                 }

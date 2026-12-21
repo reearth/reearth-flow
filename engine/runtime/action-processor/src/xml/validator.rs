@@ -369,7 +369,7 @@ impl XmlValidator {
                 Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                     if is_root {
                         for attr in e.attributes().flatten() {
-                            let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+                            let key = attr.key.as_ref();
                             if let Some(prefix) = key.strip_prefix("xmlns:") {
                                 root_prefixes.insert(prefix.to_string());
                             } else if key == "xmlns" {
@@ -379,7 +379,7 @@ impl XmlValidator {
                         is_root = false;
                     }
                     let name_bytes = e.name();
-                    let name = std::str::from_utf8(name_bytes.as_ref()).unwrap_or("");
+                    let name = name_bytes.as_ref();
                     if let Some((prefix, _)) = name.split_once(':') {
                         if !root_prefixes.contains(prefix) {
                             errors.push(ValidationResult::new(
@@ -414,7 +414,7 @@ impl XmlValidator {
         feature: &Feature,
         xml_bytes: &[u8],
     ) -> Result<Vec<ValidationResult>> {
-        use fastxml::schema::validator::StreamValidator;
+        use fastxml::schema::Validator;
 
         // Determine base directory for relative schema resolution
         let base_dir = self.get_xml_base_url(feature).and_then(|uri| {
@@ -510,10 +510,13 @@ impl XmlValidator {
 
         // --- Step 3: Streaming validation ---
         let reader = std::io::BufReader::new(std::io::Cursor::new(xml_bytes));
-        let validator = StreamValidator::new(Arc::clone(&compiled));
-        let errors = validator.validate(reader).map_err(|e| {
-            XmlProcessorError::Validator(format!("Streaming validation failed: {e:?}"))
-        })?;
+        let errors = Validator::from_reader(reader)
+            .schema(Arc::clone(&compiled))
+            .run()
+            .map_err(|e| {
+                XmlProcessorError::Validator(format!("Streaming validation failed: {e:?}"))
+            })?
+            .into_entries();
 
         // Convert errors to ValidationResult and deduplicate
         let validation_results: HashSet<_> = errors
