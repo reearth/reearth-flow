@@ -1,0 +1,22 @@
+{
+  "description": "A CityGML 3.0 building carrying i-UR 4.0 content in its ADE containers, read with keepAbsoluteCodeSpace and written back as CityGML 3.0 with uro and urc listed in adeSchemas: a urc:KeyValuePairAttribute in core:adeOfAbstractCityObject, then a uro:BuildingIDAttribute (buildingID, prefecture and city with their codeSpace) and a uro:BuildingDetailAttribute (totalFloorArea with its uom, surveyYear) in two bldg:adeOfAbstractBuilding containers. Every container and child comes back with its values in schema order around the LOD 1 solid, both codeSpace attributes point at the codelist staged beside the output, whose copy is compared as text, and the output declares the public i-UR 4.0 schema locations. The case ships a validation.xsd so check-citygml-schema validates it against i-UR 4.0 too.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_iur_roundtrip.yml",
+  "workflowVariables": [
+    { "name": "cityGmlPath", "value": "input.gml" },
+    {
+      "name": "uroSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/uro/4.0/urbanObject.xsd"
+    },
+    {
+      "name": "urcSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/urc/4.0/urbanCore.xsd"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml",
+      "expected_output_codelists/Common_localPublicAuthorities.xml"
+    ]
+  }
+}
