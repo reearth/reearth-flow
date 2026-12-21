@@ -1393,7 +1393,7 @@ fn whole_copies(
     let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
     // Under 3.0 the shallower of copies placed alike is kept, then the one
     // held directly, before arrival.
-    let (depths, direct) = if prefixes.version() == CityGmlVersion::V3 {
+    let (depths, mut direct) = if prefixes.version() == CityGmlVersion::V3 {
         (
             feature_depths(features, excluded, schema, prefixes),
             Some(DirectHolds::new(features, excluded, schema)),
@@ -1406,7 +1406,7 @@ fn whole_copies(
             .iter()
             .map(|&feature| {
                 let indirect = direct
-                    .as_ref()
+                    .as_mut()
                     .is_some_and(|direct| !direct.held_directly(feature));
                 (
                     feature,
@@ -1436,6 +1436,10 @@ struct DirectHolds<'a> {
     schema: &'a SchemaSet,
     by_key: HashMap<&'a str, Vec<usize>>,
     by_parent: HashMap<&'a str, Vec<usize>>,
+    /// Holding properties by holder class and child class.
+    holding: HashMap<(QName, QName), Vec<QName>>,
+    /// Whether a holder holds its children of a class directly, by holder and class.
+    holds: HashMap<(usize, QName), bool>,
 }
 
 #[cfg(feature = "new-geometry")]
@@ -1460,19 +1464,26 @@ impl<'a> DirectHolds<'a> {
             schema,
             by_key,
             by_parent,
+            holding: HashMap::new(),
+            holds: HashMap::new(),
         }
     }
 
     /// The properties of `holder` that can nest an object of class `child`.
-    fn holding(&self, holder: &QName, child: &QName) -> Vec<QName> {
-        let Some(class) = self.schema.class_for_element(holder) else {
-            return Vec::new();
-        };
-        self.schema
-            .slots_holding(holder, child)
-            .into_iter()
-            .filter_map(|index| class.slots()[index].declared.clone())
-            .collect()
+    fn holding(&mut self, holder: &QName, child: &QName) -> &[QName] {
+        let schema = self.schema;
+        self.holding
+            .entry((holder.clone(), child.clone()))
+            .or_insert_with(|| {
+                let Some(class) = schema.class_for_element(holder) else {
+                    return Vec::new();
+                };
+                schema
+                    .slots_holding(holder, child)
+                    .into_iter()
+                    .filter_map(|index| class.slots()[index].declared.clone())
+                    .collect()
+            })
     }
 
     /// Whether `feature`'s parent is known to hold it directly: a feature
@@ -1481,49 +1492,61 @@ impl<'a> DirectHolds<'a> {
     /// hold. A copy the reader inlined through an object it did not extract,
     /// such as a unit referencing a room, leaves its emptied property in that
     /// object instead.
-    fn held_directly(&self, feature: usize) -> bool {
+    fn held_directly(&mut self, feature: usize) -> bool {
         let Some(parent_key) = self.features[feature].parent_key.as_deref() else {
             return false;
         };
-        let class = &self.features[feature].root.class.element;
-        let named = self
-            .by_parent
-            .get(parent_key)
-            .map_or(&[][..], Vec::as_slice);
-        self.by_key
+        let class = self.features[feature].root.class.element.clone();
+        let holders: Vec<usize> = self
+            .by_key
             .get(parent_key)
             .into_iter()
             .flatten()
-            .filter(|&&holder| holder != feature)
-            .any(|&holder| {
-                let parent = &self.features[holder];
-                let holder_class = &parent.root.class.element;
-                let properties = self.holding(holder_class, class);
-                if properties.is_empty() {
-                    return false;
+            .copied()
+            .filter(|&holder| holder != feature)
+            .collect();
+        holders
+            .into_iter()
+            .any(|holder| self.holds(holder, parent_key, &class))
+    }
+
+    /// Whether `holder`, keyed `parent_key`, has an emptied property for each
+    /// distinct child naming it that a property holding `class` can hold.
+    fn holds(&mut self, holder: usize, parent_key: &str, class: &QName) -> bool {
+        if let Some(&holds) = self.holds.get(&(holder, class.clone())) {
+            return holds;
+        }
+        let features = self.features;
+        let holder_class = &features[holder].root.class.element;
+        let properties = self.holding(holder_class, class).to_vec();
+        let holds = !properties.is_empty() && {
+            let emptied = features[holder]
+                .emptied_holders
+                .iter()
+                .filter(|&emptied| properties.contains(emptied))
+                .count();
+            let named = self.by_parent.get(parent_key).cloned().unwrap_or_default();
+            let mut keys = HashSet::new();
+            let mut held = 0;
+            for child in named {
+                let child_class = &features[child].root.class.element;
+                let shares = self
+                    .holding(holder_class, child_class)
+                    .iter()
+                    .any(|property| properties.contains(property));
+                if shares
+                    && features[child]
+                        .key
+                        .as_deref()
+                        .is_none_or(|key| keys.insert(key))
+                {
+                    held += 1;
                 }
-                let emptied = parent
-                    .emptied_holders
-                    .iter()
-                    .filter(|&emptied| properties.contains(emptied))
-                    .count();
-                let mut keys = HashSet::new();
-                let held = named
-                    .iter()
-                    .filter(|&&child| {
-                        self.holding(holder_class, &self.features[child].root.class.element)
-                            .iter()
-                            .any(|property| properties.contains(property))
-                    })
-                    .filter(|&&child| {
-                        self.features[child]
-                            .key
-                            .as_deref()
-                            .is_none_or(|key| keys.insert(key))
-                    })
-                    .count();
-                emptied >= held
-            })
+            }
+            emptied >= held
+        };
+        self.holds.insert((holder, class.clone()), holds);
+        holds
     }
 }
 
