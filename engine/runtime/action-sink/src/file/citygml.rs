@@ -1,4 +1,4 @@
-/// i-UR 4.0 under CityGML 3.0.
+/// ADE objects under CityGML 3.0.
 mod ade;
 pub mod attribute_keys;
 pub mod classes;
@@ -2101,7 +2101,7 @@ const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 8] = [
     ),
     (
         "/properties/adeSchemas/description",
-        "Application Domain Extensions (ADEs) such as PLATEAU i-UR 4.0 (`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`) whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: an ADE object given as its own attribute, such as `uro:BuildingDetailAttribute`, is written inside the `adeOf…` property its feature's class has for it, and a class from an ADE left out is written as `gen:GenericOccupiedSpace`.",
+        "Application Domain Extensions (ADEs) built on CityGML 3.0, such as PLATEAU i-UR 4.0 (`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`, with its `urc`, `urf`, `urg` and `urt` modules beside it under `/iur/schemas/`), whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: an ADE object given as its own attribute, such as `uro:BuildingDetailAttribute`, is written inside the `adeOf…` property its feature's class has for it, and a class from an ADE left out is written as `gen:GenericOccupiedSpace`, with the objects nested in it as top-level objects.",
     ),
     (
         "/definitions/AttributeKeys/properties/featureType/description",
@@ -4837,6 +4837,7 @@ mod ade_schemas_tests {
             .map_err(|e| e.to_string())
     }
 
+    #[cfg(feature = "new-geometry")]
     fn build_3(ade_schemas: Value) -> Result<(), String> {
         CityGmlWriterFactory::V3
             .build(

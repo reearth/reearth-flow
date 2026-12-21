@@ -980,6 +980,26 @@ mod tests {
         }
 
         #[test]
+        fn a_replayed_container_and_a_flat_object_share_the_hook_in_arrival_order() {
+            let container = object(
+                "bldg",
+                "adeOfAbstractBuilding",
+                vec![building_id("13104-bldg-1")],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![container, building_detail()]);
+            assert_eq!(placed.len(), 2);
+            assert_eq!(placed[0].property.local, "adeOfAbstractBuilding");
+            assert_eq!(placed[1].property.local, "adeOfAbstractBuilding");
+            assert_eq!(placed[0].slot, placed[1].slot);
+            assert_eq!(placed[0].property.children[0].local, "BuildingIDAttribute");
+            assert_eq!(
+                placed[1].property.children[0].local,
+                "BuildingDetailAttribute"
+            );
+            assert_eq!(skipped, []);
+        }
+
+        #[test]
         fn under_2_0_an_object_key_is_not_wrapped() {
             let (schema, prefixes) = iur31();
             let detail = object(

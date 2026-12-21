@@ -50,7 +50,7 @@ code = "citygml.ade_object_not_placed"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left out an ADE object that could not be placed in one adeOf property of its feature's class"
-help = "Under CityGML 3.0 an ADE object given as its own attribute, such as uro:BuildingDetailAttribute, is written inside the adeOf property its feature's class has for it, so give the feature a class whose schema has that property, such as bldg:Building for uro:IndoorFacilityAttribute. Name a concrete ADE object, not an abstract one such as uro:FacilityAttribute."
+help = "Give the feature a class whose schema has an adeOf property for the ADE object, such as bldg:Building for uro:IndoorFacilityAttribute. Name a concrete ADE object, not an abstract one such as uro:FacilityAttribute."
 
 [[codes]]
 code = "citygml.attribute_over_limit"

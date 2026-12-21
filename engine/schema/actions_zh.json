@@ -2977,7 +2977,7 @@
           },
           "adeSchemas": {
             "title": "ADE Schemas",
-            "description": "可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR 4.0（`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`），每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：以自身属性给出的ADE对象，如`uro:BuildingDetailAttribute`，写入其要素的类为它提供的`adeOf…`属性中；未列出的ADE中的类写为`gen:GenericOccupiedSpace`。",
+            "description": "基于CityGML 3.0、可写出其类和属性的应用领域扩展（ADE），如PLATEAU i-UR 4.0（`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`，其`urc`、`urf`、`urg`和`urt`模块位于`/iur/schemas/`下，与之并列），每项指定其前缀（如`uro`）、命名空间和XSD位置。请列出要素使用的所有ADE：以自身属性给出的ADE对象，如`uro:BuildingDetailAttribute`，写入其要素的类为它提供的`adeOf…`属性中；未列出的ADE中的类写为`gen:GenericOccupiedSpace`，其中嵌套的对象写为顶层对象。",
             "default": null,
             "type": [
               "array",
