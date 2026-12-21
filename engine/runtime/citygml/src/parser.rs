@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use quick_xml::NsReader;
 use quick_xml::events::Event;
 use quick_xml::name::ResolveResult;
+use reearth_flow_common::xml_text;
 use reearth_flow_types::{Attribute, AttributeValue, Attributes, CitygmlFeatureExt, Feature};
 use url::Url;
 
@@ -13,7 +14,7 @@ use super::codespace::CodelistResolver;
 pub use super::coordinate_handling::CoordinateHandling;
 pub use super::utils::CityGmlVersion;
 use super::utils::{
-    EMPTY_NS_ID, ElementGroup, NamespaceRegistry, NsId, QName, XLINK_NS_ID, XmlChild, XmlNode,
+    EMPTY_NS_ID, ElementGroup, NamespaceRegistry, QName, XLINK_NS_ID, XmlChild, XmlNode,
     gml_id_attr, hoisted_attributes, local_name, xlink_href_attr,
 };
 
@@ -83,6 +84,11 @@ impl Parser {
         }
     }
 
+    /// The CityGML edition this parser reads.
+    pub fn version(&self) -> CityGmlVersion {
+        self.version
+    }
+
     /// Same shape as the new-geometry `Parser`'s constructor, ignored here: this
     /// legacy parser doesn't do `gml:id` synthesis.
     pub fn with_extract_tags(
@@ -102,6 +108,7 @@ impl Parser {
         let src = std::str::from_utf8(source)
             .map_err(|e| ParseError::Encoding(format!("Non-UTF-8 content: {e}")))?;
         let mut reader = NsReader::from_str(src);
+        xml_text::configure(reader.config_mut());
         let mut buf = Vec::new();
         let source_url_arc = Arc::new(source_url.clone());
 
@@ -297,27 +304,28 @@ fn next_event<R: BufRead>(
     buf: &mut Vec<u8>,
     ns_reg: &mut NamespaceRegistry,
 ) -> Result<OwnedEvent, ParseError> {
-    let (ns_result, event) = reader
-        .read_resolved_event_into(buf)
-        .map_err(ParseError::Xml)?;
+    let (ns_result, event) =
+        xml_text::read_resolved_event_into(reader, buf).map_err(ParseError::Xml)?;
     let elem_ns_id = match ns_result {
-        ResolveResult::Bound(ns) => intern_ns(ns.into_inner(), ns_reg)?,
+        ResolveResult::Bound(ns) => ns_reg.intern(ns.into_inner()),
         _ => EMPTY_NS_ID,
     };
     match event {
         Event::Start(e) => Ok(OwnedEvent::Start {
-            name: (decode_utf8(e.name().as_ref(), "element name")?, elem_ns_id),
+            name: (e.name().as_ref().to_owned(), elem_ns_id),
             attrs: extract_attrs(&e, reader, ns_reg)?,
         }),
         Event::End(_) => Ok(OwnedEvent::End),
         Event::Empty(e) => Ok(OwnedEvent::Empty {
-            name: (decode_utf8(e.name().as_ref(), "element name")?, elem_ns_id),
+            name: (e.name().as_ref().to_owned(), elem_ns_id),
             attrs: extract_attrs(&e, reader, ns_reg)?,
         }),
         Event::Text(t) => Ok(OwnedEvent::Text(
-            t.unescape().map_err(ParseError::Xml)?.to_string(),
+            xml_text::unescape(&t)
+                .map_err(ParseError::Xml)?
+                .into_owned(),
         )),
-        Event::CData(c) => Ok(OwnedEvent::Text(decode_utf8(&c, "CDATA content")?)),
+        Event::CData(c) => Ok(OwnedEvent::Text(c.into_inner().into_owned())),
         Event::Eof => Ok(OwnedEvent::Eof),
         _ => Ok(OwnedEvent::Other),
     }
@@ -448,30 +456,17 @@ fn extract_attrs<R: BufRead>(
     e.attributes()
         .map(|a| {
             let a = a.map_err(|err| ParseError::Malformed(format!("invalid attribute: {err}")))?;
-            let qname_str = decode_utf8(a.key.as_ref(), "attribute name")?;
-            let ns_id = match reader.resolve_attribute(a.key).0 {
-                ResolveResult::Bound(ns) => intern_ns(ns.into_inner(), ns_reg)?,
+            let qname_str = a.key.as_ref().to_owned();
+            let ns_id = match reader.resolver().resolve_attribute(a.key).0 {
+                ResolveResult::Bound(ns) => ns_reg.intern(ns.into_inner()),
                 _ => EMPTY_NS_ID,
             };
-            let v = a
-                .unescape_value()
+            let v = xml_text::attribute_value(&a)
                 .map_err(|err| ParseError::Malformed(format!("invalid attribute value: {err}")))?
                 .to_string();
             Ok(((qname_str, ns_id), v))
         })
         .collect()
-}
-
-fn intern_ns(bytes: &[u8], ns_reg: &mut NamespaceRegistry) -> Result<NsId, ParseError> {
-    let s = std::str::from_utf8(bytes)
-        .map_err(|e| ParseError::Encoding(format!("invalid UTF-8 in namespace URI: {e}")))?;
-    Ok(ns_reg.intern(s))
-}
-
-fn decode_utf8(bytes: &[u8], context: &str) -> Result<String, ParseError> {
-    std::str::from_utf8(bytes)
-        .map(|s| s.to_string())
-        .map_err(|err| ParseError::Encoding(format!("invalid UTF-8 in {context}: {err}")))
 }
 
 fn build_feature(
@@ -503,6 +498,9 @@ fn build_feature(
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::super::utils::NsId;
     use super::*;
 
     /// The attributes `node` builds, with no codelists to resolve.
@@ -791,6 +789,44 @@ mod tests {
                 .find(|((q, _), _)| q == "codeSpace")
                 .map(|(_, v)| v.as_str()),
             Some("A & B <test>")
+        );
+    }
+
+    #[test]
+    fn parse_keeps_text_around_references_and_attribute_whitespace() {
+        let xml = b"<core:CityModel xmlns:core=\"http://www.opengis.net/citygml/3.0\" \
+xmlns:bldg=\"http://www.opengis.net/citygml/building/3.0\" \
+xmlns:gml=\"http://www.opengis.net/gml/3.2\"><core:cityObjectMember>\
+<bldg:Building gml:id=\"b1\"><bldg:class codeSpace=\"a&#10;b\tc\"> x &amp; y&#x20;z </bldg:class>\
+</bldg:Building></core:cityObjectMember></core:CityModel>";
+
+        let mut parser = Parser::new(CityGmlVersion::V3);
+        parser.parse(xml, &dummy_url()).unwrap();
+        let (pending, _, _) = parser.finish();
+
+        let class = pending[0]
+            .children
+            .iter()
+            .find_map(|child| match child {
+                RawChild::Element(node) if node.name.0 == "bldg:class" => Some(node),
+                _ => None,
+            })
+            .expect("bldg:class is parsed");
+        let texts: Vec<&str> = class
+            .children
+            .iter()
+            .filter_map(|child| match child {
+                RawChild::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, [" x & y z "]);
+        assert_eq!(
+            class.attrs,
+            [(
+                ("codeSpace".to_string(), EMPTY_NS_ID),
+                "a\nb\tc".to_string()
+            )]
         );
     }
 

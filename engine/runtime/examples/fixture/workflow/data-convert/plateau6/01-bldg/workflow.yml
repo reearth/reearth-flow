@@ -102,7 +102,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_bldg_flat_attributes.json
 
       # Risk records -> one group, __risk. Key names come from the data.
@@ -640,7 +642,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __dm_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__dm_feature_type"]
           inline: !include ../../../../config/plateau6_dm_flat_attributes.json
 
       - id: eb8eee33-0c80-411f-ae85-9ab3e922b2d2

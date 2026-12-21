@@ -1,0 +1,16 @@
+{
+  "description": "A CityGML 3.0 road read and written back as CityGML 3.0 stays four objects deep with every gml:id kept: tran:Road RD1 holds tran:section > tran:Section SEC1, which holds tran:trafficSpace > tran:TrafficSpace TS1, which holds a tran:TrafficArea TA1 in core:boundary with its lod2MultiSurface and the tran:granularity lane.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_roundtrip.yml",
+  "workflowVariables": [
+    {
+      "name": "cityGmlPath",
+      "value": "input.gml"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml"
+    ]
+  }
+}

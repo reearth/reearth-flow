@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -40,18 +39,7 @@ func GraphqlAPI(conf config.GraphQLConfig, dev bool, origins []string) echo.Hand
 		PingPongInterval:      10 * time.Second,
 		InitFunc:              wsInitFunc,
 		Upgrader: websocket.Upgrader{
-			CheckOrigin: func(r *http.Request) bool {
-				origin := r.Header.Get("Origin")
-				if origin == "" || origin == r.Header.Get("Host") {
-					return true
-				}
-				for _, allowed := range origins {
-					if allowed == origin {
-						return true
-					}
-				}
-				return false
-			},
+			CheckOrigin:       wsOriginChecker(origins),
 			EnableCompression: true,
 			ReadBufferSize:    8192,
 			WriteBufferSize:   8192,
