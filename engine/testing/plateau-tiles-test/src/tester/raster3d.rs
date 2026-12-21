@@ -1,17 +1,22 @@
 use crate::profile_config::Raster3dKind;
 use crate::rasterize::Canvas;
+use crate::render3d::palette;
 use serde::Deserialize;
 use std::path::Path;
 use walkdir::WalkDir;
 
 #[derive(Debug, Deserialize)]
 pub struct Raster3dConfig {
+    /// For `raster3d_attribute`, the number of mismatched pixels allowed.
+    #[serde(default)]
     pub threshold: f64,
 }
 
 /// Depth: `Canvas::compare_depth`. Texture: RMS over all RGBA channels in `[0, 1]`.
+/// Attribute: the number of mismatched pixels, see [`attribute_mismatches`].
 fn score(kind: Raster3dKind, flow: &Path, truth: &Path) -> Result<f64, String> {
     match kind {
+        Raster3dKind::Attribute => attribute_mismatches(flow, truth).map(|n| n as f64),
         Raster3dKind::Depth => {
             Canvas::read_png_f32(flow)?.compare_depth(&Canvas::read_png_f32(truth)?)
         }
@@ -38,6 +43,61 @@ fn score(kind: Raster3dKind, flow: &Path, truth: &Path) -> Result<f64, String> {
             Ok((sum / a.as_raw().len() as f64).sqrt())
         }
     }
+}
+
+/// Counts pixels whose color differs between the two attribute renders, where a pixel
+/// still matches if its color appears within one pixel in the other image: edges move
+/// by a pixel with vertex quantization. Logs the most frequent color pairs.
+fn attribute_mismatches(flow: &Path, truth: &Path) -> Result<usize, String> {
+    let read = |path: &Path| {
+        image::open(path)
+            .map(|i| i.into_rgb8())
+            .map_err(|e| format!("Failed to read PNG {:?}: {}", path, e))
+    };
+    let (a, b) = (read(flow)?, read(truth)?);
+    if a.dimensions() != b.dimensions() {
+        return Err(format!(
+            "Image size mismatch: {:?} vs {:?}",
+            a.dimensions(),
+            b.dimensions()
+        ));
+    }
+    let (w, h) = a.dimensions();
+    let near = |img: &image::RgbImage, x: u32, y: u32, c: &image::Rgb<u8>| {
+        (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|ny| {
+            (x.saturating_sub(1)..=(x + 1).min(w - 1)).any(|nx| img.get_pixel(nx, ny) == c)
+        })
+    };
+    let mut pairs: std::collections::HashMap<([u8; 3], [u8; 3]), usize> = Default::default();
+    for y in 0..h {
+        for x in 0..w {
+            let (fa, tb) = (a.get_pixel(x, y), b.get_pixel(x, y));
+            if fa != tb && !(near(&b, x, y, fa) && near(&a, x, y, tb)) {
+                *pairs.entry((tb.0, fa.0)).or_default() += 1;
+            }
+        }
+    }
+    let total = pairs.values().sum();
+    if total > 0 {
+        // A color's index is its position in the profile's `colors`.
+        let name = |c: [u8; 3]| match palette::index(c) {
+            Some(i) => format!("colors[{i}]"),
+            None if c == palette::BACKGROUND => "background".to_string(),
+            None => format!("{c:?}"),
+        };
+        let mut sorted: Vec<_> = pairs.into_iter().collect();
+        sorted.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+        for ((t, f), n) in sorted.iter().take(5) {
+            tracing::info!(
+                "  {:?}: {} px truth {} / flow {}",
+                flow.file_name().unwrap_or_default(),
+                n,
+                name(*t),
+                name(*f)
+            );
+        }
+    }
+    Ok(total)
 }
 
 pub fn test_raster3d(
@@ -232,6 +292,37 @@ mod tests {
         write_canvas(&flow, "top_down.png", 8, 8, 5.0);
         write_canvas(&truth, "top_down.png", 8, 8, 5.0);
         test_raster3d(Raster3dKind::Depth, &truth, &flow, &config(0.0)).unwrap();
+    }
+
+    fn write_rgb(dir: &std::path::Path, name: &str, pixels: &[[u8; 3]], w: u32) {
+        let h = pixels.len() as u32 / w;
+        let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb(pixels[(y * w + x) as usize]));
+        img.save(dir.join(name)).unwrap();
+    }
+
+    #[test]
+    fn attribute_one_pixel_edge_shift_matches() {
+        let td = tempfile::TempDir::new().unwrap();
+        let (r, g) = ([255, 0, 0], [0, 255, 0]);
+        // A boundary between r and g that moved one column.
+        write_rgb(td.path(), "a.png", &[r, r, g, g, r, r, g, g], 4);
+        write_rgb(td.path(), "b.png", &[r, g, g, g, r, g, g, g], 4);
+        assert_eq!(
+            attribute_mismatches(&td.path().join("a.png"), &td.path().join("b.png")).unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn attribute_wrong_value_mismatches() {
+        let td = tempfile::TempDir::new().unwrap();
+        let (r, g, b) = ([255, 0, 0], [0, 255, 0], [0, 0, 255]);
+        write_rgb(td.path(), "a.png", &[r, r, r, r, r, r, r, r, r], 3);
+        write_rgb(td.path(), "b.png", &[r, r, r, r, g, r, r, r, b], 3);
+        assert_eq!(
+            attribute_mismatches(&td.path().join("a.png"), &td.path().join("b.png")).unwrap(),
+            2
+        );
     }
 
     #[test]

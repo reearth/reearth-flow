@@ -163,7 +163,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __dm_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__dm_feature_type"]
           inline: !include ../../../../config/plateau6_dm_flat_attributes.json
 
       # like plateau4, the feature's full tree holds its ancestors' full trees (root first) under
@@ -242,7 +244,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_tran_flat_attributes.json
 
       - id: fd01991f-fc9d-4829-abd6-73079bd6e504
@@ -250,7 +254,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_squr_flat_attributes.json
 
       - id: 83e059ff-3d4c-4278-bef3-5e014ea89b32
@@ -258,7 +264,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_trk_flat_attributes.json
 
       - id: c0998e5f-67ef-48e5-84dd-047ffc9c42e3
@@ -266,7 +274,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_rwy_flat_attributes.json
 
       - id: d8f7167b-1fa4-4ecd-8209-b0234fca62b1
@@ -274,7 +284,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_wwy_flat_attributes.json
 
       - id: 36c60099-916a-47ce-9e50-cd33ee300cd7

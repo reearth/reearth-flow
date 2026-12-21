@@ -1,10 +1,11 @@
-use crate::profile_config::{CameraConfig, Raster3dKind};
+use crate::profile_config::{CameraConfig, Convs, Raster3dKind};
 use crate::render3d::camera::Camera3d;
 use crate::render3d::input::recenter_and_cast;
-use crate::render3d::rasterizer;
 use crate::render3d::shade::{self, TexturedMesh};
-use crate::tileset_mesh::{load_textured_mesh, load_triangles};
+use crate::render3d::{palette, rasterizer};
+use crate::tileset_mesh::{load_feature_mesh, load_textured_mesh, load_triangles};
 use glam::DVec3;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
@@ -25,19 +26,35 @@ fn to_camera3d(cfg: &CameraConfig) -> Camera3d {
     }
 }
 
-/// Renders every named camera, writing one PNG per camera into `out_dir`.
+/// Renders every named camera of the `kind` entry `id`, writing one PNG per camera into
+/// `out_dir`.
 /// Depth is stored as lossless-f32 inverse depth (`1/distance`, background `0.0`), so
-/// error matters less the farther away it is; texture as unlit sRGB RGBA8.
+/// error matters less the farther away it is; texture as unlit sRGB RGBA8; attribute as
+/// RGB8 with the palette color of each value in `colors`.
 pub fn render_cameras_to_pngs(
     kind: Raster3dKind,
     tileset_dir: &Path,
     out_dir: &Path,
-    cameras: &HashMap<String, CameraConfig>,
-    width: usize,
-    height: usize,
+    convs: &Convs,
+    id: &str,
 ) -> Result<(), String> {
+    let entry = kind.entries(convs)[id];
     if !tileset_dir.exists() {
         return Err(format!("tileset_dir does not exist: {:?}", tileset_dir));
+    }
+    let (width, height) = entry.size.dimensions();
+    let cameras = &entry.cameras;
+    if let Raster3dKind::Attribute = kind {
+        let attribute = &convs.raster3d_attribute[id];
+        return render_attribute(
+            tileset_dir,
+            out_dir,
+            cameras,
+            &attribute.value,
+            &attribute.colors,
+            width,
+            height,
+        );
     }
     let start = Instant::now();
     let mesh = match kind {
@@ -46,6 +63,7 @@ pub fn render_cameras_to_pngs(
             ..Default::default()
         },
         Raster3dKind::Texture => load_textured_mesh(tileset_dir)?,
+        Raster3dKind::Attribute => unreachable!("handled above"),
     };
     tracing::debug!(
         "{}: loaded {} triangles, {} materials in {:.2?}",
@@ -78,6 +96,7 @@ pub fn render_cameras_to_pngs(
                     .save(&path)
                     .map_err(|e| format!("Failed to write PNG {:?}: {}", path, e))?;
             }
+            Raster3dKind::Attribute => unreachable!("handled above"),
         }
         tracing::debug!(
             "{}: rendered {} in {:.2?}",
@@ -87,5 +106,66 @@ pub fn render_cameras_to_pngs(
         );
     }
 
+    Ok(())
+}
+
+/// A resolved value as text for matching against `colors`: a string as is, anything
+/// else as JSON, and a missing value as `null`.
+fn value_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => v.to_string(),
+        None => "null".to_string(),
+    }
+}
+
+/// Draws each feature whose value is `colors[i]` in palette color `i`; features with
+/// any other value are left out.
+fn render_attribute(
+    tileset_dir: &Path,
+    out_dir: &Path,
+    cameras: &HashMap<String, CameraConfig>,
+    value_path: &str,
+    colors: &[String],
+    width: usize,
+    height: usize,
+) -> Result<(), String> {
+    let palette: Vec<[u8; 3]> = (0..colors.len())
+        .map(|i| {
+            palette::color(i).ok_or_else(|| format!("more than {} colors", palette::MAX_COLORS))
+        })
+        .collect::<Result<_, _>>()?;
+    let mesh = load_feature_mesh(tileset_dir)?;
+    let feature_colors: Vec<Option<[u8; 3]>> = mesh
+        .features
+        .iter()
+        .map(|f| {
+            let value = value_text(f.get(value_path));
+            colors.iter().position(|c| *c == value).map(|i| palette[i])
+        })
+        .collect();
+    let (triangles, triangle_colors): (Vec<_>, Vec<_>) = mesh
+        .triangles
+        .into_iter()
+        .zip(mesh.triangle_features)
+        .filter_map(|(t, f)| feature_colors[f].map(|c| (t, c)))
+        .unzip();
+    for (name, cfg) in cameras {
+        let camera = to_camera3d(cfg);
+        let reference = camera.position;
+        let local = recenter_and_cast(&triangles, reference);
+        let view_proj = camera.view_proj_f32(width, height, reference);
+        let path = out_dir.join(format!("{name}.png"));
+        rasterizer::render_colors(
+            &local,
+            &triangle_colors,
+            palette::BACKGROUND,
+            view_proj,
+            width,
+            height,
+        )
+        .save(&path)
+        .map_err(|e| format!("Failed to write PNG {:?}: {}", path, e))?;
+    }
     Ok(())
 }

@@ -4,7 +4,8 @@ use crate::tileset::collect_tile_contents;
 use glam::{DVec3, Vec2};
 use image::RgbaImage;
 use reearth_flow_gltf::{
-    parse_gltf, read_indices, read_positions_with_transform, resolve_texture_source, traverse_scene,
+    extract_feature_properties, parse_gltf, read_indices, read_mesh_features,
+    read_positions_with_transform, resolve_texture_source, traverse_scene,
 };
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -50,6 +51,51 @@ pub fn load_textured_mesh(tileset_dir: &Path) -> Result<TexturedMesh, String> {
                 mesh.triangles.push(corners(positions, c));
                 mesh.uvs.push([uvs[c[0]], uvs[c[1]], uvs[c[2]]]);
                 mesh.triangle_materials.push(material_id);
+            }
+            Ok(())
+        })
+    })?;
+    Ok(mesh)
+}
+
+/// Triangles with the properties of the feature each belongs to.
+#[derive(Default)]
+pub struct FeatureMesh {
+    pub triangles: Vec<[DVec3; 3]>,
+    /// Index into `features`, one per triangle.
+    pub triangle_features: Vec<usize>,
+    /// Each feature's property table row, across all GLBs.
+    pub features: Vec<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// Like [`load_triangles`], plus each triangle's feature from `EXT_mesh_features` and
+/// `EXT_structural_metadata`.
+pub fn load_feature_mesh(tileset_dir: &Path) -> Result<FeatureMesh, String> {
+    let mut mesh = FeatureMesh::default();
+    for_each_glb(tileset_dir, |glb| {
+        // Feature ids are local to one GLB.
+        let offset = mesh.features.len();
+        mesh.features.extend(
+            extract_feature_properties(&glb.gltf)
+                .map_err(|e| format!("{:?}: failed to read features: {}", glb.path, e))?,
+        );
+        let count = mesh.features.len() - offset;
+        glb.for_each_primitive(|primitive, positions, indices| {
+            let ids = read_mesh_features(primitive, &glb.buffers)
+                .map_err(|e| format!("{:?}: failed to read feature ids: {}", glb.path, e))?
+                .ok_or_else(|| format!("{:?}: primitive has no feature ids", glb.path))?;
+            for c in indices.chunks(3) {
+                let id = ids[c[0]] as usize;
+                if id >= count || ids[c[1]] as usize != id || ids[c[2]] as usize != id {
+                    return Err(format!(
+                        "{:?}: triangle has feature ids {:?} with {} features",
+                        glb.path,
+                        [ids[c[0]], ids[c[1]], ids[c[2]]],
+                        count
+                    ));
+                }
+                mesh.triangles.push(corners(positions, c));
+                mesh.triangle_features.push(offset + id);
             }
             Ok(())
         })
