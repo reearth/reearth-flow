@@ -2881,7 +2881,7 @@
         "properties": {
           "output": {
             "title": "Output File",
-            "description": "Chemin du fichier CityGML à créer, sous forme de texte ou d'expression sur les variables du workflow et les attributs de l'entité, par exemple `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille, chaque objet imbriqué allant avec l'objet de premier niveau auquel il appartient. Un chemin se terminant par `.zip` est une archive zip unique contenant les fichiers CityGML avec leurs listes de codes, écrite en entier par cette action, donc toutes les entités de cette archive doivent parvenir à cette action.",
+            "description": "Chemin du fichier CityGML à créer, sous forme de texte ou d'expression sur les variables du workflow et les attributs de l'entité, par exemple `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille, chaque objet imbriqué allant avec l'objet de premier niveau auquel il appartient. Un chemin se terminant par `.zip` est une archive zip unique contenant les fichiers CityGML avec leurs textures et listes de codes, écrite en entier par cette action, donc toutes les entités de cette archive doivent parvenir à cette action.",
             "type": "object",
             "format": "code",
             "required": [
