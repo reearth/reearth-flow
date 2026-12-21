@@ -1,3 +1,5 @@
+/// i-UR 4.0 under CityGML 3.0.
+mod ade;
 pub mod attribute_keys;
 pub mod classes;
 /// Loose files or a zip archive.
