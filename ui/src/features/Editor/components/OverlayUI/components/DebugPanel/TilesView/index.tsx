@@ -1,6 +1,14 @@
-import { MapTrifoldIcon, XIcon } from "@phosphor-icons/react";
+import { FrameCornersIcon, MapTrifoldIcon, XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
-import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 
 import {
   IconButton,
@@ -22,6 +30,7 @@ import type {
   MapControls,
   TilesLayer,
 } from "@flow/components/visualizations/TilesViewer";
+import type { CameraLink } from "@flow/components/visualizations/TilesViewer/cameraLink";
 import {
   BASEMAPS,
   mapFor,
@@ -59,6 +68,8 @@ type Props = {
   onClose: () => void;
   /** Gets ways to move the map once it is ready, and loses them after. */
   onControls?: (controls: MapControls | undefined) => void;
+  /** Moves this map together with the other maps on the link. */
+  cameraLink?: CameraLink;
 };
 
 const isTilesLayer = (
@@ -87,8 +98,16 @@ const TilesView: React.FC<Props> = ({
   onRetry,
   onClose,
   onControls,
+  cameraLink,
 }) => {
   const t = useT();
+  const terrainSwitchId = useId();
+  // Kept here as well as passed on, for the header's fit-to-data button.
+  const [controls, setControls] = useState<MapControls>();
+  const handleControls = (next: MapControls | undefined) => {
+    setControls(next);
+    onControls?.(next);
+  };
   const { resolvedTheme } = useTheme();
   const { useView, errorMessage } = useIntermediateDataView();
   const { view, error, isRendering, renderStartedAt } = useView(request);
@@ -167,7 +186,8 @@ const TilesView: React.FC<Props> = ({
                   selectedRow={selectedRow}
                   terrain={terrain}
                   onPickRow={onPickRow}
-                  onControls={onControls}
+                  onControls={handleControls}
+                  cameraLink={cameraLink}
                   onError={() => setFailedViewId(view.id)}
                   onHeights={(heights) =>
                     setHeightsOf({ viewId: view.id, heights })
@@ -263,16 +283,24 @@ const TilesView: React.FC<Props> = ({
           {view?.status === "ready" && (
             <div className="flex items-center gap-2">
               <Label
-                htmlFor="debug-map-terrain"
+                htmlFor={terrainSwitchId}
                 className="text-xs font-light text-muted-foreground">
                 {t("Terrain")}
               </Label>
               <Switch
-                id="debug-map-terrain"
+                id={terrainSwitchId}
                 checked={terrain}
                 onCheckedChange={setTerrain}
               />
             </div>
+          )}
+          {view?.status === "ready" && controls && (
+            <IconButton
+              className="h-7 w-7"
+              icon={<FrameCornersIcon size={16} />}
+              onClick={controls.fitToData}
+              tooltipText={t("Fit to data")}
+            />
           )}
           <IconButton
             className="h-7 w-7"

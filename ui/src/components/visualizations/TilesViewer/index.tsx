@@ -8,6 +8,7 @@ import type { IntermediateDataViewFormat } from "@flow/types";
 
 import { FEATURE_COLOR, SELECTED_COLOR } from "../featureColors";
 
+import type { CameraLink, CameraLinkMember } from "./cameraLink";
 import { toExplicitTileset } from "./explicitTileset";
 import type { Basemap, BasemapId } from "./sources";
 import { TERRAIN_MAX_ZOOM, TERRAIN_URL } from "./sources";
@@ -54,6 +55,11 @@ type Props = {
   onControls?: (controls: MapControls | undefined) => void;
   /** The map could not be started, or its content could not be read. */
   onError?: (error: unknown) => void;
+  /**
+   * Moves this map together with the others on the same link. Read when the
+   * map is built; a later change takes effect on the next rebuild.
+   */
+  cameraLink?: CameraLink;
 };
 
 /** A place to fly to: an area in degrees, and the heights it spans. */
@@ -62,6 +68,8 @@ export type FlyTarget = Area & { minHeight?: number; maxHeight?: number };
 export type MapControls = {
   /** Flies the camera to look at the whole of `target`. */
   flyTo: (target: FlyTarget) => void;
+  /** Flies the camera back to take in all of the map's data. */
+  fitToData: () => void;
 };
 
 /** How long a flight to something on the map takes, in milliseconds. */
@@ -153,6 +161,7 @@ const TilesViewer: React.FC<Props> = ({
   onHeights,
   onControls,
   onError,
+  cameraLink,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ThreeView<DefaultDescriptions>>(undefined);
@@ -166,13 +175,15 @@ const TilesViewer: React.FC<Props> = ({
   const onErrorRef = useRef(onError);
   const selectedRowRef = useRef(selectedRow);
   const onPickRowRef = useRef(onPickRow);
+  const cameraLinkRef = useRef(cameraLink);
 
   useEffect(() => {
     onPickRowRef.current = onPickRow;
     onHeightsRef.current = onHeights;
     onControlsRef.current = onControls;
     onErrorRef.current = onError;
-  }, [onPickRow, onHeights, onControls, onError]);
+    cameraLinkRef.current = cameraLink;
+  }, [onPickRow, onHeights, onControls, onError, cameraLink]);
 
   // Adds or removes the terrain to match `terrainRef`, once the view is up.
   const applyTerrain = () => {
@@ -222,6 +233,25 @@ const TilesViewer: React.FC<Props> = ({
 
     let view: ThreeView<DefaultDescriptions> | undefined;
     let canvas: HTMLCanvasElement | undefined;
+    let linked: CameraLinkMember | undefined;
+    let dataArea: FlyTarget | null = null;
+    // Dragging or zooming this map makes it the one linked maps follow. A
+    // click alone does not, so picking a feature leaves the other map's flight.
+    const lead = () => linked?.lead();
+    let pressedAt: { x: number; y: number } | null = null;
+    const onPointerDown = (e: PointerEvent) => {
+      pressedAt = { x: e.clientX, y: e.clientY };
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pressedAt || !e.buttons) return;
+      if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > 4) {
+        pressedAt = null;
+        lead();
+      }
+    };
+    container.addEventListener("pointerdown", onPointerDown);
+    container.addEventListener("pointermove", onPointerMove);
+    container.addEventListener("wheel", lead, { passive: true });
     const tilesetUrls: string[] = [];
     let disposed = false;
 
@@ -301,7 +331,13 @@ const TilesViewer: React.FC<Props> = ({
 
       onControlsRef.current?.({
         flyTo: (target) => {
+          lead();
           created.flyTo(cameraToSee(target), { duration: FLIGHT_MS });
+        },
+        fitToData: () => {
+          if (!dataArea) return;
+          lead();
+          created.flyTo(cameraToSee(dataArea), { duration: FLIGHT_MS });
         },
       });
 
@@ -375,8 +411,20 @@ const TilesViewer: React.FC<Props> = ({
         }
       }
 
-      const area = unionOf(areas);
-      if (area) created.flyTo(cameraToSee(area), { duration: 0 });
+      // A linked map opens where the others are looking, to compare in place.
+      const link = cameraLinkRef.current;
+      const seed = link?.seed();
+      dataArea = unionOf(areas);
+      if (seed) created.setCamera(seed);
+      else if (dataArea) created.flyTo(cameraToSee(dataArea), { duration: 0 });
+      if (link) {
+        const member = link.join({
+          get: () => created.getCamera(),
+          set: (camera) => created.setCamera(camera),
+        });
+        linked = member;
+        created.on("frame", () => member.tick());
+      }
     };
 
     // Start once the container has a size; the engine cannot start without
@@ -398,6 +446,10 @@ const TilesViewer: React.FC<Props> = ({
       disposed = true;
       observer.disconnect();
       container.removeEventListener("wheel", keepWheel);
+      container.removeEventListener("pointerdown", onPointerDown);
+      container.removeEventListener("pointermove", onPointerMove);
+      container.removeEventListener("wheel", lead);
+      linked?.leave();
       onControlsRef.current?.(undefined);
       dataLayersRef.current = [];
       terrainLayerRef.current = undefined;

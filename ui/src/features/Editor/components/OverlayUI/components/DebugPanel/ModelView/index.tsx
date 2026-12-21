@@ -5,6 +5,7 @@ import { IconButton, RenderFallback } from "@flow/components";
 import GlbViewer, {
   BACK_FACE_COLOR,
 } from "@flow/components/visualizations/GlbViewer";
+import type { OrbitLink } from "@flow/components/visualizations/GlbViewer/orbitLink";
 import type { IntermediateDataViewError } from "@flow/lib/gql/intermediateDataView";
 import { useIntermediateDataView } from "@flow/lib/gql/intermediateDataView";
 import { useT } from "@flow/lib/i18n";
@@ -19,6 +20,10 @@ type Props = {
   openError?: IntermediateDataViewError;
   onRetry: () => void;
   onBack: () => void;
+  /** Shown in the header in place of "3D model", such as the port's name. */
+  title?: string;
+  /** Orbits this model together with the others on the same link. */
+  orbitLink?: OrbitLink;
 };
 
 /**
@@ -31,6 +36,8 @@ const ModelView: React.FC<Props> = ({
   openError,
   onRetry,
   onBack,
+  title,
+  orbitLink,
 }) => {
   const t = useT();
   const { useView, errorMessage } = useIntermediateDataView();
@@ -74,7 +81,7 @@ const ModelView: React.FC<Props> = ({
             <RenderFallback
               message={t("The 3D model could not be displayed.")}
               textSize="sm">
-              <GlbViewer url={glb.entryPointUrl} />
+              <GlbViewer url={glb.entryPointUrl} orbitLink={orbitLink} />
             </RenderFallback>
             <Legend
               className="absolute bottom-2 left-2"
@@ -123,7 +130,7 @@ const ModelView: React.FC<Props> = ({
           tooltipText={t("Back to details")}
         />
         <CubeIcon size={16} />
-        <h3 className="text-sm">{t("3D model")}</h3>
+        <h3 className="truncate text-sm">{title ?? t("3D model")}</h3>
       </div>
       <div className="min-h-0 flex-1">{body}</div>
     </div>

@@ -186,6 +186,12 @@ export function useFeatureRows(
     [client, url],
   );
 
+  const find = useCallback(
+    (key: string | null, value: string) =>
+      url ? client.find(url, key, value).catch(() => -1) : Promise.resolve(-1),
+    [client, url],
+  );
+
   return useMemo(
     () => ({
       status,
@@ -196,6 +202,7 @@ export function useFeatureRows(
       ensureRow,
       readLine,
       viewIndexOf,
+      find,
     }),
     [
       status,
@@ -206,6 +213,7 @@ export function useFeatureRows(
       ensureRow,
       readLine,
       viewIndexOf,
+      find,
     ],
   );
 }

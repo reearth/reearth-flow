@@ -5,5 +5,6 @@ export {
   type FeatureRows,
   type FeatureTableRow,
 } from "./useFeatureRows";
-export { featureRowsClient } from "./client";
+export { compareRowsClient, featureRowsClient } from "./client";
+export { matchKeyOf } from "./matchKey";
 export type { FeatureRowsStatus } from "./protocol";
