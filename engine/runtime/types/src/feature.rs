@@ -33,6 +33,8 @@ pub const CITYGML_FEATURE_TYPE_KEY: &str = "__citygml_feature_type";
 pub(crate) const CITYGML_LOD_MASK_KEY: &str = "__citygml_lod_mask";
 pub const CITYGML_PARENT_GML_ID_KEY: &str = "__citygml_parent_gml_id";
 pub const CITYGML_ROOT_GML_ID_KEY: &str = "__citygml_root_gml_id";
+/// The CityGML edition (`"2.0"` or `"3.0"`) of the document a CityGML reader produced the feature from.
+pub const CITYGML_VERSION_KEY: &str = "__citygml_version";
 
 #[nutype(
     sanitize(trim),

@@ -9,7 +9,7 @@ use quick_xml::{
     events::{BytesStart, Event},
     name::{Namespace, ResolveResult},
 };
-use reearth_flow_common::uri::Uri;
+use reearth_flow_common::{uri::Uri, xml_text};
 use reearth_flow_runtime::{
     errors::BoxedError,
     event::EventHub,
@@ -165,21 +165,17 @@ impl TargetElements {
         })
     }
 
-    fn is_target(&self, ns: &ResolveResult, local_name: &[u8]) -> bool {
-        is_in_namespace(ns, self.namespace)
-            && self
-                .local_names
-                .iter()
-                .any(|name| name.as_bytes() == local_name)
+    fn is_target(&self, ns: &ResolveResult, local_name: &str) -> bool {
+        is_in_namespace(ns, self.namespace) && self.local_names.contains(&local_name)
     }
 
-    fn is_gml_name(&self, ns: &ResolveResult, local_name: &[u8]) -> bool {
-        is_in_namespace(ns, self.gml_namespace) && local_name == b"name"
+    fn is_gml_name(&self, ns: &ResolveResult, local_name: &str) -> bool {
+        is_in_namespace(ns, self.gml_namespace) && local_name == "name"
     }
 }
 
 fn is_in_namespace(ns: &ResolveResult, namespace: &str) -> bool {
-    matches!(ns, ResolveResult::Bound(Namespace(uri)) if *uri == namespace.as_bytes())
+    matches!(ns, ResolveResult::Bound(Namespace(uri)) if *uri == namespace)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -373,15 +369,15 @@ fn find_uncoded_gml_names(
         PlateauProcessorError::GmlNameCodeSpaceValidator(format!("Failed to parse XML: {e}"))
     };
     let mut reader = NsReader::from_reader(xml);
+    xml_text::configure(reader.config_mut());
     let mut buf = Vec::new();
     let mut errors = Vec::new();
     let mut depth = 0usize;
     let mut open: Option<OpenTarget> = None;
 
     loop {
-        let (ns, event) = reader
-            .read_resolved_event_into(&mut buf)
-            .map_err(parse_error)?;
+        let (ns, event) =
+            xml_text::read_resolved_event_into(&mut reader, &mut buf).map_err(parse_error)?;
         match event {
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let is_empty = matches!(event, Event::Empty(_));
@@ -411,7 +407,7 @@ fn find_uncoded_gml_names(
                         let has_code_space = e
                             .attributes()
                             .flatten()
-                            .any(|attr| attr.key.as_ref() == b"codeSpace");
+                            .any(|attr| attr.key.as_ref() == "codeSpace");
                         let value = if is_empty {
                             String::new()
                         } else {

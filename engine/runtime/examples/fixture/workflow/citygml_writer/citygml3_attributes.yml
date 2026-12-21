@@ -1,0 +1,101 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# The CityGML 3.0 attributes round trip: a building's core, generic,
+# construction and building properties read from CityGML 3.0 and written back
+# as CityGML 3.0, with every `codeSpace` pointing at the codelist staged beside
+# the output. New-geometry only: CityGML 3.0 output needs it.
+#
+# The Attribute Manager adds two values no source carried. The writer leaves
+# the unprefixed `flowScore` out, and writes a `gen:MeasureAttribute` appended
+# to `core:genericAttribute` in the shape the reader gives one, so it lands
+# after the read generic attributes like a read one.
+id: c41a3905-e2ae-4314-afad-6939b56d0c16
+name: "CityGML 3 Writer attributes round trip"
+entryGraphId: dea39e78-34fd-48c8-b102-a8eb2a7d2f8d
+with:
+  cityGmlPath:
+graphs:
+  - id: dea39e78-34fd-48c8-b102-a8eb2a7d2f8d
+    name: main
+    nodes:
+      - id: bc43521a-a340-46e8-b5dd-b12527dfefc4
+        name: FeatureCreator
+        type: action
+        action: Feature Creator
+        with:
+          creator:
+            type: flowExpr
+            value: |
+              [
+                {"cityGmlPath": variables["cityGmlPath"]},
+              ]
+
+      - id: 9cf03ed7-3260-43ff-877c-778edf2cd14b
+        name: FeatureCityGml3Reader
+        type: action
+        action: Feature CityGML 3 Reader
+        with:
+          hoistAttributes: [gml:id, xlink:href, xml:lang, name, uom]
+          dataset:
+            type: flowExpr
+            value: attributes["cityGmlPath"]
+          keepAbsoluteCodeSpace: true
+
+      - id: 04fc1c39-cd3e-4ed1-86cc-40a249fe9256
+        name: AttributeManager
+        type: action
+        action: Attribute Manager
+        with:
+          operations:
+            - attribute: flowScore
+              method: create
+              value:
+                type: flowExpr
+                value: "42"
+            - attribute: core:genericAttribute
+              method: create
+              value:
+                type: flowExpr
+                value: |
+                  measure = {
+                    "gen:MeasureAttribute": {
+                      "gen:name": "年間予測日射量",
+                      "gen:value": 1234.5,
+                      "gen:value@uom": "kWh",
+                    },
+                  };
+                  held = attributes.get("core:genericAttribute");
+                  if held == null {
+                    [measure]
+                  } else if type(held) == list {
+                    held + [measure]
+                  } else {
+                    [held, measure]
+                  }
+
+      - id: d9f5bec2-2dcf-4677-b7a9-f1c02b86dd67
+        name: CityGmlWriter
+        type: action
+        action: CityGML 3 Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          epsgCode: 6697
+          prettyPrint: true
+    edges:
+      - id: 1f52b998-afb0-435c-9e86-69d6a8ee5dc1
+        from: bc43521a-a340-46e8-b5dd-b12527dfefc4
+        to: 9cf03ed7-3260-43ff-877c-778edf2cd14b
+        fromPort: features
+        toPort: features
+      - id: a2509bf9-c0f7-4861-a107-a98d5e82f190
+        from: 9cf03ed7-3260-43ff-877c-778edf2cd14b
+        to: 04fc1c39-cd3e-4ed1-86cc-40a249fe9256
+        fromPort: features
+        toPort: features
+      - id: 4bbaca23-245d-486c-9a8d-7ee41f4c4d59
+        from: 04fc1c39-cd3e-4ed1-86cc-40a249fe9256
+        to: d9f5bec2-2dcf-4677-b7a9-f1c02b86dd67
+        fromPort: features
+        toPort: features

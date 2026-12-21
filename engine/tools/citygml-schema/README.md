@@ -14,6 +14,9 @@ to validate, and it also keeps CI off the network.
 - `catalog.xml` maps the OGC, W3C and OASIS URLs onto the schemas. Prefixes are
   relative to the catalog, so the tree works from any checkout.
 - `known-invalid.txt` lists cases that do not validate yet.
+- `known-dangling.txt` lists cases whose golden keeps a local reference to a
+  `gml:id` it does not contain. The check itself is the `citygml_references`
+  test in `testing/workflow-tests`, run by `cargo make test-qc`, not this gate.
 - A case that writes an ADE holds its own `validation.xsd` beside its golden,
   importing the same modules plus the ADE's XSD by relative path, and the gate
   uses it in place of whichever driver below it would otherwise pick.
