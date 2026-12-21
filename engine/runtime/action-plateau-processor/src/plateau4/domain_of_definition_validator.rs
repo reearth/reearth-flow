@@ -5,7 +5,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
 
-use fastxml::transform::{EditableNode, StreamTransformer};
+use fastxml::transform::{EditableNode, Transformer};
 use nusamai_citygml::GML31_NS;
 use nusamai_projection::crs::*;
 use once_cell::sync::Lazy;
@@ -592,7 +592,7 @@ fn process_feature(
     let mut member_count: usize = 0;
 
     let t_members = Instant::now();
-    let transformer = StreamTransformer::new(&xml_str)
+    let transformer = Transformer::from(xml_str.as_str())
         .with_root_namespaces()
         .map_err(|e| {
             PlateauProcessorError::DomainOfDefinitionValidator(format!(
@@ -619,7 +619,7 @@ fn process_feature(
                 && member_ref.namespace_uri().as_deref()
                     == Some("http://www.opengis.net/citygml/cityobjectgroup/2.0");
             if is_city_object_group {
-                let gml_ns = std::str::from_utf8(GML31_NS.into_inner()).unwrap_or("");
+                let gml_ns = GML31_NS.into_inner();
                 let gml_id = member_ref
                     .get_attribute_ns(gml_ns, "id")
                     .unwrap_or_default();
@@ -887,7 +887,7 @@ fn stream_extract_envelope(raw_xml: &str, xpath: &str) -> super::errors::Result<
     let envelope = RefCell::new(None);
     let error = RefCell::new(None);
 
-    let transformer = StreamTransformer::new(raw_xml)
+    let transformer = Transformer::from(raw_xml)
         .with_root_namespaces()
         .map_err(|e| {
             PlateauProcessorError::DomainOfDefinitionValidator(format!(
@@ -939,7 +939,7 @@ fn process_member_node(
     is_city_object_group: bool,
 ) -> super::errors::Result<(Vec<Feature>, Vec<XlinkInfo>)> {
     let mut result = Vec::<Feature>::new();
-    let gml_ns = std::str::from_utf8(GML31_NS.into_inner()).unwrap_or("");
+    let gml_ns = GML31_NS.into_inner();
     let xlink_ns = "http://www.w3.org/1999/xlink";
     let Some(gml_id) = member.get_attribute_ns(gml_ns, "id") else {
         return Err(PlateauProcessorError::DomainOfDefinitionValidator(
@@ -1354,7 +1354,7 @@ fn process_member_node(
                         PlateauProcessorError::DomainOfDefinitionValidator(format!("{e:?}"))
                     })?;
                     let gml_path_owned = gml_path.to_string();
-                    let ext_transformer = StreamTransformer::new(&xml_content_str)
+                    let ext_transformer = Transformer::from(xml_content_str.as_str())
                         .with_root_namespaces()
                         .map_err(|e| {
                             PlateauProcessorError::DomainOfDefinitionValidator(format!("{e:?}"))
@@ -1764,7 +1764,7 @@ fn create_detail_codelist(
     let xml_str = String::from_utf8(xml_content.to_vec())
         .map_err(|e| PlateauProcessorError::DomainOfDefinitionValidator(format!("{e:?}")))?;
     let mut result = HashMap::new();
-    let transformer = StreamTransformer::new(&xml_str)
+    let transformer = Transformer::from(xml_str.as_str())
         .with_root_namespaces()
         .map_err(|e| {
             PlateauProcessorError::DomainOfDefinitionValidator(format!(

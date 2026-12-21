@@ -593,8 +593,8 @@ impl CityGmlAttributeInserter {
                     // when texture mode is active, xmlns:app (for app:* appearance elements).
                     if !root_seen && depth == 1 {
                         root_seen = true;
-                        let needs_gen = !has_xmlns_attr(e, b"gen");
-                        let needs_app = collect_rings && !has_xmlns_attr(e, b"app");
+                        let needs_gen = !has_xmlns_attr(e, "gen");
+                        let needs_app = collect_rings && !has_xmlns_attr(e, "app");
                         if needs_gen || needs_app {
                             let mut patched = e.clone().into_owned();
                             if needs_gen {
@@ -723,18 +723,37 @@ impl CityGmlAttributeInserter {
                 }
                 Ok(Event::Text(ref e)) => {
                     if in_image_uri {
-                        if let Ok(text) = e.unescape() {
-                            image_uri_text.push_str(&text);
+                        {
+                            let text: &str = e;
+                            image_uri_text.push_str(text);
                         }
                     }
                     if collect_rings && in_pos_list {
-                        if let Ok(text) = e.unescape() {
-                            pos_list_text.push_str(&text);
+                        {
+                            let text: &str = e;
+                            pos_list_text.push_str(text);
                         }
                     }
                     writer.write_event(Event::Text(e.clone())).map_err(|e| {
                         CityGmlAttributeInserterError::Process(format!("XML write error: {e}"))
                     })?;
+                }
+                // A reference such as `&amp;` in text comes as its own event; collect its
+                // value and write it back unchanged.
+                Ok(Event::GeneralRef(ref e)) => {
+                    if let Some(text) = resolve_general_ref(e) {
+                        if in_image_uri {
+                            image_uri_text.push_str(&text);
+                        }
+                        if collect_rings && in_pos_list {
+                            pos_list_text.push_str(&text);
+                        }
+                    }
+                    writer
+                        .write_event(Event::GeneralRef(e.clone()))
+                        .map_err(|e| {
+                            CityGmlAttributeInserterError::Process(format!("XML write error: {e}"))
+                        })?;
                 }
                 Ok(Event::Empty(ref e)) => {
                     writer.write_event(Event::Empty(e.clone())).map_err(|e| {
@@ -979,45 +998,58 @@ fn is_building_tag(e: &quick_xml::events::BytesStart<'_>) -> bool {
     let name = e.name();
     let local = name.as_ref();
     // Match bldg:Building (with or without namespace prefix)
-    local == b"bldg:Building" || local.ends_with(b":Building") || local == b"Building"
+    local == "bldg:Building" || local.ends_with(":Building") || local == "Building"
 }
 
 fn extract_gml_id(e: &quick_xml::events::BytesStart<'_>) -> Option<String> {
     for attr in e.attributes().flatten() {
         let key = attr.key.as_ref();
-        if key == b"gml:id" || key == b"id" {
-            return attr.unescape_value().ok().map(|v| v.to_string());
+        if key == "gml:id" || key == "id" {
+            let raw: &str = &attr.value;
+            return quick_xml::escape::unescape(raw)
+                .ok()
+                .map(|v| v.into_owned());
         }
     }
     None
 }
 
+/// The text a predefined entity or character reference stands for; `None` for any
+/// other entity.
+fn resolve_general_ref(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        return Some(c.to_string());
+    }
+    let name: &str = r;
+    quick_xml::escape::resolve_predefined_entity(name).map(str::to_string)
+}
+
 /// Returns true if the element already declares `xmlns:<prefix>` as an attribute.
-fn has_xmlns_attr(e: &quick_xml::events::BytesStart<'_>, prefix: &[u8]) -> bool {
-    let target_key = [b"xmlns:", prefix].concat();
+fn has_xmlns_attr(e: &quick_xml::events::BytesStart<'_>, prefix: &str) -> bool {
+    let target_key = format!("xmlns:{prefix}");
     e.attributes()
         .flatten()
-        .any(|attr| attr.key.as_ref() == target_key.as_slice())
+        .any(|attr| attr.key.as_ref() == target_key)
 }
 
-fn is_roof_surface_tag(name: &[u8]) -> bool {
-    name == b"bldg:RoofSurface" || name.ends_with(b":RoofSurface") || name == b"RoofSurface"
+fn is_roof_surface_tag(name: &str) -> bool {
+    name == "bldg:RoofSurface" || name.ends_with(":RoofSurface") || name == "RoofSurface"
 }
 
-fn is_polygon_tag(name: &[u8]) -> bool {
-    name == b"gml:Polygon" || name.ends_with(b":Polygon") || name == b"Polygon"
+fn is_polygon_tag(name: &str) -> bool {
+    name == "gml:Polygon" || name.ends_with(":Polygon") || name == "Polygon"
 }
 
-fn is_linear_ring_tag(name: &[u8]) -> bool {
-    name == b"gml:LinearRing" || name.ends_with(b":LinearRing") || name == b"LinearRing"
+fn is_linear_ring_tag(name: &str) -> bool {
+    name == "gml:LinearRing" || name.ends_with(":LinearRing") || name == "LinearRing"
 }
 
-fn is_image_uri_tag(name: &[u8]) -> bool {
-    name == b"app:imageURI" || name.ends_with(b":imageURI") || name == b"imageURI"
+fn is_image_uri_tag(name: &str) -> bool {
+    name == "app:imageURI" || name.ends_with(":imageURI") || name == "imageURI"
 }
 
-fn is_pos_list_tag(name: &[u8]) -> bool {
-    name == b"gml:posList" || name.ends_with(b":posList") || name == b"posList"
+fn is_pos_list_tag(name: &str) -> bool {
+    name == "gml:posList" || name.ends_with(":posList") || name == "posList"
 }
 
 /// Parse a gml:posList string into a list of (lat, lon, height) triples.

@@ -1,5 +1,6 @@
 use core::fmt;
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     fmt::{Debug, Formatter},
     path::PathBuf,
@@ -179,7 +180,15 @@ impl XmlValidator {
         let feature = &ctx.feature;
         let xml_bytes = self.get_xml_content_bytes(&ctx, feature)?;
 
-        match Self::check_namespace_streaming(&xml_bytes) {
+        let xml = match self.params.input_type {
+            XmlInputType::File => decode_document(&xml_bytes),
+            // Text input comes from a string, so it is UTF-8 whatever its declaration says.
+            XmlInputType::Text => std::str::from_utf8(&xml_bytes)
+                .map(Cow::Borrowed)
+                .map_err(|e| XmlProcessorError::Validator(format!("Failed to parse XML: {e}"))),
+        };
+
+        match xml.and_then(|xml| Self::check_namespace_streaming(&xml)) {
             Ok(result) => {
                 if result.is_empty() {
                     fw.send(ctx.new_with_feature_and_port(feature.clone(), SUCCESS_PORT.clone()));
@@ -351,11 +360,11 @@ impl XmlValidator {
         fw.send(ctx.new_with_feature_and_port(feature, FAILED_PORT.clone()));
     }
 
-    fn check_namespace_streaming(xml_bytes: &[u8]) -> Result<Vec<ValidationResult>> {
+    fn check_namespace_streaming(xml: &str) -> Result<Vec<ValidationResult>> {
         use quick_xml::events::Event;
         use quick_xml::Reader;
 
-        let mut reader = Reader::from_reader(xml_bytes);
+        let mut reader = Reader::from_str(xml);
         reader.config_mut().trim_text(false);
 
         let mut buf = Vec::new();
@@ -369,7 +378,7 @@ impl XmlValidator {
                 Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                     if is_root {
                         for attr in e.attributes().flatten() {
-                            let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+                            let key = attr.key.as_ref();
                             if let Some(prefix) = key.strip_prefix("xmlns:") {
                                 root_prefixes.insert(prefix.to_string());
                             } else if key == "xmlns" {
@@ -379,7 +388,7 @@ impl XmlValidator {
                         is_root = false;
                     }
                     let name_bytes = e.name();
-                    let name = std::str::from_utf8(name_bytes.as_ref()).unwrap_or("");
+                    let name = name_bytes.as_ref();
                     if let Some((prefix, _)) = name.split_once(':') {
                         if !root_prefixes.contains(prefix) {
                             errors.push(ValidationResult::new(
@@ -414,7 +423,7 @@ impl XmlValidator {
         feature: &Feature,
         xml_bytes: &[u8],
     ) -> Result<Vec<ValidationResult>> {
-        use fastxml::schema::validator::StreamValidator;
+        use fastxml::schema::Validator;
 
         // Determine base directory for relative schema resolution
         let base_dir = self.get_xml_base_url(feature).and_then(|uri| {
@@ -510,10 +519,13 @@ impl XmlValidator {
 
         // --- Step 3: Streaming validation ---
         let reader = std::io::BufReader::new(std::io::Cursor::new(xml_bytes));
-        let validator = StreamValidator::new(Arc::clone(&compiled));
-        let errors = validator.validate(reader).map_err(|e| {
-            XmlProcessorError::Validator(format!("Streaming validation failed: {e:?}"))
-        })?;
+        let errors = Validator::from_reader(reader)
+            .schema(Arc::clone(&compiled))
+            .run()
+            .map_err(|e| {
+                XmlProcessorError::Validator(format!("Streaming validation failed: {e:?}"))
+            })?
+            .into_entries();
 
         // Convert errors to ValidationResult and deduplicate
         let validation_results: HashSet<_> = errors
@@ -554,6 +566,40 @@ impl XmlValidator {
                 }),
             XmlInputType::Text => None,
         }
+    }
+}
+
+/// The document as UTF-8. A BOM or UTF-16 byte pattern picks its encoding; otherwise its XML
+/// declaration does, and a document without one is UTF-8.
+fn decode_document(xml: &[u8]) -> Result<Cow<'_, str>> {
+    use quick_xml::encoding::{detect_encoding, DetectedEncoding};
+
+    let detected = detect_encoding(xml);
+    let body = &xml[detected.as_ref().map_or(0, DetectedEncoding::bom_len)..];
+    let encoding = match detected {
+        None | Some(DetectedEncoding::AsciiCompatible) => {
+            declared_encoding(body).unwrap_or(encoding_rs::UTF_8)
+        }
+        Some(detected) => detected.encoding(),
+    };
+    encoding
+        .decode_without_bom_handling_and_without_replacement(body)
+        .ok_or_else(|| {
+            XmlProcessorError::Validator(format!(
+                "Failed to parse XML: cannot decode input using {}",
+                encoding.name()
+            ))
+        })
+}
+
+/// The ASCII-compatible encoding the XML declaration of `xml` names, if it has one.
+fn declared_encoding(xml: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let mut reader = quick_xml::Reader::from_reader(xml);
+    match reader.read_event_into(&mut Vec::new()) {
+        Ok(quick_xml::events::Event::Decl(decl)) => decl
+            .encoder()
+            .filter(|encoding| encoding.is_ascii_compatible()),
+        _ => None,
     }
 }
 
@@ -1148,5 +1194,35 @@ mod tests {
             }
             copy_dir_recursive(fixture_src, dest);
         }
+    }
+
+    #[test]
+    fn file_input_is_read_in_its_declared_encoding() {
+        let mut latin1 =
+            b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><r xmlns=\"urn:r\">caf".to_vec();
+        latin1.extend_from_slice(b"\xe9</r>");
+        // "Tokyo" in Shift_JIS.
+        let mut sjis =
+            b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><r xmlns=\"urn:r\">".to_vec();
+        sjis.extend_from_slice(b"\x93\x8c\x8b\x9e</r>");
+        let utf8 = "<r xmlns=\"urn:r\">caf\u{e9}</r>".as_bytes().to_vec();
+        let mut utf16 = vec![0xff, 0xfe];
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?><r xmlns=\"urn:r\">caf\u{e9}</r>"
+            .encode_utf16()
+            .for_each(|unit| utf16.extend_from_slice(&unit.to_le_bytes()));
+        for xml in [latin1, sjis, utf8, utf16] {
+            let errors = decode_document(&xml)
+                .and_then(|xml| XmlValidator::check_namespace_streaming(&xml))
+                .unwrap_or_else(|e| panic!("{e:?} for {}", String::from_utf8_lossy(&xml)));
+            assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&xml));
+        }
+    }
+
+    #[test]
+    fn text_input_is_read_as_utf8() {
+        // Text input is a Rust string, so it is UTF-8 whatever its declaration says.
+        let xml = r#"<?xml version="1.0" encoding="Shift_JIS"?><r xmlns="urn:r">さいたま市</r>"#;
+        let (port, _) = run_validator_test(xml, ValidationType::SyntaxAndNamespace);
+        assert_eq!(port, *SUCCESS_PORT);
     }
 }
