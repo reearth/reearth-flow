@@ -22,6 +22,35 @@ impl TryFrom<Entity> for Geometry {
     }
 }
 
+/// Returns the entries of `store` that `indices` refer to, in order of first use, and rewrites
+/// `indices` to point into the returned list. An index outside `store` becomes `None`.
+fn take_used<S, T>(indices: &mut [Option<u32>], store: &[S]) -> Vec<T>
+where
+    S: Clone + Into<T>,
+{
+    let mut new_index = std::collections::HashMap::<u32, u32>::new();
+    let mut used = Vec::new();
+    for slot in indices.iter_mut() {
+        let Some(old) = *slot else { continue };
+        *slot = match new_index.get(&old) {
+            Some(&new) => Some(new),
+            None => match store.get(old as usize) {
+                Some(entry) => {
+                    let new = used.len() as u32;
+                    used.push(entry.clone().into());
+                    new_index.insert(old, new);
+                    Some(new)
+                }
+                None => {
+                    tracing::warn!("Appearance index {old} is out of range ({})", store.len());
+                    None
+                }
+            },
+        };
+    }
+    used
+}
+
 /// Convert a nusamai Entity into a Geometry.
 ///
 /// When `reconstruct_unresolved_solid` is true and the entity has no geometry refs
@@ -197,16 +226,10 @@ pub fn entity_to_geometry(
         .map(|(s, e, _)| (e - s) as usize)
         .sum();
 
-    let mut geometry_entity = CityGmlGeometry::new(
-        gml_geometries,
-        apperance
-            .materials
-            .iter()
-            .cloned()
-            .map(Into::into)
-            .collect(),
-        apperance.textures.iter().cloned().map(Into::into).collect(),
-    );
+    // The materials and textures are filled in below with only the entries this feature's
+    // polygons use: the appearance store is shared by the whole file, and copying all of it
+    // into every feature costs megabytes per feature.
+    let mut geometry_entity = CityGmlGeometry::new(gml_geometries, Vec::new(), Vec::new());
 
     // Consistency check: total rings vs total polygon rings
     let total_rings: usize = geoms.ring_ids.len();
@@ -238,6 +261,7 @@ pub fn entity_to_geometry(
                     poly_materials.push(mat);
                 }
             }
+            geometry_entity.materials = take_used(&mut poly_materials, &apperance.materials);
             geometry_entity.polygon_materials = poly_materials;
         }
         // find and apply textures (only for this feature's polygons)
@@ -304,6 +328,7 @@ pub fn entity_to_geometry(
                 }
             }
             // apply textures to polygons
+            geometry_entity.textures = take_used(&mut poly_textures, &apperance.textures);
             geometry_entity.polygon_textures = poly_textures;
             geometry_entity.polygon_uvs = MultiPolygon2D::from(poly_uvs);
         }
@@ -592,6 +617,27 @@ mod tests {
     use serde_json::Number;
 
     use super::*;
+
+    #[test]
+    fn take_used_keeps_only_referenced_entries() {
+        let store: Vec<u32> = (0..100).map(|i| i * 10).collect();
+        let mut indices = vec![Some(42), None, Some(7), Some(42), Some(500), Some(7)];
+        let used: Vec<u32> = take_used(&mut indices, &store);
+        assert_eq!(used, vec![420, 70]);
+        assert_eq!(
+            indices,
+            vec![Some(0), None, Some(1), Some(0), None, Some(1)]
+        );
+    }
+
+    #[test]
+    fn take_used_with_no_references_is_empty() {
+        let store: Vec<u32> = (0..100).collect();
+        let mut indices = vec![None, None];
+        let used: Vec<u32> = take_used(&mut indices, &store);
+        assert!(used.is_empty());
+        assert_eq!(indices, vec![None, None]);
+    }
 
     fn number(s: &str) -> AttributeValue {
         AttributeValue::Number(Number::from_string_unchecked(s.to_owned()))
