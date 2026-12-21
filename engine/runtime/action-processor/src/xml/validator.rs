@@ -179,7 +179,10 @@ impl XmlValidator {
         let feature = &ctx.feature;
         let xml_bytes = self.get_xml_content_bytes(&ctx, feature)?;
 
-        match Self::check_namespace_streaming(&xml_bytes) {
+        // A file is read in the encoding it declares. Text input comes from a string, so it
+        // is UTF-8 whatever its declaration says.
+        let follow_declared_encoding = matches!(self.params.input_type, XmlInputType::File);
+        match Self::check_namespace_streaming(&xml_bytes, follow_declared_encoding) {
             Ok(result) => {
                 if result.is_empty() {
                     fw.send(ctx.new_with_feature_and_port(feature.clone(), SUCCESS_PORT.clone()));
@@ -351,11 +354,17 @@ impl XmlValidator {
         fw.send(ctx.new_with_feature_and_port(feature, FAILED_PORT.clone()));
     }
 
-    fn check_namespace_streaming(xml_bytes: &[u8]) -> Result<Vec<ValidationResult>> {
+    fn check_namespace_streaming(
+        xml_bytes: &[u8],
+        follow_declared_encoding: bool,
+    ) -> Result<Vec<ValidationResult>> {
+        use quick_xml::encoding::DecodingReader;
         use quick_xml::events::Event;
         use quick_xml::Reader;
 
-        let mut reader = Reader::from_reader(xml_bytes);
+        // quick-xml reads UTF-8 only; DecodingReader transcodes a BOM-marked, UTF-16 or
+        // declared encoding to UTF-8 first.
+        let mut reader = Reader::from_reader(DecodingReader::new(xml_bytes));
         reader.config_mut().trim_text(false);
 
         let mut buf = Vec::new();
@@ -366,6 +375,11 @@ impl XmlValidator {
 
         loop {
             match reader.read_event_into(&mut buf) {
+                Ok(Event::Decl(ref decl)) if follow_declared_encoding => {
+                    if let Some(encoding) = decl.encoder() {
+                        reader.get_mut().set_encoding(encoding);
+                    }
+                }
                 Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                     if is_root {
                         for attr in e.attributes().flatten() {
@@ -1151,5 +1165,36 @@ mod tests {
             }
             copy_dir_recursive(fixture_src, dest);
         }
+    }
+
+    /// `<?xml ... encoding="Shift_JIS"?>` and a root, then 建物 (Shift_JIS bytes) as text, placed
+    /// after the first 64 bytes like the body of a real CityGML file.
+    fn shift_jis_document(prefix: &str) -> Vec<u8> {
+        let mut xml = b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>\n<root xmlns=\"urn:d\" xmlns:ok=\"urn:ok\">\n  <ok:name>"
+            .to_vec();
+        xml.extend_from_slice(&[0x8C, 0x9A, 0x95, 0xA8]);
+        xml.extend_from_slice(format!("</ok:name>\n  <{prefix}:name/>\n</root>").as_bytes());
+        xml
+    }
+
+    #[test]
+    fn file_input_is_read_in_its_declared_encoding() {
+        let result = XmlValidator::check_namespace_streaming(&shift_jis_document("ok"), true);
+        assert_eq!(result.unwrap().len(), 0);
+    }
+
+    #[test]
+    fn namespace_errors_are_reported_in_a_declared_encoding() {
+        let result =
+            XmlValidator::check_namespace_streaming(&shift_jis_document("missing"), true).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].message, "No namespace declaration for missing");
+    }
+
+    #[test]
+    fn text_input_is_read_as_utf8() {
+        let xml = "<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>\n<root xmlns=\"urn:d\" xmlns:ok=\"urn:ok\"><ok:name>建物</ok:name></root>";
+        let result = XmlValidator::check_namespace_streaming(xml.as_bytes(), false);
+        assert_eq!(result.unwrap().len(), 0);
     }
 }
