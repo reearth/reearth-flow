@@ -270,3 +270,58 @@ describe("__proto__ keys", () => {
     expect(diffParams(base, next)).toEqual([{ path: "__proto__.x", value: 2 }]);
   });
 });
+
+describe("merging after a local reorder", () => {
+  it("does not apply an edit to a row the user moved", () => {
+    const a = { name: "a", value: "x" };
+    const b = { name: "b", value: "x" };
+    expect(
+      rebaseRemote({ ops: [a, b] }, { ops: [b, a] }, [
+        { path: "ops.1.value", value: "y" },
+      ]),
+    ).toEqual({
+      base: { ops: [a, { ...b, value: "y" }] },
+      local: { ops: [b, a] },
+    });
+  });
+
+  it("skips every patch of a batch to a moved row, not only the first", () => {
+    const a = { name: "a", value: "x" };
+    const b = { name: "b", value: "x" };
+    expect(
+      rebaseRemote({ ops: [a, b] }, { ops: [b, a] }, [
+        { path: "ops.1.name", value: "z" },
+        { path: "ops.1.value", value: "y" },
+      ]).local,
+    ).toEqual({ ops: [b, a] });
+  });
+
+  it("does not take an edit to one of two equal rows for a move", () => {
+    const r = { name: "r", value: "x" };
+    expect(
+      rebaseRemote({ ops: [r, r] }, { ops: [{ ...r, name: "R" }, r] }, [
+        { path: "ops.0.value", value: "y" },
+      ]).local,
+    ).toEqual({ ops: [{ name: "R", value: "y" }, r] });
+  });
+
+  it("still applies an edit to a row the user edited in place", () => {
+    expect(
+      rebaseRemote(
+        { ops: [{ name: "a", value: "x" }] },
+        { ops: [{ name: "A", value: "x" }] },
+        [{ path: "ops.0.value", value: "y" }],
+      ).local,
+    ).toEqual({ ops: [{ name: "A", value: "y" }] });
+  });
+
+  it("merges a stale child key under an array without throwing", () => {
+    const drafts: NodeDrafts = {
+      a: { paramsPatch: { x: { value: ["v"], updatedAt: 0, seq: 1 } } },
+      b: { paramsPatch: { "x.length": { value: 0, updatedAt: 0, seq: 2 } } },
+    };
+    expect(applyMergedPatch({ x: {} }, drafts, "paramsPatch")).toEqual({
+      x: ["v"],
+    });
+  });
+});

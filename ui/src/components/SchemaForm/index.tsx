@@ -113,7 +113,8 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
       const next =
         value === undefined
           ? deleteAtPath(seeded, path)
-          : setAtPath(seeded, path, value);
+          : // A field's own edit may replace a container of the wrong type.
+            setAtPath(seeded, path, value, { replaceMismatched: true });
       onChange(next, pathKey(path));
     },
     [onChange, seeded],

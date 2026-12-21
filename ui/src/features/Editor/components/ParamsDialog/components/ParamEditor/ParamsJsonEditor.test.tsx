@@ -267,6 +267,59 @@ describe("ParamsJsonEditor", () => {
     expect(onPatch).toHaveBeenCalledWith([{ path: "list.1", value: "B" }]);
   });
 
+  it("takes in a collaborator's array whole where this client's base has none", () => {
+    const listSchema: JSONSchema7 = {
+      type: "object",
+      properties: {
+        list: { type: "array", items: { type: "string" }, default: ["a", "b"] },
+      },
+    };
+    const props = {
+      nodeId: "3c8e1f6a-9b2d-4a75-8e04-6d1b9f3a7c77",
+      schema: listSchema,
+      onPatch: vi.fn(),
+    };
+    const view = render(<ParamsJsonEditor {...props} value={{}} />);
+    const editor = screen.getByLabelText<HTMLTextAreaElement>("editor");
+    fireEvent.change(editor, { target: { value: "{}" } });
+    act(() => vi.advanceTimersByTime(400));
+
+    view.rerender(<ParamsJsonEditor {...props} value={{ list: ["a", "Y"] }} />);
+    expect(read(editor)).toEqual({ list: ["a", "Y"] });
+  });
+
+  it("takes in a nested array whole where this client's base lacks it", () => {
+    const nestedSchema: JSONSchema7 = {
+      type: "object",
+      properties: {
+        obj: {
+          type: "object",
+          properties: {
+            list: {
+              type: "array",
+              items: { type: "string" },
+              default: ["a", "b"],
+            },
+          },
+        },
+      },
+    };
+    const props = {
+      nodeId: "8b2f6d4a-1e9c-4a37-b5d8-2c7e0f9a6b88",
+      schema: nestedSchema,
+      onPatch: vi.fn(),
+    };
+    const view = render(<ParamsJsonEditor {...props} value={{}} />);
+    const editor = screen.getByLabelText<HTMLTextAreaElement>("editor");
+    fireEvent.change(editor, { target: { value: '{"obj": {}}' } });
+    act(() => vi.advanceTimersByTime(400));
+
+    view.rerender(
+      <ParamsJsonEditor {...props} value={{ obj: { list: ["a", "Y"] } }} />,
+    );
+    expect(read(editor)).toEqual({ obj: { list: ["a", "Y"] } });
+  });
+
   it("applies a collaborator's change as an edit to the model", () => {
     const { editor, rerender } = setup({ count: 1 });
     rerender({ count: 2 });

@@ -56,6 +56,21 @@ describe("pathKey", () => {
     }
   });
 
+  it("leaves an array alone for a key that is not an index", () => {
+    const list = ["a", "b"];
+    expect(setAtPath({ x: list }, ["x", "length"], 0)).toEqual({ x: list });
+    expect(deleteAtPath({ x: list }, ["x", "length", "y"])).toEqual({
+      x: list,
+    });
+  });
+
+  it("swaps a mismatched array for an object only when asked", () => {
+    expect(
+      setAtPath({ obj: [] }, ["obj", "name"], "n", { replaceMismatched: true }),
+    ).toEqual({ obj: { name: "n" } });
+    expect(setAtPath({ obj: [] }, ["obj", "name"], "n")).toEqual({ obj: [] });
+  });
+
   it("keys an empty map key apart from the root", () => {
     expect(pathKey([""])).not.toBe(pathKey([]));
     expect(parsePathKey(pathKey([""]))).toEqual([""]);

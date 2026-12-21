@@ -97,17 +97,24 @@ export const getAtPath = (value: unknown, path: FieldPath): unknown =>
 /**
  * Immutably set `value` at `path`, creating containers as needed. A numeric
  * segment creates an array, a string segment an object, so a path never
- * silently turns one into the other.
+ * silently turns one into the other. A name under an existing array, such as a
+ * stale `list.length`, leaves the value unchanged unless `replaceMismatched`
+ * says to swap the array for an object.
  */
 export const setAtPath = (
   target: unknown,
   path: FieldPath,
   value: unknown,
+  { replaceMismatched = false }: { replaceMismatched?: boolean } = {},
 ): unknown => {
   if (path.length === 0) return value;
 
   const [segment, ...rest] = path;
   const wantsArray = typeof segment === "number";
+  if (Array.isArray(target) && !wantsArray) {
+    if (!replaceMismatched) return target;
+    target = undefined;
+  }
 
   const container: any = Array.isArray(target)
     ? [...target]
@@ -120,7 +127,9 @@ export const setAtPath = (
   defineOwn(
     container,
     segment,
-    setAtPath(ownValue(container, segment), rest, value),
+    setAtPath(ownValue(container, segment), rest, value, {
+      replaceMismatched,
+    }),
   );
   return container;
 };
@@ -152,6 +161,7 @@ export const deleteAtPath = (target: unknown, path: FieldPath): unknown => {
     );
   }
 
+  if (Array.isArray(target) && typeof segment !== "number") return target;
   const container: any = Array.isArray(target)
     ? [...target]
     : { ...(target as object) };

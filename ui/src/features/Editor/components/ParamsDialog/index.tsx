@@ -33,6 +33,7 @@ import {
   FlowExprEditorDialog,
 } from "./components";
 import type { CodeValue } from "./components";
+import type { ParamEditorHandle } from "./components/ParamEditor";
 import type { AutocompleteSuggestion } from "./components/ValueEditorDialog/components/flowExprConstants";
 import {
   applyMergedPatch,
@@ -100,25 +101,28 @@ const ParamsDialog: React.FC<Props> = ({
     return applyMergedPatch(openNode.data.params, nodeDrafts, "paramsPatch");
   }, [openNode, nodeDrafts]);
 
-  const hasUnsavedChanges = useMemo(() => {
-    const myDraft = nodeDrafts?.[clientId];
-    if (!openNode || !myDraft) return false;
-    const mine = { [clientId]: myDraft };
-    return (
-      !isEqual(
-        applyMergedPatch(openNode.data.params, mine, "paramsPatch"),
-        openNode.data.params ?? {},
-      ) ||
-      !isEqual(
-        applyMergedPatch(
-          openNode.data.customizations,
-          mine,
-          "customizationsPatch",
-        ),
-        openNode.data.customizations ?? {},
-      )
-    );
-  }, [openNode, nodeDrafts, clientId]);
+  const draftsChangeNode = useCallback(
+    (drafts: NodeDrafts | undefined) => {
+      const myDraft = drafts?.[clientId];
+      if (!openNode || !myDraft) return false;
+      const mine = { [clientId]: myDraft };
+      return (
+        !isEqual(
+          applyMergedPatch(openNode.data.params, mine, "paramsPatch"),
+          openNode.data.params ?? {},
+        ) ||
+        !isEqual(
+          applyMergedPatch(
+            openNode.data.customizations,
+            mine,
+            "customizationsPatch",
+          ),
+          openNode.data.customizations ?? {},
+        )
+      );
+    },
+    [openNode, clientId],
+  );
 
   const [discardConfirmNodeId, setDiscardConfirmNodeId] = useState<
     string | undefined
@@ -416,13 +420,23 @@ const ParamsDialog: React.FC<Props> = ({
       applyFieldPatch(flowExprEditorContext, codeValue);
   };
 
+  const paramEditorRef = useRef<ParamEditorHandle>(null);
+
+  // A JSON edit still waiting for its typing pause is sent first, and JSON that
+  // does not parse counts as unsaved, so neither closes without the prompt.
   const handleOpenNode = useCallback(() => {
-    if (hasUnsavedChanges) {
-      setDiscardConfirmNodeId(openNode?.id);
-      return;
+    if (openNode) {
+      paramEditorRef.current?.flushJson();
+      if (
+        draftsChangeNode(liveNodeDrafts(openNode.id)) ||
+        paramEditorRef.current?.hasUnparsedJson()
+      ) {
+        setDiscardConfirmNodeId(openNode.id);
+        return;
+      }
     }
     onOpenNode();
-  }, [hasUnsavedChanges, openNode?.id, onOpenNode]);
+  }, [openNode, draftsChangeNode, liveNodeDrafts, onOpenNode]);
 
   const handleDiscardChanges = useCallback(() => {
     setDiscardConfirmNodeId(undefined);
@@ -466,6 +480,7 @@ const ParamsDialog: React.FC<Props> = ({
           </DialogHeader>
           {openNode && (
             <ParamEditor
+              ref={paramEditorRef}
               readonly={readonly}
               nodeId={openNode.id}
               nodeMeta={openNode.data}

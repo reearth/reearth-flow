@@ -175,7 +175,6 @@ export const useJsonPresence = ({
               isWholeLine: true,
               className: `flow-presence-line-${id}`,
               linesDecorationsClassName: `flow-presence-gutter-${id}`,
-              hoverMessage: { value: names },
             },
           },
           {

@@ -79,6 +79,15 @@ const parse = (text: string): Parsed => {
 
 const stringify = (value: unknown) => JSON.stringify(value ?? {}, null, 2);
 
+/** Both are objects, or both are arrays of one length. */
+const sameContainer = (a: unknown, b: unknown) =>
+  Array.isArray(a)
+    ? Array.isArray(b) && a.length === b.length
+    : isPlainObject(a) && isPlainObject(b);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
 /**
  * Monaco's JSON schema registry is global, so every mounted editor's schema is
  * kept here and the whole set is re-sent whenever one changes.
@@ -116,11 +125,9 @@ const registerSchema = (
 };
 
 /**
- * Raw JSON view of an action's params.
- *
- * Opens on the same defaults-seeded value the form shows, and validates the
- * text with defaults filled in, as the form does and as Update saves it. Edits are sent after a typing pause as per-path draft
- * patches against the value last sent, never as a whole-object replace.
+ * Raw JSON view of an action's params, opened on the defaults-seeded value the
+ * form shows and validated as the form validates it. Edits go out after a typing
+ * pause as the draft patches `diffParams` makes against the value last sent.
  */
 const ParamsJsonEditor: React.FC<Props> = ({
   ref,
@@ -234,8 +241,7 @@ const ParamsJsonEditor: React.FC<Props> = ({
     [flush],
   );
 
-  // Take in changes from collaborators, leaving the user's own edits in place.
-  // A value that arrives is shown with its defaults; a deletion stays one.
+  // Takes in collaborators' changes without overwriting edits not yet sent.
   // Text that does not parse is left alone until it does.
   useEffect(() => {
     if (!parsed.ok) return;
@@ -244,9 +250,8 @@ const ParamsJsonEditor: React.FC<Props> = ({
     seenRef.current = raw;
     if (isEqual(previous, raw)) return;
 
-    // Changes are read with defaults filled on both sides, so a value that
-    // arrives brings its defaults. Raw changes are laid over them, so a value
-    // set to its default still lands, and a deletion stays one.
+    // Changes are read with defaults filled on both sides, so an arriving value
+    // brings its defaults; raw changes cover the rest, such as deletions.
     const rawChanges = diffParams(previous, raw);
     const deletions = rawChanges.filter((patch) => patch.value === undefined);
     const seededRaw = seed(raw);
@@ -262,13 +267,37 @@ const ParamsJsonEditor: React.FC<Props> = ({
       return a.length <= b.length && a.every((s, i) => s === b[i]);
     };
     const seededChanges = diffParams(seed(previous), seed(raw));
+    // An arrival goes in whole when the base lacks a container its finer
+    // patches would write into, since they would build it with gaps.
+    const whole = arrivals.filter((arrival) => {
+      const from = parsePathKey(arrival.path).length;
+      return seededChanges.some((patch) => {
+        if (patch.path === arrival.path || !within(arrival.path, patch.path)) {
+          return false;
+        }
+        const segments = parsePathKey(patch.path);
+        for (let end = from; end < segments.length; end++) {
+          const prefix = segments.slice(0, end);
+          if (
+            !sameContainer(
+              getAtPath(baseRef.current, prefix),
+              getAtPath(seededRaw, prefix),
+            )
+          ) {
+            return true;
+          }
+        }
+        return false;
+      });
+    });
     const remote = [
       ...seededChanges.filter(
         (patch) =>
-          !deletions.some((deletion) => within(deletion.path, patch.path)),
+          !deletions.some((deletion) => within(deletion.path, patch.path)) &&
+          !whole.some((arrival) => within(arrival.path, patch.path)),
       ),
-      // Only where the seeded diff is silent, which is a value set to its
-      // default; elsewhere it already says it at a finer path.
+      ...whole,
+      // Where the seeded diff is silent: a value set to its default.
       ...arrivals.filter(
         (arrival) =>
           !seededChanges.some(

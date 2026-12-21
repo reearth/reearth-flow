@@ -19,6 +19,23 @@ export type JsonEditPatch = {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * The base row at `index` now sits in another slot of `local`, one whose own row
+ * also changed; equal rows that stayed put do not count as a move.
+ */
+const rowMoved = (base: unknown, local: unknown, index: string | number) => {
+  if (!Array.isArray(base) || !Array.isArray(local)) return false;
+  if (typeof index !== "number" || isEqual(base[index], local[index])) {
+    return false;
+  }
+  return local.some(
+    (row, other) =>
+      other !== index &&
+      isEqual(row, base[index]) &&
+      !isEqual(row, base[other]),
+  );
+};
+
 const sameShape = (base: unknown, local: unknown) =>
   isPlainObject(base)
     ? isPlainObject(local)
@@ -27,12 +44,9 @@ const sameShape = (base: unknown, local: unknown) =>
       : true;
 
 /**
- * The smallest set of draft patches that turns `base` into `next`.
- *
- * Objects, empty ones included, are descended into, and so are arrays that kept
- * their length; anything else is replaced whole, since a resized array's indices
- * shift. Patching per path keeps a JSON edit from overwriting what a
- * collaborator changed meanwhile.
+ * Draft patches that turn `base` into `next`: one per changed leaf inside
+ * objects, and inside arrays that kept their length where `canSplitArray` allows.
+ * Any other change replaces the value at its path whole.
  */
 export const diffParams = (
   base: unknown,
@@ -76,11 +90,9 @@ export const diffParams = (
 };
 
 /**
- * Folds changes made elsewhere into the editor's state.
- *
- * `base` is the value the store is believed to hold and `local` the value the
- * text holds. Every remote patch moves `base`; it moves `local` only where the
- * text still matches `base`, so an edit not yet sent is kept and wins when it is.
+ * Folds remote patches into `base`, the value the store is believed to hold, and
+ * into `local`, the text's value, only where the text still matches `base`. An
+ * edit not yet sent is therefore kept, and wins when it is sent.
  */
 export const rebaseRemote = (
   base: unknown,
@@ -96,13 +108,19 @@ export const rebaseRemote = (
   let nextLocal = local;
   for (const { path, value } of remote) {
     const segments = parsePathKey(path);
-    // A container the user removed, retyped or resized locally is not patched
-    // under them: a resized array's indices no longer line up.
+    // Nothing is patched under a container the user removed, retyped or resized
+    // locally, or under an array row they moved to another index.
     const ancestorKept = segments.every((_, index) => {
       const prefix = segments.slice(0, index);
-      return sameShape(
-        getAtPath(nextBase, prefix),
-        getAtPath(nextLocal, prefix),
+      // Moves are judged against the values given, which earlier patches in
+      // this batch have not yet changed.
+      return (
+        sameShape(getAtPath(nextBase, prefix), getAtPath(nextLocal, prefix)) &&
+        !rowMoved(
+          getAtPath(base, prefix),
+          getAtPath(local, prefix),
+          segments[index],
+        )
       );
     });
     const untouched =

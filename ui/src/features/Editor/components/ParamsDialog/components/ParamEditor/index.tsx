@@ -4,7 +4,15 @@ import {
   PuzzlePieceIcon,
   QuestionIcon,
 } from "@phosphor-icons/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   SchemaForm,
@@ -55,7 +63,15 @@ const isDataValid = (
   return isValid(validate(schema, seeded === undefined ? {} : seeded));
 };
 
+export type ParamEditorHandle = {
+  /** Sends a JSON edit still waiting for the typing pause. */
+  flushJson: () => void;
+  /** Whether JSON text that does not parse is open or set aside. */
+  hasUnparsedJson: () => boolean;
+};
+
 type Props = {
+  ref?: React.Ref<ParamEditorHandle>;
   readonly?: boolean;
   nodeId: string;
   nodeMeta: NodeData;
@@ -84,6 +100,7 @@ type Props = {
 };
 
 const ParamEditor: React.FC<Props> = ({
+  ref,
   readonly,
   nodeId,
   nodeMeta,
@@ -181,11 +198,53 @@ const ParamEditor: React.FC<Props> = ({
     () => isDataValid(createdAction?.customizations, nodeCustomizations),
     [createdAction?.customizations, nodeCustomizations],
   );
+  // JSON set aside unparsed blocks Update until it is fixed or discarded; while
+  // the JSON view is open, its own validity says so.
+  const jsonViewOpen = activeTab === "params" && paramsView === "json";
+  const hasSetAsideJson = jsonBuffer?.nodeId === nodeId && !jsonViewOpen;
   const canUpdate =
+    !hasSetAsideJson &&
     (activeTab === "params" ? isParamsValid : paramsDataValid) &&
     (activeTab === "customizations"
       ? isCustomizationsValid
       : customizationsDataValid);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      flushJson: () => jsonEditorRef.current?.flush(),
+      // An open editor speaks for its own text, which may have been fixed
+      // since the set-aside copy was taken.
+      hasUnparsedJson: () =>
+        jsonEditorRef.current
+          ? jsonEditorRef.current.unparsedBuffer() !== undefined
+          : jsonBuffer?.nodeId === nodeId,
+    }),
+    [jsonBuffer, nodeId],
+  );
+
+  const setAsideJsonNotice = hasSetAsideJson && (
+    <div className="flex min-w-0 items-center gap-2 text-xs text-destructive">
+      <p className="truncate">
+        {t("JSON with errors is waiting in the JSON view.")}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setActiveTab("params");
+          setParamsView("json");
+        }}>
+        {t("Back to JSON")}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setJsonBuffer(undefined)}>
+        {t("Discard")}
+      </Button>
+    </div>
+  );
 
   const handleUpdate = () => {
     if (!canUpdate) return;
@@ -273,12 +332,10 @@ const ParamEditor: React.FC<Props> = ({
                   {Object.keys(paramDescriptions).length > 0 && (
                     <Tooltip>
                       <TooltipTrigger
-                        render={
-                          <div className="cursor-pointer p-1">
-                            <QuestionIcon className="h-5 w-5" weight="thin" />
-                          </div>
-                        }
-                      />
+                        className="cursor-pointer rounded p-1"
+                        aria-label={t("Field descriptions")}>
+                        <QuestionIcon className="h-5 w-5" weight="thin" />
+                      </TooltipTrigger>
                       <TooltipContent
                         side="top"
                         align="start"
@@ -353,7 +410,8 @@ const ParamEditor: React.FC<Props> = ({
               )}
             </div>
           )}
-          <div className="flex shrink-0 justify-end">
+          <div className="flex shrink-0 items-center justify-end gap-4">
+            {setAsideJsonNotice}
             <Button
               size="lg"
               onClick={handleUpdate}
@@ -387,12 +445,10 @@ const ParamEditor: React.FC<Props> = ({
                   </p>
                   <Tooltip>
                     <TooltipTrigger
-                      render={
-                        <div className="cursor-pointer p-1">
-                          <QuestionIcon className="h-5 w-5" weight="thin" />
-                        </div>
-                      }
-                    />
+                      className="cursor-pointer rounded p-1"
+                      aria-label={t("Field descriptions")}>
+                      <QuestionIcon className="h-5 w-5" weight="thin" />
+                    </TooltipTrigger>
                     <TooltipContent
                       side="top"
                       align="start"
@@ -423,13 +479,15 @@ const ParamEditor: React.FC<Props> = ({
               </div>
             )}
           </div>
-          <Button
-            className="shrink-0 self-end"
-            size="lg"
-            onClick={handleUpdate}
-            disabled={readonly || !canUpdate}>
-            {t("Update")}
-          </Button>
+          <div className="flex shrink-0 items-center justify-end gap-4">
+            {setAsideJsonNotice}
+            <Button
+              size="lg"
+              onClick={handleUpdate}
+              disabled={readonly || !canUpdate}>
+              {t("Update")}
+            </Button>
+          </div>
         </TabsContent>
         <TabsContent className="w-full px-4" value="details">
           <div className="min-h-32 w-full overflow-scroll rounded">
