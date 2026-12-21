@@ -421,7 +421,7 @@ graphs:
         method: convert
         value: |
           let base = env.get("__value").baseCityCode;
-          if base in ["27999"] {
+          if base in ["27999", "13999"] {
             env.get("__value").cityCode
           } else {
             base
@@ -730,6 +730,8 @@ graphs:
       - attribute: cityName
         method: remove
       - attribute: cityNameEn
+        method: remove
+      - attribute: baseCityCode
         method: remove
   - id: 4ffbb8a3-371e-4938-aa73-c142f11bb04b
     name: FeatureSorter
