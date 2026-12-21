@@ -45,13 +45,13 @@ graphs:
               schemaLocation:
                 type: flowExpr
                 value: variables["uroSchemaPath"]
-              declaredLocation: https://www.geospatial.jp/iur/uro/4.0/urbanObject.xsd
+              declaredLocation: https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd
             - prefix: urc
               namespace: https://www.geospatial.jp/iur/urc/4.0
               schemaLocation:
                 type: flowExpr
                 value: variables["urcSchemaPath"]
-              declaredLocation: https://www.geospatial.jp/iur/urc/4.0/urbanCore.xsd
+              declaredLocation: https://www.geospatial.jp/iur/schemas/urc/4.0/urbanCore.xsd
             - prefix: urf
               namespace: https://www.geospatial.jp/iur/urf/4.0
               schemaLocation:

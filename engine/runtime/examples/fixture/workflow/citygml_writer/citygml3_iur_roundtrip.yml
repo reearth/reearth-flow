@@ -55,13 +55,13 @@ graphs:
               schemaLocation:
                 type: flowExpr
                 value: variables["uroSchemaPath"]
-              declaredLocation: https://www.geospatial.jp/iur/uro/4.0/urbanObject.xsd
+              declaredLocation: https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd
             - prefix: urc
               namespace: https://www.geospatial.jp/iur/urc/4.0
               schemaLocation:
                 type: flowExpr
                 value: variables["urcSchemaPath"]
-              declaredLocation: https://www.geospatial.jp/iur/urc/4.0/urbanCore.xsd
+              declaredLocation: https://www.geospatial.jp/iur/schemas/urc/4.0/urbanCore.xsd
     edges:
       - id: 6986b5c9-dde5-40c4-8ab3-448dfd1211e0
         from: 5ae812e8-81ca-4973-807d-510438ddf90a
