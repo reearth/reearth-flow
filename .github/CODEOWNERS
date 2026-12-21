@@ -47,8 +47,7 @@
 /server/api/internal/infrastructure/postgres/project_access.go @jasonkarel @billcookie @KaWaite
 /server/api/internal/infrastructure/postgres/trigger.go @jasonkarel @billcookie @KaWaite
 
-# The action palette list and the action schema loader in the app package hold no routes or auth.
-/server/api/internal/app/actions*.go              @reearth/flow
+# The action palette list holds no routes or auth.
 /server/api/internal/app/base_actions*.go         @reearth/flow
 
 # Job finalization and the live store the subscriber writes; each side is tested only on its own.
