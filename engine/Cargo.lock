@@ -4460,7 +4460,7 @@ checksum = "c41e0c4fef86961ac6d6f8a82609f55f31b05e4fce149ac5710e439df7619ba4"
 [[package]]
 name = "macros"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4953,7 +4953,7 @@ dependencies = [
 [[package]]
 name = "nusamai-citygml"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "ahash",
  "chrono",
@@ -4974,7 +4974,7 @@ dependencies = [
 [[package]]
 name = "nusamai-czml"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -4985,7 +4985,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "byteorder",
  "nusamai-gltf-json",
@@ -4995,7 +4995,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf-json"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "cesiumtiles 0.0.0 (git+https://github.com/reearth/cesiumtiles-rs?tag=v0.0.1)",
  "serde",
@@ -5006,7 +5006,7 @@ dependencies = [
 [[package]]
 name = "nusamai-plateau"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -5024,7 +5024,7 @@ dependencies = [
 [[package]]
 name = "nusamai-projection"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56781ce1ca753f0891866d5e28937831a5490b60"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#61d33c93021b9c67680170e770507dfe047d6772"
 dependencies = [
  "japan-geoid",
  "lz4_flex",
