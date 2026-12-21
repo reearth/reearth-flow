@@ -295,6 +295,11 @@ pub fn get_readonly_node_tag(node: &XmlRoNode) -> String {
     node.qname().to_string()
 }
 
+/// Local name of a qualified name.
+pub fn local_name(qname: &str) -> &str {
+    qname.rsplit(':').next().unwrap_or(qname)
+}
+
 pub fn get_root_node(document: &XmlDocument) -> crate::Result<XmlNode> {
     document
         .get_root_element()

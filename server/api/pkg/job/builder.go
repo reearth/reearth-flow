@@ -160,6 +160,11 @@ func (b *JobBuilder) NotificationURL(url *string) *JobBuilder {
 	return b
 }
 
+func (b *JobBuilder) FailureReason(reason *string) *JobBuilder {
+	b.j.SetFailureReason(reason)
+	return b
+}
+
 func (b *JobBuilder) NotifiedAt(t *time.Time) *JobBuilder {
 	b.j.notifiedAt = t
 	return b

@@ -300,6 +300,12 @@ impl SchemaSet {
         self.classes.get(type_name)
     }
 
+    /// The content model of a named complex type, or of the synthetic
+    /// `<OwningType>/<element>` a [`Slot::property_type`] names.
+    pub fn class_for_type(&self, type_name: &QName) -> Option<&ClassModel> {
+        self.classes.get(type_name)
+    }
+
     /// The slots of `class`, by index and in schema order, whose property type
     /// has a slot naming `object` or an element that can stand for it: the
     /// properties that can hold it. A wildcard does not count, or every
@@ -556,6 +562,9 @@ pub struct SlotAccepts {
     /// The `xs:any` wildcards in the slot, each resolved against the schema
     /// that declared it.
     pub wildcards: Vec<Wildcard>,
+    /// The type of each element the slot declares locally, at any depth.
+    /// `None` where `Slot::property_type` would be, as for an inline simple type.
+    pub local_types: HashMap<QName, Option<QName>>,
 }
 
 impl SlotAccepts {
@@ -567,6 +576,17 @@ impl SlotAccepts {
 impl Slot {
     pub fn accepts(&self, child: &QName) -> bool {
         self.accepts.contains(child)
+    }
+
+    /// The type this slot declares `element` with, if it declares it at all:
+    /// `Some(None)` for a declaration with no type to check against. `None`
+    /// for an element the slot only accepts by reference, substitution or
+    /// wildcard.
+    pub fn declared_type(&self, element: &QName) -> Option<Option<QName>> {
+        if self.declared.as_ref() == Some(element) {
+            return Some(self.property_type.clone());
+        }
+        self.accepts.local_types.get(element).cloned()
     }
 }
 
@@ -1553,6 +1573,28 @@ mod tests {
         assert_eq!(
             SchemaSet::core_of(CityGmlVersion::V3).unwrap().version(),
             CityGmlVersion::V3
+        );
+    }
+
+    #[test]
+    fn a_type_name_gives_its_content_model() {
+        let core = "http://www.opengis.net/citygml/3.0";
+        let set = SchemaSet::core_of(CityGmlVersion::V3).unwrap();
+        let city_object = set
+            .class_for_element(&QName::new(core, "AbstractCityObject"))
+            .unwrap();
+        let external_reference = QName::new(core, "externalReference");
+        let property_type = city_object
+            .slots()
+            .iter()
+            .find(|slot| slot.declared.as_ref() == Some(&external_reference))
+            .and_then(|slot| slot.property_type.as_ref())
+            .unwrap();
+        let model = set.class_for_type(property_type).unwrap();
+        assert!(
+            model
+                .slot_index(&QName::new(core, "ExternalReference"))
+                .is_some()
         );
     }
 

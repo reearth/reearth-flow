@@ -25,7 +25,7 @@
     "category": "schema",
     "defaultDisposition": "warn_drop",
     "message": "left out an attribute that could not be written as a property in the CityGML version written",
-    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate, core:terminationDate, core:validFrom and core:validTo, such as 2020-01-01T00:00:00, so a date alone is left out there."
+    "help": "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name, and nest in its value only elements that version allows there; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate, core:terminationDate, core:validFrom and core:validTo, such as 2020-01-01T00:00:00, so a date alone is left out there."
   },
   {
     "code": "citygml.attribute_over_limit",
@@ -192,8 +192,8 @@
     "code": "citygml.v2_content_in_v3",
     "category": "schema",
     "defaultDisposition": "warn_drop",
-    "message": "left an object out of a CityGML 3.0 document because it carries CityGML 2.0 content",
-    "help": "The CityGML 3 Writer does not convert between versions. Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer."
+    "message": "left an object out of a CityGML 3.0 document because the CityGML 2 Reader produced it",
+    "help": "Convert the data to CityGML 3.0 first, for example with citygml-tools upgrade, or write it with the CityGML Writer. A workflow that has already reshaped the features into CityGML 3.0 must remove `__citygml_version` from them first."
   },
   {
     "code": "citygml.v3_not_yet_written",

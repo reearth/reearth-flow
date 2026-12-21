@@ -2800,7 +2800,7 @@ Reads CityGML 3.0 files as 3D city models, resolving `gml:id` references within 
 ### Type
 * sink
 ### Description
-Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry, external references or address, or a nested object's, are CityGML 2.0 content, each with a warning; other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.
+Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object read by the CityGML 2 Reader, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.
 ### Parameters
 ```json
 {
@@ -13230,6 +13230,68 @@ Checks whether the city objects in a CityGML file satisfy the constraints of the
               "type": "string"
             }
           }
+        },
+        {
+          "title": "Required Children",
+          "description": "Requires each context element to have the child elements that the keys taken from its values call for. The key of a value is the first group that `pattern` captures from it. A context element is not checked when it has no key, or when it has a key that `children` does not list.",
+          "type": "object",
+          "required": [
+            "children",
+            "context",
+            "id",
+            "kind",
+            "pattern",
+            "require",
+            "values"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "requiredChildren"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "values": {
+              "title": "Values",
+              "description": "XPath selecting, from each context element, the nodes whose values give the keys.",
+              "type": "string"
+            },
+            "pattern": {
+              "title": "Pattern",
+              "description": "Regular expression with a capture group, matched against each value without its leading and trailing whitespace. A value it does not match gives no key.",
+              "type": "string"
+            },
+            "children": {
+              "title": "Children",
+              "description": "For each key, prefixed names of the child elements it calls for, such as `core:lod1Solid`; any one of them meets the key.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "require": {
+              "title": "Require",
+              "description": "Whether one key or every key of a context element must be met.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Require"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -13275,6 +13337,28 @@ Checks whether the city objects in a CityGML file satisfy the constraints of the
           "type": "string"
         }
       }
+    },
+    "Require": {
+      "title": "Require",
+      "description": "How many keys of a context element must be met.",
+      "oneOf": [
+        {
+          "title": "Any",
+          "description": "At least one key; one violation for each context element that meets none.",
+          "type": "string",
+          "enum": [
+            "any"
+          ]
+        },
+        {
+          "title": "All",
+          "description": "Every key; one violation for each key not met, at the first node whose value gives it.",
+          "type": "string",
+          "enum": [
+            "all"
+          ]
+        }
+      ]
     }
   }
 }

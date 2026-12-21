@@ -11,8 +11,8 @@ INSERT INTO jobs (
   status, batch_status, worker_status,
   started_at, completed_at, metadata_url, output_urls, debug, parameters, mode,
   trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending,
-  workflow_url
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+  workflow_url, failure_reason
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
 ON CONFLICT (id) DO UPDATE SET
   workspace_id         = EXCLUDED.workspace_id,
   deployment_id        = EXCLUDED.deployment_id,
@@ -39,7 +39,8 @@ ON CONFLICT (id) DO UPDATE SET
   notification_url     = EXCLUDED.notification_url,
   notified_at          = EXCLUDED.notified_at,
   artifacts_pending    = EXCLUDED.artifacts_pending,
-  workflow_url         = EXCLUDED.workflow_url;
+  workflow_url         = EXCLUDED.workflow_url,
+  failure_reason       = EXCLUDED.failure_reason;
 
 -- name: SaveJobIfNotTerminal :execrows
 -- UpsertJob unless the stored status (computed Status() at last save) is terminal; 0 rows = lost.
@@ -49,8 +50,8 @@ INSERT INTO jobs (
   status, batch_status, worker_status,
   started_at, completed_at, metadata_url, output_urls, debug, parameters, mode,
   trigger_id, scheduled_at, origin, run_by, notification_url, notified_at, artifacts_pending,
-  workflow_url
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+  workflow_url, failure_reason
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
 ON CONFLICT (id) DO UPDATE SET
   workspace_id         = EXCLUDED.workspace_id,
   deployment_id        = EXCLUDED.deployment_id,
@@ -77,7 +78,8 @@ ON CONFLICT (id) DO UPDATE SET
   notification_url     = EXCLUDED.notification_url,
   notified_at          = EXCLUDED.notified_at,
   artifacts_pending    = EXCLUDED.artifacts_pending,
-  workflow_url         = EXCLUDED.workflow_url
+  workflow_url         = EXCLUDED.workflow_url,
+  failure_reason       = EXCLUDED.failure_reason
 WHERE jobs.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED');
 
 -- name: GetJobByScheduledRun :one

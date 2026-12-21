@@ -224,6 +224,8 @@ func (i *Job) failAbandonedDispatch(ctx context.Context, current *job.Job) bool 
 	}
 	log.Warnfc(ctx, "job: %s is still queued but nothing is dispatching it, failing it", current.ID())
 	current.SetStatus(job.StatusFailed)
+	reason := failureReasonNotStarted
+	current.SetFailureReason(&reason)
 	if _, _, err := i.finalize(ctx, current, nil); err != nil {
 		log.Errorfc(ctx, "job: failed to save abandoned cloud run job %s: %v", current.ID(), err)
 		return false
