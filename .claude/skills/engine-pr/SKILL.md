@@ -60,6 +60,6 @@ Fill in every section of `.github/pull_request_template.md`, following the comme
 - **What this changes.** Name any action parameter, port or output format that changes.
 - **Evidence.** For behaviour no test covers, a run such as `cargo run --package reearth-flow-cli -- run --workflow <file>.yml` and the features it wrote. For geometry, passing PLATEAU tests don't show it is correct on general input; say what you compared against, such as PostGIS or GEOS on the same input.
 - **Not checked.** Input types you didn't try, and behaviour that only shows on GCP Batch.
-- **Sensitive areas.** Tick "Engine actions, execution or geometry behaviour" when behaviour changes, and "Action schema or i18n" only if `engine/schema/` changed.
+- **Sensitive areas.** Tick "Engine actions, execution or geometry behaviour" when behaviour changes. Tick "Renames or removes an action, port or parameter" when a saved workflow would stop loading or run differently, and "Contract between components" when the worker's Pub/Sub messages or `workflow.json` change.
 
 No AI attribution in the title or description.

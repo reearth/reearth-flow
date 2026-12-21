@@ -1,8 +1,78 @@
-*                     @reearth/flow-admin
-/engine/              @n4to4 @asrcpq @shunski
-/ui/                  @billcookie
-/server/              @pyshx @jasonkarel
-/server/api/          @pyshx @jasonkarel
-/server/subscriber/   @pyshx @jasonkarel
-/server/websocket-go/ @bnimit @jasonkarel
-/go.work*             @pyshx
+# Paths listed here need a review from someone who knows them; see "Sensitive areas" in the PR template.
+# No default owner: a file no rule matches needs one approval from anyone with write access.
+# The last matching line wins, so narrower rules come after broader ones.
+
+# Agent and CI steering: an edit here can weaken the checks on every other PR.
+# A sole owner's own PRs need no code-owner review, only the one approval every PR needs.
+AGENTS.md                                         @KaWaite
+CLAUDE.md                                         @KaWaite
+/.claude/                                         @KaWaite
+/.coderabbit.yaml                                 @KaWaite
+/.github/                                         @KaWaite
+
+# Engine: wrong output is silent, and nearly every engine PR touches engine code.
+/engine/                                          @n4to4 @asrcpq @shunski @KaWaite
+
+# Engine CI is edited alongside engine work.
+/.github/workflows/ci_engine.yml                  @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/setup-engine-ci/                 @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/install-ktx-toolchain/           @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/fetch-plateau-tests/             @n4to4 @asrcpq @shunski @KaWaite
+
+# Migrations are applied to production on deploy, and the subscriber writes the API's tables.
+/server/db/                                       @jasonkarel @billcookie @KaWaite
+
+# The subscriber decodes worker messages and writes job state, logs and diagnostics.
+/server/subscriber/                               @jasonkarel @billcookie @KaWaite
+
+# The websocket service stores the shared documents in GCS.
+/server/websocket-go/                             @jasonkarel @billcookie @KaWaite @bnimit
+
+# API authorization: RBAC policy, permission checker, tokens and authenticated routes.
+/server/api/internal/rbac/                        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/permission/   @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/policy/       @jasonkarel @billcookie @KaWaite
+/server/api/internal/adapter/permission_memo.go   @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/auth/         @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/auth0/        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/accountsdb/   @jasonkarel @billcookie @KaWaite
+/server/api/internal/adapter/internalapi/         @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/app.go                   @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/auth_middleware.go       @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/service_account_auth.go  @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/grpc.go                  @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/graphql_ws.go            @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/trigger.go               @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/job.go                   @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/job_complete_push.go     @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/file.go                  @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/config/auth*.go          @jasonkarel @billcookie @KaWaite
+/server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
+
+# Job finalization and the live store the subscriber writes; each side is tested only on its own.
+/server/api/internal/usecase/interactor/job_reconcile.go  @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/job_events.go     @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/gateway/live_store.go        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/redis/                @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/live_store*  @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/migration/   @jasonkarel @billcookie @KaWaite
+
+# GCP gateways and the API's websocket client: they only fail against real GCP or several instances.
+/server/api/internal/infrastructure/gcs/          @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/gcpbatch/     @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/gcpscheduler/ @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/websocket/    @jasonkarel @billcookie @KaWaite
+/server/api/Dockerfile                            @jasonkarel @billcookie @KaWaite
+
+# UI: the shared Yjs document, its conversion to and from the engine workflow, revert, and tokens.
+/ui/src/lib/yjs/                                  @jasonkarel @billcookie @KaWaite
+/ui/src/utils/toEngineWorkflow/                   @jasonkarel @billcookie @KaWaite
+/ui/src/utils/fromEngineWorkflow/                 @jasonkarel @billcookie @KaWaite
+/ui/src/features/Editor/components/OverlayUI/components/Version/recoveryHooks.ts  @jasonkarel @billcookie @KaWaite
+/ui/src/features/Editor/components/OverlayUI/components/Version/yjsRevert.ts      @jasonkarel @billcookie @KaWaite
+/ui/src/lib/auth/                                 @jasonkarel @billcookie @KaWaite
+/ui/src/lib/embedBridge/                          @jasonkarel @billcookie @KaWaite
+/ui/docker/                                       @jasonkarel @billcookie @KaWaite
+
+# Last, so no rule above can override it.
+/.github/CODEOWNERS                               @KaWaite
