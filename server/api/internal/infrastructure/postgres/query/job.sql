@@ -140,6 +140,6 @@ INSERT INTO job_sweeps (job_id, swept_at) VALUES ($1, $2)
 ON CONFLICT (job_id) DO UPDATE SET swept_at = EXCLUDED.swept_at;
 
 -- name: DeferJobNotification :exec
--- Holds an unsent webhook until the given time, so no instance retries it sooner.
-UPDATE jobs SET notify_claimed_until = sqlc.arg(until)::timestamptz
+-- Holds an unsent webhook until the given time, so no instance retries it sooner; a longer claim, such as a sent webhook's, is kept.
+UPDATE jobs SET notify_claimed_until = GREATEST(COALESCE(notify_claimed_until, sqlc.arg(until)::timestamptz), sqlc.arg(until)::timestamptz)
 WHERE id = sqlc.arg(id) AND notified_at IS NULL;

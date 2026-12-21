@@ -56,7 +56,7 @@ func (q *Queries) CountRunningJobsByWorkspace(ctx context.Context, arg CountRunn
 }
 
 const deferJobNotification = `-- name: DeferJobNotification :exec
-UPDATE jobs SET notify_claimed_until = $1::timestamptz
+UPDATE jobs SET notify_claimed_until = GREATEST(COALESCE(notify_claimed_until, $1::timestamptz), $1::timestamptz)
 WHERE id = $2 AND notified_at IS NULL
 `
 
@@ -65,7 +65,7 @@ type DeferJobNotificationParams struct {
 	ID    string
 }
 
-// Holds an unsent webhook until the given time, so no instance retries it sooner.
+// Holds an unsent webhook until the given time, so no instance retries it sooner; a longer claim, such as a sent webhook's, is kept.
 func (q *Queries) DeferJobNotification(ctx context.Context, arg DeferJobNotificationParams) error {
 	_, err := q.db.Exec(ctx, deferJobNotification, arg.Until, arg.ID)
 	return err

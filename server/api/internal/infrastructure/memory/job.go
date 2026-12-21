@@ -431,7 +431,7 @@ func (r *Job) DeferNotification(_ context.Context, jid id.JobID, until time.Time
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
-	if j, ok := r.data[jid]; ok && j.NotifiedAt() == nil {
+	if j, ok := r.data[jid]; ok && j.NotifiedAt() == nil && r.claims[jid].Before(until) {
 		r.claims[jid] = until
 	}
 	return nil

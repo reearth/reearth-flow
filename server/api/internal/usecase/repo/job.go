@@ -53,7 +53,7 @@ type Job interface {
 	ClaimNotification(ctx context.Context, jid id.JobID, now, until time.Time) (bool, error)
 	// MarkNotified records the webhook as sent at at, touching nothing else.
 	MarkNotified(ctx context.Context, jid id.JobID, at time.Time) error
-	// DeferNotification holds an unsent webhook's claim until until, so no instance retries it sooner.
+	// DeferNotification holds an unsent webhook's claim until until, so no instance retries it sooner; it never shortens a claim.
 	DeferNotification(ctx context.Context, jid id.JobID, until time.Time) error
 	Remove(context.Context, id.JobID) error
 }

@@ -131,4 +131,21 @@ func JobFindIDsToReconcile(t *testing.T, newRepo func(*testing.T) repo.Job) {
 		require.NoError(t, err)
 		assert.False(t, claimed)
 	})
+
+	t.Run("a late defer after a stale save keeps a sent webhook unclaimable", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		sent := save(t, r, job.StatusCompleted, now.Add(-2*time.Hour), func(j *job.Job) { j.SetNotificationURL(&url) })
+		found, err := r.FindByID(ctx, sent)
+		require.NoError(t, err)
+		stale := *found // a copy, since some repos hand out the stored job
+		require.NoError(t, r.MarkNotified(ctx, sent, now))
+		require.NoError(t, r.Save(ctx, &stale))
+
+		require.NoError(t, r.DeferNotification(ctx, sent, now.Add(time.Minute)))
+
+		claimed, err := r.ClaimNotification(ctx, sent, now.Add(time.Hour), now.Add(time.Hour+time.Minute))
+		require.NoError(t, err)
+		assert.False(t, claimed, "the defer must not replace the sent webhook's claim with a shorter one")
+	})
 }

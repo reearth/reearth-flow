@@ -19,7 +19,7 @@ type Querier interface {
 	// Preview-schema probes are not runs; legacy rows predate the mode column and
 	// hold an empty mode.
 	CountRunningJobsByWorkspace(ctx context.Context, arg CountRunningJobsByWorkspaceParams) (int64, error)
-	// Holds an unsent webhook until the given time, so no instance retries it sooner.
+	// Holds an unsent webhook until the given time, so no instance retries it sooner; a longer claim, such as a sent webhook's, is kept.
 	DeferJobNotification(ctx context.Context, arg DeferJobNotificationParams) error
 	DeleteAsset(ctx context.Context, id string) error
 	DeleteDeployment(ctx context.Context, id string) error
