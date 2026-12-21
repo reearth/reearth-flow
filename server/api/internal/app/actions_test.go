@@ -183,6 +183,24 @@ func TestPaletteHiddenActionIsUnlistedButServed(t *testing.T) {
 	assert.Equal(t, hidden, action.Name)
 }
 
+func TestCityGML3WriterIsUnlistedButServed(t *testing.T) {
+	t.Parallel()
+
+	const writer = "CityGML 3 Writer"
+	actions := []Action{
+		{Name: "CityGML Writer", Type: ActionTypeSink, Categories: []string{"Output"}},
+		{Name: writer, Type: ActionTypeSink, Categories: []string{"Output"}},
+	}
+
+	listed := paletteSummaries(actions, "", "", "")
+	assert.Len(t, listed, 1)
+	assert.Equal(t, "CityGML Writer", listed[0].Name)
+
+	action, ok := findBaseAction(actions, writer)
+	assert.True(t, ok)
+	assert.Equal(t, writer, action.Name)
+}
+
 func TestGetSegregatedActions(t *testing.T) {
 	testActions := []Action{
 		{

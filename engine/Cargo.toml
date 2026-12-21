@@ -20,7 +20,7 @@ homepage = "https://github.com/reearth/reearth-flow"
 license = "Apache-2.0"
 repository = "https://github.com/reearth/reearth-flow"
 rust-version = "1.99.1" # Remember to update clippy.toml as well
-version = "0.0.716"
+version = "0.0.731"
 
 [profile.dev]
 opt-level = 0
@@ -121,7 +121,7 @@ geo-types = "0.7.18"
 geojson = "0.24.2"
 glam = "0.34.1"
 # gltf = { version = "1.4", features = ["extensions", "extras"] }
-fastxml = "0.12.1"
+fastxml = "0.13.0"
 gltf = { git = "https://github.com/gltf-rs/gltf", rev = "3def30c9caf96f2dbc85238179ea5a6152c5cf22", features = [
   "EXT_texture_webp",
   "KHR_materials_emissive_strength",
@@ -195,7 +195,9 @@ pretty_assertions = "1.4.1"
 proj = { version = "0.32.0" }
 proj-sys = { version = "0.28.0", features = ["tiff"] }
 prost = "0.13.5"
-quick-xml = { version = "0.37.5", features = ["serialize"] }
+quick-xml = { version = "0.42.0", features = ["encoding", "serialize"] }
+# nusamai-citygml takes its readers as quick-xml 0.37 types.
+quick-xml-nusamai = { package = "quick-xml", version = "0.37.5" }
 rayon = "1.11.0"
 regex = "1.12.3"
 reqwest = { version = "0.13.5", default-features = false, features = [

@@ -11,29 +11,46 @@ export type UploadResult = {
   responseText: string;
 };
 
-type PutFileArgs = {
+type SendArgs = {
+  method: "PUT" | "POST";
   url: string;
-  file: File;
+  body: XMLHttpRequestBodyInit;
+  /** Used for progress when the browser cannot compute the request's length. */
+  size: number;
   headers?: Record<string, string | undefined | null>;
   stallTimeoutMs?: number;
   onProgress?: (progress: UploadProgress) => void;
+  /** Aborting before the body is fully sent rejects with an AbortError. */
+  signal?: AbortSignal;
+};
+
+type PutFileArgs = Omit<SendArgs, "method" | "body" | "size"> & {
+  file: File;
 };
 
 /**
- * PUTs a file to a URL, reporting upload progress as it goes.
+ * Sends a request body, reporting upload progress as it goes.
  *
  * Uses XMLHttpRequest rather than fetch because fetch cannot report progress on
  * a request body — it only resolves once the whole response is available, which
  * leaves a multi-megabyte upload indistinguishable from a hung one.
  */
-export function putFileWithProgress({
+export function sendWithProgress({
+  method,
   url,
-  file,
+  body,
+  size,
   headers,
   stallTimeoutMs,
   onProgress,
-}: PutFileArgs): Promise<UploadResult> {
+  signal,
+}: SendArgs): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("the upload was cancelled", "AbortError"));
+      return;
+    }
+
     const xhr = new XMLHttpRequest();
     // Guards against settling twice, since aborting on stall also fires onabort.
     let settled = false;
@@ -44,17 +61,26 @@ export function putFileWithProgress({
       stallTimer = undefined;
     };
 
-    const fail = (message: string) => {
-      if (settled) return;
+    const onSignalAbort = () => {
+      fail(new DOMException("the upload was cancelled", "AbortError"));
+      xhr.abort();
+    };
+
+    const settle = () => {
       settled = true;
       clearStallTimer();
-      reject(new Error(message));
+      signal?.removeEventListener("abort", onSignalAbort);
+    };
+
+    const fail = (error: string | Error) => {
+      if (settled) return;
+      settle();
+      reject(typeof error === "string" ? new Error(error) : error);
     };
 
     const succeed = () => {
       if (settled) return;
-      settled = true;
-      clearStallTimer();
+      settle();
       resolve({
         status: xhr.status,
         statusText: xhr.statusText,
@@ -77,7 +103,7 @@ export function putFileWithProgress({
       }, stallTimeoutMs);
     };
 
-    xhr.open("PUT", url, true);
+    xhr.open(method, url, true);
 
     Object.entries(headers ?? {}).forEach(([name, value]) => {
       // Skip empty values: an empty string is still sent as a real header.
@@ -86,7 +112,7 @@ export function putFileWithProgress({
 
     xhr.upload.onprogress = (event) => {
       armStallTimer();
-      const total = event.lengthComputable ? event.total : file.size;
+      const total = event.lengthComputable ? event.total : size;
       onProgress?.({
         loaded: event.loaded,
         total,
@@ -97,18 +123,27 @@ export function putFileWithProgress({
     };
 
     // The body is sent; anything after this is the server's turn, so a stall
-    // here is a slow response rather than a stuck upload.
-    xhr.upload.onload = () => clearStallTimer();
+    // here is a slow response rather than a stuck upload. The server acts on a
+    // delivered body whether or not we wait, so the signal no longer aborts.
+    xhr.upload.onload = () => {
+      clearStallTimer();
+      signal?.removeEventListener("abort", onSignalAbort);
+    };
 
     xhr.onload = () => succeed();
     xhr.onerror = () =>
       fail(
-        "the request never reached storage (connectivity, CORS, or a blocked request)",
+        "the request never reached the server (connectivity, CORS, or a blocked request)",
       );
     xhr.ontimeout = () => fail("the request timed out");
     xhr.onabort = () => fail("the upload was aborted");
 
+    signal?.addEventListener("abort", onSignalAbort);
     armStallTimer();
-    xhr.send(file);
+    xhr.send(body);
   });
 }
+
+/** PUTs a file to a URL, such as a signed storage URL, reporting progress. */
+export const putFileWithProgress = ({ file, ...args }: PutFileArgs) =>
+  sendWithProgress({ ...args, method: "PUT", body: file, size: file.size });

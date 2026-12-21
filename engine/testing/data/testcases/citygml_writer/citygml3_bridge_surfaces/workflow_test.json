@@ -1,0 +1,16 @@
+{
+  "description": "A CityGML 3.0 bridge read and written back as CityGML 3.0 keeps its con:OuterFloorSurface and con:OuterCeilingSurface in core:boundary of brid:Bridge BR1, each with its own gml:id and its lod2MultiSurface on the surface itself.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_roundtrip.yml",
+  "workflowVariables": [
+    {
+      "name": "cityGmlPath",
+      "value": "input.gml"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml"
+    ]
+  }
+}

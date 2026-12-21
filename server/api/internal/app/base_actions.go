@@ -156,12 +156,14 @@ var baseActions = map[string]bool{
 	"PLATEAU6.UnmatchedXlinkDetector":                  true,
 }
 
-// paletteHidden lists base actions the palette no longer offers, each superseded by another.
+// paletteHidden lists base actions the palette does not offer, either superseded or not yet finished.
 // Their details are still served, so workflows that already use them keep loading and editing.
 var paletteHidden = map[string]bool{
 	// Superseded by JP Mesh Code Extractor.
 	"PLATEAU4.DestinationMeshCodeExtractor": true,
 	"PLATEAU6.DestinationMeshCodeExtractor": true,
+	// Offered once its CityGML 3.0 output is complete and audited.
+	"CityGML 3 Writer": true,
 }
 
 // inPalette reports whether the palette lists the action named name.

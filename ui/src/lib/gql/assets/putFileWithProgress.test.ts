@@ -192,7 +192,55 @@ describe("putFileWithProgress", () => {
 
     FakeXHR.last.onerror?.();
 
-    await expect(promise).rejects.toThrow(/never reached storage/);
+    await expect(promise).rejects.toThrow(/never reached the server/);
+  });
+
+  test("aborts the request and rejects with an AbortError when the signal fires", async () => {
+    install();
+    const controller = new AbortController();
+    const promise = putFileWithProgress({
+      url: "https://storage.example.com/o",
+      file: fakeFile(1000),
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    expect(FakeXHR.last.aborted).toBe(true);
+    await expect(promise).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  test("ignores the signal once the body is fully sent", async () => {
+    install();
+    const controller = new AbortController();
+    const promise = putFileWithProgress({
+      url: "https://storage.example.com/o",
+      file: fakeFile(10),
+      signal: controller.signal,
+    });
+
+    FakeXHR.last.upload.onload?.();
+    controller.abort();
+    expect(FakeXHR.last.aborted).toBe(false);
+
+    FakeXHR.last.respond(200, "OK");
+    await expect(promise).resolves.toMatchObject({ status: 200 });
+  });
+
+  test("does not send when the signal has already fired", async () => {
+    install();
+    const controller = new AbortController();
+    controller.abort();
+    const before = FakeXHR.last;
+
+    await expect(
+      putFileWithProgress({
+        url: "https://storage.example.com/o",
+        file: fakeFile(10),
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(FakeXHR.last).toBe(before);
   });
 
   test("rejects once the transfer stops making progress", async () => {

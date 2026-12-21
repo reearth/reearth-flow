@@ -5,4 +5,5 @@ mod allowed_children;
 mod count;
 mod no_mutual_reference;
 mod referenced_by;
+mod required_children;
 pub(super) mod utils;
