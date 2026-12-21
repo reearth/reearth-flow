@@ -1,6 +1,8 @@
-# Paths listed here need a review from someone who knows them; see "Sensitive areas" in the PR template.
-# No default owner: a file no rule matches needs one approval from anyone with write access.
+# Paths listed below need a review from someone who knows them; see "Sensitive areas" in the PR template.
 # The last matching line wins, so narrower rules come after broader ones.
+
+# Default: any member of the Flow team can approve.
+*                                                 @reearth/flow
 
 # Agent and CI steering: an edit here can weaken the checks on every other PR.
 # A sole owner's own PRs need no code-owner review, only the one approval every PR needs.
