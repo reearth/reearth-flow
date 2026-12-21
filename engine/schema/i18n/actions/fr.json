@@ -422,7 +422,7 @@
     },
     {
       "name": "Attribute Table Extractor",
-      "description": "Copie des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par un attribut de type d'entité. Un chemin source traite les listes explicitement avec des étapes comme `[]`, `[*]` et `[n]`. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
+      "description": "Copie des valeurs entre des chemins d'attributs de type map ou liste imbriqués, en suivant une table de paires de chemins source/destination indexée par une expression évaluée par entité. Un chemin source traite les listes explicitement avec des étapes comme `[]`, `[*]` et `[n]`. Un chemin de destination à plusieurs segments crée des cartes imbriquées si nécessaire",
       "parameterI18n": {
         "": {
           "title": "Paramètres Attribute Table Extractor",
@@ -434,11 +434,11 @@
         },
         "inline": {
           "title": "Table en Ligne",
-          "description": "Table d'extraction fournie directement, indexée par type d'entité. Chaque clé est un nom de type d'entité tel qu'il apparaît dans l'attribut de type, et sa valeur est la liste des règles appliquées aux entités de ce type. Fournissez ceci ou l'URI du Jeu de Données"
+          "description": "Table d'extraction fournie directement. Chaque clé est une valeur renvoyée par l'Expression de Type, et sa valeur est la liste des règles appliquées aux entités ayant cette clé. Fournissez ceci ou l'URI du Jeu de Données"
         },
-        "typeAttribute": {
-          "title": "Attribut de Type d'Entité",
-          "description": "Attribut dont la valeur sélectionne quel ensemble de règles de la table s'applique à l'entité. Les entités dont la valeur ne correspond à aucune clé de la table passent sans modification"
+        "typeExpression": {
+          "title": "Expression de Type",
+          "description": "Expression évaluée par entité dont le résultat texte sélectionne l'ensemble de règles de la table, p. ex. `attributes[\"__citygml_feature_type\"]`. Les entités pour lesquelles elle renvoie null, échoue ou renvoie une clé absente de la table passent sans modification"
         }
       },
       "definitionI18n": {
@@ -1112,7 +1112,7 @@
     },
     {
       "name": "CityGML 3 Writer",
-      "description": "Écrit les entités dans des fichiers CityGML 3.0, ou dans une archive zip qui les contient, avec les attributs préfixés comme propriétés CityGML et les objets imbriqués sous leurs parents. Cette préversion omet les apparences, les nuages de points et le terrain, ainsi que tout objet de premier niveau dont la classe, les propriétés, la géométrie, les références externes ou l'adresse, ou celles d'un objet imbriqué, relèvent de CityGML 2.0, avec un avertissement pour chacun ; les autres contenus 2.0 imbriqués ne sont pas encore détectés, convertissez donc d'abord les données 2.0, par exemple avec citygml-tools upgrade.",
+      "description": "Écrit les entités dans des fichiers CityGML 3.0, ou dans une archive zip qui les contient, avec les attributs préfixés comme propriétés CityGML et les objets imbriqués sous leurs parents. Cette préversion omet les apparences, les nuages de points et le terrain, ainsi que tout objet de premier niveau lu par le CityGML 2 Reader, avec un avertissement pour chacun ; convertissez d'abord les données 2.0, par exemple avec citygml-tools upgrade.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",

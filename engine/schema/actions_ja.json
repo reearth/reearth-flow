@@ -1086,14 +1086,14 @@
     {
       "name": "Attribute Table Extractor",
       "type": "processor",
-      "description": "地物タイプ属性をキーとするコピー元・コピー先パスの対応表に従い、ネストされたマップまたはリスト属性の間で値をコピーする。コピー元パスは`[]`、`[*]`、`[n]`などのステップでリストを明示的に扱う。コピー先パスのセグメントが2つ以上の場合、必要に応じてネストしたマップを作成する",
+      "description": "地物ごとの式をキーとするコピー元・コピー先パスの対応表に従い、ネストされたマップまたはリスト属性の間で値をコピーする。コピー元パスは`[]`、`[*]`、`[n]`などのステップでリストを明示的に扱う。コピー先パスのセグメントが2つ以上の場合、必要に応じてネストしたマップを作成する",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "Attribute Table Extractor パラメータ",
         "description": "ネストされた属性値を移動するために使う移動元・移動先パスの対応表を設定する",
         "type": "object",
         "required": [
-          "typeAttribute"
+          "typeExpression"
         ],
         "properties": {
           "dataset": {
@@ -1123,7 +1123,7 @@
           },
           "inline": {
             "title": "インラインテーブル",
-            "description": "地物タイプをキーとする抽出テーブルを直接指定する。各キーはタイプ属性に現れる地物タイプ名で、その値はそのタイプの地物に適用するルールのリスト。これかデータセットURIのいずれかを指定する",
+            "description": "抽出テーブルを直接指定する。各キーはタイプ式が返す値で、その値はそのキーを持つ地物に適用するルールのリスト。これかデータセットURIのいずれかを指定する",
             "type": [
               "object",
               "null"
@@ -1135,10 +1135,26 @@
               }
             }
           },
-          "typeAttribute": {
-            "title": "地物タイプ属性",
-            "description": "その値によってテーブル内のどのルールセットを地物に適用するかを選ぶ属性。値がテーブルのどのキーにも一致しない地物は変更されずに通過する",
-            "type": "string"
+          "typeExpression": {
+            "title": "タイプ式",
+            "description": "地物ごとに評価する式で、その文字列の結果によってテーブル内のルールセットを選ぶ。例: `attributes[\"__citygml_feature_type\"]`。nullを返す地物、評価に失敗した地物、テーブルにないキーを返す地物は変更されずに通過する",
+            "type": "object",
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
           }
         },
         "definitions": {
@@ -2869,7 +2885,7 @@
     {
       "name": "CityGML 3 Writer",
       "type": "sink",
-      "description": "地物をCityGML 3.0ファイル、またはそれらをまとめたzipアーカイブに書き出す。接頭辞付きの属性はCityGMLプロパティとして、入れ子のオブジェクトは親の下に書き出す。プレビューのため、アピアランス、点群、地形と、クラス、プロパティ、ジオメトリ、外部参照、住所のいずれか（入れ子のオブジェクトのものを含む）がCityGML 2.0の内容であるトップレベルのオブジェクトは、それぞれ警告して書き出さない。その他の入れ子になった2.0の内容はまだ検出できないため、2.0のデータは先に変換しておく（例: citygml-tools upgrade）。",
+      "description": "地物をCityGML 3.0ファイル、またはそれらをまとめたzipアーカイブに書き出し、接頭辞付きの属性はCityGMLプロパティとして、入れ子のオブジェクトは親の下に書き出す。プレビューのため、アピアランス、点群、地形と、CityGML 2 Readerで読み込んだトップレベルのオブジェクトは、それぞれ警告して書き出さないため、先に2.0のデータを変換しておくこと（例: citygml-tools upgrade）。",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "CityGmlWriter パラメータ",

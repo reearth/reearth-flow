@@ -57,12 +57,12 @@
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday12hourTrafficVolume",
       "sourcePath": "attributes tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday12hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday24hourTrafficVolume",
       "sourcePath": "attributes tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday24hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:largeVehicleRate",
@@ -109,8 +109,7 @@
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:surveyYear",
-      "sourcePath": "attributes tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear",
-      "dataType": "int"
+      "sourcePath": "attributes tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear"
     }
   ],
   "tran:TrafficArea": [
@@ -180,12 +179,12 @@
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday12hourTrafficVolume",
       "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday12hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday24hourTrafficVolume",
       "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday24hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:largeVehicleRate",
@@ -232,8 +231,7 @@
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:surveyYear",
-      "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear",
-      "dataType": "int"
+      "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear"
     }
   ],
   "tran:AuxiliaryTrafficArea": [
@@ -302,12 +300,12 @@
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday12hourTrafficVolume",
       "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday12hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:weekday24hourTrafficVolume",
       "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:weekday24hourTrafficVolume",
-      "dataType": "float"
+      "dataType": "int"
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:largeVehicleRate",
@@ -354,8 +352,7 @@
     },
     {
       "destinationPath": "__flat uro:TrafficVolumeAttribute_uro:surveyYear",
-      "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear",
-      "dataType": "int"
+      "sourcePath": "attributes ancestors [0] tran:adeOfRoad [] [*] [uro:TrafficVolumeAttribute] [0] uro:surveyYear"
     }
   ],
   "tran:TrafficSpace": [

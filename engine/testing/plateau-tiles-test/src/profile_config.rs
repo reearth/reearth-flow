@@ -85,6 +85,17 @@ pub struct ConvRaster3dEntry {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct ConvRaster3dAttributeEntry {
+    #[serde(flatten)]
+    pub base: ConvRaster3dEntry,
+    /// The feature property each feature is colored by, such as `feature_type`.
+    pub value: String,
+    /// The values drawn, the `i`th in palette color `i`. Features with any other value
+    /// are left out, so they hide nothing behind them.
+    pub colors: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct ConvCesiumStatisticsEntry {
     /// Path to 3DTiles directory, relative to output_dir
     pub path: String,
@@ -109,30 +120,44 @@ pub struct Convs {
     pub raster3d: HashMap<String, ConvRaster3dEntry>,
     #[serde(default)]
     pub raster3d_texture: HashMap<String, ConvRaster3dEntry>,
+    #[serde(default)]
+    pub raster3d_attribute: HashMap<String, ConvRaster3dAttributeEntry>,
 }
 
-/// What a 3D raster renders: depth, or unlit textured color.
+/// What a 3D raster renders: depth, unlit textured color, or one flat color per
+/// attribute value.
 #[derive(Debug, Clone, Copy)]
 pub enum Raster3dKind {
     Depth,
     Texture,
+    Attribute,
 }
 
 impl Raster3dKind {
-    pub const ALL: [Self; 2] = [Self::Depth, Self::Texture];
+    pub const ALL: [Self; 3] = [Self::Depth, Self::Texture, Self::Attribute];
 
     /// The profile section name, under both `convs` and `tests`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Depth => "raster3d",
             Self::Texture => "raster3d_texture",
+            Self::Attribute => "raster3d_attribute",
         }
     }
 
-    pub fn entries(self, convs: &Convs) -> &HashMap<String, ConvRaster3dEntry> {
-        match self {
+    /// Each entry's settings common to all kinds, by id.
+    pub fn entries(self, convs: &Convs) -> HashMap<&str, &ConvRaster3dEntry> {
+        let plain = match self {
             Self::Depth => &convs.raster3d,
             Self::Texture => &convs.raster3d_texture,
-        }
+            Self::Attribute => {
+                return convs
+                    .raster3d_attribute
+                    .iter()
+                    .map(|(k, e)| (k.as_str(), &e.base))
+                    .collect();
+            }
+        };
+        plain.iter().map(|(k, e)| (k.as_str(), e)).collect()
     }
 }

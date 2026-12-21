@@ -96,12 +96,12 @@ struct Document {
     objects: Vec<(QName, Vec<QName>)>,
 }
 
-fn qname(resolved: &ResolveResult<'_>, local: &[u8]) -> QName {
+fn qname(resolved: &ResolveResult<'_>, local: &str) -> QName {
     let namespace = match resolved {
-        ResolveResult::Bound(ns) => String::from_utf8_lossy(ns.as_ref()).into_owned(),
+        ResolveResult::Bound(ns) => ns.as_ref().to_owned(),
         _ => String::new(),
     };
-    QName::new(namespace, String::from_utf8_lossy(local).into_owned())
+    QName::new(namespace, local.to_owned())
 }
 
 fn read(path: &Path) -> Result<Document, String> {
@@ -124,8 +124,7 @@ fn read(path: &Path) -> Result<Document, String> {
                 if depth == 0
                     && let Ok(Some(attr)) = e.try_get_attribute("xsi:schemaLocation")
                 {
-                    doc.schema_location = attr
-                        .unescape_value()
+                    doc.schema_location = reearth_flow_common::xml_text::attribute_value(&attr)
                         .map_err(|e| e.to_string())?
                         .split_whitespace()
                         .map(str::to_owned)
