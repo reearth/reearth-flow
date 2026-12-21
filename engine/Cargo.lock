@@ -6671,6 +6671,7 @@ dependencies = [
  "chrono",
  "csv",
  "earcut",
+ "encoding_rs",
  "fastxml",
  "image 0.25.10",
  "indexmap 2.14.2",
