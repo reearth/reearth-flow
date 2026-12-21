@@ -2649,3 +2649,10 @@ was reviewed engine-side in #2872's review rounds, which is what counts it as au
 
 **Bucket arithmetic.** Exposed and audited rises from 89 to 90 and the palette from 114 to 115
 (Output 13 to 14). No other bucket moves.
+
+## Addendum: CityGML 3 Writer hidden from the palette
+
+`CityGML 3 Writer` moves to `paletteHidden` until its CityGML 3.0 output is complete: point clouds,
+terrain and the i-UR 4.0 work are still to come. This follows how the `CityGML Writer` was handled,
+which reached the palette only with its audit. It stays in `baseActions`, so workflows that already
+use it keep loading and running. The palette loses one Output entry; no audit bucket moves.
