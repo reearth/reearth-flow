@@ -4,10 +4,10 @@
 # Default: any member of the Flow team can approve.
 *                                                 @reearth/flow
 
-# Agent and CI steering: an edit here can weaken the checks on every other PR.
+# Top-level agent and CI steering: an edit here can weaken the checks on every other PR.
 # A sole owner's own PRs need no code-owner review, only the one approval every PR needs.
-AGENTS.md                                         @KaWaite
-CLAUDE.md                                         @KaWaite
+/AGENTS.md                                        @KaWaite
+/CLAUDE.md                                        @KaWaite
 /.claude/                                         @KaWaite
 /.coderabbit.yaml                                 @KaWaite
 /.github/                                         @KaWaite
@@ -53,6 +53,7 @@ CLAUDE.md                                         @KaWaite
 /server/api/internal/app/config/auth*.go          @jasonkarel @billcookie @KaWaite
 /server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
 /server/api/internal/usecase/interactor/common.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/trigger.go @jasonkarel @billcookie @KaWaite
 
 # Job finalization and the live store the subscriber writes; each side is tested only on its own.
 /server/api/internal/usecase/interactor/job_reconcile.go  @jasonkarel @billcookie @KaWaite
