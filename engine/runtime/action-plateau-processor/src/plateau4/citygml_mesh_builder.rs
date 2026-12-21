@@ -337,13 +337,18 @@ impl CityGmlMeshBuilder {
     ) -> Result<ValidationResult, BoxedError> {
         let file = File::open(file_path)?;
         let buf_reader = BufReader::new(file);
+        // No trim_text: quick-xml trims each text piece around a character
+        // reference separately, which would glue numbers together. The
+        // posList is split on whitespace below anyway.
         let mut reader = Reader::from_reader(buf_reader);
-        reader.config_mut().trim_text(true);
 
         let mut errors = Vec::new();
         let mut buf = Vec::new();
         let mut inside_triangle = false;
         let mut inside_pos_list = false;
+        // quick-xml 0.42 splits text around references, so the posList is
+        // collected up to its end tag before it is parsed.
+        let mut pos_list_text = String::new();
 
         // Use target EPSG code for output geometry
         let epsg_code: Option<nusamai_projection::crs::EpsgCode> = target_epsg.parse::<u16>().ok();
@@ -368,13 +373,25 @@ impl CityGmlMeshBuilder {
                         inside_triangle = true;
                     } else if inside_triangle && name.as_ref() == "gml:posList" {
                         inside_pos_list = true;
+                        pos_list_text.clear();
                     } else if name.as_ref() == "dem:ReliefFeature" {
                         self.relief_feature_counter += 1;
                     }
                 }
                 Ok(Event::Text(e)) if inside_pos_list => {
+                    pos_list_text.push_str(&e);
+                }
+                Ok(Event::GeneralRef(e)) if inside_pos_list => {
+                    if let Ok(Some(c)) = e.resolve_char_ref() {
+                        pos_list_text.push(c);
+                    } else if let Some(v) = quick_xml::escape::resolve_predefined_entity(&e) {
+                        pos_list_text.push_str(v);
+                    }
+                }
+                Ok(Event::End(ref e)) if inside_pos_list && e.name().as_ref() == "gml:posList" => {
+                    inside_pos_list = false;
                     // Parse the coordinate list
-                    let text: &str = &e;
+                    let text = std::mem::take(&mut pos_list_text);
                     let coords_text = text.trim();
 
                     // Split by whitespace and parse as f64
@@ -488,9 +505,7 @@ impl CityGmlMeshBuilder {
                 }
                 Ok(Event::End(ref e)) => {
                     let name = e.name();
-                    if name.as_ref() == "gml:posList" {
-                        inside_pos_list = false;
-                    } else if name.as_ref() == "gml:Triangle" {
+                    if name.as_ref() == "gml:Triangle" {
                         inside_triangle = false;
                     }
                 }
@@ -520,5 +535,58 @@ impl CityGmlMeshBuilder {
             triangular_mesh,
             epsg_code,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    fn builder() -> CityGmlMeshBuilder {
+        CityGmlMeshBuilder {
+            params: CityGmlMeshBuilderParam {
+                error_attribute: default_error_attr(),
+                epsg_code: Expr::new("6697"),
+            },
+            relief_feature_counter: 0,
+            global_params: None,
+            epsg_code_ast: AST::empty(),
+        }
+    }
+
+    fn validate(pos_list: &str) -> ValidationResult {
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<dem:ReliefFeature xmlns:dem="urn:dem" xmlns:gml="urn:gml">
+<gml:Triangle><gml:exterior><gml:LinearRing>
+<gml:posList>{pos_list}</gml:posList>
+</gml:LinearRing></gml:exterior></gml:Triangle>
+</dem:ReliefFeature>"#
+        );
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(xml.as_bytes()).unwrap();
+        builder()
+            .parse_and_validate_triangles(file.path().to_str().unwrap(), "6697")
+            .unwrap()
+    }
+
+    fn summary(result: &ValidationResult) -> (Vec<String>, bool) {
+        let errors = result
+            .errors
+            .iter()
+            .map(|e| format!("{:?}", e.error_type))
+            .collect();
+        (errors, result.triangular_mesh.is_some())
+    }
+
+    #[test]
+    fn pos_list_with_character_references_is_read_whole() {
+        let plain = "35 139 1 35 139.001 1 35.001 139 1 35 139 1";
+        let with_refs = "35&#32;139 1 35 139.001&#x20;1 35.001 139 1&#10;35 139 1";
+        let expected = summary(&validate(plain));
+        assert!(expected.0.iter().all(|e| e != "IncorrectNumVertices"));
+        assert_eq!(summary(&validate(with_refs)), expected);
     }
 }
