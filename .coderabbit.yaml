@@ -16,8 +16,6 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
-    base_branches:
-      - "plateau5"
     ignore_title_keywords:
       - "WIP"
       - "DO NOT MERGE"
