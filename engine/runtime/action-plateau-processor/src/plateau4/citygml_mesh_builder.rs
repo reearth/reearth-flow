@@ -374,7 +374,7 @@ impl CityGmlMeshBuilder {
                 }
                 Ok(Event::Text(e)) if inside_pos_list => {
                     // Parse the coordinate list
-                    let text = e.unescape()?;
+                    let text = e.decode()?;
                     let coords_text = text.trim();
 
                     // Split by whitespace and parse as f64

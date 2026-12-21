@@ -723,18 +723,35 @@ impl CityGmlAttributeInserter {
                 }
                 Ok(Event::Text(ref e)) => {
                     if in_image_uri {
-                        if let Ok(text) = e.unescape() {
+                        if let Ok(text) = e.decode() {
                             image_uri_text.push_str(&text);
                         }
                     }
                     if collect_rings && in_pos_list {
-                        if let Ok(text) = e.unescape() {
+                        if let Ok(text) = e.decode() {
                             pos_list_text.push_str(&text);
                         }
                     }
                     writer.write_event(Event::Text(e.clone())).map_err(|e| {
                         CityGmlAttributeInserterError::Process(format!("XML write error: {e}"))
                     })?;
+                }
+                // A reference such as `&amp;` in text comes as its own event; collect its
+                // value and write it back unchanged.
+                Ok(Event::GeneralRef(ref e)) => {
+                    if let Some(text) = resolve_general_ref(e) {
+                        if in_image_uri {
+                            image_uri_text.push_str(&text);
+                        }
+                        if collect_rings && in_pos_list {
+                            pos_list_text.push_str(&text);
+                        }
+                    }
+                    writer
+                        .write_event(Event::GeneralRef(e.clone()))
+                        .map_err(|e| {
+                            CityGmlAttributeInserterError::Process(format!("XML write error: {e}"))
+                        })?;
                 }
                 Ok(Event::Empty(ref e)) => {
                     writer.write_event(Event::Empty(e.clone())).map_err(|e| {
@@ -986,10 +1003,23 @@ fn extract_gml_id(e: &quick_xml::events::BytesStart<'_>) -> Option<String> {
     for attr in e.attributes().flatten() {
         let key = attr.key.as_ref();
         if key == b"gml:id" || key == b"id" {
-            return attr.unescape_value().ok().map(|v| v.to_string());
+            let raw = std::str::from_utf8(&attr.value).ok()?;
+            return quick_xml::escape::unescape(raw)
+                .ok()
+                .map(|v| v.into_owned());
         }
     }
     None
+}
+
+/// The text a predefined entity or character reference stands for; `None` for any
+/// other entity.
+fn resolve_general_ref(r: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        return Some(c.to_string());
+    }
+    let name = r.decode().ok()?;
+    quick_xml::escape::resolve_predefined_entity(&name).map(str::to_string)
 }
 
 /// Returns true if the element already declares `xmlns:<prefix>` as an attribute.

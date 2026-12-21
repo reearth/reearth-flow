@@ -4457,7 +4457,7 @@ checksum = "c41e0c4fef86961ac6d6f8a82609f55f31b05e4fce149ac5710e439df7619ba4"
 [[package]]
 name = "macros"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4950,7 +4950,7 @@ dependencies = [
 [[package]]
 name = "nusamai-citygml"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "ahash",
  "chrono",
@@ -4960,7 +4960,7 @@ dependencies = [
  "macros",
  "nusamai-projection",
  "once_cell",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "regex",
  "serde",
  "serde_json",
@@ -4971,7 +4971,7 @@ dependencies = [
 [[package]]
 name = "nusamai-czml"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -4982,7 +4982,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "byteorder",
  "nusamai-gltf-json",
@@ -4992,7 +4992,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf-json"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "cesiumtiles 0.0.0 (git+https://github.com/reearth/cesiumtiles-rs?tag=v0.0.1)",
  "serde",
@@ -5003,7 +5003,7 @@ dependencies = [
 [[package]]
 name = "nusamai-plateau"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -5012,7 +5012,7 @@ dependencies = [
  "log",
  "nusamai-citygml",
  "once_cell",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "serde",
  "stretto",
  "url",
@@ -5021,7 +5021,7 @@ dependencies = [
 [[package]]
 name = "nusamai-projection"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.33#baf294ecc065f42f459a5475ca3b10e7a29facfe"
+source = "git+https://github.com/reearth/plateau-gis-converter?branch=feat%2Fquick-xml-0.41#56c28fe0f77233b2d70ad8f976c7f6a54ebed384"
 dependencies = [
  "japan-geoid",
  "lz4_flex",
@@ -6312,6 +6312,16 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
+ "serde",
+]
+
+[[package]]
+name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
@@ -6647,7 +6657,7 @@ dependencies = [
  "once_cell",
  "parking_lot 0.13.0",
  "proj",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "rayon",
  "reearth-flow-common",
  "reearth-flow-eval-expr",
@@ -6690,7 +6700,7 @@ dependencies = [
  "once_cell",
  "parking_lot 0.13.0",
  "proj",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "rayon",
  "reearth-flow-action-sink",
  "reearth-flow-common",
@@ -6763,7 +6773,7 @@ dependencies = [
  "once_cell",
  "parking_lot 0.13.0",
  "prost 0.13.5",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "rayon",
  "reearth-flow-atlas",
  "reearth-flow-common",
@@ -6810,7 +6820,7 @@ dependencies = [
  "nusamai-projection",
  "once_cell",
  "proj",
- "quick-xml 0.37.5",
+ "quick-xml 0.41.0",
  "reearth-flow-common",
  "reearth-flow-eval-expr",
  "reearth-flow-geometry",

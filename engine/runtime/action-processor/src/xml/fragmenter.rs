@@ -399,7 +399,7 @@ fn generate_fragment_streaming(
                             let key = std::str::from_utf8(attr.key.as_ref())
                                 .unwrap_or("")
                                 .to_string();
-                            let val = attr.unescape_value().unwrap_or_default().to_string();
+                            let val = attribute_value(&attr);
                             (key, val)
                         })
                         .collect();
@@ -495,6 +495,16 @@ fn inject_ns_into_opening_tag(raw_slice: &str, ns_inject: &str) -> String {
     }
 }
 
+/// The unescaped value of an attribute with its whitespace kept as written, or an empty
+/// string if it is not valid UTF-8 or has an undefined entity.
+fn attribute_value(attr: &quick_xml::events::attributes::Attribute<'_>) -> String {
+    std::str::from_utf8(&attr.value)
+        .ok()
+        .and_then(|raw| quick_xml::escape::unescape(raw).ok())
+        .map(|v| v.into_owned())
+        .unwrap_or_default()
+}
+
 /// Compute xml_id from a quick_xml BytesStart event (same logic as compute_xml_id_from_editable_node)
 fn compute_xml_id_from_start_event(
     uri: &Uri,
@@ -507,7 +517,7 @@ fn compute_xml_id_from_start_event(
     for attr in e.attributes().flatten() {
         let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
         if key == "id" || key.ends_with(":id") {
-            return attr.unescape_value().unwrap_or_default().to_string();
+            return attribute_value(&attr);
         }
     }
     // Fall back to hash from attributes (sorted), excluding namespace declarations
@@ -520,7 +530,7 @@ fn compute_xml_id_from_start_event(
             if key == "xmlns" || key.starts_with("xmlns:") {
                 return None;
             }
-            let value = attr.unescape_value().unwrap_or_default();
+            let value = attribute_value(&attr);
             Some(format!("{key}={value}"))
         })
         .collect();
