@@ -4832,6 +4832,18 @@ mod ade_schemas_tests {
             .map_err(|e| e.to_string())
     }
 
+    fn build_3(ade_schemas: Value) -> Result<(), String> {
+        CityGmlWriterFactory::V3
+            .build(
+                NodeContext::default(),
+                EventHub::new(10),
+                "CityGML 3 Writer".to_string(),
+                Some(params(Some(ade_schemas))),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     fn entry(prefix: &str, namespace: &str, location: &str) -> Value {
         json!({ "prefix": prefix, "namespace": namespace, "schemaLocation": literal(location) })
     }
@@ -4941,6 +4953,15 @@ mod ade_schemas_tests {
             .canonicalize()
             .unwrap();
         url::Url::from_file_path(path).unwrap().to_string()
+    }
+
+    #[test]
+    fn the_3_writer_refuses_an_iur_3_1_schema() {
+        let err = build_3(json!([entry("uro", URO, &iur_location())])).unwrap_err();
+        assert!(
+            err.contains("is built on CityGML 2.0, so it cannot extend CityGML 3.0"),
+            "{err}"
+        );
     }
 
     #[test]

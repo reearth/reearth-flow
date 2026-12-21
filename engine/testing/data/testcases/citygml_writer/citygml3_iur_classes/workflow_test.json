@@ -1,0 +1,23 @@
+{
+  "description": "i-UR 4.0 classes written as themselves by the CityGML 3 Writer. A uro:UndergroundBuilding (a bldg:AbstractBuilding) with a flat uro:BuildingIDAttribute is wrapped into bldg:adeOfAbstractBuilding, a uro:PublicLand (a luse:LandUse) and a urf:AdministrativeArea (a urf:Zone, an AbstractThematicSurface) carry their own flat children. The two thematic surfaces are written at LOD 1 as core:lod1MultiSurface, the building at LOD 0. The case ships a validation.xsd so check-citygml-schema validates it against i-UR 4.0 uro, urc and urf.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_iur_classes.yml",
+  "workflowVariables": [
+    { "name": "geojsonPath", "value": "input.geojson" },
+    {
+      "name": "uroSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/uro/4.0/urbanObject.xsd"
+    },
+    {
+      "name": "urcSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/urc/4.0/urbanCore.xsd"
+    },
+    {
+      "name": "urfSchemaPath",
+      "value": "../../../fixtures/plateau6-citymodel/_shared/schemas/iur/urf/4.0/urbanFunction.xsd"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": "expected_output.gml"
+  }
+}

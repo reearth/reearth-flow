@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/workflow.json
+#
+# i-UR 4.0 classes from GeoJSON written as CityGML 3.0, each as itself:
+# uro:UndergroundBuilding, uro:PublicLand and urf:AdministrativeArea. `adeSchemas`
+# lists uro, urc and urf 4.0, read from the `*SchemaPath` variables, while the
+# output declares the public locations. New-geometry only: CityGML 3.0 output and
+# `lod` from attributes need it.
+id: 5e1a2b3c-7d4f-4c68-9b0a-3f2e1d0c9b8a
+name: "CityGML 3 Writer i-UR 4.0 classes from GeoJSON"
+entryGraphId: 6f2b3c4d-8e5a-4d79-8c1b-4a3f2e1d0c9b
+with:
+  geojsonPath:
+  uroSchemaPath:
+  urcSchemaPath:
+  urfSchemaPath:
+graphs:
+  - id: 6f2b3c4d-8e5a-4d79-8c1b-4a3f2e1d0c9b
+    name: main
+    nodes:
+      - id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+        name: GeoJsonReader
+        type: action
+        action: GeoJSON Reader
+        with:
+          dataset:
+            type: flowExpr
+            value: variables["geojsonPath"]
+
+      - id: 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+        name: CityGmlWriter
+        type: action
+        action: CityGML 3 Writer
+        with:
+          output:
+            type: string
+            value: expected_output.gml
+          prettyPrint: true
+          attributeKeys:
+            lod: level
+            featureType: kind
+            gmlId: id
+          adeSchemas:
+            - prefix: uro
+              namespace: https://www.geospatial.jp/iur/uro/4.0
+              schemaLocation:
+                type: flowExpr
+                value: variables["uroSchemaPath"]
+              declaredLocation: https://www.geospatial.jp/iur/uro/4.0/urbanObject.xsd
+            - prefix: urc
+              namespace: https://www.geospatial.jp/iur/urc/4.0
+              schemaLocation:
+                type: flowExpr
+                value: variables["urcSchemaPath"]
+              declaredLocation: https://www.geospatial.jp/iur/urc/4.0/urbanCore.xsd
+            - prefix: urf
+              namespace: https://www.geospatial.jp/iur/urf/4.0
+              schemaLocation:
+                type: flowExpr
+                value: variables["urfSchemaPath"]
+              declaredLocation: https://www.geospatial.jp/iur/schemas/urf/4.0/urbanFunction.xsd
+    edges:
+      - id: 3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f
+        from: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+        to: 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+        fromPort: features
+        toPort: features
