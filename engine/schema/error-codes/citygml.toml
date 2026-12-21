@@ -33,7 +33,7 @@ default_disposition = "warn_drop"
 message = "dropped lod1MultiSurface from an object that also carries lod1Solid"
 help = "CityGML 2.0 allows only one of lod1Solid and lod1MultiSurface, and defines them as identical at LOD1. Supply just one of the two."
 
-# The eleven codes below are raised only through `NodeDiagnosticsHandle::report_warn`,
+# The twelve codes below are raised only through `NodeDiagnosticsHandle::report_warn`,
 # which records warn-and-continue and never resolves a disposition. Read
 # `warn_drop` here as "the least-severe value the enum offers", as in
 # `geometry.toml`: the feature is still written, without the content named, or
@@ -44,6 +44,13 @@ category = "schema"
 default_disposition = "warn_drop"
 message = "left out an attribute that could not be written as a property in the CityGML version written"
 help = "Give the attribute a property name of the feature's class in the CityGML version written, as prefix:name, and nest in its value only elements that version allows there; geometry property names and flattened keys are never written, and an ADE property such as uro: needs its ADE listed in adeSchemas. Read gen: attributes and coded values with hoistAttributes listing name, so names are kept and each _code entry matches one value. CityGML 3.0 needs a date and time in core:creationDate, core:terminationDate, core:validFrom and core:validTo, such as 2020-01-01T00:00:00, so a date alone is left out there."
+
+[[codes]]
+code = "citygml.ade_object_not_placed"
+category = "schema"
+default_disposition = "warn_drop"
+message = "left out an ADE object that its feature's class has no single adeOf property for"
+help = "Under CityGML 3.0 an ADE object given as its own attribute, such as uro:BuildingDetailAttribute, is written inside the adeOf property its feature's class has for it, so give the feature a class whose schema has that property, such as bldg:Building for uro:IndoorFacilityAttribute. Name a concrete ADE object, not an abstract one such as uro:FacilityAttribute."
 
 [[codes]]
 code = "citygml.attribute_over_limit"

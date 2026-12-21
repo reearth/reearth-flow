@@ -95,6 +95,9 @@ pub enum Skip {
     /// one an empty value left without a part its schema requires, or an
     /// empty XML attribute. `null` is never one: nothing was there.
     EmptyValue,
+    /// An object of a listed ADE, given as its own attribute, that its
+    /// class has no single hook property for, or that is abstract.
+    AdeObjectNotPlaced,
 }
 
 impl Skip {
@@ -104,6 +107,7 @@ impl Skip {
             Skip::OverLimit => ErrorCode::CitygmlAttributeOverLimit,
             Skip::NestedObject => ErrorCode::CitygmlNestedObjectNotWritten,
             Skip::EmptyValue => ErrorCode::CitygmlEmptyValueNotWritten,
+            Skip::AdeObjectNotPlaced => ErrorCode::CitygmlAdeObjectNotPlaced,
         }
     }
 }
@@ -982,6 +986,27 @@ mod tests {
         }));
         assert!(out.properties.is_empty(), "{:?}", out.properties);
         assert!(out.skipped.is_empty());
+    }
+
+    /// A `null` beside an ADE object in a list adds no second object.
+    #[test]
+    fn an_array_with_null_gives_one_property() {
+        let (_, prefixes) = super::super::ade::iur4();
+        let out = from_attributes(
+            &attrs(json!({ "uro:BuildingIDAttribute": [
+                { "uro:buildingID": "13104-bldg-1", "uro:city": "13104" },
+                null
+            ] })),
+            &HashSet::new(),
+            &prefixes,
+            &by_name,
+        );
+        assert_eq!(names(&out.properties), ["uro:BuildingIDAttribute"]);
+        assert_eq!(
+            names(&out.properties[0].children),
+            ["uro:buildingID", "uro:city"]
+        );
+        assert!(out.skipped.is_empty(), "{:?}", out.skipped);
     }
 
     /// As in FME, an empty string is no value: it writes nothing, at every

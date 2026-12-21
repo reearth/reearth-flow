@@ -1,11 +1,88 @@
-//! i-UR 4.0 under CityGML 3.0: the schema set and prefixes the writer uses for the
-//! PLATEAU ADE, and test support for loading them from the fixtures.
+//! ADE objects under CityGML 3.0: which `adeOf…` property of its class holds an
+//! object given as its own attribute, and test support for loading i-UR from the
+//! fixtures.
 
 #[cfg(test)]
-use reearth_flow_citygml::schema::{AdeSource, CityGmlVersion, SchemaSet};
+use reearth_flow_citygml::schema::AdeSource;
+use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet, Slot};
 
-#[cfg(test)]
 use super::classes::Prefixes;
+use super::properties::XmlProperty;
+
+/// What a property no slot of its class accepts by name is, as an ADE object.
+#[derive(Debug)]
+pub(super) enum AdeObject {
+    /// Not an object of a listed ADE: report as before.
+    No,
+    /// The hook container holding the object, and the class slot it goes in.
+    Wrapped { slot: usize, container: XmlProperty },
+    /// An object of a listed ADE that cannot be written on this class.
+    Refused,
+}
+
+/// Wraps `property`, under CityGML 3.0, in the one hook property of
+/// `class_element` whose type holds an `ADEOf…` head it substitutes for. A
+/// value given as text is no object, and an abstract object is refused.
+pub(super) fn as_ade_object(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    class_element: &QName,
+    property: &XmlProperty,
+) -> AdeObject {
+    if prefixes.version() != CityGmlVersion::V3
+        || property.text.is_some()
+        || !prefixes.ade().any(|(prefix, _)| prefix == property.prefix)
+    {
+        return AdeObject::No;
+    }
+    let name = property.qname(prefixes);
+    if schema.element_type(&name).is_none() {
+        return AdeObject::No;
+    }
+    if schema.is_abstract(&name) {
+        return AdeObject::Refused;
+    }
+    let Some(class) = schema.class_for_element(class_element) else {
+        return AdeObject::Refused;
+    };
+    let mut hooks = schema
+        .slots_holding(class_element, &name)
+        .into_iter()
+        .filter(|&index| is_hook(schema, prefixes, &class.slots()[index]));
+    let (Some(slot), None) = (hooks.next(), hooks.next()) else {
+        return AdeObject::Refused;
+    };
+    let Some(declared) = class.slots()[slot].declared.as_ref() else {
+        return AdeObject::Refused;
+    };
+    let Some(prefix) = prefixes.prefix_of(&declared.namespace) else {
+        return AdeObject::Refused;
+    };
+    let mut container = XmlProperty::new(prefix, &declared.local);
+    container.children.push(property.clone());
+    AdeObject::Wrapped { slot, container }
+}
+
+/// Whether `slot` is a hook property: its type holds exactly one slot, which
+/// declares an `ADEOf…` head outside every listed ADE.
+fn is_hook(schema: &SchemaSet, prefixes: &Prefixes, slot: &Slot) -> bool {
+    let Some(model) = slot
+        .property_type
+        .as_ref()
+        .and_then(|ty| schema.class_for_type(ty))
+    else {
+        return false;
+    };
+    let [inner] = model.slots() else {
+        return false;
+    };
+    inner.declared.as_ref().is_some_and(|head| {
+        head.local.starts_with("ADEOf")
+            && !prefixes
+                .ade()
+                .any(|(_, namespace)| namespace == head.namespace)
+    })
+}
 
 #[cfg(test)]
 pub(super) const URO4: &str = "https://www.geospatial.jp/iur/uro/4.0";
@@ -68,8 +145,6 @@ pub(super) fn iur31() -> (SchemaSet, Prefixes) {
 
 #[cfg(test)]
 mod tests {
-    use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet};
-
     use super::*;
 
     const BLDG3: &str = "http://www.opengis.net/citygml/building/3.0";

@@ -8,6 +8,7 @@
 
 use reearth_flow_citygml::schema::{CityGmlVersion, MaxOccurs, QName, SchemaSet};
 
+use super::ade::{self, AdeObject};
 use super::classes::Prefixes;
 use super::nested;
 use super::properties::{Skip, XmlProperty, has_geometry_name};
@@ -47,6 +48,9 @@ pub struct Placed {
 /// Assign each property the first slot that accepts it and still has room,
 /// in arrival order. The result keeps arrival order; the writer sorts by slot.
 ///
+/// A property no slot accepts by name may be an ADE object given flat, which
+/// is placed inside the hook property `ade::as_ade_object` finds for it.
+///
 /// `schema` is the set the writer writes against, ADEs included, and
 /// `prefixes` the table the properties were built with.
 pub fn place(
@@ -63,6 +67,10 @@ pub fn place(
     };
     let slots = class.slots();
     let mut used = vec![0u32; slots.len()];
+    let has_room = |used: &[u32], index: usize| match slots[index].max {
+        MaxOccurs::Unbounded => true,
+        MaxOccurs::Bounded(max) => used[index] < max,
+    };
     for mut property in properties {
         if !prune_emptied(schema, prefixes, &mut property, &mut skipped) {
             continue;
@@ -76,11 +84,7 @@ pub fn place(
         let free = slots.iter().enumerate().find(|(index, slot)| {
             let accepts = slot.accepts(&name);
             accepted |= accepts;
-            accepts
-                && match slot.max {
-                    MaxOccurs::Unbounded => true,
-                    MaxOccurs::Bounded(max) => used[*index] < max,
-                }
+            accepts && has_room(&used, *index)
         });
         match free {
             Some((index, _)) => {
@@ -95,7 +99,28 @@ pub fn place(
                 });
             }
             None if accepted => skipped.push(Skip::OverLimit),
-            None => skipped.push(Skip::NotPlaced),
+            None => match ade::as_ade_object(schema, prefixes, class_element, &property) {
+                AdeObject::Wrapped {
+                    slot,
+                    mut container,
+                } => {
+                    if !has_room(&used, slot) {
+                        skipped.push(Skip::OverLimit);
+                        continue;
+                    }
+                    if !nested::settle(schema, prefixes, class, &mut container, &mut skipped) {
+                        continue;
+                    }
+                    used[slot] += 1;
+                    placed.push(Placed {
+                        slot,
+                        property: container,
+                        link: false,
+                    });
+                }
+                AdeObject::Refused => skipped.push(Skip::AdeObjectNotPlaced),
+                AdeObject::No => skipped.push(Skip::NotPlaced),
+            },
         }
     }
     (placed, skipped)
@@ -704,5 +729,253 @@ mod tests {
             "bldg",
             "lod9Unknown"
         ));
+    }
+
+    mod flat_ade_objects {
+        use pretty_assertions::assert_eq;
+        use reearth_flow_citygml::schema::QName;
+
+        use super::super::super::ade::{URO4, iur4, iur31};
+        use super::*;
+
+        const BLDG3: &str = "http://www.opengis.net/citygml/building/3.0";
+
+        fn building3() -> QName {
+            QName::new(BLDG3, "Building")
+        }
+
+        fn text(prefix: &str, local: &str, value: &str) -> XmlProperty {
+            let mut element = XmlProperty::new(prefix, local);
+            element.text = Some(value.to_owned());
+            element
+        }
+
+        fn object(prefix: &str, local: &str, children: Vec<XmlProperty>) -> XmlProperty {
+            let mut element = XmlProperty::new(prefix, local);
+            element.children = children;
+            element
+        }
+
+        fn total_floor_area() -> XmlProperty {
+            let mut area = text("uro", "totalFloorArea", "120.5");
+            area.attrs.push(("uom".to_owned(), "m2".to_owned()));
+            area
+        }
+
+        fn survey_year() -> XmlProperty {
+            text("uro", "surveyYear", "2024-01-01")
+        }
+
+        fn building_detail() -> XmlProperty {
+            object(
+                "uro",
+                "BuildingDetailAttribute",
+                vec![total_floor_area(), survey_year()],
+            )
+        }
+
+        fn building_id(id: &str) -> XmlProperty {
+            object(
+                "uro",
+                "BuildingIDAttribute",
+                vec![text("uro", "buildingID", id), text("uro", "city", "13104")],
+            )
+        }
+
+        fn key_value_pair() -> XmlProperty {
+            object(
+                "urc",
+                "KeyValuePairAttribute",
+                vec![text("urc", "key", "1"), text("urc", "stringValue", "value")],
+            )
+        }
+
+        fn place_on(class: &QName, properties: Vec<XmlProperty>) -> (Vec<Placed>, Vec<Skip>) {
+            let (schema, prefixes) = iur4();
+            place(&schema, &prefixes, class, properties)
+        }
+
+        #[test]
+        fn a_flat_iur_object_is_wrapped_in_its_hook() {
+            let (placed, skipped) = place_on(&building3(), vec![building_detail()]);
+            assert_eq!(placed_names(&placed), ["bldg:adeOfAbstractBuilding"]);
+            assert_eq!(placed[0].property.children, [building_detail()]);
+            assert!(!placed[0].link);
+            assert_eq!(skipped, []);
+        }
+
+        #[test]
+        fn two_objects_get_two_containers() {
+            let (placed, skipped) = place_on(
+                &building3(),
+                vec![building_id("13104-bldg-1"), building_id("13104-bldg-2")],
+            );
+            assert_eq!(
+                placed_names(&placed),
+                ["bldg:adeOfAbstractBuilding", "bldg:adeOfAbstractBuilding"]
+            );
+            assert_eq!(placed[0].property.children, [building_id("13104-bldg-1")]);
+            assert_eq!(placed[1].property.children, [building_id("13104-bldg-2")]);
+            assert_eq!(skipped, []);
+        }
+
+        #[test]
+        fn inherited_hooks_are_found_in_other_modules() {
+            let construction_base = object(
+                "uro",
+                "ConstructionBaseAttribute",
+                vec![text("uro", "administrator", "Tokyo")],
+            );
+            let (placed, skipped) =
+                place_on(&building3(), vec![key_value_pair(), construction_base]);
+            assert_eq!(
+                placed_names(&placed),
+                [
+                    "core:adeOfAbstractCityObject",
+                    "con:adeOfAbstractConstruction"
+                ]
+            );
+            assert_eq!(skipped, []);
+        }
+
+        #[test]
+        fn containers_take_schema_order_not_arrival_order() {
+            let (placed, skipped) = place_on(
+                &building3(),
+                vec![building_id("13104-bldg-1"), key_value_pair()],
+            );
+            assert_eq!(placed[0].property.local, "adeOfAbstractBuilding");
+            assert_eq!(placed[1].property.local, "adeOfAbstractCityObject");
+            assert!(placed[1].slot < placed[0].slot);
+            assert_eq!(skipped, []);
+        }
+
+        /// Nested city objects go through `place` with their own class, so
+        /// they take that class's hook.
+        #[test]
+        fn an_object_on_a_nested_class_uses_that_class_hook() {
+            let indoor_space = object(
+                "uro",
+                "IndoorSpaceAttribute",
+                vec![text("uro", "source", "1")],
+            );
+            let (placed, skipped) = place_on(
+                &QName::new(BLDG3, "BuildingRoom"),
+                vec![indoor_space.clone()],
+            );
+            assert_eq!(placed_names(&placed), ["bldg:adeOfBuildingRoom"]);
+            assert_eq!(placed[0].property.children, [indoor_space]);
+            assert_eq!(skipped, []);
+        }
+
+        /// `uro:IndoorFacilityAttribute` hooks into `bldg:Building`, which a
+        /// `uro:UndergroundBuilding` is not.
+        #[test]
+        fn an_object_whose_hook_the_class_lacks_is_refused() {
+            let indoor_facility = object(
+                "uro",
+                "IndoorFacilityAttribute",
+                vec![text("uro", "source", "1")],
+            );
+            let (placed, skipped) = place_on(
+                &QName::new(URO4, "UndergroundBuilding"),
+                vec![indoor_facility],
+            );
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::AdeObjectNotPlaced]);
+        }
+
+        #[test]
+        fn an_abstract_object_is_refused() {
+            let facility = object(
+                "uro",
+                "FacilityAttribute",
+                vec![text("uro", "facilityId", "f1")],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![facility]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::AdeObjectNotPlaced]);
+        }
+
+        /// A value given as text is not an object, so it is not wrapped and
+        /// is reported as a property no slot accepts.
+        #[test]
+        fn a_scalar_object_is_not_written() {
+            let scalar = text("uro", "BuildingIDAttribute", "13104-bldg-1");
+            let (placed, skipped) = place_on(&building3(), vec![scalar]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped.len(), 1);
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn an_unknown_child_is_dropped_and_the_object_kept() {
+            let detail = object(
+                "uro",
+                "BuildingDetailAttribute",
+                vec![
+                    text("uro", "notAnElement", "x"),
+                    total_floor_area(),
+                    survey_year(),
+                ],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![detail]);
+            assert_eq!(placed_names(&placed), ["bldg:adeOfAbstractBuilding"]);
+            assert_eq!(placed[0].property.children, [building_detail()]);
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        /// i-UR 3's property name is no element of i-UR 4.0, so it is not
+        /// converted.
+        #[test]
+        fn an_iur_3_name_keeps_the_old_warning() {
+            let old = object("uro", "buildingDetailAttribute", vec![building_detail()]);
+            let (placed, skipped) = place_on(&building3(), vec![old]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn a_non_ade_object_is_not_wrapped() {
+            let height = object(
+                "con",
+                "Height",
+                vec![
+                    text("con", "highReference", "highestRoofEdge"),
+                    text("con", "lowReference", "lowestGroundPoint"),
+                    text("con", "status", "measured"),
+                    text("con", "value", "10.0"),
+                ],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![height]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn a_replayed_container_is_placed_as_before() {
+            let container = object(
+                "bldg",
+                "adeOfAbstractBuilding",
+                vec![building_id("13104-bldg-1")],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![container.clone()]);
+            assert_eq!(placed.len(), 1);
+            assert_eq!(placed[0].property, container);
+            assert_eq!(skipped, []);
+        }
+
+        #[test]
+        fn under_2_0_an_object_key_is_not_wrapped() {
+            let (schema, prefixes) = iur31();
+            let detail = object(
+                "uro",
+                "BuildingDetailAttribute",
+                vec![text("uro", "totalFloorArea", "120.5")],
+            );
+            let (placed, skipped) = place(&schema, &prefixes, &building(), vec![detail]);
+            assert!(placed.is_empty());
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
     }
 }

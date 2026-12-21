@@ -21,6 +21,13 @@
     "help": "Cesium 3D Tiles Writer only accepts CityGML geometry; route other geometry types to a different writer."
   },
   {
+    "code": "citygml.ade_object_not_placed",
+    "category": "schema",
+    "defaultDisposition": "warn_drop",
+    "message": "left out an ADE object that its feature's class has no single adeOf property for",
+    "help": "Under CityGML 3.0 an ADE object given as its own attribute, such as uro:BuildingDetailAttribute, is written inside the adeOf property its feature's class has for it, so give the feature a class whose schema has that property, such as bldg:Building for uro:IndoorFacilityAttribute. Name a concrete ADE object, not an abstract one such as uro:FacilityAttribute."
+  },
+  {
     "code": "citygml.attribute_not_placed",
     "category": "schema",
     "defaultDisposition": "warn_drop",
