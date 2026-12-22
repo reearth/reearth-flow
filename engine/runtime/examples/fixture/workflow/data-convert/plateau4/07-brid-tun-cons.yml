@@ -729,6 +729,42 @@ graphs:
           city_gml = city_gml.sub_string(0, city_gml.len() - pkg.len() - 1);
         }
         file::join_path(artifact, city_gml + "_" + pkg + "_3dtiles_lod4_jgd2024.zip")
+  - id: 1053f00e-8329-4dc4-b972-a7433170816b
+    name: FeatureFilterLod0Cons
+    type: action
+    action: FeatureFilter
+    with:
+      conditions:
+      - expr: |
+          env.get("__value")["__package"] == "cons"
+        outputPort: cons
+  - id: 30546c8c-3df6-4d6d-9384-82c4b83464ab
+    name: TwoDimensionForcerLod0Cons
+    type: action
+    action: TwoDimensionForcer
+  - id: f1d7bbfc-b9bf-42e7-9ef3-5cbb5779a6b0
+    name: MVTWriterLod0Cons
+    type: action
+    action: MVTWriter
+    with:
+      layerName: |
+        "OtherConstruction"
+      minZoom: 8
+      maxZoom: 16
+      extent: 4096
+      extentAtMaxZoom: 65536
+      keepAllAtMaxZoom: true
+      output: |
+        file::join_path(env.get("workerArtifactPath"), "cons_lod0")
+      compressOutput: |
+        let artifact = env.get("workerArtifactPath");
+        let city_gml = file::extract_filename_without_ext(env.get("cityGmlPath"));
+        if city_gml.ends_with("_cons") {
+          city_gml = city_gml.sub_string(0, city_gml.len() - 5);
+        }
+        file::join_path(artifact, city_gml + "_cons_mvt_lod0_jgd2024.zip")
+      skipUnexposedAttributes: true
+      colonToUnderscore: true
   edges:
   - id: 5ebf24ab-1d98-49d5-8f58-eb7c18d27244
     from: 90f40a3e-61d3-48e2-a328-e7226c2ad1ae
@@ -825,6 +861,21 @@ graphs:
     to: d4e5f6a7-b8c9-0123-def1-234567890124
     fromPort: default
     toPort: default
+  - id: f37cb858-b91e-4cc3-8c14-11cbad0ca378
+    from: c32a279d-97be-4584-b282-4d65627b1132
+    to: 1053f00e-8329-4dc4-b972-a7433170816b
+    fromPort: up_to_lod0
+    toPort: default
+  - id: 34adfd20-e44f-4487-b85d-cefc40bcfb04
+    from: 1053f00e-8329-4dc4-b972-a7433170816b
+    to: 30546c8c-3df6-4d6d-9384-82c4b83464ab
+    fromPort: cons
+    toPort: default
+  - id: 822fd26a-9a59-48db-8f21-116aff7fbf0f
+    from: 30546c8c-3df6-4d6d-9384-82c4b83464ab
+    to: f1d7bbfc-b9bf-42e7-9ef3-5cbb5779a6b0
+    fromPort: default
+    toPort: default
   - id: dde1d751-fe3e-4283-8742-ec4a61a41574
     from: c32a279d-97be-4584-b282-4d65627b1132
     to: 8b05f9d4-1cb2-4071-a1da-c968431bc0ec
@@ -913,6 +964,11 @@ graphs:
   - id: b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d05
     from: 8e3b5d14-2f6a-4c79-b0d2-7a9c4e1f6b38
     to: 953f5c48-9875-4c78-a1d6-4619f8fdedd2
+    fromPort: default
+    toPort: schema
+  - id: 093a95a1-faf8-4b9c-a28f-f8a4649ef75e
+    from: 8e3b5d14-2f6a-4c79-b0d2-7a9c4e1f6b38
+    to: f1d7bbfc-b9bf-42e7-9ef3-5cbb5779a6b0
     fromPort: default
     toPort: schema
   - id: 9f4e2d6a-3c5b-4d2a-8f7e-8c9d6eb4a3b2
