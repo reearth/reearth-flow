@@ -1,6 +1,6 @@
 module github.com/reearth/reearth-flow/db
 
-go 1.26.2
+go 1.26.12
 
 require (
 	github.com/jackc/pgx/v5 v5.9.2
