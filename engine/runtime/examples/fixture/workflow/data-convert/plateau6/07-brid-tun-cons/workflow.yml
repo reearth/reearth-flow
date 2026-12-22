@@ -182,7 +182,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __dm_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__dm_feature_type"]
           inline: !include ../../../../config/plateau6_dm_flat_attributes.json
 
       # like plateau4, the feature's full tree holds its ancestors' full trees (root first) under
@@ -234,7 +236,9 @@ graphs:
         type: action
         action: Attribute Table Extractor
         with:
-          typeAttribute: __citygml_feature_type
+          typeExpression:
+            type: flowExpr
+            value: attributes["__citygml_feature_type"]
           inline: !include ../../../../config/plateau6_brid_tun_cons_flat_attributes.json
 
       # Risk records -> one group, __risk, for bridges and tunnels only (as plateau4). Key names

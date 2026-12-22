@@ -422,7 +422,7 @@
     },
     {
       "name": "Attribute Table Extractor",
-      "description": "Copia valores entre rutas de atributos de tipo mapa o lista anidados, siguiendo una tabla de pares de rutas origen/destino indexada por un atributo de tipo de entidad. Una ruta de origen trata las listas de forma explícita con pasos como `[]`, `[*]` y `[n]`. Una ruta de destino con más de un segmento crea mapas anidados según sea necesario",
+      "description": "Copia valores entre rutas de atributos de tipo mapa o lista anidados, siguiendo una tabla de pares de rutas origen/destino indexada por una expresión evaluada por entidad. Una ruta de origen trata las listas de forma explícita con pasos como `[]`, `[*]` y `[n]`. Una ruta de destino con más de un segmento crea mapas anidados según sea necesario",
       "parameterI18n": {
         "": {
           "title": "Parámetros de Attribute Table Extractor",
@@ -434,11 +434,11 @@
         },
         "inline": {
           "title": "Tabla en Línea",
-          "description": "Tabla de extracción proporcionada directamente, indexada por tipo de entidad. Cada clave es un nombre de tipo de entidad tal como aparece en el atributo de tipo, y su valor es la lista de reglas aplicada a las entidades de ese tipo. Proporcione esto o la URI del Conjunto de Datos"
+          "description": "Tabla de extracción proporcionada directamente. Cada clave es un valor que devuelve la Expresión de Tipo, y su valor es la lista de reglas aplicada a las entidades con esa clave. Proporcione esto o la URI del Conjunto de Datos"
         },
-        "typeAttribute": {
-          "title": "Atributo de Tipo de Entidad",
-          "description": "Atributo cuyo valor selecciona qué conjunto de reglas de la tabla se aplica a la entidad. Las entidades cuyo valor no coincide con ninguna clave de la tabla pasan sin cambios"
+        "typeExpression": {
+          "title": "Expresión de Tipo",
+          "description": "Expresión evaluada por entidad cuyo resultado de texto selecciona el conjunto de reglas de la tabla, p. ej. `attributes[\"__citygml_feature_type\"]`. Las entidades para las que devuelve null, falla o devuelve una clave que no está en la tabla pasan sin cambios"
         }
       },
       "definitionI18n": {

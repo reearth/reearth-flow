@@ -1,22 +1,47 @@
-# yaml-language-server: $schema=https://coderabbit.ai/integrations/coderabbit-overrides.v2.json
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: "en-US"
-early_access: true
+early_access: false
 reviews:
+  profile: quiet
   request_changes_workflow: false
   high_level_summary: true
-  poem: true
-  review_status: true
-  collapse_walkthrough: false
+  # Keeps the summary in CodeRabbit's own comment so PR descriptions stay author-written.
+  high_level_summary_in_walkthrough: true
+  poem: false
+  in_progress_fortune: false
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  suggested_reviewers: false
   auto_review:
     enabled: true
+    drafts: false
     ignore_title_keywords:
       - "WIP"
       - "DO NOT MERGE"
-    drafts: false
   path_filters:
-    - '!**/*.xml'
-    - '!**/*.md'
-    - '!**/*.txt'
-    - '!**/*.lock'
+    - "!**/*.lock"
+    - "!**/*.xml"
+    - "!**/*.txt"
+    # Generated files: change their sources instead.
+    - "!engine/schema/actions*.json"
+    - "!engine/schema/*_event.json"
+    - "!engine/schema/error-codes.json"
+    - "!engine/schema/feature-intermediate.schema.json"
+    - "!engine/schema/workflow.json"
+    - "!engine/docs/mdbook/src/action.md"
+    - "!engine/runtime/examples/fixture/workflow/data-convert/plateau4/*.yml"
+    - "!engine/runtime/examples/fixture/workflow/quality-check/plateau4/*.yml"
+    - "!engine/runtime/examples/fixture/workflow/solar-radiation/solar-radiation.yml"
+    - "!engine/runtime/geometry/grids/NOTICE.md"
+    - "!server/api/internal/adapter/gql/generated.go"
+    - "!server/api/internal/adapter/gql/gqlmodel/models_gen.go"
+    - "!server/api/internal/adapter/gql/gqldataloader/*_gen.go"
+    - "!server/api/internal/infrastructure/postgres/gen/**"
+    - "!server/api/internal/app/docs/**"
+    - "!server/db/migrations/atlas.sum"
+    - "!server/db/ws-migrations/atlas.sum"
+    - "!ui/src/lib/gql/__gen__/**"
+    - "!ui/src/routeTree.gen.ts"
 chat:
   auto_reply: true
