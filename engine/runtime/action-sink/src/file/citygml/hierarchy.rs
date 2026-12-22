@@ -420,6 +420,7 @@ pub fn build_feature_objects(
     } = parts;
     let mut reports = HashSet::new();
 
+    let root_element = class.element.clone();
     // Nodes: the feature, then the attribute tree's objects in pre-order.
     let mut nodes = vec![Node {
         class: Some(class),
@@ -435,7 +436,7 @@ pub fn build_feature_objects(
     if let Some(id) = &gml_id {
         index.insert(id.clone(), ROOT);
     }
-    let mut repeats = Repeats::new(&tree, prefixes.version() == CityGmlVersion::V3);
+    let mut repeats = Repeats::new(&tree, &root_element, schema, prefixes);
     add_tree_objects(
         &mut nodes,
         &mut index,
@@ -599,16 +600,40 @@ fn report_unmatched_owner(
     codes
 }
 
+/// How well an occurrence of an object is placed, lowest first: whether its
+/// parent cannot hold it, then its depth in the attribute tree.
+type Rank = (bool, usize);
+
+/// The [`Rank`] of `object`, of `class`, in an object of class `parent`.
+fn rank(
+    object: &TreeObject,
+    class: Option<&CityClass>,
+    parent: &QName,
+    depth: usize,
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+) -> Rank {
+    let held = class.is_some_and(|class| {
+        let wrapper = Some(&object.wrapper);
+        containment_slot_via(schema, prefixes, parent, &class.element, wrapper).is_some()
+    });
+    (!held, depth)
+}
+
+fn object_class(object: &TreeObject, schema: &SchemaSet, prefixes: &Prefixes) -> Option<CityClass> {
+    class_of_element(&object.element.qname(prefixes), prefixes, schema)
+}
+
 /// Objects the attribute tree holds more than once, as when the reader
 /// inlines an `xlink:href` to an object of the same feature. Under 2.0 the
-/// first occurrence is kept; under 3.0 the shallowest is, then the first, and
-/// each other one becomes a link ([`RepeatLink`]).
+/// first occurrence is kept; under 3.0 the best placed is ([`Rank`]), then
+/// the first, and each other one becomes a link ([`RepeatLink`]).
 struct Repeats {
     /// Keys met more than once in the tree.
     keys: HashSet<String>,
-    /// Under 3.0, per repeated key, the depth of its shallowest occurrence and
-    /// the first occurrence at that depth, which is the one kept.
-    shallowest: HashMap<String, (usize, TreeObject)>,
+    /// Under 3.0, per repeated key, its best rank and the first occurrence of
+    /// that rank, which is the one kept.
+    best: HashMap<String, (Rank, TreeObject)>,
     /// The occurrence kept of each repeated key, once it is met.
     first: HashMap<String, TreeObject>,
     /// Keys of the objects in the occurrences left out, nested ones included.
@@ -616,54 +641,70 @@ struct Repeats {
 }
 
 impl Repeats {
-    fn new(tree: &[TreeObject], shallowest_kept: bool) -> Self {
-        fn count<'a>(
-            tree: &'a [TreeObject],
-            depth: usize,
-            seen: &mut HashMap<&'a str, usize>,
-            shallowest: &mut HashMap<&'a str, (usize, &'a TreeObject)>,
-        ) {
+    /// `root` is the class of the feature holding `tree`.
+    fn new(tree: &[TreeObject], root: &QName, schema: &SchemaSet, prefixes: &Prefixes) -> Self {
+        struct Count<'a> {
+            schema: &'a SchemaSet,
+            prefixes: &'a Prefixes,
+            seen: HashMap<&'a str, usize>,
+            best: HashMap<&'a str, (Rank, &'a TreeObject)>,
+        }
+        fn count<'a>(tree: &'a [TreeObject], parent: &QName, depth: usize, into: &mut Count<'a>) {
             for object in tree {
+                let class = object_class(object, into.schema, into.prefixes);
                 if let Some(key) = object.element.attr("gml:id") {
-                    *seen.entry(key).or_insert(0) += 1;
-                    let best = shallowest.entry(key).or_insert((depth, object));
-                    if depth < best.0 {
-                        *best = (depth, object);
+                    *into.seen.entry(key).or_insert(0) += 1;
+                    if into.prefixes.version() == CityGmlVersion::V3 {
+                        let rank = rank(
+                            object,
+                            class.as_ref(),
+                            parent,
+                            depth,
+                            into.schema,
+                            into.prefixes,
+                        );
+                        let best = into.best.entry(key).or_insert((rank, object));
+                        if rank < best.0 {
+                            *best = (rank, object);
+                        }
                     }
                 }
-                count(&object.children, depth + 1, seen, shallowest);
+                let parent = class.as_ref().map_or(parent, |class| &class.element);
+                count(&object.children, parent, depth + 1, into);
             }
         }
-        let mut seen = HashMap::new();
-        let mut shallowest = HashMap::new();
-        count(tree, 0, &mut seen, &mut shallowest);
-        let keys: HashSet<String> = seen
+        let mut counted = Count {
+            schema,
+            prefixes,
+            seen: HashMap::new(),
+            best: HashMap::new(),
+        };
+        count(tree, root, 0, &mut counted);
+        let keys: HashSet<String> = counted
+            .seen
             .into_iter()
             .filter(|&(_, n)| n > 1)
             .map(|(key, _)| key.to_owned())
             .collect();
-        let shallowest = if shallowest_kept {
-            shallowest
-                .into_iter()
-                .filter(|(key, _)| keys.contains(*key))
-                .map(|(key, (depth, object))| (key.to_owned(), (depth, object.clone())))
-                .collect()
-        } else {
-            HashMap::new()
-        };
+        let best = counted
+            .best
+            .into_iter()
+            .filter(|(key, _)| keys.contains(*key))
+            .map(|(key, (rank, object))| (key.to_owned(), (rank, object.clone())))
+            .collect();
         Self {
             keys,
-            shallowest,
+            best,
             first: HashMap::new(),
             collapsed: HashSet::new(),
         }
     }
 
-    /// Whether `object`, at `depth` in the tree, repeats the occurrence kept
+    /// Whether `object`, placed at `rank`, repeats the occurrence kept
     /// exactly, in whatever wrapper, so it is one object written twice rather
     /// than two objects sharing a key. A repeat's keys are recorded so the
     /// geometry it repeats is dropped with it.
-    fn is_repeat(&mut self, object: &TreeObject, depth: usize) -> bool {
+    fn is_repeat(&mut self, object: &TreeObject, rank: Rank) -> bool {
         fn collect(object: &TreeObject, keys: &mut HashSet<String>) {
             if let Some(key) = object.element.attr("gml:id") {
                 keys.insert(key.to_owned());
@@ -688,10 +729,10 @@ impl Repeats {
             }
             return false;
         }
-        match self.shallowest.get(key) {
-            // The first occurrence met at the shallowest depth is the one kept.
-            Some((kept_depth, kept)) if same(kept, object) => {
-                if depth == *kept_depth {
+        match self.best.get(key) {
+            // The first occurrence met at the best rank is the one kept.
+            Some((kept_rank, kept)) if same(kept, object) => {
+                if rank == *kept_rank {
                     self.first.insert(key.to_owned(), object.clone());
                     false
                 } else {
@@ -719,13 +760,25 @@ fn add_tree_objects(
 ) {
     // The depth of `tree` in the attribute tree, objects the feature holds itself at 0.
     let depth = std::iter::successors(nodes[parent].parent, |&node| nodes[node].parent).count();
+    let holder = match &nodes[parent].class {
+        Some(_) => parent,
+        None => nearest_classed_ancestor(nodes, parent),
+    };
+    let holder = nodes[holder]
+        .class
+        .as_ref()
+        .map(|class| class.element.clone());
     for object in tree {
-        if repeats.is_repeat(&object, depth) {
+        let class = object_class(&object, schema, prefixes);
+        let rank = match &holder {
+            Some(holder) => rank(&object, class.as_ref(), holder, depth, schema, prefixes),
+            None => (true, depth),
+        };
+        if repeats.is_repeat(&object, rank) {
             if prefixes.version() == CityGmlVersion::V3
                 && let Some(key) = object.element.attr("gml:id")
             {
-                let element = class_of_element(&object.element.qname(prefixes), prefixes, schema)
-                    .map(|class| class.element);
+                let element = class.map(|class| class.element);
                 nodes[parent].links.push(RepeatLink {
                     wrapper: object.wrapper,
                     element,
@@ -734,7 +787,6 @@ fn add_tree_objects(
             }
             continue;
         }
-        let class = class_of_element(&object.element.qname(prefixes), prefixes, schema);
         let node = nodes.len();
         nodes.push(Node::tree(class, object.wrapper, object.element, parent));
         if let Some(key) = &nodes[node].key {

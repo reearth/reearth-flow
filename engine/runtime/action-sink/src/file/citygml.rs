@@ -6894,6 +6894,44 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn a_repeated_room_is_kept_where_its_parent_can_hold_it() {
+        // A wall surface cannot hold a room, so the unit's deeper copy is kept.
+        let wall = |content: &str| {
+            format!(
+                r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{content}</con:WallSurface></core:boundary>"#
+            )
+        };
+        let part = |content: &str| {
+            format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1"><bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name>{content}</bldg:BuildingUnit></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#
+            )
+        };
+        let room = room_3_0("r1");
+        let link = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        for content in [
+            format!("{}{}", wall(&room), part(link)),
+            format!("{}{}", wall(link), part(&room)),
+        ] {
+            let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                "xmlns:gml=",
+                r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+            );
+            let features = read_as(CityGmlVersion::V3, &[("wall.gml", &gml)], &[], true, None);
+            let (xml, _) = write3(features, json!({}));
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingUnit gml:id="u1">"#,
+                    "</bldg:BuildingUnit>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        }
+    }
+
+    #[test]
     fn a_room_an_unextracted_unit_relates_to_is_not_linked_from_its_building() {
         let relation = relation_3_0("r1");
         let unit = unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{relation}"));
