@@ -24,9 +24,11 @@ export type Asset = {
   archiveExtractionStatus: ArchiveExtractionStatus;
 };
 
-export type CreateAsset = {
-  asset?: Asset;
-} & ApiResponse;
+/** One file's upload outcome; `error` is a message ready to show the user. */
+export type CreateAssetResult =
+  | { status: "created"; asset?: Asset }
+  | { status: "failed"; error: string }
+  | { status: "cancelled" };
 
 export type UpdateAsset = {
   asset?: Asset;

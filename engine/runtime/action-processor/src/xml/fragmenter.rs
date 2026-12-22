@@ -5,7 +5,7 @@ use std::{
     time::Instant,
 };
 
-use reearth_flow_common::{str::to_hash, uri::Uri};
+use reearth_flow_common::{str::to_hash, uri::Uri, xml_text};
 use reearth_flow_runtime::{
     errors::BoxedError,
     event::EventHub,
@@ -348,7 +348,7 @@ fn generate_fragment_streaming(
         .map_err(|e| XmlProcessorError::Fragmenter(format!("{e:?}")))?;
 
     let mut reader = Reader::from_str(raw_xml);
-    reader.config_mut().trim_text(false);
+    xml_text::configure(reader.config_mut());
     let mut buf = Vec::new();
 
     // Stack-based parent tracking (replaces separate build_parent_id_map pass)
@@ -358,10 +358,7 @@ fn generate_fragment_streaming(
         let element_start_pos = reader.buffer_position();
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
-                let name_bytes = e.name();
-                let name = std::str::from_utf8(name_bytes.as_ref())
-                    .unwrap_or("")
-                    .to_string();
+                let name = e.name().as_ref().to_owned();
 
                 if match_tags_set.contains(name.as_str()) {
                     let xml_id = compute_xml_id_from_start_event(scope, e, &name);
@@ -376,7 +373,7 @@ fn generate_fragment_streaming(
                         .attributes()
                         .flatten()
                         .filter_map(|attr| {
-                            let key = std::str::from_utf8(attr.key.as_ref()).ok()?;
+                            let key = attr.key.as_ref();
                             key.strip_prefix("xmlns:")
                                 .map(|p| p.to_string())
                                 .or_else(|| {
@@ -442,10 +439,10 @@ fn generate_fragment_streaming(
                         .attributes()
                         .flatten()
                         .map(|attr| {
-                            let key = std::str::from_utf8(attr.key.as_ref())
-                                .unwrap_or("")
+                            let key = attr.key.as_ref().to_owned();
+                            let val = xml_text::attribute_value(&attr)
+                                .unwrap_or_default()
                                 .to_string();
-                            let val = attr.unescape_value().unwrap_or_default().to_string();
                             (key, val)
                         })
                         .collect();
@@ -551,9 +548,11 @@ fn compute_xml_id_from_start_event(
     // quick_xml exposes the raw attribute name including any prefix, so we treat any *:id
     // as an ID attribute to match the DOM-based get_attributes().get("id") behavior.
     for attr in e.attributes().flatten() {
-        let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+        let key = attr.key.as_ref();
         if key == "id" || key.ends_with(":id") {
-            return attr.unescape_value().unwrap_or_default().to_string();
+            return xml_text::attribute_value(&attr)
+                .unwrap_or_default()
+                .to_string();
         }
     }
     // Fall back to hash from attributes (sorted), excluding namespace declarations
@@ -562,11 +561,11 @@ fn compute_xml_id_from_start_event(
         .attributes()
         .flatten()
         .filter_map(|attr| {
-            let key = std::str::from_utf8(attr.key.as_ref()).unwrap_or("");
+            let key = attr.key.as_ref();
             if key == "xmlns" || key.starts_with("xmlns:") {
                 return None;
             }
-            let value = attr.unescape_value().unwrap_or_default();
+            let value = xml_text::attribute_value(&attr).unwrap_or_default();
             Some(format!("{key}={value}"))
         })
         .collect();

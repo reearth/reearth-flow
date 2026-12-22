@@ -1,5 +1,5 @@
 use crate::rasterize::Canvas;
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 
 /// The nearest surface at one pixel.
 #[derive(Debug, Clone, Copy)]
@@ -15,18 +15,51 @@ pub struct Fragment {
 /// Renders the nearest fragment of camera-relative `triangles` at each pixel, row
 /// major; background pixels are `None`.
 ///
-/// Backface-culls CCW-front triangles (glTF convention). No near-plane
-/// clipping: a triangle with a vertex behind the camera is dropped whole.
+/// Backface-culls CCW-front triangles (glTF convention) and clips them at the
+/// near plane, as a GPU does.
 pub fn render_fragments(
     triangles: &[[Vec3; 3]],
     view_proj: Mat4,
     width: usize,
     height: usize,
 ) -> Vec<Option<Fragment>> {
+    render_fragments_by(triangles, view_proj, width, height, |depth, old| {
+        depth < old.depth
+    })
+}
+
+/// Draws each triangle in its flat color from `colors`, with CesiumJS's `LESS_OR_EQUAL`
+/// depth test: of two surfaces at exactly the same depth, the later one is shown.
+pub fn render_colors(
+    triangles: &[[Vec3; 3]],
+    colors: &[[u8; 3]],
+    background: [u8; 3],
+    view_proj: Mat4,
+    width: usize,
+    height: usize,
+) -> image::RgbImage {
+    let fragments = render_fragments_by(triangles, view_proj, width, height, |depth, old| {
+        depth <= old.depth
+    });
+    image::RgbImage::from_fn(width as u32, height as u32, |x, y| {
+        let color =
+            fragments[y as usize * width + x as usize].map_or(background, |f| colors[f.triangle]);
+        image::Rgb(color)
+    })
+}
+
+/// `wins(depth, stored)` decides whether a new fragment replaces the stored one.
+fn render_fragments_by(
+    triangles: &[[Vec3; 3]],
+    view_proj: Mat4,
+    width: usize,
+    height: usize,
+    wins: impl Fn(f32, &Fragment) -> bool,
+) -> Vec<Option<Fragment>> {
     let mut fragments = vec![None; width * height];
     for (index, tri) in triangles.iter().enumerate() {
-        if let Some(screen) = project_triangle(tri, view_proj, width, height) {
-            rasterize_triangle(index, &screen, &mut fragments, width, height);
+        for screen in project_triangle(tri, view_proj, width, height) {
+            rasterize_triangle(index, &screen, &mut fragments, width, height, &wins);
         }
     }
     fragments
@@ -55,41 +88,83 @@ pub fn render_depth(
 struct ScreenVert {
     x: f32,
     y: f32,
-    /// 1/clip.w, for perspective-correct interpolation of `dist_over_w`.
+    /// 1/clip.w, for perspective-correct interpolation of `pos_over_w`.
     inv_w: f32,
-    /// Euclidean distance from the camera to this vertex, divided by clip.w.
-    dist_over_w: f32,
+    /// Camera-relative position of this vertex, divided by clip.w.
+    pos_over_w: Vec3,
+    /// This vertex as weights of the source triangle's vertices.
+    source: [f32; 3],
 }
 
-/// Projects a world-space (camera-relative) triangle to screen space. Returns
-/// `None` if any vertex is behind the camera.
+/// A vertex in clip space, tracked with its position and source-triangle weights.
+#[derive(Clone, Copy)]
+struct ClipVert {
+    clip: Vec4,
+    position: Vec3,
+    source: [f32; 3],
+}
+
+impl ClipVert {
+    fn lerp(self, other: Self, t: f32) -> Self {
+        Self {
+            clip: self.clip.lerp(other.clip, t),
+            position: self.position.lerp(other.position, t),
+            source: std::array::from_fn(|i| {
+                self.source[i] + (other.source[i] - self.source[i]) * t
+            }),
+        }
+    }
+}
+
+/// Projects a world-space (camera-relative) triangle to screen space, clipped at
+/// the near plane (clip z >= 0, the DirectX depth range). Returns a fan of up to
+/// two triangles with the source triangle's winding.
 fn project_triangle(
     tri: &[Vec3; 3],
     view_proj: Mat4,
     width: usize,
     height: usize,
-) -> Option<[ScreenVert; 3]> {
-    let mut out = [ScreenVert {
-        x: 0.0,
-        y: 0.0,
-        inv_w: 0.0,
-        dist_over_w: 0.0,
-    }; 3];
-    for (i, v) in tri.iter().enumerate() {
-        let clip = view_proj * v.extend(1.0);
-        if clip.w <= 0.0 {
+) -> Vec<[ScreenVert; 3]> {
+    let input: [ClipVert; 3] = std::array::from_fn(|i| {
+        let mut source = [0.0; 3];
+        source[i] = 1.0;
+        ClipVert {
+            clip: view_proj * tri[i].extend(1.0),
+            position: tri[i],
+            source,
+        }
+    });
+    // Sutherland-Hodgman against the single plane z = 0.
+    let mut polygon: Vec<ClipVert> = Vec::with_capacity(4);
+    for i in 0..3 {
+        let (a, b) = (input[i], input[(i + 1) % 3]);
+        let (da, db) = (a.clip.z, b.clip.z);
+        if da >= 0.0 {
+            polygon.push(a);
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            polygon.push(a.lerp(b, da / (da - db)));
+        }
+    }
+    let to_screen = |v: &ClipVert| -> Option<ScreenVert> {
+        if v.clip.w <= 0.0 {
             return None;
         }
-        let ndc = clip.truncate() / clip.w;
-        let inv_w = 1.0 / clip.w;
-        out[i] = ScreenVert {
-            x: (ndc.x * 0.5 + 0.5) * width as f32,
-            y: (1.0 - (ndc.y * 0.5 + 0.5)) * height as f32,
+        let inv_w = 1.0 / v.clip.w;
+        Some(ScreenVert {
+            x: (v.clip.x * inv_w * 0.5 + 0.5) * width as f32,
+            y: (1.0 - (v.clip.y * inv_w * 0.5 + 0.5)) * height as f32,
             inv_w,
-            dist_over_w: v.length() * inv_w,
-        };
-    }
-    Some(out)
+            pos_over_w: v.position * inv_w,
+            source: v.source,
+        })
+    };
+    let Some(screen) = polygon.iter().map(to_screen).collect::<Option<Vec<_>>>() else {
+        return Vec::new();
+    };
+    (1..screen.len().saturating_sub(1))
+        .map(|i| [screen[0], screen[i], screen[i + 1]])
+        .collect()
 }
 
 fn edge(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
@@ -103,6 +178,7 @@ fn rasterize_triangle(
     fragments: &mut [Option<Fragment>],
     width: usize,
     height: usize,
+    wins: &impl Fn(f32, &Fragment) -> bool,
 ) {
     let (p0, p1, p2) = ((v[0].x, v[0].y), (v[1].x, v[1].y), (v[2].x, v[2].y));
     let area = edge(p0, p1, p2);
@@ -138,20 +214,21 @@ fn rasterize_triangle(
             // Perspective-correct interpolation: 1/w and (attr/w) are affine in
             // screen space, so interpolate those, then recover the attribute.
             let inv_w = (w0 * v[0].inv_w + w1 * v[1].inv_w + w2 * v[2].inv_w) / area;
-            let dist_over_w =
-                (w0 * v[0].dist_over_w + w1 * v[1].dist_over_w + w2 * v[2].dist_over_w) / area;
-            let depth = dist_over_w / inv_w;
+            let pos_over_w =
+                (w0 * v[0].pos_over_w + w1 * v[1].pos_over_w + w2 * v[2].pos_over_w) / area;
+            let depth = (pos_over_w / inv_w).length();
             let idx = py * width + px;
-            if depth < fragments[idx].map_or(f32::INFINITY, |f| f.depth) {
+            if depth.is_finite() && fragments[idx].as_ref().is_none_or(|old| wins(depth, old)) {
                 let s = 1.0 / (area * inv_w);
+                let local = [
+                    w0 * v[0].inv_w * s,
+                    w1 * v[1].inv_w * s,
+                    w2 * v[2].inv_w * s,
+                ];
                 fragments[idx] = Some(Fragment {
                     depth,
                     triangle,
-                    bary: [
-                        w0 * v[0].inv_w * s,
-                        w1 * v[1].inv_w * s,
-                        w2 * v[2].inv_w * s,
-                    ],
+                    bary: std::array::from_fn(|j| (0..3).map(|k| local[k] * v[k].source[j]).sum()),
                 });
             }
         }
@@ -238,6 +315,76 @@ mod tests {
             canvas.data.iter().all(|&d| d == f32::INFINITY),
             "no pixel should be covered"
         );
+    }
+
+    #[test]
+    fn test_colors_tie_shows_later_triangle() {
+        let view_proj = directx::orthographic(-1.0, 1.0, -1.0, 1.0, 0.1, 10.0);
+        let tri = [
+            Vec3::new(-1.0, -1.0, -2.0),
+            Vec3::new(1.0, -1.0, -2.0),
+            Vec3::new(0.0, 1.0, -2.0),
+        ];
+        let colors = [[255, 0, 0], [0, 255, 0]];
+        let image = render_colors(&[tri, tri], &colors, [0; 3], view_proj, 16, 16);
+        assert_eq!(image.get_pixel(8, 8).0, colors[1]);
+    }
+
+    #[test]
+    fn test_colors_nearer_surface_still_wins() {
+        let view_proj = directx::orthographic(-1.0, 1.0, -1.0, 1.0, 0.1, 10.0);
+        let far = [
+            Vec3::new(-1.0, -1.0, -5.0),
+            Vec3::new(1.0, -1.0, -5.0),
+            Vec3::new(0.0, 1.0, -5.0),
+        ];
+        let near = [
+            Vec3::new(-1.0, -1.0, -1.0),
+            Vec3::new(1.0, -1.0, -1.0),
+            Vec3::new(0.0, 1.0, -1.0),
+        ];
+        let colors = [[255, 0, 0], [0, 255, 0]];
+        let image = render_colors(&[near, far], &colors, [0; 3], view_proj, 16, 16);
+        assert_eq!(image.get_pixel(8, 8).0, colors[0]);
+    }
+
+    #[test]
+    fn test_large_near_triangle_hides_small_far_one() {
+        // The near triangle's corners are farther from the camera than the far one's.
+        let view_proj = directx::perspective(std::f32::consts::FRAC_PI_2, 1.0, 1.0, 100.0);
+        let near = [
+            Vec3::new(-10.0, -10.0, -2.0),
+            Vec3::new(10.0, -10.0, -2.0),
+            Vec3::new(0.0, 10.0, -2.0),
+        ];
+        let far = [
+            Vec3::new(-1.0, -1.0, -3.0),
+            Vec3::new(1.0, -1.0, -3.0),
+            Vec3::new(0.0, 1.0, -3.0),
+        ];
+        let colors = [[255, 0, 0], [0, 255, 0]];
+        let image = render_colors(&[near, far], &colors, [0; 3], view_proj, 16, 16);
+        assert_eq!(image.get_pixel(8, 8).0, colors[0]);
+    }
+
+    #[test]
+    fn test_triangle_crossing_near_plane_is_clipped_not_dropped() {
+        let view_proj = directx::perspective(90.0_f32.to_radians(), 1.0, 1.0, 100.0)
+            * look_at_mat4(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), Vec3::Y);
+        // A floor under the camera running from behind it to far ahead.
+        let floor = [
+            Vec3::new(-10.0, -1.0, 5.0),
+            Vec3::new(10.0, -1.0, 5.0),
+            Vec3::new(0.0, -1.0, -50.0),
+        ];
+        let fragments = render_fragments(&[floor], view_proj, 16, 16);
+        let below_center = fragments[12 * 16 + 8].expect("floor should cover the lower half");
+        let bary_sum: f32 = below_center.bary.iter().sum();
+        assert!(
+            (bary_sum - 1.0).abs() < 1e-4,
+            "bary should refer to the source triangle"
+        );
+        assert!(fragments[2 * 16 + 8].is_none(), "nothing above the horizon");
     }
 
     #[test]

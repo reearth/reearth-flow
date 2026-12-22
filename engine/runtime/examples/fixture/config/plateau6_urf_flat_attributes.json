@@ -3663,7 +3663,8 @@
     },
     {
       "destinationPath": "__flat urf:buildingHeightLimits",
-      "sourcePath": "__city_gml_attributes urf:buildingHeightLimits"
+      "sourcePath": "__city_gml_attributes urf:buildingHeightLimits",
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
@@ -7781,7 +7782,8 @@
     },
     {
       "destinationPath": "__flat urf:buildingHeightLimits",
-      "sourcePath": "__city_gml_attributes urf:buildingHeightLimits"
+      "sourcePath": "__city_gml_attributes urf:buildingHeightLimits",
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat urf:wallSetbackDistanceWithRoad",
@@ -11382,7 +11384,8 @@
     },
     {
       "destinationPath": "__flat urf:width",
-      "sourcePath": "__city_gml_attributes urf:width"
+      "sourcePath": "__city_gml_attributes urf:width",
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",

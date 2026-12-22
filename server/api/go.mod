@@ -1,6 +1,6 @@
 module github.com/reearth/reearth-flow/api
 
-go 1.26.2
+go 1.26.12
 
 // The Postgres schema is shared with the subscriber, so it lives in its own
 // module rather than under api/internal.

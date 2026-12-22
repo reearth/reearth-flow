@@ -220,17 +220,11 @@ impl Builder {
             _ => None,
         };
         let property_type = match particle {
-            Particle::Element(def) => match (&def.ref_ns, &def.type_ns) {
-                (Some(reference), _) => self.element_types.get(&qname(reference)).cloned(),
-                (None, Some(type_name)) => Some(qname(type_name)),
-                (None, None) => anonymous_complex_type(def)
-                    .filter(|_| self.anonymous_types)
-                    .map(|_| anonymous_type_name(owner, def)),
-            },
+            Particle::Element(def) => self.element_type(owner, def),
             _ => None,
         };
         let mut accepts = SlotAccepts::default();
-        self.collect(particle, &mut accepts);
+        self.collect(owner, particle, &mut accepts);
         Slot {
             declared,
             property_type,
@@ -240,10 +234,24 @@ impl Builder {
         }
     }
 
-    /// Everything `particle` accepts, at any depth of nesting.
-    fn collect(&self, particle: &Particle, accepts: &mut SlotAccepts) {
+    /// The type an element particle gives its element: its own for a local
+    /// declaration, the global element's for a reference, and the synthetic
+    /// name of an anonymous complex type where those are modelled.
+    fn element_type(&self, owner: &QName, def: &ElementDef) -> Option<QName> {
+        match (&def.ref_ns, &def.type_ns) {
+            (Some(reference), _) => self.element_types.get(&qname(reference)).cloned(),
+            (None, Some(type_name)) => Some(qname(type_name)),
+            (None, None) => anonymous_complex_type(def)
+                .filter(|_| self.anonymous_types)
+                .map(|_| anonymous_type_name(owner, def)),
+        }
+    }
+
+    /// Everything `particle` accepts, at any depth of nesting, and the type of
+    /// each local declaration in it. `owner` is the type that declares it.
+    fn collect(&self, owner: &QName, particle: &Particle, accepts: &mut SlotAccepts) {
         match particle {
-            Particle::Element(def) => self.close(&element_name(def), &mut accepts.elements),
+            Particle::Element(def) => self.element(owner, def, accepts),
             Particle::Wildcard(constraint) => {
                 let wildcard = Wildcard::from_fastxml(constraint);
                 if !accepts.wildcards.contains(&wildcard) {
@@ -252,15 +260,27 @@ impl Builder {
             }
             Particle::Sequence { items, .. } | Particle::Choice { items, .. } => {
                 for item in items {
-                    self.collect(item, accepts);
+                    self.collect(owner, item, accepts);
                 }
             }
             Particle::All { elements, .. } => {
                 for def in elements {
-                    self.close(&element_name(def), &mut accepts.elements);
+                    self.element(owner, def, accepts);
                 }
             }
         }
+    }
+
+    /// Accept the element `def` stands for, and record its type if `def` is a
+    /// local declaration. The first local declaration of a name wins.
+    fn element(&self, owner: &QName, def: &ElementDef, accepts: &mut SlotAccepts) {
+        let name = element_name(def);
+        if def.ref_ns.is_none() && !accepts.local_types.contains_key(&name) {
+            accepts
+                .local_types
+                .insert(name.clone(), self.element_type(owner, def));
+        }
+        self.close(&name, &mut accepts.elements);
     }
 
     /// `head` and every element whose substitution chain reaches it.

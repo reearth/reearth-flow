@@ -242,11 +242,7 @@ impl TransportationXlinkDetector {
         let mut t = transformer;
         for container in strategy.containers() {
             // The reported feature type is the container's local name (`Road`).
-            let feature_type = container
-                .rsplit(':')
-                .next()
-                .unwrap_or(container)
-                .to_string();
+            let feature_type = xml::local_name(container).to_string();
             let xpath = format!("//{container}");
             let stream_error = Rc::clone(&stream_error);
 

@@ -1059,7 +1059,7 @@ Classifies a numeric attribute by looking its value up in a table of ranges and 
 ### Type
 * processor
 ### Description
-Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a feature type attribute. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.
+Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a per-feature expression. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.
 ### Parameters
 ```json
 {
@@ -1068,7 +1068,7 @@ Copies values between nested map/list attribute paths, following a table of sour
   "description": "Configures the table of source/destination path pairs used to move nested attribute values. Supply the table either as a file, via Dataset URI, or directly, via Inline Table — one of the two is required.",
   "type": "object",
   "required": [
-    "typeAttribute"
+    "typeExpression"
   ],
   "properties": {
     "dataset": {
@@ -1098,7 +1098,7 @@ Copies values between nested map/list attribute paths, following a table of sour
     },
     "inline": {
       "title": "Inline Table",
-      "description": "Extraction table given directly, keyed by feature type. Each key is a feature type name as it appears in the type attribute, and its value is the list of rules applied to features of that type. Provide either this or Dataset URI.",
+      "description": "Extraction table given directly. Each key is a value the Type Expression returns, and its value is the list of rules applied to features with that key. Provide either this or Dataset URI.",
       "type": [
         "object",
         "null"
@@ -1110,10 +1110,26 @@ Copies values between nested map/list attribute paths, following a table of sour
         }
       }
     },
-    "typeAttribute": {
-      "title": "Feature Type Attribute",
-      "description": "Attribute whose value selects which rule set in the table applies to the feature. Features whose value matches no key in the table pass through unchanged.",
-      "type": "string"
+    "typeExpression": {
+      "title": "Type Expression",
+      "description": "Expression evaluated per feature whose string result selects the rule set in the table, e.g. `attributes[\"__citygml_feature_type\"]`. Features for which it returns null, fails, or returns a key not in the table pass through unchanged.",
+      "type": "object",
+      "format": "code",
+      "required": [
+        "type",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "flowExpr"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      }
     }
   },
   "definitions": {
@@ -2800,7 +2816,7 @@ Reads CityGML 3.0 files as 3D city models, resolving `gml:id` references within 
 ### Type
 * sink
 ### Description
-Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object whose class, properties, geometry, external references or address, or a nested object's, are CityGML 2.0 content, each with a warning; other nested 2.0 content is not detected yet, so convert 2.0 data first, for example with citygml-tools upgrade.
+Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object read by the CityGML 2 Reader, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.
 ### Parameters
 ```json
 {
@@ -13230,6 +13246,68 @@ Checks whether the city objects in a CityGML file satisfy the constraints of the
               "type": "string"
             }
           }
+        },
+        {
+          "title": "Required Children",
+          "description": "Requires each context element to have the child elements that the keys taken from its values call for. The key of a value is the first group that `pattern` captures from it. A context element is not checked when it has no key, or when it has a key that `children` does not list.",
+          "type": "object",
+          "required": [
+            "children",
+            "context",
+            "id",
+            "kind",
+            "pattern",
+            "require",
+            "values"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "requiredChildren"
+              ]
+            },
+            "id": {
+              "title": "Rule ID",
+              "description": "Identifier reported with each violation of the rule.",
+              "type": "string"
+            },
+            "context": {
+              "title": "Context",
+              "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+              "type": "string"
+            },
+            "values": {
+              "title": "Values",
+              "description": "XPath selecting, from each context element, the nodes whose values give the keys.",
+              "type": "string"
+            },
+            "pattern": {
+              "title": "Pattern",
+              "description": "Regular expression with a capture group, matched against each value without its leading and trailing whitespace. A value it does not match gives no key.",
+              "type": "string"
+            },
+            "children": {
+              "title": "Children",
+              "description": "For each key, prefixed names of the child elements it calls for, such as `core:lod1Solid`; any one of them meets the key.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "require": {
+              "title": "Require",
+              "description": "Whether one key or every key of a context element must be met.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Require"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -13275,6 +13353,28 @@ Checks whether the city objects in a CityGML file satisfy the constraints of the
           "type": "string"
         }
       }
+    },
+    "Require": {
+      "title": "Require",
+      "description": "How many keys of a context element must be met.",
+      "oneOf": [
+        {
+          "title": "Any",
+          "description": "At least one key; one violation for each context element that meets none.",
+          "type": "string",
+          "enum": [
+            "any"
+          ]
+        },
+        {
+          "title": "All",
+          "description": "Every key; one violation for each key not met, at the first node whose value gives it.",
+          "type": "string",
+          "enum": [
+            "all"
+          ]
+        }
+      ]
     }
   }
 }
