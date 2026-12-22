@@ -10,14 +10,14 @@ The path filters in `.github/workflows/ci.yml` decide which workflows run. Check
 
 | You touched | Workflow | What it runs |
 | --- | --- | --- |
-| `server/api/**`, `server/db/**`, `engine/schema/**` | `ci_api.yml` | golangci-lint (new issues only), tests against Postgres and Mongo, sqlc drift, `atlas migrate validate` |
+| `server/api/**`, `server/db/**`, `engine/schema/**` | `ci_api.yml` | golangci-lint (new issues only), tests against Postgres and Mongo, `server/db` tests, sqlc drift, `atlas migrate validate` for both schemas |
 | `server/api/internal/rbac/**` (also runs `ci_api.yml`) | `ci_policies.yml` | `make gen-policies`, then `cerbos compile` |
 | `server/subscriber/**`, `server/db/**` | `ci_subscriber.yml` | golangci-lint (whole module), tests against Postgres |
-| `server/websocket-go/**` (not `server/db/ws-*`) | `ci_websocket_go.yml` | migration copy check, gofmt, vet, golangci-lint (whole module), race tests against Postgres, govulncheck |
+| `server/websocket-go/**`, `server/db/ws-schema.hcl`, `server/db/ws-migrations/**` | `ci_websocket_go.yml` | migration copy check, gofmt, vet, golangci-lint (whole module), race tests against Postgres, govulncheck |
 
 Each workflow also runs when `ci.yml` or its own workflow file changes. api, subscriber and websocket-go also run when their `build_deploy_*.yml` changes, and api when `db_migrate.yml` does.
 
-CI uses Go 1.26 and golangci-lint v2.15.0. Go 1.27 or newer works for everything here except `make gql` and the dataloader `go generate` (sections 2 and 3). No workflow runs the tests in `server/db/` itself: if you changed `server/db/*.go` or a migration, run them from `server/db` with `REEARTH_FLOW_DB_PG` set as for api (without it, the test skips and the run still says `ok`).
+CI uses Go 1.26 and golangci-lint v2.16.0. Go 1.27 or newer works for everything here except `make gql` and the dataloader `go generate` (sections 2 and 3).
 
 ## 1. Run what CI runs
 
@@ -93,7 +93,7 @@ Like the subscriber, CI then checks that `go test ./internal/pg/ -run TestTables
 - **GraphQL schema** (`server/api/gql/*.graphql`): `GOTOOLCHAIN=go1.26.12 make gql` regenerates `generated.go` and `models_gen.go`, then `yarn gql` in `ui/` regenerates `ui/src/lib/gql/__gen__/`. CI checks neither, so run both and check `git status`. `make gql` doesn't regenerate the dataloader `*_gen.go` files: after changing `gqldataloader/dataloader.go`, run `GOTOOLCHAIN=go1.26.12 go generate ./internal/adapter/gql/gqldataloader`.
 - **API Postgres schema** (`server/db/schema.hcl`): `make atlas-diff name=<change>` from `server/api` (needs Docker) writes a migration under `server/db/migrations/` and updates `atlas.sum`. Read the SQL: Atlas can emit a DROP before the ADD, so a renamed column loses its data. Where data must carry over, split the statement by hand, re-hash with `atlas migrate hash --env local` from `server/db`, then `make atlas-validate`.
 - **Queries** (`internal/infrastructure/postgres/query/*.sql`): regenerate `gen/` with sqlc (section 1). sqlc reads the schema from `server/db/migrations`, so a migration that touches a queried table needs a regen too. New repositories follow `internal/infrastructure/postgres/README.md`.
-- **websocket-go schema** (`server/db/ws-schema.hcl`): run `atlas migrate diff <name> --env ws` from `server/db` (needs Docker), then `make sync-migrations` in `server/websocket-go`. CI checks that the two copies match only when `server/websocket-go/**` changes, so a PR that forgets the sync runs no websocket CI at all. No CI job validates `ws-migrations/atlas.sum` either. After a websocket schema change, always run `atlas migrate validate --env ws` from `server/db` (needs Docker) and `make check-migrations` in `server/websocket-go`.
+- **websocket-go schema** (`server/db/ws-schema.hcl`): run `atlas migrate diff <name> --env ws` from `server/db` (needs Docker), then `make sync-migrations` in `server/websocket-go`. CI runs `make check-migrations` and `atlas migrate validate --env ws` on any change to these files, so a forgotten sync or a stale `atlas.sum` fails the PR.
 - **RBAC** (`internal/rbac/`): run `make gen-policies` to check it. Interactor tests allow everything by default; test a new `checkPermission` call with `policyChecker(role)` (`server/AGENTS.md`).
 - **Swagger docs** (`internal/app/docs/`) are stale on main, so `make swagger` rewrites endpoints you didn't touch. Don't regenerate them. If you changed a REST endpoint, say so under Not checked.
 

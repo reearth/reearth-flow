@@ -10,7 +10,7 @@ Commands run from `ui/` unless stated. The checks are defined in `.github/workfl
 
 ## 1. Run what CI runs
 
-UI CI runs when a PR touches `ui/**`, `engine/schema/feature-intermediate.schema.json`, `ci.yml`, `ci_ui.yml` or `build_deploy_ui.yml`. It installs with `yarn install --immutable`, then runs:
+UI CI runs when a PR touches `ui/**`, `engine/schema/actions.json`, `engine/schema/feature-intermediate.schema.json`, `ci.yml`, `ci_ui.yml` or `build_deploy_ui.yml`. It installs with `yarn install --immutable`, then runs:
 
 ```bash
 cmp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/feature-intermediate.schema.json
@@ -32,7 +32,6 @@ On a PR to main, CI also builds the production image (`yarn build` inside `ui/Do
 - **`yarn i18n --fail-on-update`** fails when a `t("...")` key was added or removed and the locale files weren't re-extracted. Run `yarn i18n` and commit `src/lib/i18n/locales/*.json`. It adds new keys as `""` to all five files and drops unused ones.
 - **`yarn type` fails after adding or renaming a route** until `src/routeTree.gen.ts` is regenerated. The TanStack Router Vite plugin writes it: run `yarn vite`, wait for the dev server, stop it and commit the file. Avoid `yarn start` for this, because it runs `yarn` first, which can rewrite `yarn.lock`. `yarn build` can't do it for you, because it runs `tsc` before `vite build`.
 - **The schema copy check** compares bytes. When the engine changes `feature-intermediate.schema.json`, copy it (`cp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/`). Never format the copy; `.prettierignore` excludes it for that reason.
-- **`src/lib/schemaForm/corpus.test.ts` reads `../engine/schema/actions.json`**, but UI CI doesn't run when only that file changes. An engine PR can break this test without anyone noticing, and the next UI PR goes red. If it fails in code you didn't touch, run it on `origin/main` to confirm. Fix the compiler, not the assertion (`ui/AGENTS.md`).
 - **`yarn install --immutable` fails on a stale lockfile.** Commit `yarn.lock` with every `package.json` change. Add dependencies with exact versions (`yarn add -E`).
 - **A PR with merge conflicts runs no CI at all.** GitHub can't build its merge commit, so required checks sit at "waiting for status to be reported". Check `gh pr view <n> --json mergeable` before debugging CI.
 
