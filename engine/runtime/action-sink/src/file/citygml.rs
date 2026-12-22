@@ -6772,6 +6772,133 @@ mod hierarchy_tests {
     }
 
     #[test]
+    fn a_repeated_unit_and_its_room_are_each_written_once_wherever_they_are_linked() {
+        // Slots 0 to 3 are a wall surface, which holds neither, the building,
+        // a part and a storey in the part. Bit 0 of a slot's links is the
+        // unit's, bit 1 the room's; at most two links at once.
+        let unit_link = r##"<bldg:buildingRoom xlink:href="#u1"/>"##;
+        let room_link = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        let mut failures = Vec::new();
+        for (unit_at, room_at, links) in (0..4)
+            .flat_map(|unit| (0..5).map(move |room| (unit, room)))
+            .flat_map(|(unit, room)| (0..256usize).map(move |links| (unit, room, links)))
+            .filter(|(_, _, links)| links.count_ones() <= 2)
+        {
+            // A slot that holds an object does not link it too.
+            let linked = |slot: usize, bit: usize| links >> (2 * slot + bit) & 1 == 1;
+            if linked(unit_at, 0) || (room_at < 4 && linked(room_at, 1)) {
+                continue;
+            }
+            let room = room_3_0("r1");
+            let slot = |slot: usize| {
+                let mut content = String::new();
+                if unit_at == slot {
+                    let inner = if room_at == 4 {
+                        room.as_str()
+                    } else {
+                        room_link
+                    };
+                    let property = if slot == 3 {
+                        "buildingUnit"
+                    } else {
+                        "buildingSubdivision"
+                    };
+                    content += &format!(
+                        r#"<bldg:{property}><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name>{inner}</bldg:BuildingUnit></bldg:{property}>"#
+                    );
+                }
+                if room_at == slot {
+                    content += &room;
+                }
+                if linked(slot, 0) {
+                    content += unit_link;
+                }
+                if linked(slot, 1) {
+                    content += room_link;
+                }
+                content
+            };
+            let wall = format!(
+                r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{}</con:WallSurface></core:boundary>"#,
+                slot(0)
+            );
+            let part = format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1">{}<bldg:buildingSubdivision><bldg:Storey gml:id="st1"><gml:name>storey</gml:name>{}</bldg:Storey></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#,
+                slot(2),
+                slot(3)
+            );
+            for content in [
+                format!("{wall}{}{part}", slot(1)),
+                format!("{part}{}{wall}", slot(1)),
+            ] {
+                let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                    "xmlns:gml=",
+                    r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+                );
+                let features = read_as(CityGmlVersion::V3, &[("s.gml", &gml)], &[], true, None);
+                let (xml, diagnostics) = write3(features, json!({}));
+                let counts =
+                    ["u1", "r1"].map(|id| xml.matches(&format!(r#"gml:id="{id}""#)).count());
+                let dangling = reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten);
+                if counts != [1, 1] || dangling != 0 {
+                    failures.push((unit_at, room_at, links, counts, dangling));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} {:?}",
+            failures.len(),
+            &failures[..failures.len().min(12)]
+        );
+    }
+
+    #[test]
+    fn a_room_in_a_repeated_unit_is_written_with_the_unit_kept() {
+        // The unit under the wall surface is left out, so its room is no
+        // candidate, however shallow it is.
+        let unit =
+            unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{}", room_3_0("r1")));
+        let unit = unit.replace("bldg:buildingSubdivision", "bldg:buildingUnit");
+        let part = format!(
+            r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1"><bldg:buildingSubdivision><bldg:Storey gml:id="st1">{unit}</bldg:Storey></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#
+        );
+        let link = r##"<bldg:buildingRoom xlink:href="#u1"/>"##;
+        let wall = format!(
+            r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{link}</con:WallSurface></core:boundary>"#
+        );
+        // A building that names the unit in its room property can hold it.
+        for content in [
+            format!("{wall}{part}"),
+            format!("{part}{wall}"),
+            format!("{link}{part}"),
+            format!("{part}{link}"),
+        ] {
+            let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                "xmlns:gml=",
+                r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+            );
+            let features = read_as(CityGmlVersion::V3, &[("unit.gml", &gml)], &[], true, None);
+            let (xml, diagnostics) = write3(features, json!({}));
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingUnit gml:id="u1">"#,
+                    "</bldg:BuildingUnit>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{content}\n{xml}"
+            );
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+                0,
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_room_an_unextracted_unit_relates_to_is_not_linked_from_its_building() {
         let relation = relation_3_0("r1");
         let unit = unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{relation}"));
