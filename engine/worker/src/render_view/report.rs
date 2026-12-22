@@ -594,7 +594,7 @@ mod tests {
         // A cached view is only as current as the engine that rendered it, so
         // the report has to say which one that was, failures included.
         let report = Report::failed(Shape::Tiles, None, None, "stopped".to_string());
-        assert_eq!(report.to_json()["engineVersion"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(report.to_json()["engineVersion"], crate::ENGINE_VERSION);
     }
 
     #[test]
