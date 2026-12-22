@@ -9,6 +9,7 @@
 //! write, [`join`] then nests each feature under the object its parent key
 //! names, which is another feature or an object nested in one.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use reearth_flow_citygml::schema::{CityGmlVersion, QName, SchemaSet};
@@ -938,26 +939,29 @@ impl Builder<'_> {
                 None => Vec::new(),
             }
         };
-        for link in std::mem::take(&mut self.nodes[node].links) {
-            let slot = link.element.and_then(|element| {
+        let links = std::mem::take(&mut self.nodes[node].links);
+        let mut linked = HashSet::new();
+        for link in &links {
+            let slot = link.element.as_ref().and_then(|element| {
                 containment_slot_via(
                     self.schema,
                     self.prefixes,
                     &class.element,
-                    &element,
+                    element,
                     Some(&link.wrapper),
                 )
             });
-            match slot {
-                Some((slot, property)) => properties.push(Placed {
+            if let Some((slot, property)) = slot
+                && linked.insert((slot, link.key.as_str()))
+            {
+                properties.push(Placed {
                     slot,
                     property: copy_link(self.prefixes, &class, &property, &link.key),
                     link: true,
-                }),
-                None => {
-                    self.reports
-                        .insert(ErrorCode::CitygmlDuplicateObjectNotWritten);
-                }
+                });
+            } else {
+                self.reports
+                    .insert(ErrorCode::CitygmlDuplicateObjectNotWritten);
             }
         }
         let entry = &mut self.nodes[node];
@@ -1039,35 +1043,18 @@ pub fn join(
     let copies: Vec<bool> = copy_of.iter().map(Option::is_some).collect();
     let absent: Vec<bool> = copies.iter().zip(excluded).map(|(a, b)| *a || *b).collect();
     let mut nested_reports = Reports::default();
-    drop_copies(
+    // Linking a child can make two previously different parents identical.
+    // Repeat only when a pass removed a child and some same-key objects differed.
+    while drop_copies(
         &mut features,
         &absent,
+        unplaced,
         schema,
         prefixes,
         &mut nested_reports,
-    );
+    ) {}
 
-    let mut index: HashMap<String, Vec<Location>> = HashMap::new();
-    for (feature, objects) in features.iter().enumerate() {
-        if absent[feature] {
-            continue;
-        }
-        let tops = std::iter::once((None, &objects.root)).chain(
-            objects
-                .orphans
-                .iter()
-                .enumerate()
-                .map(|(i, o)| (Some(i), o)),
-        );
-        for (orphan, object) in tops {
-            let location = Location {
-                feature,
-                orphan,
-                path: Vec::new(),
-            };
-            index_objects(object, location, &mut index);
-        }
-    }
+    let index = object_index(&features, &absent);
     for (source, choice) in chosen.iter().enumerate() {
         let Some((kept, placed_worse)) = *choice else {
             continue;
@@ -1087,44 +1074,7 @@ pub fn join(
         report(&mut reports, source, code);
     }
 
-    let mut attached: Vec<Option<Attachment>> = (0..features.len()).map(|_| None).collect();
-    for child in 0..features.len() {
-        let Some(parent_key) = features[child].parent_key.as_deref() else {
-            continue;
-        };
-        if absent[child] {
-            continue;
-        }
-        let matches: Vec<&Location> = index.get(parent_key).into_iter().flatten().collect();
-        let [target] = matches.as_slice() else {
-            report(&mut reports, child, ErrorCode::CitygmlParentNotFound);
-            continue;
-        };
-        // A target in the feature's own tree or orphans, or in a feature
-        // already nested in it, would hold the feature inside itself.
-        if target.feature == child
-            || (target.orphan.is_none() && nests_in(&attached, target.feature, child))
-        {
-            report(&mut reports, child, ErrorCode::CitygmlParentCycle);
-            continue;
-        }
-        let parent = object_at(&features[target.feature], target);
-        let Some((slot, property)) = containment_slot(
-            schema,
-            prefixes,
-            &parent.class.element,
-            &features[child].root.class.element,
-        ) else {
-            report(&mut reports, child, ErrorCode::CitygmlParentCannotHold);
-            continue;
-        };
-        attached[child] = Some(Attachment {
-            target: (*target).clone(),
-            slot,
-            property,
-        });
-    }
-
+    let attached = attachments(&features, &absent, &index, schema, prefixes, &mut reports);
     let nested: Vec<bool> = attached.iter().map(Option::is_some).collect();
     let mut held_by: HashMap<(usize, Option<usize>), Vec<usize>> = HashMap::new();
     for (child, attachment) in attached.iter().enumerate() {
@@ -1182,6 +1132,114 @@ pub fn join(
     }
 }
 
+fn object_index(features: &[FeatureObjects], absent: &[bool]) -> HashMap<String, Vec<Location>> {
+    let mut index: HashMap<String, Vec<Location>> = HashMap::new();
+    for (feature, objects) in features.iter().enumerate() {
+        if absent[feature] {
+            continue;
+        }
+        let tops = std::iter::once((None, &objects.root)).chain(
+            objects
+                .orphans
+                .iter()
+                .enumerate()
+                .map(|(i, o)| (Some(i), o)),
+        );
+        for (orphan, object) in tops {
+            let location = Location {
+                feature,
+                orphan,
+                path: Vec::new(),
+            };
+            index_objects(object, location, &mut index);
+        }
+    }
+    index
+}
+
+fn attachments(
+    features: &[FeatureObjects],
+    absent: &[bool],
+    index: &HashMap<String, Vec<Location>>,
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    reports: &mut Reports,
+) -> Vec<Option<Attachment>> {
+    let mut attached: Vec<Option<Attachment>> = (0..features.len()).map(|_| None).collect();
+    for child in 0..features.len() {
+        let Some(parent_key) = features[child].parent_key.as_deref() else {
+            continue;
+        };
+        if absent[child] {
+            continue;
+        }
+        let matches = index.get(parent_key).map(Vec::as_slice).unwrap_or_default();
+        let [target] = matches else {
+            report(reports, child, ErrorCode::CitygmlParentNotFound);
+            continue;
+        };
+        // A target in the feature's own tree or orphans, or in a feature
+        // already nested in it, would hold the feature inside itself.
+        if target.feature == child
+            || (target.orphan.is_none() && nests_in(&attached, target.feature, child))
+        {
+            report(reports, child, ErrorCode::CitygmlParentCycle);
+            continue;
+        }
+        let parent = object_at(&features[target.feature], target);
+        let Some((slot, property)) = containment_slot(
+            schema,
+            prefixes,
+            &parent.class.element,
+            &features[child].root.class.element,
+        ) else {
+            report(reports, child, ErrorCode::CitygmlParentCannotHold);
+            continue;
+        };
+        attached[child] = Some(Attachment {
+            target: target.clone(),
+            slot,
+            property,
+        });
+    }
+
+    attached
+}
+
+/// A joined feature follows its owner's path even if its own path failed.
+/// Only the final attachments, after removing copies, should emit diagnostics.
+fn tree_unplaced<'a>(
+    features: &[FeatureObjects],
+    absent: &[bool],
+    unplaced: &'a [bool],
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+) -> Cow<'a, [bool]> {
+    if prefixes.version() != CityGmlVersion::V3 || !unplaced.contains(&true) {
+        return Cow::Borrowed(unplaced);
+    }
+    let index = object_index(features, absent);
+    let attached = attachments(
+        features,
+        absent,
+        &index,
+        schema,
+        prefixes,
+        &mut Reports::default(),
+    );
+    let held_in: Vec<_> = attached
+        .iter()
+        .enumerate()
+        .map(|(child, attachment)| attachment.as_ref().map_or(child, |a| a.target.feature))
+        .collect();
+    Cow::Owned(
+        resolve_owners(&held_in)
+            .into_iter()
+            .map(|owner| unplaced[owner])
+            .collect(),
+    )
+}
+
 /// Per feature, the feature that owns where it is written: a top-level
 /// feature owns its tree and every feature joined into it, and an orphan,
 /// with every feature joined into the orphan, is owned by the owner of the
@@ -1198,6 +1256,11 @@ pub fn owners<'a>(
             held_in[root] = source;
         }
     }
+    resolve_owners(&held_in)
+}
+
+fn resolve_owners(held_in: &[usize]) -> Vec<usize> {
+    let features = held_in.len();
     (0..features)
         .map(|mut feature| {
             // Bounded, so a cycle of orphans cannot loop forever.
@@ -1341,12 +1404,9 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// Of each set of copies, the one kept is the one placed best
 /// ([`FeaturePlaces`]), so a copy the reader extracted through a group's
 /// `grp:groupMember` or `grp:parent` loses to the real object however the
-/// two arrive. Of copies placed equally well, one not marked `unplaced` is
-/// kept, so a copy whose output path failed does not displace one whose path
-/// works, then under 3.0 only the shallowest in the joined tree
-/// ([`feature_depths`]) and one its parent holds directly
-/// ([`DirectHolds::held_directly`]), then the first to arrive. A feature marked
-/// `excluded` is in no set.
+/// two arrive. For equally placed copies prefer a writable output, then
+/// under 3.0 a direct holder ([`DirectHolds::held_directly`]) before depth
+/// ([`feature_depths`]), then arrival order.
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
     features: &[FeatureObjects],
@@ -1390,9 +1450,10 @@ fn whole_copies(
     if sets.is_empty() {
         return copies;
     }
+    let unplaced = tree_unplaced(features, excluded, unplaced, schema, prefixes);
     let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
-    // Under 3.0 the shallower of copies placed alike is kept, then the one
-    // held directly, before arrival.
+    // A unit left inside a building can make its room look shallower
+    // than the room held directly by an extracted building part.
     let (depths, mut direct) = if prefixes.version() == CityGmlVersion::V3 {
         (
             feature_depths(features, excluded, schema, prefixes),
@@ -1402,7 +1463,7 @@ fn whole_copies(
         (vec![0; features.len()], None)
     };
     for mut set in sets {
-        let placed: HashMap<usize, (CopyRank, bool, usize, bool)> = set
+        let placed: HashMap<usize, (CopyRank, bool, bool, usize)> = set
             .iter()
             .map(|&feature| {
                 let indirect = direct
@@ -1413,8 +1474,8 @@ fn whole_copies(
                     (
                         places.rank(feature),
                         unplaced[feature],
-                        depths[feature],
                         indirect,
+                        depths[feature],
                     ),
                 )
             })
@@ -1731,20 +1792,17 @@ struct Candidate {
     ancestors: Vec<usize>,
 }
 
-/// Leaves out every nested object or orphan that is [`same_object`] as
-/// another, with everything nested in it, outermost first, keeping a
-/// feature's own object, else a copy nested in a feature's tree over one in
-/// an orphan over an orphan, then under 3.0 the shallowest in the joined tree
-/// ([`feature_depths`]), then the first to arrive. A copy left out is
-/// reported, except that under 3.0 a nested one is replaced in its parent by
-/// an `xlink:href` to the object ([`copy_link`]).
+/// Collapse identical nested copies outermost first, preferring [`Place`],
+/// then under 3.0 a writable tree and shallower depth.
+/// Returns whether linking children may have made their parents match.
 fn drop_copies(
     features: &mut [FeatureObjects],
     left_out: &[bool],
+    unplaced: &[bool],
     schema: &SchemaSet,
     prefixes: &Prefixes,
     reports: &mut Reports,
-) {
+) -> bool {
     let mut candidates = Vec::new();
     for (feature, objects) in features.iter().enumerate() {
         if left_out[feature] {
@@ -1769,6 +1827,7 @@ fn drop_copies(
 
     // Sets of two or more candidates that are one object, each in arrival
     // order, ordered by their first.
+    let mut different_copies = false;
     let classes: Vec<Vec<usize>> = {
         let at = |id: usize| {
             let location: &Location = &candidates[id].location;
@@ -1789,13 +1848,14 @@ fn drop_copies(
                     None => sets.push(vec![id]),
                 }
             }
+            different_copies |= sets.len() > 1;
             classes.extend(sets.into_iter().filter(|set| set.len() > 1));
         }
         classes.sort_unstable_by_key(|set| set[0]);
         classes
     };
     if classes.is_empty() {
-        return;
+        return false;
     }
 
     let mut class_of: Vec<Option<usize>> = vec![None; candidates.len()];
@@ -1810,6 +1870,7 @@ fn drop_copies(
     } else {
         Vec::new()
     };
+    let unplaced = tree_unplaced(features, left_out, unplaced, schema, prefixes);
     let mut alive = vec![true; candidates.len()];
     let mut settled = vec![false; classes.len()];
     let mut losers: Vec<usize> = Vec::new();
@@ -1865,6 +1926,7 @@ fn drop_copies(
                     };
                     (
                         candidates[member].place,
+                        unplaced[location.feature],
                         above + location.path.len(),
                         member,
                     )
@@ -1888,52 +1950,59 @@ fn drop_copies(
         }
     }
 
+    // Generate links in source order so parents with multiple children
+    // compare equally on the next pass. Remove children in reverse pre-order.
     losers.sort_unstable();
+    let mut linked = false;
     for &loser in &losers {
         let location = &candidates[loser].location;
-        if links && !location.path.is_empty() {
-            continue;
+        let objects = &mut features[location.feature];
+        if links && let Some((&last, path)) = location.path.split_last() {
+            let parent = object_at_path_mut(objects, location.orphan, path);
+            let child = &parent.children[last];
+            if let Some(key) = child.object.key.as_deref() {
+                let property = copy_link(prefixes, &parent.class, &child.property, key);
+                linked = true;
+                if add_copy_link(&mut parent.properties, child.slot, property) {
+                    continue;
+                }
+            }
         }
-        let source = object_at(&features[location.feature], location).source;
+        let source = object_at(objects, location).source;
         report(reports, source, ErrorCode::CitygmlDuplicateObjectNotWritten);
     }
-    // Last first, so the indices of those still to go hold.
-    let mut locations: Vec<Location> = losers
-        .into_iter()
-        .map(|loser| candidates[loser].location.clone())
-        .collect();
-    locations.sort_unstable_by(|a, b| {
-        (b.feature, b.orphan, &b.path).cmp(&(a.feature, a.orphan, &a.path))
-    });
-    for location in locations {
+    for loser in losers.into_iter().rev() {
+        let location = &candidates[loser].location;
         let objects = &mut features[location.feature];
-        match location.path.split_last() {
-            None => {
-                let orphan = location
-                    .orphan
-                    .expect("a feature's own object is never left out here");
-                objects.orphans.remove(orphan);
-            }
-            Some((&last, path)) => {
-                let mut object = match location.orphan {
-                    None => &mut objects.root,
-                    Some(i) => &mut objects.orphans[i],
-                };
-                for &i in path {
-                    object = &mut object.children[i].object;
-                }
-                let removed = object.children.remove(last);
-                if let (true, Some(key)) = (links, removed.object.key.as_deref()) {
-                    let property = copy_link(prefixes, &object.class, &removed.property, key);
-                    object.properties.push(Placed {
-                        slot: removed.slot,
-                        property,
-                        link: true,
-                    });
-                }
-            }
+        if let Some((&last, path)) = location.path.split_last() {
+            object_at_path_mut(objects, location.orphan, path)
+                .children
+                .remove(last);
+        } else {
+            let orphan = location
+                .orphan
+                .expect("a feature's own object is never left out here");
+            objects.orphans.remove(orphan);
         }
     }
+    linked && different_copies
+}
+
+/// Add a generated link once per parent and property. Authored roles may
+/// name the same member more than once.
+fn add_copy_link(properties: &mut Vec<Placed>, slot: usize, property: XmlProperty) -> bool {
+    if properties
+        .iter()
+        .any(|placed| placed.link && placed.property == property)
+    {
+        return false;
+    }
+    properties.push(Placed {
+        slot,
+        property,
+        link: true,
+    });
+    true
 }
 
 /// An empty `property` in an object of class `parent` with an `xlink:href`
@@ -1947,9 +2016,8 @@ fn copy_link(prefixes: &Prefixes, parent: &CityClass, property: &QName, key: &st
     link
 }
 
-/// Under 3.0, writes whole copy `copy`, kept as `kept`, as an `xlink:href`
-/// in the one object its parent key names, when that object can hold it and
-/// holds no link to it yet. Returns whether it did.
+/// Under 3.0, returns whether the parent already references the extracted
+/// object through a relation or a new link replaces the whole copy.
 fn link_whole_copy(
     features: &mut [FeatureObjects],
     copy: usize,
@@ -1978,25 +2046,31 @@ fn link_whole_copy(
         return false;
     };
     let child = features[copy].root.class.element.clone();
-    let parent = object_at_mut(&mut features[target.feature], target);
+    let parent = object_at_path_mut(&mut features[target.feature], target.orphan, &target.path);
+    // An extracted relation already carries the link in its CityObjectRelation.
+    // It must not introduce a second association through a containment property.
+    if parent.properties.iter().any(|placed| {
+        let outer = &placed.property;
+        outer.local == "relatedTo"
+            && outer.qname(prefixes).namespace == prefixes.profile().core
+            && outer
+                .children
+                .iter()
+                .flat_map(|relation| &relation.children)
+                .any(|inner| {
+                    inner.local == "relatedTo"
+                        && inner.qname(prefixes).namespace == prefixes.profile().core
+                        && inner.attr(XLINK_HREF).and_then(local_link_target) == Some(key.as_str())
+                })
+    }) {
+        return true;
+    }
     let Some((slot, property)) = containment_slot(schema, prefixes, &parent.class.element, &child)
     else {
         return false;
     };
     let property = copy_link(prefixes, &parent.class, &property, &key);
-    if parent
-        .properties
-        .iter()
-        .any(|placed| placed.link && placed.property == property)
-    {
-        return false;
-    }
-    parent.properties.push(Placed {
-        slot,
-        property,
-        link: true,
-    });
-    true
+    add_copy_link(&mut parent.properties, slot, property)
 }
 
 /// Under 3.0, per feature, how deep its own object sits once joined: 0 for
@@ -2150,12 +2224,16 @@ fn object_at<'a>(feature: &'a FeatureObjects, location: &Location) -> &'a Object
     object
 }
 
-fn object_at_mut<'a>(feature: &'a mut FeatureObjects, location: &Location) -> &'a mut ObjectNode {
-    let mut object = match location.orphan {
+fn object_at_path_mut<'a>(
+    feature: &'a mut FeatureObjects,
+    orphan: Option<usize>,
+    path: &[usize],
+) -> &'a mut ObjectNode {
+    let mut object = match orphan {
         None => &mut feature.root,
         Some(i) => &mut feature.orphans[i],
     };
-    for &i in &location.path {
+    for &i in path {
         object = &mut object.children[i].object;
     }
     object
