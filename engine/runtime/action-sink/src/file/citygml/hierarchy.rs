@@ -23,13 +23,28 @@ use super::writer::is_ncname;
 
 const XLINK_HREF: &str = "xlink:href";
 
-/// A property left empty where the reader took out an object it extracted.
+/// Where in a feature the reader took out an object it extracted, which
+/// leaves the property that held the object empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmptiedHolder {
-    pub property: QName,
-    /// Whether the feature itself holds the property, rather than an object
-    /// nested in it that was not extracted.
-    pub own: bool,
+pub enum ExtractedFrom {
+    /// This property of the feature itself.
+    Own(QName),
+    /// A property of an object nested in the feature that was not extracted.
+    Nested,
+    /// A `core:relatedTo` relation, of the feature or an object nested in it,
+    /// with the `gml:id` it links to if it kept its `xlink:href`.
+    Relation(Option<String>),
+}
+
+/// Whether `property` of `parent` names the target of a 3.0 relation: the
+/// inner `core:relatedTo` of a `core:CityObjectRelation`.
+pub fn is_relation_target(prefixes: &Prefixes, parent: &QName, property: &QName) -> bool {
+    let profile = prefixes.profile();
+    profile.version == CityGmlVersion::V3
+        && parent.namespace == profile.core
+        && parent.local == "CityObjectRelation"
+        && property.namespace == profile.core
+        && property.local == "relatedTo"
 }
 
 /// A nested city object taken out of the attribute tree.
@@ -295,9 +310,9 @@ pub struct FeatureParts {
     /// The city object holding each keyed object of its attribute tree that
     /// is not a city object ([`data_owners`]).
     pub data_owners: HashMap<String, Option<String>>,
-    /// The empty properties in the feature that can nest a city object, which
-    /// is where the reader took out the objects it extracted, in source order.
-    pub emptied_holders: Vec<EmptiedHolder>,
+    /// Where the reader took out the objects it extracted, in source order. A
+    /// relation to an object that was never read is listed too.
+    pub extracted: Vec<ExtractedFrom>,
 }
 
 /// One feature's object tree.
@@ -306,8 +321,8 @@ pub struct FeatureObjects {
     pub key: Option<String>,
     pub parent_key: Option<String>,
     pub document_root: Option<String>,
-    /// See [`FeatureParts::emptied_holders`].
-    pub emptied_holders: Vec<EmptiedHolder>,
+    /// See [`FeatureParts::extracted`].
+    pub extracted: Vec<ExtractedFrom>,
     pub root: ObjectNode,
     /// Objects that could not be nested, to be written top-level.
     pub orphans: Vec<ObjectNode>,
@@ -401,7 +416,7 @@ pub fn build_feature_objects(
         tree,
         referenced,
         data_owners,
-        emptied_holders,
+        extracted,
     } = parts;
     let mut reports = HashSet::new();
 
@@ -543,7 +558,7 @@ pub fn build_feature_objects(
         key: gml_id,
         parent_key,
         document_root,
-        emptied_holders,
+        extracted,
         root,
         orphans: built.into_iter().map(|(_, object)| object).collect(),
         reports: builder.reports,
@@ -1043,8 +1058,8 @@ pub fn join(
     let mut features = features;
     let mut reports = Reports::default();
 
-    let related = related_copies(&features, prefixes, excluded);
-    let chosen = whole_copies(&features, schema, prefixes, unplaced, excluded, &related);
+    let origins = origins(&features, schema, excluded);
+    let chosen = whole_copies(&features, schema, prefixes, unplaced, excluded, &origins);
     let copy_of: Vec<Option<usize>> = chosen
         .iter()
         .map(|choice| choice.map(|(kept, _)| kept))
@@ -1075,7 +1090,7 @@ pub fn join(
                 &mut features,
                 source,
                 kept,
-                related[source],
+                &origins[source],
                 &index,
                 schema,
                 prefixes,
@@ -1502,8 +1517,8 @@ fn best_first(copies: &mut [usize], rank: impl Fn(usize) -> CopyRank) {
 /// the first to arrive.
 ///
 /// Under 3.0 a copy that would be written ([`writable`]) is kept ahead of any
-/// that would not, however placed. Of copies placed alike, a direct holder
-/// ([`DirectHolds::held_directly`]) comes before depth ([`feature_depths`]).
+/// that would not, however placed. Of copies placed alike, one its parent
+/// held directly ([`Origin::Held`]) comes before depth ([`feature_depths`]).
 #[cfg(feature = "new-geometry")]
 fn whole_copies(
     features: &[FeatureObjects],
@@ -1511,7 +1526,7 @@ fn whole_copies(
     prefixes: &Prefixes,
     unplaced: &[bool],
     excluded: &[bool],
-    related: &[bool],
+    origins: &[Origin],
 ) -> Vec<Option<(usize, bool)>> {
     let same_feature = |a: &FeatureObjects, b: &FeatureObjects| {
         (a.document_root.is_some() && a.document_root == b.document_root)
@@ -1551,29 +1566,26 @@ fn whole_copies(
     let mut places = FeaturePlaces::new(features, excluded, schema, prefixes);
     // A unit left inside a building can make its room look shallower
     // than the room held directly by an extracted building part.
-    let (written, depths, mut direct) = if prefixes.version() == CityGmlVersion::V3 {
+    let (written, depths, by_origin) = if prefixes.version() == CityGmlVersion::V3 {
         (
             writable(features, excluded, unplaced, schema, prefixes).own,
             feature_depths(features, excluded, schema, prefixes),
-            Some(DirectHolds::new(features, excluded, related, schema)),
+            true,
         )
     } else {
-        (vec![true; features.len()], vec![0; features.len()], None)
+        (vec![true; features.len()], vec![0; features.len()], false)
     };
     for mut set in sets {
         let placed: HashMap<usize, (bool, CopyRank, bool, bool, usize)> = set
             .iter()
             .map(|&feature| {
-                let indirect = direct
-                    .as_mut()
-                    .is_some_and(|direct| !direct.held_directly(feature));
                 (
                     feature,
                     (
                         !written[feature],
                         places.rank(feature),
-                        unplaced[feature] && direct.is_none(),
-                        indirect,
+                        unplaced[feature] && !by_origin,
+                        by_origin && origins[feature] != Origin::Held,
                         depths[feature],
                     ),
                 )
@@ -1588,60 +1600,49 @@ fn whole_copies(
     copies
 }
 
-/// The features by key and by parent key, to tell whether a parent holds a
-/// feature directly.
-#[cfg(feature = "new-geometry")]
-struct DirectHolds<'a> {
-    features: &'a [FeatureObjects],
-    /// See [`related_copies`].
-    related: &'a [bool],
-    schema: &'a SchemaSet,
-    by_key: HashMap<&'a str, Vec<usize>>,
-    by_parent: HashMap<&'a str, Vec<usize>>,
-    /// Holding properties by holder class and child class.
-    holding: HashMap<(QName, QName), Vec<QName>>,
-    /// The keys of the children of a class a holder holds directly, by holder
-    /// and class.
-    held: HashMap<(usize, QName), HashSet<&'a str>>,
+/// How the parent an extracted feature names came to hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// In a property of the parent itself.
+    Held,
+    /// Through a `core:relatedTo` relation, of the parent or an object nested
+    /// in it, and whether the relation still links to the object.
+    Related { linked: bool },
+    /// Not known to be either, such as one held by an object nested in the
+    /// parent that was not extracted.
+    Other,
 }
 
-#[cfg(feature = "new-geometry")]
-impl<'a> DirectHolds<'a> {
-    /// A feature marked `excluded` is neither a parent nor a child.
-    fn new(
-        features: &'a [FeatureObjects],
-        excluded: &[bool],
-        related: &'a [bool],
-        schema: &'a SchemaSet,
-    ) -> Self {
-        let mut by_key: HashMap<&str, Vec<usize>> = HashMap::new();
-        let mut by_parent: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (index, feature) in features.iter().enumerate() {
-            if excluded[index] {
-                continue;
-            }
-            if let Some(key) = feature.key.as_deref() {
-                by_key.entry(key).or_default().push(index);
-            }
-            if let Some(parent) = feature.parent_key.as_deref() {
-                by_parent.entry(parent).or_default().push(index);
-            }
+/// Each feature's [`Origin`]. The reader extracts in source order, so the
+/// features naming one parent are matched by position to the places they were
+/// taken from ([`FeatureParts::extracted`]).
+///
+/// When they do not match up, as after a filter removed a feature, each
+/// relation accounts for one feature with its target's key, and each of the
+/// parent's own properties for the first other object to arrive that fits it.
+///
+/// A feature marked `excluded` is neither a parent nor a child.
+fn origins(features: &[FeatureObjects], schema: &SchemaSet, excluded: &[bool]) -> Vec<Origin> {
+    let mut origins = vec![Origin::Other; features.len()];
+    let mut holders: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, feature) in features.iter().enumerate() {
+        if excluded[index] {
+            continue;
         }
-        Self {
-            features,
-            related,
-            schema,
-            by_key,
-            by_parent,
-            holding: HashMap::new(),
-            held: HashMap::new(),
+        if let Some(key) = feature.key.as_deref() {
+            holders.entry(key).or_default().push(index);
+        }
+        if let Some(parent) = feature.parent_key.as_deref() {
+            children.entry(parent).or_default().push(index);
         }
     }
-
-    /// The properties of `holder` that can nest an object of class `child`.
-    fn holding(&mut self, holder: &QName, child: &QName) -> &[QName] {
-        let schema = self.schema;
-        self.holding
+    // Whether a property of a class can nest an object of another.
+    let mut fitting: HashMap<(QName, QName), Vec<QName>> = HashMap::new();
+    let mut fits = |holder: usize, property: &QName, child: usize| {
+        let holder = &features[holder].root.class.element;
+        let child = &features[child].root.class.element;
+        fitting
             .entry((holder.clone(), child.clone()))
             .or_insert_with(|| {
                 let Some(class) = schema.class_for_element(holder) else {
@@ -1653,101 +1654,85 @@ impl<'a> DirectHolds<'a> {
                     .filter_map(|index| class.slots()[index].declared.clone())
                     .collect()
             })
-    }
-
-    /// Whether `feature`'s parent is known to hold it directly: a feature
-    /// keyed as its parent has an emptied property for it. A copy the reader
-    /// inlined through an object it did not extract, such as a unit
-    /// referencing a room, leaves its emptied property in that object instead,
-    /// and one inlined through `core:relatedTo` is only related.
-    fn held_directly(&mut self, feature: usize) -> bool {
-        let features = self.features;
-        let (Some(key), Some(parent_key)) = (
-            features[feature].key.as_deref(),
-            features[feature].parent_key.as_deref(),
-        ) else {
-            return false;
+            .contains(property)
+    };
+    for (parent, children) in children {
+        let Some(holders) = holders.get(parent) else {
+            continue;
         };
-        if self.related[feature] {
-            return false;
-        }
-        let class = &features[feature].root.class.element;
-        let holders = self.by_key.get(parent_key).cloned().unwrap_or_default();
-        holders
-            .into_iter()
-            .filter(|&holder| holder != feature)
-            .any(|holder| self.held(holder, parent_key, class).contains(key))
-    }
-
-    /// The keys of the children `holder`, keyed `parent_key`, holds directly
-    /// in a property that can hold `class`.
-    ///
-    /// The reader extracts in source order, leaving one emptied property per
-    /// child, so each child is matched to the property at its position. When
-    /// they do not match up, as after a filter removed a child, the first
-    /// children to arrive are taken to fill the holder's own properties.
-    fn held(&mut self, holder: usize, parent_key: &str, class: &QName) -> &HashSet<&'a str> {
-        let cached = (holder, class.clone());
-        if !self.held.contains_key(&cached) {
-            let features = self.features;
-            let holder_class = &features[holder].root.class.element;
-            let emptied = &features[holder].emptied_holders;
-            let properties = self.holding(holder_class, class).to_vec();
-            let children: Vec<usize> = self
-                .by_parent
-                .get(parent_key)
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|&child| !self.related[child])
-                .collect();
-            // A document read twice repeats its children in the same order.
-            let matched = !emptied.is_empty()
-                && children.len().is_multiple_of(emptied.len())
-                && children
+        let keys: HashSet<&str> = children
+            .iter()
+            .filter_map(|&child| features[child].key.as_deref())
+            .collect();
+        // A relation to an object that was not extracted gave no feature.
+        let places: Vec<(usize, &ExtractedFrom)> = holders
+            .iter()
+            .flat_map(|&holder| {
+                features[holder]
+                    .extracted
                     .iter()
-                    .zip(emptied.iter().cycle())
-                    .all(|(&child, emptied)| {
-                        !emptied.own
-                            || self
-                                .holding(holder_class, &features[child].root.class.element)
-                                .contains(&emptied.property)
-                    });
-            let mut keys = HashSet::new();
-            if matched {
-                for (&child, emptied) in children.iter().zip(emptied.iter().cycle()) {
-                    if emptied.own && properties.contains(&emptied.property) {
-                        keys.extend(features[child].key.as_deref());
+                    .map(move |from| (holder, from))
+            })
+            .filter(|(_, from)| match from {
+                ExtractedFrom::Relation(Some(target)) => keys.contains(target.as_str()),
+                _ => true,
+            })
+            .collect();
+        let matched = places.len() == children.len()
+            && places
+                .iter()
+                .zip(&children)
+                .all(|(&(holder, from), &child)| match from {
+                    ExtractedFrom::Own(property) => fits(holder, property, child),
+                    ExtractedFrom::Relation(Some(target)) => {
+                        features[child].key.as_deref() == Some(target)
                     }
-                }
-            } else {
-                let own = emptied
-                    .iter()
-                    .filter(|emptied| emptied.own && properties.contains(&emptied.property))
-                    .count();
-                let mut filled = 0;
-                for child in children {
-                    if filled == own {
-                        break;
-                    }
-                    let shares = self
-                        .holding(holder_class, &features[child].root.class.element)
-                        .iter()
-                        .any(|property| properties.contains(property));
-                    if shares
-                        && features[child]
-                            .key
-                            .as_deref()
-                            .is_none_or(|key| keys.insert(key))
-                    {
-                        filled += 1;
-                    }
-                }
+                    ExtractedFrom::Nested | ExtractedFrom::Relation(None) => true,
+                });
+        if matched {
+            for ((_, from), child) in places.into_iter().zip(children) {
+                origins[child] = match from {
+                    ExtractedFrom::Own(_) => Origin::Held,
+                    ExtractedFrom::Nested => Origin::Other,
+                    ExtractedFrom::Relation(target) => Origin::Related {
+                        linked: target.is_some(),
+                    },
+                };
             }
-            self.held.insert(cached.clone(), keys);
+            continue;
         }
-        &self.held[&cached]
+        let mut relations: HashMap<&str, usize> = HashMap::new();
+        let mut own: Vec<(usize, &QName)> = Vec::new();
+        for (holder, from) in places {
+            match from {
+                ExtractedFrom::Own(property) => own.push((holder, property)),
+                ExtractedFrom::Relation(Some(target)) => {
+                    *relations.entry(target).or_default() += 1;
+                }
+                ExtractedFrom::Nested | ExtractedFrom::Relation(None) => {}
+            }
+        }
+        let mut held = HashSet::new();
+        for child in children {
+            let key = features[child].key.as_deref();
+            if let Some(left) = key
+                .and_then(|key| relations.get_mut(key))
+                .filter(|left| **left > 0)
+            {
+                *left -= 1;
+                origins[child] = Origin::Related { linked: true };
+            } else if key.is_none_or(|key| !held.contains(key))
+                && let Some(at) = own
+                    .iter()
+                    .position(|&(holder, property)| fits(holder, property, child))
+            {
+                own.remove(at);
+                held.extend(key);
+                origins[child] = Origin::Held;
+            }
+        }
     }
+    origins
 }
 
 /// The legacy writer joins nothing, so it writes every feature, as before.
@@ -1758,7 +1743,7 @@ fn whole_copies(
     _prefixes: &Prefixes,
     _unplaced: &[bool],
     _excluded: &[bool],
-    _related: &[bool],
+    _origins: &[Origin],
 ) -> Vec<Option<(usize, bool)>> {
     vec![None; features.len()]
 }
@@ -2157,71 +2142,14 @@ fn copy_link(prefixes: &Prefixes, parent: &CityClass, property: &QName, key: &st
     link
 }
 
-/// The `gml:id`s an object's own `core:relatedTo` relations link to.
-fn relation_targets<'a>(
-    object: &'a ObjectNode,
-    prefixes: &'a Prefixes,
-) -> impl Iterator<Item = &'a str> {
-    let is_related_to = |property: &XmlProperty| {
-        property.local == "relatedTo"
-            && property.qname(prefixes).namespace == prefixes.profile().core
-    };
-    object
-        .properties
-        .iter()
-        .map(|placed| &placed.property)
-        .filter(move |outer| is_related_to(outer))
-        .flat_map(|outer| &outer.children)
-        .flat_map(|relation| &relation.children)
-        .filter(move |inner| is_related_to(inner))
-        .filter_map(|inner| inner.attr(XLINK_HREF).and_then(local_link_target))
-}
-
-/// Under 3.0, per feature, whether it is the copy the reader inlined through
-/// its parent's `core:relatedTo`, whose link the relation already carries. An
-/// object its parent both relates to and holds arrives once for each, the
-/// relation's first, as 3.0 puts `core:relatedTo` ahead of the properties that
-/// hold objects.
-fn related_copies(
-    features: &[FeatureObjects],
-    prefixes: &Prefixes,
-    excluded: &[bool],
-) -> Vec<bool> {
-    let mut related = vec![false; features.len()];
-    if prefixes.version() != CityGmlVersion::V3 {
-        return related;
-    }
-    let mut relations: HashMap<(&str, &str), usize> = HashMap::new();
-    for (feature, _) in features.iter().zip(excluded).filter(|(_, out)| !**out) {
-        if let Some(key) = feature.key.as_deref() {
-            for target in relation_targets(&feature.root, prefixes) {
-                *relations.entry((key, target)).or_default() += 1;
-            }
-        }
-    }
-    for (index, feature) in features.iter().enumerate() {
-        if let (false, Some(key), Some(parent)) = (
-            excluded[index],
-            feature.key.as_deref(),
-            feature.parent_key.as_deref(),
-        ) && let Some(left) = relations.get_mut(&(parent, key))
-            && *left > 0
-        {
-            *left -= 1;
-            related[index] = true;
-        }
-    }
-    related
-}
-
 /// Under 3.0, whether the parent of the left-out feature `copy` links to the
-/// object kept instead: through the relation the copy was `related` by, or a
-/// new link in the property that held the copy.
+/// object kept instead: through the relation that is the copy's `origin`, or
+/// a new link in the property that held the copy.
 fn link_whole_copy(
     features: &mut [FeatureObjects],
     copy: usize,
     kept: usize,
-    related: bool,
+    origin: &Origin,
     index: &HashMap<String, Vec<Location>>,
     schema: &SchemaSet,
     prefixes: &Prefixes,
@@ -2229,6 +2157,12 @@ fn link_whole_copy(
     if prefixes.version() != CityGmlVersion::V3 {
         return false;
     }
+    // An object that is only related gets no link in a containment property.
+    let related = match *origin {
+        Origin::Related { linked: false } => return false,
+        Origin::Related { linked: true } => true,
+        Origin::Held | Origin::Other => false,
+    };
     let (Some(key), Some(parent_key)) = (
         features[copy].root.key.clone(),
         features[copy].parent_key.as_deref(),
@@ -2633,7 +2567,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
-            emptied_holders: Vec::new(),
+            extracted: Vec::new(),
         }
     }
 
@@ -3397,7 +3331,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
-            emptied_holders: Vec::new(),
+            extracted: Vec::new(),
         })
     }
 
@@ -4023,7 +3957,7 @@ mod tests {
                 tree: Vec::new(),
                 referenced: HashSet::new(),
                 data_owners: HashMap::new(),
-                emptied_holders: Vec::new(),
+                extracted: Vec::new(),
             },
             schema,
             &prefixes,
@@ -4043,10 +3977,7 @@ mod tests {
         let building_room = QName::new(prefixes.namespace("bldg").unwrap(), "buildingRoom");
         for holder_first in [false, true] {
             let mut holder = in_document_3_0(0, "bldg:Building", "b1", None, "b1");
-            holder.emptied_holders = vec![EmptiedHolder {
-                property: building_room.clone(),
-                own: true,
-            }];
+            holder.extracted = vec![ExtractedFrom::Own(building_room.clone())];
             let pairs = [
                 vec![
                     in_document_3_0(0, "bldg:Building", "b2", None, "b2"),
@@ -4090,10 +4021,7 @@ mod tests {
         let building_room = QName::new(prefixes.namespace("bldg").unwrap(), "buildingRoom");
         for holder_first in [false, true] {
             let mut holder = in_document_3_0(0, "bldg:Building", "b1", None, "b1");
-            holder.emptied_holders = vec![EmptiedHolder {
-                property: building_room.clone(),
-                own: true,
-            }];
+            holder.extracted = vec![ExtractedFrom::Own(building_room.clone())];
             let pairs = [
                 vec![
                     in_document_3_0(0, "bldg:Building", "b2", None, "b2"),
@@ -4338,7 +4266,7 @@ mod tests {
             tree,
             referenced: HashSet::new(),
             data_owners: HashMap::new(),
-            emptied_holders: Vec::new(),
+            extracted: Vec::new(),
         };
         let mut classes = ClassResolver::new(&prefixes, &schema);
         let objects = build_feature_objects(parts, &schema, &prefixes, &mut classes);
