@@ -31,7 +31,7 @@ fn main() -> Result<()> {
     let about_text = about_text();
     let app = build_cli()
         .about(about_text)
-        .version(env!("CARGO_PKG_VERSION"));
+        .version(reearth_flow_runtime::ENGINE_VERSION);
     let matches = app.get_matches();
     let command = CliCommand::parse_cli_args(matches)?;
     let otel_guard = logger::setup_logging_and_tracing()?;

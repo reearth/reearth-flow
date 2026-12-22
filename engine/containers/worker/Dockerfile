@@ -31,6 +31,10 @@ RUN  \
 
 RUN echo "ja_JP UTF-8" > /etc/locale.gen && locale-gen
 
+# The commit the worker reports as build metadata on its version; the build
+# context has no .git, so CI passes it in. Declared here so it changes no earlier layer.
+ARG REEARTH_FLOW_ENGINE_COMMIT
+
 RUN \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/src/${NAME}/target \

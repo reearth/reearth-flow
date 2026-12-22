@@ -76,7 +76,7 @@ impl<F: Future + Unpin + Debug> SinkNode<F> {
         // NOTE: `action` may legitimately diverge from `sink.name()` — don't assert equality.
         let (node_handles, receivers) = dag.collect_receivers(node_index);
 
-        let version = env!("CARGO_PKG_VERSION");
+        let version = crate::ENGINE_VERSION;
         let span = info_span!(
             "action",
             "engine.version" = version,
