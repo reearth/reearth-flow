@@ -8,21 +8,21 @@ jobs:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'v')
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       - name: set up
-        uses: actions/setup-go@v5.6.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: 'server/subscriber/go.mod'
           check-latest: true
           cache: false
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8.0.0
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: --timeout=10m
           working-directory: server/subscriber
 
@@ -33,7 +33,7 @@ jobs:
     # target (postgres 18).
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: reearth
           POSTGRES_PASSWORD: reearth
@@ -46,13 +46,13 @@ jobs:
           --health-retries 10
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       - name: set up
-        uses: actions/setup-go@v5.6.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: 'server/subscriber/go.mod'
           check-latest: true
@@ -75,7 +75,7 @@ jobs:
             || { echo "::error::Postgres-backed tests were skipped; check the postgres service and REEARTH_FLOW_DB_PG"; exit 1; }
       - name: Send coverage report
         continue-on-error: true
-        uses: codecov/codecov-action@v4.6.0
+        uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: subscriber

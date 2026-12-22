@@ -25,7 +25,7 @@ jobs:
     # Version pinned to match server/db's Atlas dev target (postgres 18).
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: ws
           POSTGRES_PASSWORD: ws
@@ -39,17 +39,17 @@ jobs:
           --health-retries 10
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
 
       # x/net v0.60.0 requires Go 1.26. go-version '1.26' floats to the latest
       # 1.26.x patch so standard-library vulnerability fixes are included too.
       - name: Setup Go
-        uses: actions/setup-go@v5.5.0
+        uses: actions/setup-go@v7.1.0
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache-dependency-path: server/websocket-go/go.sum
 
       - name: Check migrations match server/db
@@ -67,9 +67,9 @@ jobs:
       # golangci-lint v2.13.0 is built with Go 1.26 and supports the module's
       # Go 1.26 target.
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8.0.0
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0
+          version: v2.16.0
           working-directory: server/websocket-go
 
       - name: Test (race)
