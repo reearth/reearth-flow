@@ -85,35 +85,49 @@ pub fn convert_city_object(
         })
         .collect();
 
+    // Only geometry without an EPSG is recorded; geometry with one is declared
+    // through `srs_name`'s first-feature rule.
+    let crs = if !geometries.is_empty() && feature.geometry.epsg.is_none() {
+        CrsCoverage::outside(None)
+    } else {
+        CrsCoverage::NoCoordinates
+    };
+
     Ok(ConvertedCityObject {
         geometries,
         appearance,
         envelope,
-        crs: CrsCoverage::NoCoordinates,
+        crs,
         textures,
         omissions: Vec::new(),
     })
 }
 
 /// The OGC CRS URI to declare: the `epsgCode` parameter, else the *first*
-/// feature's whole-geometry EPSG, else EPSG:4326.
-///
-/// `coverage` is unused: it is folded over per-leaf frames, which the legacy
-/// geometry model does not have.
+/// feature's whole-geometry EPSG. Without either, a document that writes
+/// geometry without an EPSG is an error, and any other declares EPSG:4326.
 pub fn srs_name(
     features: &[Feature],
     epsg_code: Option<u32>,
-    _coverage: CrsCoverage,
+    coverage: CrsCoverage,
 ) -> Result<String, SinkError> {
-    Ok(epsg_code
-        .or_else(|| {
-            features
-                .first()
-                .and_then(|f| f.geometry.epsg)
-                .map(|e| e as u32)
-        })
-        .map(|code| format!("http://www.opengis.net/def/crs/EPSG/0/{code}"))
-        .unwrap_or_else(|| "http://www.opengis.net/def/crs/EPSG/0/4326".to_string()))
+    let first_epsg = features
+        .first()
+        .and_then(|f| f.geometry.epsg)
+        .map(u32::from);
+    let code = match epsg_code.or(first_epsg) {
+        Some(code) => code,
+        None if matches!(coverage, CrsCoverage::OutsideAnyCrs { .. }) => {
+            return Err(SinkError::CityGmlWriter(
+                "a written coordinate is outside any CRS, so no `srsName` can be derived from \
+                 the geometry; set the `epsgCode` parameter to declare one, or reproject \
+                 upstream"
+                    .to_string(),
+            ));
+        }
+        None => 4326,
+    };
+    Ok(format!("http://www.opengis.net/def/crs/EPSG/0/{code}"))
 }
 
 /// The shared model's coordinates are bare ordinate triples, so every legacy
@@ -364,5 +378,77 @@ mod tests {
         let surface = GmlSurface::from(&polygon);
         assert_eq!(surface.exterior.len(), 4);
         assert!(surface.interiors.is_empty());
+    }
+
+    fn citygml_feature(epsg: Option<u16>) -> Feature {
+        let ring = LineString3D::new(vec![
+            Coordinate3D::new__(0.0, 0.0, 0.0),
+            Coordinate3D::new__(1.0, 0.0, 0.0),
+            Coordinate3D::new__(1.0, 1.0, 0.0),
+            Coordinate3D::new__(0.0, 0.0, 0.0),
+        ]);
+        let mut surface = GmlGeometry::new(GeometryType::Surface, Some(1));
+        surface.polygons.push(Polygon3D::new(ring, vec![]));
+        let mut geometry = CityGmlGeometry::default();
+        geometry.gml_geometries.push(surface);
+        Feature::from(reearth_flow_types::Geometry {
+            epsg,
+            value: GeometryValue::CityGmlGeometry(geometry),
+        })
+    }
+
+    fn no_geometry_feature() -> Feature {
+        Feature::from(reearth_flow_types::Geometry::new())
+    }
+
+    /// The `srsName` the writer declares for `features` written to one document.
+    fn document_srs_name(
+        features: &[Feature],
+        epsg_code: Option<u32>,
+    ) -> Result<String, SinkError> {
+        let coverage = features
+            .iter()
+            .map(|feature| {
+                convert_city_object(feature, &LodMask::all(), &ResolvedKeys::default(), None)
+                    .unwrap()
+                    .crs
+            })
+            .fold(CrsCoverage::NoCoordinates, CrsCoverage::and);
+        srs_name(&features[..1], epsg_code, coverage)
+    }
+
+    #[test]
+    fn citygml_geometry_without_an_epsg_code_is_an_error() {
+        assert!(document_srs_name(&[citygml_feature(None)], None).is_err());
+    }
+
+    #[test]
+    fn a_later_feature_without_an_epsg_code_is_an_error() {
+        let features = [no_geometry_feature(), citygml_feature(None)];
+        assert!(document_srs_name(&features, None).is_err());
+    }
+
+    #[test]
+    fn the_epsg_code_parameter_declares_the_srs_for_citygml_geometry_without_one() {
+        assert_eq!(
+            document_srs_name(&[citygml_feature(None)], Some(6697)).unwrap(),
+            "http://www.opengis.net/def/crs/EPSG/0/6697"
+        );
+    }
+
+    #[test]
+    fn the_feature_epsg_code_declares_the_srs() {
+        assert_eq!(
+            document_srs_name(&[citygml_feature(Some(6697))], None).unwrap(),
+            "http://www.opengis.net/def/crs/EPSG/0/6697"
+        );
+    }
+
+    #[test]
+    fn a_document_without_citygml_geometry_falls_back_to_4326() {
+        assert_eq!(
+            document_srs_name(&[no_geometry_feature()], None).unwrap(),
+            "http://www.opengis.net/def/crs/EPSG/0/4326"
+        );
     }
 }
