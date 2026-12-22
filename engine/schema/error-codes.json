@@ -630,6 +630,13 @@
     "help": "Attribute Table Extractor can only coerce string values to int or float. Check the source attribute's type."
   },
   {
+    "code": "table_extractor.type_expression_failed",
+    "category": "expression",
+    "defaultDisposition": "warn_drop",
+    "message": "passed a feature through unchanged because its type expression failed or did not return a string",
+    "help": "Check the Type Expression. It must evaluate to a string key of the table, or to null to skip the feature."
+  },
+  {
     "code": "xml.remote_schema_skipped",
     "category": "network",
     "defaultDisposition": "warn_drop",

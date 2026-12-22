@@ -1,6 +1,6 @@
 module github.com/reearth/reearth-flow/subscriber
 
-go 1.26.2
+go 1.26.12
 
 // The Postgres schema (for the live-data tables the tests write to) is shared
 // with the API, so it lives in its own module.

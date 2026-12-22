@@ -1,6 +1,6 @@
 ---
 name: engine-pr
-description: Get an engine change ready for review and keep it green. Covers the engine version bump, every check engine CI runs and how to run it locally, and merging main into an engine branch. Use before opening or updating a PR that touches engine/, when engine CI fails, or when merging main into an engine branch.
+description: Get an engine change ready for review and keep it green. Covers the engine version bump, every check engine CI runs and how to run it locally, merging main into an engine branch, and how to fill in the PR description. Use before opening or updating a PR that touches engine/, when engine CI fails, or when merging main into an engine branch.
 user-invocable: true
 ---
 
@@ -31,12 +31,13 @@ cargo make check-citygml-schema      # needs xmllint
 
 `check-generate-examples-cms-workflow` (part of `cargo make ci`) needs `cargo install yaml-include`. The tests take a long time; run them in the background, or run only the suite you touched (`test-rs`, `test-qc`, `test-qc-citygml-legacy`, `test-conv`, `test-conv-new-geometry`) and let CI cover the rest.
 
-If Go or UI files changed too, run their checks as well (`server/AGENTS.md`, `ui/AGENTS.md`).
+If Go or UI files changed too, follow the `server-pr` or `ui-pr` skill as well.
 
 ## 3. Checks that fail for non-obvious reasons
 
 - **`check-schema` and `check-generate-examples-cms-workflow` fail on unrelated changes**, not just stale generated files. They run `git add -N .` from `engine/`, then `git diff`, so any unstaged edit to a tracked file anywhere in the repo fails them, as does any untracked file under `engine/` (which also gets marked intent-to-add). Commit, or `git stash -u`, before running them.
 - **`check-action-tracing`** pins the number of raw `warn!`/`error!` and EventHub `warn_log`/`error_log` call sites per file in the action crates. New sites are not allowed: report through `ctx.report`/`ctx.warn` (action-standard §9). If you removed or converted sites, run `cargo make update-action-tracing-allowlist` and commit the updated `tools/action-tracing-allowlist.txt` with the change.
+- **Schema changes reach other components.** Any `engine/schema/**` change runs api CI, which can fail `TestBaseActionsAreTranslatedToJapanese` in `server/api/internal/app/`. A change to `engine/schema/feature-intermediate.schema.json` runs UI CI, which fails until you copy the file to `ui/src/lib/intermediateData/` in the same PR (see `ui-pr` section 2). A change to `engine/schema/actions.json` doesn't run UI CI, but it can break the UI's `src/lib/schemaForm/corpus.test.ts`; run `yarn test --run src/lib/schemaForm/corpus.test.ts` from `ui/`.
 - **A PR with merge conflicts runs no CI at all.** GitHub can't build its merge commit, so required checks sit at "waiting for status to be reported". Check `gh pr view <n> --json mergeable` before debugging CI.
 
 ## 4. Merging main into an engine branch
@@ -50,3 +51,17 @@ Generated files (the `schema/actions*.json` family and the other schemas `check-
 ## 5. Working in parallel
 
 Several chats or people working in one checkout will trip over each other's branches. Use a separate worktree per branch (`git worktree add ../reearth-flow-<topic> -b <branch> origin/main`). Each worktree has its own `target/` and pays for a full engine build, so remove worktrees once their PR merges.
+
+## 6. Write the PR description
+
+Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For engine changes, also:
+
+- **Title.** Conventional commits like recent PRs on main (`fix(engine): ...`), with a lowercase subject.
+- **What this changes.** Name any action parameter, port or output format that changes.
+- **Evidence.** For behaviour no test covers, a run such as `cargo run --package reearth-flow-cli -- run --workflow <file>.yml` and the features it wrote. For geometry, passing PLATEAU tests don't show it is correct on general input; say what you compared against, such as PostGIS or GEOS on the same input.
+- **Not checked.** Input types you didn't try, and behaviour that only shows on GCP Batch.
+- **Sensitive areas.** Tick a box only for what you touched:
+  - "Engine actions, execution or geometry behaviour" when behaviour changes.
+  - "Renames or removes an action, port or parameter that saved workflows use" when a saved workflow would stop loading.
+  - "Contract between components: GraphQL schema, Pub/Sub messages, Redis keys, websocket protocol or workflow JSON" when the worker's Pub/Sub messages or `workflow.json` change.
+  - "CI, CODEOWNERS or top-level agent instructions" for anything under `.github/` or `.claude/`, or the root `AGENTS.md` or `CLAUDE.md`.

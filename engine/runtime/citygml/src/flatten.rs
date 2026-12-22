@@ -222,7 +222,27 @@ fn extract_recursive(
 
     match new_children {
         None => Arc::clone(node),
-        Some(children) => node.with_children(children),
+        Some(children) => {
+            // Extracting the target empties the inner core:relatedTo. Keep
+            // its href available to readers that hoist xlink:href.
+            #[cfg(feature = "new-geometry")]
+            if node.name.1 == super::utils::CITYGML_NS_30_ID
+                && local_name(&node.name.0) == "relatedTo"
+                && let [XmlChild::Element(target)] = node.children.as_slice()
+                && children.is_empty()
+                && !(target.name.1 == super::utils::CITYGML_NS_30_ID
+                    && local_name(&target.name.0) == "CityObjectRelation")
+                && let Some(id) = gml_id_attr(&target.attrs)
+            {
+                let mut link = node.with_children(children);
+                Arc::make_mut(&mut link).attrs.push((
+                    ("xlink:href".to_string(), super::utils::XLINK_NS_ID),
+                    format!("#{id}"),
+                ));
+                return link;
+            }
+            node.with_children(children)
+        }
     }
 }
 

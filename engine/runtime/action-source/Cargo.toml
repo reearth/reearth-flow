@@ -49,7 +49,6 @@ indexmap.workspace = true
 once_cell.workspace = true
 proj.workspace = true
 quick-xml.workspace = true
-quick-xml-nusamai.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

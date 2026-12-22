@@ -745,7 +745,7 @@ dependencies = [
  "encoding_rs",
  "fast-float2",
  "log",
- "quick-xml 0.42.0",
+ "quick-xml",
  "serde",
  "zip",
 ]
@@ -1811,7 +1811,7 @@ dependencies = [
  "indexmap 2.14.2",
  "memchr",
  "parking_lot 0.12.5",
- "quick-xml 0.42.0",
+ "quick-xml",
  "regex",
  "rustc-hash",
  "smallvec",
@@ -3184,9 +3184,9 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "japan-geoid"
-version = "0.4.4"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90f9f9c71e674873b986017db18890980c334615289c1f7bed45e0d4f1242f37"
+checksum = "46e3e7744ca3fe0b4e3828a69f56d78c64337eddf7a5e65ea4c9bc90b28a6d1f"
 dependencies = [
  "lz4_flex",
  "wasm-bindgen",
@@ -3745,9 +3745,9 @@ dependencies = [
 
 [[package]]
 name = "lz4_flex"
-version = "0.11.6"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "373f5eceeeab7925e0c1098212f2fbc4d416adec9d35051a6ab251e824c1854a"
+checksum = "ac34a2669aea5e5a89a9c979652342c2ad557af1c690d43251702a924d11cf73"
 
 [[package]]
 name = "lzma-rust"
@@ -3770,7 +3770,7 @@ dependencies = [
 [[package]]
 name = "macros"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4141,7 +4141,7 @@ dependencies = [
 [[package]]
 name = "nusamai-citygml"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "ahash",
  "chrono",
@@ -4151,7 +4151,7 @@ dependencies = [
  "macros",
  "nusamai-projection",
  "once_cell",
- "quick-xml 0.37.5",
+ "quick-xml",
  "regex",
  "serde",
  "serde_json",
@@ -4162,7 +4162,7 @@ dependencies = [
 [[package]]
 name = "nusamai-czml"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -4173,7 +4173,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "byteorder",
  "nusamai-gltf-json",
@@ -4183,7 +4183,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf-json"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "cesiumtiles 0.0.0 (git+https://github.com/reearth/cesiumtiles-rs?tag=v0.0.1)",
  "serde",
@@ -4194,7 +4194,7 @@ dependencies = [
 [[package]]
 name = "nusamai-plateau"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -4203,7 +4203,7 @@ dependencies = [
  "log",
  "nusamai-citygml",
  "once_cell",
- "quick-xml 0.37.5",
+ "quick-xml",
  "serde",
  "stretto",
  "url",
@@ -4212,9 +4212,10 @@ dependencies = [
 [[package]]
 name = "nusamai-projection"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.27#88a3d4f23c895fb860688ac137be625b2aa6d9cb"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
 dependencies = [
  "japan-geoid",
+ "lz4_flex",
  "thiserror 2.0.21",
 ]
 
@@ -4384,7 +4385,7 @@ dependencies = [
  "log",
  "md-5",
  "percent-encoding",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reqsign",
  "reqsign-core",
  "reqsign-crypto-rustcrypto",
@@ -4517,7 +4518,7 @@ dependencies = [
  "log",
  "opendal-core",
  "percent-encoding",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reqsign-command-execute-tokio",
  "reqsign-core",
  "reqsign-file-read-tokio",
@@ -4914,7 +4915,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plateau-tiles-test"
-version = "0.2.293"
+version = "0.2.296"
 dependencies = [
  "bytes",
  "glam 0.34.1",
@@ -5266,15 +5267,6 @@ checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quick-xml"
-version = "0.37.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "331e97a1af0bf59823e6eadffe373d7b27f485be8748f71471c662c1f269b7fb"
-dependencies = [
- "memchr",
-]
-
-[[package]]
-name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
@@ -5541,7 +5533,7 @@ dependencies = [
  "once_cell",
  "pretty_assertions",
  "proj",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reearth-flow-common",
  "reearth-flow-diagnostics",
  "reearth-flow-geometry",
@@ -5587,8 +5579,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "pretty_assertions",
  "proj",
- "quick-xml 0.37.5",
- "quick-xml 0.42.0",
+ "quick-xml",
  "rayon",
  "reearth-flow-action-sink",
  "reearth-flow-citygml",
@@ -5664,7 +5655,7 @@ dependencies = [
  "percent-encoding",
  "pretty_assertions",
  "prost 0.13.5",
- "quick-xml 0.42.0",
+ "quick-xml",
  "rayon",
  "reearth-flow-action-processor",
  "reearth-flow-atlas",
@@ -5716,8 +5707,7 @@ dependencies = [
  "once_cell",
  "pretty_assertions",
  "proj",
- "quick-xml 0.37.5",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reearth-flow-citygml",
  "reearth-flow-common",
  "reearth-flow-diagnostics",
@@ -5762,7 +5752,7 @@ dependencies = [
  "hex",
  "indexmap 2.14.2",
  "pretty_assertions",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reearth-flow-common",
  "reearth-flow-geometry",
  "reearth-flow-types",
@@ -5839,7 +5829,7 @@ dependencies = [
  "nutype",
  "once_cell",
  "pretty_assertions",
- "quick-xml 0.42.0",
+ "quick-xml",
  "rayon",
  "regex",
  "rustls",
@@ -6354,7 +6344,7 @@ dependencies = [
  "http",
  "log",
  "percent-encoding",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reqsign-core",
  "rust-ini",
  "serde",
@@ -6371,7 +6361,7 @@ dependencies = [
  "bytes",
  "http",
  "log",
- "quick-xml 0.42.0",
+ "quick-xml",
  "reqsign-aws-core",
  "reqsign-core",
  "serde",
@@ -8961,7 +8951,7 @@ dependencies = [
 
 [[package]]
 name = "workflow-tests"
-version = "0.1.483"
+version = "0.1.486"
 dependencies = [
  "anyhow",
  "csv",
@@ -8969,7 +8959,7 @@ dependencies = [
  "jsonpath_lib",
  "pretty_assertions",
  "proc-macro2",
- "quick-xml 0.42.0",
+ "quick-xml",
  "quote",
  "reearth-flow-action-log",
  "reearth-flow-action-plateau-processor",
