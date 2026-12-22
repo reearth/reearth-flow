@@ -49,12 +49,16 @@ fn init_otel_providers(
     if !enabled {
         return Ok(None);
     }
-    let (tracer, tracer_provider) =
-        reearth_flow_telemetry::init_tracing(service_name.to_string(), env!("CARGO_PKG_VERSION"))
-            .map_err(crate::errors::Error::init)?;
-    let meter_provider =
-        reearth_flow_telemetry::init_metrics(service_name.to_string(), env!("CARGO_PKG_VERSION"))
-            .map_err(crate::errors::Error::init)?;
+    let (tracer, tracer_provider) = reearth_flow_telemetry::init_tracing(
+        service_name.to_string(),
+        reearth_flow_runtime::ENGINE_VERSION,
+    )
+    .map_err(crate::errors::Error::init)?;
+    let meter_provider = reearth_flow_telemetry::init_metrics(
+        service_name.to_string(),
+        reearth_flow_runtime::ENGINE_VERSION,
+    )
+    .map_err(crate::errors::Error::init)?;
     Ok(Some((
         tracer,
         OtelGuard {

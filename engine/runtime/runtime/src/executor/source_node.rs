@@ -405,7 +405,7 @@ pub async fn create_source_node<F>(
         receivers.push(receiver);
     }
 
-    let version = env!("CARGO_PKG_VERSION");
+    let version = crate::ENGINE_VERSION;
     let span = info_span!(
         "action",
         "engine.version" = version,

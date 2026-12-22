@@ -170,7 +170,7 @@ impl Runner {
             })?;
 
         let start = Instant::now();
-        let version = env!("CARGO_PKG_VERSION");
+        let version = reearth_flow_runtime::ENGINE_VERSION;
         let span = info_span!(
             "root",
             "engine.version" = version,
@@ -306,7 +306,7 @@ impl AsyncRunner {
         sandbox_root: Uri,
     ) -> Result<RunSummary, crate::errors::Error> {
         let start = Instant::now();
-        let version = env!("CARGO_PKG_VERSION");
+        let version = reearth_flow_runtime::ENGINE_VERSION;
         let span = info_span!(
             "root",
             "engine.version" = version,
