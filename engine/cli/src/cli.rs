@@ -1,5 +1,3 @@
-use std::env;
-
 use clap::{ArgMatches, Command};
 
 use crate::doc_action::{DocActionCliCommand, build_doc_action_command};
@@ -16,7 +14,7 @@ use crate::view::{ViewCliCommand, build_view_command};
 
 pub fn build_cli() -> Command {
     let command = Command::new("Re:Earth Flow CLI")
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(reearth_flow_runtime::ENGINE_VERSION)
         .subcommand(build_run_command().display_order(1))
         .subcommand(build_dot_command().display_order(2))
         .subcommand(build_schema_action_command().display_order(3))

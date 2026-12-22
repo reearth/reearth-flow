@@ -29,8 +29,21 @@ pub enum Error {
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+fn resource(service_name: &str, service_version: &str) -> opentelemetry_sdk::Resource {
+    opentelemetry_sdk::Resource::builder()
+        .with_attribute(opentelemetry::KeyValue::new(
+            opentelemetry_semantic_conventions::resource::SERVICE_NAME,
+            service_name.to_string(),
+        ))
+        .with_attribute(opentelemetry::KeyValue::new(
+            opentelemetry_semantic_conventions::resource::SERVICE_VERSION,
+            service_version.to_string(),
+        ))
+        .build()
+}
+
 /// Caller MUST call `shutdown()` on the returned provider before exit; dropping it (or `std::process::exit`) discards unflushed metrics.
-pub fn init_metrics(service_name: String) -> Result<SdkMeterProvider> {
+pub fn init_metrics(service_name: String, service_version: &str) -> Result<SdkMeterProvider> {
     let metrics = match OTEL_COLLECTOR_ENDPOINT.lock().unwrap().clone() {
         Some(endpoint) => {
             let exporter = MetricExporter::builder()
@@ -42,14 +55,7 @@ pub fn init_metrics(service_name: String) -> Result<SdkMeterProvider> {
 
             SdkMeterProvider::builder()
                 .with_reader(reader)
-                .with_resource(
-                    opentelemetry_sdk::Resource::builder()
-                        .with_attribute(opentelemetry::KeyValue::new(
-                            opentelemetry_semantic_conventions::resource::SERVICE_NAME,
-                            service_name,
-                        ))
-                        .build(),
-                )
+                .with_resource(resource(&service_name, service_version))
                 .build()
         }
         None => SdkMeterProvider::builder()
@@ -59,33 +65,22 @@ pub fn init_metrics(service_name: String) -> Result<SdkMeterProvider> {
                 )
                 .build(),
             )
-            .with_resource(
-                opentelemetry_sdk::Resource::builder()
-                    .with_attribute(opentelemetry::KeyValue::new(
-                        opentelemetry_semantic_conventions::resource::SERVICE_NAME,
-                        service_name,
-                    ))
-                    .build(),
-            )
+            .with_resource(resource(&service_name, service_version))
             .build(),
     };
     Ok(metrics)
 }
 
 /// The `Tracer` alone can't shut down the exporter — caller MUST keep the provider alive and call `shutdown()` on it before exit, or buffered spans are lost.
-pub fn init_tracing(service_name: String) -> Result<(Tracer, SdkTracerProvider)> {
+pub fn init_tracing(
+    service_name: String,
+    service_version: &str,
+) -> Result<(Tracer, SdkTracerProvider)> {
     let tracer_provider = match OTEL_COLLECTOR_ENDPOINT.lock().unwrap().clone() {
         Some(endpoint) => opentelemetry_sdk::trace::SdkTracerProvider::builder()
             .with_sampler(opentelemetry_sdk::trace::Sampler::AlwaysOn)
             .with_id_generator(opentelemetry_sdk::trace::RandomIdGenerator::default())
-            .with_resource(
-                opentelemetry_sdk::Resource::builder()
-                    .with_attribute(opentelemetry::KeyValue::new(
-                        opentelemetry_semantic_conventions::resource::SERVICE_NAME,
-                        service_name.clone(),
-                    ))
-                    .build(),
-            )
+            .with_resource(resource(&service_name, service_version))
             .with_batch_exporter(
                 opentelemetry_otlp::SpanExporter::builder()
                     .with_tonic()
@@ -100,14 +95,7 @@ pub fn init_tracing(service_name: String) -> Result<(Tracer, SdkTracerProvider)>
             .with_simple_exporter(opentelemetry_stdout::SpanExporter::default())
             .with_sampler(opentelemetry_sdk::trace::Sampler::AlwaysOn)
             .with_id_generator(opentelemetry_sdk::trace::RandomIdGenerator::default())
-            .with_resource(
-                opentelemetry_sdk::Resource::builder()
-                    .with_attribute(opentelemetry::KeyValue::new(
-                        opentelemetry_semantic_conventions::resource::SERVICE_NAME,
-                        service_name.clone(),
-                    ))
-                    .build(),
-            )
+            .with_resource(resource(&service_name, service_version))
             .build(),
     };
     let tracer = tracer_provider.tracer(service_name);

@@ -178,9 +178,11 @@ fn init_otel_providers(
         return Ok(None);
     }
     let (tracer, tracer_provider) =
-        reearth_flow_telemetry::init_tracing(service_name.to_string()).map_err(Error::init)?;
+        reearth_flow_telemetry::init_tracing(service_name.to_string(), crate::ENGINE_VERSION)
+            .map_err(Error::init)?;
     let meter_provider =
-        reearth_flow_telemetry::init_metrics(service_name.to_string()).map_err(Error::init)?;
+        reearth_flow_telemetry::init_metrics(service_name.to_string(), crate::ENGINE_VERSION)
+            .map_err(Error::init)?;
     Ok(Some((
         tracer,
         OtelGuard {
