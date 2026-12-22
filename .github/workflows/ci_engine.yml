@@ -37,8 +37,6 @@ jobs:
         with:
           egress-policy: audit
       - uses: actions/checkout@v4.3.1
-        with:
-          fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci
         with:
           rust-components: clippy, rustfmt
@@ -72,45 +70,6 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
       - name: Check CityGML output validates against the OGC schemas
         run: cargo make check-citygml-schema
-
-      # --- version check ---
-      # Keep this last; add new steps above it.
-      - name: Compare version with previous commit
-        if: ${{ !(github.ref == 'refs/heads/main') }}
-        run: |
-          # Only enforce an engine version bump when engine sources actually
-          # changed. ci-engine also runs for workflow-only changes (ci.yml,
-          # ci_engine.yml, build_docker_push_worker.yml are in its changed-files
-          # filter), which must not require a version bump.
-          if git diff --quiet HEAD~1 HEAD -- . ; then
-            echo "No engine changes between HEAD~1 and HEAD - skipping version check"
-            exit 0
-          fi
-          # Try to get previous version, handle new files
-          PREV_VERSION=$(git show "HEAD~1:engine/Cargo.toml" 2>/dev/null | grep '^version' | cut -d '"' -f2) || PREV_VERSION=""
-          if [ -z "$PREV_VERSION" ]; then
-            echo "No previous version found (new file?) - skipping version check"
-            exit 0
-          fi
-
-          CURR_VERSION=$(grep '^version' Cargo.toml | cut -d '"' -f2)
-          if [ -z "$CURR_VERSION" ]; then
-            echo "Error: Could not find version in current Cargo.toml"
-            exit 1
-          fi
-
-          echo "Previous version: $PREV_VERSION"
-          echo "Current version:  $CURR_VERSION"
-
-          if [ "$PREV_VERSION" = "$CURR_VERSION" ]; then
-            echo "Error: The version of Cargo.toml has not been changed."
-            echo "       To increase the patch version, run 'cargo set-version --bump patch'."
-            echo "       To bump the version, run one of:"
-            echo "       - 'cargo set-version --bump major'  # For breaking changes"
-            echo "       - 'cargo set-version --bump minor'  # For new features"
-            echo "       - 'cargo set-version --bump patch'  # For bug fixes"
-            exit 1
-          fi
 
   validate-generated:
     name: validate generated files (schema + cms workflows)

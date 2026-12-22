@@ -1,6 +1,6 @@
 ---
 name: engine-pr
-description: Get an engine change ready for review and keep it green. Covers the engine version bump, every check engine CI runs and how to run it locally, merging main into an engine branch, and how to fill in the PR description. Use before opening or updating a PR that touches engine/, when engine CI fails, or when merging main into an engine branch.
+description: Get an engine change ready for review and keep it green. Covers every check engine CI runs and how to run it locally, merging main into an engine branch, and how to fill in the PR description. Use before opening or updating a PR that touches engine/, when engine CI fails, or when merging main into an engine branch.
 user-invocable: true
 ---
 
@@ -8,15 +8,9 @@ user-invocable: true
 
 Commands run from `engine/` unless stated. CI is defined in `.github/workflows/ci_engine.yml`; check there if anything below looks out of date.
 
-## 1. Bump the version
+## 1. Leave the version alone
 
-Every PR that changes `engine/` must change `version` in `engine/Cargo.toml`. CI runs on the PR's merge commit and compares it with `HEAD~1`, which is main, so your version must differ from main's.
-
-```bash
-cargo set-version --bump patch
-```
-
-Commit `Cargo.toml` and `Cargo.lock` together. One bump per PR is enough unless main catches up (see section 4).
+Don't change `version` in `engine/Cargo.toml`, or the test crates' versions. The release workflow sets the engine version to the product release version, and CI tells builds apart by their commit (`<version>+<sha>`, see section 6).
 
 ## 2. Run what CI runs
 
@@ -42,10 +36,10 @@ If Go or UI files changed too, follow the `server-pr` or `ui-pr` skill as well.
 
 ## 4. Merging main into an engine branch
 
-Generated files (the `schema/actions*.json` family and the other schemas `check-schema` regenerates, plus `docs/mdbook/src/action.md`), `Cargo.toml`, `Cargo.lock` and the test crates' `Cargo.toml` versions (`testing/workflow-tests`, `testing/plateau-tiles-test`) conflict whenever another engine PR lands.
+Generated files (the `schema/actions*.json` family and the other schemas `check-schema` regenerates, plus `docs/mdbook/src/action.md`) conflict whenever another engine PR changes an action. `Cargo.lock` conflicts when both sides changed dependencies.
 
 1. Don't hand-merge generated files. Take either side, then regenerate: `cargo make schema-base && cargo make schema-translated && cargo make schema-feature`. Hand-merge only the sources, such as `schema/i18n/actions/*.json`.
-2. Set the version one patch above main's: take main's `Cargo.toml` version, then `cargo set-version --bump patch`.
+2. For `Cargo.lock`, take main's side, then run `cargo fetch` to add the dependencies your `Cargo.toml` changes need. Rerun any `cargo update -p <crate>` your branch did.
 3. Before pushing, run `git fetch origin main && git log HEAD..origin/main --oneline`. If main moved again while you were resolving, repeat.
 
 ## 5. Working in parallel

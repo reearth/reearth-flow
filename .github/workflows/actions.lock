@@ -137,6 +137,7 @@ workflows:
         - 'actions/download-artifact@v4.1.8'
         - 'actions/setup-go@v6.0.0'
         - 'actions/upload-artifact@v4.6.2'
+        - 'dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c'
         - 'goreleaser/goreleaser-action@v6.3.0'
         - 'ncipollo/release-action@v1.16.0'
         - 'reearth/changelog-action@86cb9d7a3727f3cb6afe36a1536fad61e9775287'

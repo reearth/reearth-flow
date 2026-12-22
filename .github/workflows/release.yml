@@ -60,6 +60,12 @@ jobs:
         with:
           name: changelog-${{ steps.changelog.outputs.version }}
           path: CHANGELOG_latest.md
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c # 1.99.1
+      - name: Set the engine version
+        env:
+          VERSION: ${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version || steps.changelog.outputs.version }}
+        run: .github/scripts/set-engine-version.sh "$VERSION"
       - name: Commit & push to release
         env:
           TAG: v${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version || steps.changelog.outputs.version }}
@@ -76,7 +82,21 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
           echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
       - name: Commit & push to main
-        run: git switch main && git cherry-pick release && git push
+        env:
+          TAG: v${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version || steps.changelog.outputs.version }}
+          VERSION: ${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version || steps.changelog.outputs.version }}
+        run: |
+          git switch main
+          # Main keeps its own engine files with only the version changed, so they never conflict. Any other conflict makes the commit below fail.
+          if ! git cherry-pick --no-commit release; then
+            [ -n "$(git diff --name-only --diff-filter=U)" ] || exit 1
+            echo "Cherry-pick conflicted; replacing the engine files with main's"
+          fi
+          git checkout HEAD -- engine/Cargo.toml engine/Cargo.lock
+          .github/scripts/set-engine-version.sh "$VERSION"
+          git add engine/Cargo.toml engine/Cargo.lock
+          git commit -m "$TAG"
+          git push
     outputs:
       new_tag: v${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version || steps.changelog.outputs.version }}
       version: ${{ steps.changelog.outputs.version }}
