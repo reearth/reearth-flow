@@ -15,7 +15,7 @@ use schema_events::SchemaEventsCommand;
 fn main() {
     // Before anything opens a TLS connection (the Pub/Sub client among them).
     reearth_flow_common::tls::install_crypto_provider();
-    let app = build_worker_command().version(env!("CARGO_PKG_VERSION"));
+    let app = build_worker_command().version(reearth_flow_worker::ENGINE_VERSION);
     let mut matches = app.get_matches();
 
     // No OTel guard exists yet here, so there's nothing to flush before this exit.

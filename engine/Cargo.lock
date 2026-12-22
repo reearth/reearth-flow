@@ -4915,7 +4915,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plateau-tiles-test"
-version = "0.2.296"
+version = "0.2.297"
 dependencies = [
  "bytes",
  "glam 0.34.1",
@@ -8951,7 +8951,7 @@ dependencies = [
 
 [[package]]
 name = "workflow-tests"
-version = "0.1.486"
+version = "0.1.487"
 dependencies = [
  "anyhow",
  "csv",

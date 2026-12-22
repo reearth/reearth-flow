@@ -52,7 +52,17 @@ Generated files (the `schema/actions*.json` family and the other schemas `check-
 
 Several chats or people working in one checkout will trip over each other's branches. Use a separate worktree per branch (`git worktree add ../reearth-flow-<topic> -b <branch> origin/main`). Each worktree has its own `target/` and pays for a full engine build, so remove worktrees once their PR merges.
 
-## 6. Write the PR description
+## 6. Building a worker image by hand
+
+CI builds the worker with its commit, so it reports `<version>+<sha>`. A worker image built outside CI, such as a branch deployed to dev, reports only the Cargo version unless you pass the commit:
+
+```bash
+docker build -f containers/worker/Dockerfile --build-arg REEARTH_FLOW_ENGINE_COMMIT=$(git rev-parse HEAD) .
+```
+
+Without it, two hand-built images of the same version share an intermediate-data view cache key, so one can serve views the other rendered.
+
+## 7. Write the PR description
 
 Fill in every section of `.github/pull_request_template.md`, following the comment under each heading. For engine changes, also:
 
