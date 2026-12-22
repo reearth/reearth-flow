@@ -136,3 +136,12 @@ category = "expression"
 default_disposition = "warn_drop"
 message = "rejected a feature whose extrusion value is missing, not a finite number, or not an [x, y, z] array"
 help = "Fill or filter features whose height, elevation, distance or vector is null, not a number, or not an [x, y, z] array."
+
+# Raised only through `ctx.warn()` by Geometry Validator, so `default_disposition`
+# is inert for the reason spelled out above for the `geometry.area_*` codes.
+[[codes]]
+code = "geometry.validate_unoriented_frame"
+category = "geometry"
+default_disposition = "warn_drop"
+message = "did not check the shell and face orientation of a solid whose coordinate system's axis orientation is unknown"
+help = "Check the solid's coordinate system and reproject it to a known projected one upstream with Coordinate Frame Reprojector."
