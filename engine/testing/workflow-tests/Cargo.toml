@@ -1,6 +1,6 @@
 [package]
 name = "workflow-tests"
-version = "0.1.487"
+version = "0.1.488"
 edition.workspace = true
 
 [features]
