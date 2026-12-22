@@ -1,8 +1,87 @@
-*                     @reearth/flow-admin
-/engine/              @n4to4 @asrcpq @shunski
-/ui/                  @billcookie
-/server/              @pyshx @jasonkarel
-/server/api/          @pyshx @jasonkarel
-/server/subscriber/   @pyshx @jasonkarel
-/server/websocket-go/ @bnimit @jasonkarel
-/go.work*             @pyshx
+# Paths listed below need a review from someone who knows them; see "Sensitive areas" in the PR template.
+# The last matching line wins, so narrower rules come after broader ones.
+
+# Default: any member of the Flow team can approve.
+*                                                 @reearth/flow
+
+# Top-level agent and CI steering: an edit here can weaken the checks on every other PR.
+# A sole owner's own PRs need no code-owner review, only the one approval every PR needs.
+/AGENTS.md                                        @KaWaite
+/CLAUDE.md                                        @KaWaite
+/.claude/                                         @KaWaite
+/.coderabbit.yaml                                 @KaWaite
+/.github/                                         @KaWaite
+
+# Engine: wrong geometry or output raises no error, so engine changes need someone who knows the engine.
+/engine/                                          @n4to4 @asrcpq @shunski @KaWaite
+
+# Engine CI is edited alongside engine work.
+/.github/workflows/ci_engine.yml                  @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/setup-engine-ci/                 @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/install-ktx-toolchain/           @n4to4 @asrcpq @shunski @KaWaite
+/.github/actions/fetch-plateau-tests/             @n4to4 @asrcpq @shunski @KaWaite
+
+# Migrations are applied to production on deploy, and the API and the subscriber share the schema.
+/server/db/                                       @jasonkarel @billcookie @KaWaite
+
+# The subscriber decodes worker messages and writes job state, logs and diagnostics.
+/server/subscriber/                               @jasonkarel @billcookie @KaWaite
+
+# The websocket service stores the shared documents in GCS.
+/server/websocket-go/                             @jasonkarel @billcookie @KaWaite @bnimit
+
+# API authorization: RBAC policy, permission checker, tokens, and the app package that wires routes, auth and config.
+/server/api/internal/rbac/                        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/permission/   @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/policy/       @jasonkarel @billcookie @KaWaite
+/server/api/internal/adapter/permission_memo.go   @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/auth/         @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/auth0/        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/accountsdb/   @jasonkarel @billcookie @KaWaite
+/server/api/internal/adapter/internalapi/         @jasonkarel @billcookie @KaWaite
+/server/api/internal/app/                         @jasonkarel @billcookie @KaWaite
+/server/api/pkg/trigger/auth_token.go             @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/common.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/trigger.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/projectAccess.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/project_access.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/trigger.go @jasonkarel @billcookie @KaWaite
+
+# The action palette list holds no routes or auth.
+/server/api/internal/app/base_actions*.go         @reearth/flow
+
+# Job finalization and the live store the subscriber writes; each side is tested only on its own.
+/server/api/internal/usecase/interactor/job_reconcile.go  @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/job_events.go     @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/gateway/live_store.go        @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/redis/                @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/live_store*  @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/postgres/migration/   @jasonkarel @billcookie @KaWaite
+
+# GCP gateways, the interactors that manage GCP resources, and the API's websocket client.
+# They only fail against real GCP or several instances.
+/server/api/internal/infrastructure/cloudrunworker/ @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/gcs/          @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/gcpbatch/     @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/gcpscheduler/ @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/trigger_reconcile.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/usecase/interactor/cloudrun_dispatch.go @jasonkarel @billcookie @KaWaite
+/server/api/internal/infrastructure/websocket/    @jasonkarel @billcookie @KaWaite
+/server/api/Dockerfile                            @jasonkarel @billcookie @KaWaite
+
+# UI: the shared Yjs document, its conversion to and from the engine workflow, revert, and tokens.
+/ui/src/lib/yjs/                                  @jasonkarel @billcookie @KaWaite
+/ui/src/utils/toEngineWorkflow/                   @jasonkarel @billcookie @KaWaite
+/ui/src/utils/fromEngineWorkflow/                 @jasonkarel @billcookie @KaWaite
+/ui/src/features/Editor/components/OverlayUI/components/Version/ @jasonkarel @billcookie @KaWaite
+/ui/src/lib/auth/                                 @jasonkarel @billcookie @KaWaite
+/ui/src/lib/embedBridge/                          @jasonkarel @billcookie @KaWaite
+/ui/docker/                                       @jasonkarel @billcookie @KaWaite
+/ui/Dockerfile                                     @jasonkarel @billcookie @KaWaite
+
+# Production deploy of the API, and the migrations it applies to the production database.
+/.github/workflows/db_migrate.yml                 @jasonkarel @KaWaite
+/.github/workflows/build_deploy_api.yml           @jasonkarel @KaWaite
+
+# Last, so no rule above can override it.
+/.github/CODEOWNERS                               @KaWaite
