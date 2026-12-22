@@ -420,7 +420,7 @@ pub fn build_feature_objects(
     } = parts;
     let mut reports = HashSet::new();
 
-    let root_element = class.element.clone();
+    let root_class = class.clone();
     // Nodes: the feature, then the attribute tree's objects in pre-order.
     let mut nodes = vec![Node {
         class: Some(class),
@@ -436,13 +436,13 @@ pub fn build_feature_objects(
     if let Some(id) = &gml_id {
         index.insert(id.clone(), ROOT);
     }
-    let mut repeats = Repeats::new(&tree, &root_element, schema, prefixes);
+    let mut repeats = Repeats::new(&tree, &root_class, schema, prefixes);
     add_tree_objects(
         &mut nodes,
         &mut index,
         &mut repeats,
         tree,
-        ROOT,
+        (ROOT, FEATURE_RANK),
         schema,
         prefixes,
     );
@@ -600,24 +600,29 @@ fn report_unmatched_owner(
     codes
 }
 
-/// How well an occurrence of an object is placed, lowest first: whether its
-/// parent cannot hold it, then its depth in the attribute tree.
-type Rank = (bool, usize);
+/// How well an occurrence of an object is placed, lowest first: how many
+/// objects from it up to the feature sit in one that cannot hold them, then
+/// its depth. Both add up along the path, so an object in the kept occurrence
+/// of its holder never ranks behind the same object in one left out.
+type Rank = (usize, usize);
 
-/// The [`Rank`] of `object`, of `class`, in an object of class `parent`.
-fn rank(
-    object: &TreeObject,
-    class: Option<&CityClass>,
-    parent: &QName,
-    depth: usize,
+/// The [`Rank`] of the feature that holds the attribute tree.
+const FEATURE_RANK: Rank = (0, 0);
+
+/// The [`Rank`] of an object of class `child` in an object of class `parent`
+/// ranked `holder`. An object without a class is folded into the one above
+/// it, so nothing is misplaced in it or as it.
+fn rank_in(
+    holder: Rank,
+    parent: Option<&CityClass>,
+    child: Option<&CityClass>,
     schema: &SchemaSet,
     prefixes: &Prefixes,
 ) -> Rank {
-    let held = class.is_some_and(|class| {
-        let wrapper = Some(&object.wrapper);
-        containment_slot_via(schema, prefixes, parent, &class.element, wrapper).is_some()
+    let misplaced = parent.zip(child).is_some_and(|(parent, child)| {
+        containment_slot_via(schema, prefixes, &parent.element, &child.element, None).is_none()
     });
-    (!held, depth)
+    (holder.0 + usize::from(misplaced), holder.1 + 1)
 }
 
 fn object_class(object: &TreeObject, schema: &SchemaSet, prefixes: &Prefixes) -> Option<CityClass> {
@@ -642,35 +647,32 @@ struct Repeats {
 
 impl Repeats {
     /// `root` is the class of the feature holding `tree`.
-    fn new(tree: &[TreeObject], root: &QName, schema: &SchemaSet, prefixes: &Prefixes) -> Self {
+    fn new(tree: &[TreeObject], root: &CityClass, schema: &SchemaSet, prefixes: &Prefixes) -> Self {
         struct Count<'a> {
             schema: &'a SchemaSet,
             prefixes: &'a Prefixes,
             seen: HashMap<&'a str, usize>,
             best: HashMap<&'a str, (Rank, &'a TreeObject)>,
         }
-        fn count<'a>(tree: &'a [TreeObject], parent: &QName, depth: usize, into: &mut Count<'a>) {
+        fn count<'a>(
+            tree: &'a [TreeObject],
+            parent: Option<&CityClass>,
+            holder: Rank,
+            into: &mut Count<'a>,
+        ) {
             for object in tree {
                 let class = object_class(object, into.schema, into.prefixes);
+                let rank = rank_in(holder, parent, class.as_ref(), into.schema, into.prefixes);
                 if let Some(key) = object.element.attr("gml:id") {
                     *into.seen.entry(key).or_insert(0) += 1;
                     if into.prefixes.version() == CityGmlVersion::V3 {
-                        let rank = rank(
-                            object,
-                            class.as_ref(),
-                            parent,
-                            depth,
-                            into.schema,
-                            into.prefixes,
-                        );
                         let best = into.best.entry(key).or_insert((rank, object));
                         if rank < best.0 {
                             *best = (rank, object);
                         }
                     }
                 }
-                let parent = class.as_ref().map_or(parent, |class| &class.element);
-                count(&object.children, parent, depth + 1, into);
+                count(&object.children, class.as_ref(), rank, into);
             }
         }
         let mut counted = Count {
@@ -679,7 +681,7 @@ impl Repeats {
             seen: HashMap::new(),
             best: HashMap::new(),
         };
-        count(tree, root, 0, &mut counted);
+        count(tree, Some(root), FEATURE_RANK, &mut counted);
         let keys: HashSet<String> = counted
             .seen
             .into_iter()
@@ -754,26 +756,14 @@ fn add_tree_objects(
     index: &mut HashMap<String, usize>,
     repeats: &mut Repeats,
     tree: Vec<TreeObject>,
-    parent: usize,
+    (parent, parent_rank): (usize, Rank),
     schema: &SchemaSet,
     prefixes: &Prefixes,
 ) {
-    // The depth of `tree` in the attribute tree, objects the feature holds itself at 0.
-    let depth = std::iter::successors(nodes[parent].parent, |&node| nodes[node].parent).count();
-    let holder = match &nodes[parent].class {
-        Some(_) => parent,
-        None => nearest_classed_ancestor(nodes, parent),
-    };
-    let holder = nodes[holder]
-        .class
-        .as_ref()
-        .map(|class| class.element.clone());
     for object in tree {
         let class = object_class(&object, schema, prefixes);
-        let rank = match &holder {
-            Some(holder) => rank(&object, class.as_ref(), holder, depth, schema, prefixes),
-            None => (true, depth),
-        };
+        let holder = nodes[parent].class.as_ref();
+        let rank = rank_in(parent_rank, holder, class.as_ref(), schema, prefixes);
         if repeats.is_repeat(&object, rank) {
             if prefixes.version() == CityGmlVersion::V3
                 && let Some(key) = object.element.attr("gml:id")
@@ -797,7 +787,7 @@ fn add_tree_objects(
             index,
             repeats,
             object.children,
-            node,
+            (node, rank),
             schema,
             prefixes,
         );
