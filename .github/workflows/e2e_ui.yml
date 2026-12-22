@@ -29,7 +29,7 @@ jobs:
   e2e:
     name: e2e
     # Playwright 1.60 has no chromium build for ubuntu-latest (26.04).
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read

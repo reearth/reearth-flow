@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>reearth/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "CI Postgres matches the production major version. Raise this when production is upgraded.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["postgres"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Playwright 1.60 has no Chromium build for Ubuntu 26.04. Remove this when ui/e2e uses a Playwright version that supports it.",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/e2e_ui.yml"],
+      "matchPackageNames": ["ubuntu"],
+      "allowedVersions": "<26"
+    }
+  ]
+}
