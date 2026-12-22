@@ -13,7 +13,7 @@ use nusamai_citygml::{
 use nusamai_plateau::{
     Entity, FlattenTreeTransform, GeometricMergedownTransform, appearance::AppearanceStore, models,
 };
-use quick_xml_nusamai::NsReader;
+use quick_xml::NsReader;
 use reearth_flow_common::str::to_hash;
 use reearth_flow_common::uri::Uri;
 use reearth_flow_runtime::{

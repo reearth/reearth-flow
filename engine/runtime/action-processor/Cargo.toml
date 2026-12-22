@@ -57,7 +57,6 @@ once_cell.workspace = true
 parking_lot.workspace = true
 proj.workspace = true
 quick-xml.workspace = true
-quick-xml-nusamai.workspace = true
 rayon.workspace = true
 regex.workspace = true
 reqwest.workspace = true
