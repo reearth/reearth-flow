@@ -9,7 +9,7 @@ use nusamai_citygml::{CityGmlElement, CityGmlReader, Envelope, ParseError, SubTr
 use nusamai_plateau::{
     Entity, FlattenTreeTransform, GeometricMergedownTransform, appearance::AppearanceStore, models,
 };
-use quick_xml_nusamai::NsReader;
+use quick_xml::NsReader;
 use reearth_flow_common::{str::to_hash, uri::Uri};
 use reearth_flow_runtime::node::{FEATURES_PORT, IngestionMessage, Port};
 use reearth_flow_types::{
