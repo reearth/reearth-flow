@@ -2,6 +2,187 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.1.0-beta.3 - 2026-12-22
+
+### Server
+
+#### 🚀 Features
+
+- Send CMS runs&[#39](https://github.com/reearth/reearth-flow/pull/39); webhook and report why a job failed ([#2864](https://github.com/reearth/reearth-flow/pull/2864)) [`be9cd9`](https://github.com/reearth/reearth-flow/commit/be9cd9)
+- Add ListProjectVariables to the internal API ([#2877](https://github.com/reearth/reearth-flow/pull/2877)) [`3e2d3f`](https://github.com/reearth/reearth-flow/commit/3e2d3f)
+- Run view renders in the background and let a second request join them ([#2840](https://github.com/reearth/reearth-flow/pull/2840)) [`7aee12`](https://github.com/reearth/reearth-flow/commit/7aee12)
+- Move node diagnostics to Postgres and remove Flow&[#39](https://github.com/reearth/reearth-flow/pull/39);s MongoDB code ([#2784](https://github.com/reearth/reearth-flow/pull/2784)) [`9b45b7`](https://github.com/reearth/reearth-flow/commit/9b45b7)
+
+#### 🔧 Bug Fixes
+
+- Build the Go servers with Go 1.26.12 ([#2932](https://github.com/reearth/reearth-flow/pull/2932)) [`3145ae`](https://github.com/reearth/reearth-flow/commit/3145ae)
+- Finalize jobs from a Pub&#x2F;Sub push of their completion event ([#2825](https://github.com/reearth/reearth-flow/pull/2825)) [`2c9c80`](https://github.com/reearth/reearth-flow/commit/2c9c80)
+- Bump golang.org&#x2F;x&#x2F;net to v0.64.0 in websocket-go ([#2905](https://github.com/reearth/reearth-flow/pull/2905)) [`a56e7d`](https://github.com/reearth/reearth-flow/commit/a56e7d)
+- Restore the nightly API and subscriber deploys ([#2898](https://github.com/reearth/reearth-flow/pull/2898)) [`fa2015`](https://github.com/reearth/reearth-flow/commit/fa2015)
+- Make storing each relayed edit once opt-in ([#2850](https://github.com/reearth/reearth-flow/pull/2850)) [`ea9e7d`](https://github.com/reearth/reearth-flow/commit/ea9e7d)
+- Send Content-Length on file downloads ([#2852](https://github.com/reearth/reearth-flow/pull/2852)) [`7bf139`](https://github.com/reearth/reearth-flow/commit/7bf139)
+- Deliver every live log to job subscribers ([#2839](https://github.com/reearth/reearth-flow/pull/2839)) [`fc325e`](https://github.com/reearth/reearth-flow/commit/fc325e)
+- Keep a job&[#39](https://github.com/reearth/reearth-flow/pull/39);s monitoring loop alive across resubscribes ([#2832](https://github.com/reearth/reearth-flow/pull/2832)) [`c11a98`](https://github.com/reearth/reearth-flow/commit/c11a98)
+
+#### Miscellaneous Tasks
+
+- Bump klauspost&#x2F;compress to v1.20.2 ([#2897](https://github.com/reearth/reearth-flow/pull/2897)) [`e415df`](https://github.com/reearth/reearth-flow/commit/e415df)
+
+### Misc
+
+#### Miscellaneous Tasks
+
+- Update CodeRabbit config for the current repo ([#2930](https://github.com/reearth/reearth-flow/pull/2930)) [`2752df`](https://github.com/reearth/reearth-flow/commit/2752df)
+- Assign code owners to sensitive paths and widen the PR checklist ([#2927](https://github.com/reearth/reearth-flow/pull/2927)) [`8dcc68`](https://github.com/reearth/reearth-flow/commit/8dcc68)
+- Add ui-pr and server-pr skills ([#2917](https://github.com/reearth/reearth-flow/pull/2917)) [`4f3f73`](https://github.com/reearth/reearth-flow/commit/4f3f73)
+- Ask PRs for evidence, regression links and sensitive areas ([#2913](https://github.com/reearth/reearth-flow/pull/2913)) [`016bcd`](https://github.com/reearth/reearth-flow/commit/016bcd)
+- Update module github.com&#x2F;labstack&#x2F;echo&#x2F;v5 to v5.4.1 [security] ([#2794](https://github.com/reearth/reearth-flow/pull/2794)) [`e69332`](https://github.com/reearth/reearth-flow/commit/e69332)
+- Update module github.com&#x2F;labstack&#x2F;echo&#x2F;v4 to v4.16.3 [security] ([#2793](https://github.com/reearth/reearth-flow/pull/2793)) [`d27ea9`](https://github.com/reearth/reearth-flow/commit/d27ea9)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;exporters&#x2F;otlp&#x2F;otlptrace&#x2F;otlptracegrpc to v1.45.0 [security] ([#2797](https://github.com/reearth/reearth-flow/pull/2797)) [`38feb6`](https://github.com/reearth/reearth-flow/commit/38feb6)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;exporters&#x2F;otlp&#x2F;otlptrace to v1.45.0 [security] ([#2796](https://github.com/reearth/reearth-flow/pull/2796)) [`63b163`](https://github.com/reearth/reearth-flow/commit/63b163)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;sdk to v1.47.0 [security] ([#2798](https://github.com/reearth/reearth-flow/pull/2798)) [`f23106`](https://github.com/reearth/reearth-flow/commit/f23106)
+- Update module go.mongodb.org&#x2F;mongo-driver to v1.17.7 [security] ([#2791](https://github.com/reearth/reearth-flow/pull/2791)) [`f5106b`](https://github.com/reearth/reearth-flow/commit/f5106b)
+- Update module github.com&#x2F;jackc&#x2F;pgx&#x2F;v5 to v5.9.2 [security] ([#2792](https://github.com/reearth/reearth-flow/pull/2792)) [`b59f1c`](https://github.com/reearth/reearth-flow/commit/b59f1c)
+- Update module github.com&#x2F;go-jose&#x2F;go-jose&#x2F;v4 to v4.1.6 [security] ([#2789](https://github.com/reearth/reearth-flow/pull/2789)) [`59e341`](https://github.com/reearth/reearth-flow/commit/59e341)
+- Update module github.com&#x2F;klauspost&#x2F;compress to v1.18.7 [security] ([#2790](https://github.com/reearth/reearth-flow/pull/2790)) [`759764`](https://github.com/reearth/reearth-flow/commit/759764)
+- Update dependency golangci&#x2F;golangci-lint to v2.15.0 ([#2810](https://github.com/reearth/reearth-flow/pull/2810)) [`6feeb5`](https://github.com/reearth/reearth-flow/commit/6feeb5)
+- Update actions&#x2F;create-github-app-token action to v3 ([#2814](https://github.com/reearth/reearth-flow/pull/2814)) [`6bb52f`](https://github.com/reearth/reearth-flow/commit/6bb52f)
+- Update actions&#x2F;labeler action to v7 ([#2859](https://github.com/reearth/reearth-flow/pull/2859)) [`ac639c`](https://github.com/reearth/reearth-flow/commit/ac639c)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;trace to v1.47.0 [security] ([#2799](https://github.com/reearth/reearth-flow/pull/2799)) [`8b7121`](https://github.com/reearth/reearth-flow/commit/8b7121)
+- Update module golang.org&#x2F;x&#x2F;crypto to v0.52.0 [security] ([#2800](https://github.com/reearth/reearth-flow/pull/2800)) [`ecdac6`](https://github.com/reearth/reearth-flow/commit/ecdac6)
+- Update module google.golang.org&#x2F;grpc to v1.83.2 [security] ([#2841](https://github.com/reearth/reearth-flow/pull/2841)) [`5ae203`](https://github.com/reearth/reearth-flow/commit/5ae203)
+- Update module google.golang.org&#x2F;grpc to v1.83.1 [security] ([#2802](https://github.com/reearth/reearth-flow/pull/2802)) [`cbfbaa`](https://github.com/reearth/reearth-flow/commit/cbfbaa)
+- Share Claude Code settings, skills and up-to-date agent docs ([#2822](https://github.com/reearth/reearth-flow/pull/2822)) [`4673be`](https://github.com/reearth/reearth-flow/commit/4673be)
+
+#### 
+
+- Update CODEOWNERS [`0d318a`](https://github.com/reearth/reearth-flow/commit/0d318a)
+
+### api
+
+#### 🔧 Bug Fixes
+
+- Accept wildcard origins on the GraphQL websocket ([#2921](https://github.com/reearth/reearth-flow/pull/2921)) [`675d0c`](https://github.com/reearth/reearth-flow/commit/675d0c)
+
+#### Miscellaneous Tasks
+
+- Hide the CityGML 3 Writer from the palette until its 3.0 output is complete ([#2923](https://github.com/reearth/reearth-flow/pull/2923)) [`3ea686`](https://github.com/reearth/reearth-flow/commit/3ea686)
+- Hide the PLATEAU destination mesh code extractors from the palette ([#2902](https://github.com/reearth/reearth-flow/pull/2902)) [`c4923e`](https://github.com/reearth/reearth-flow/commit/c4923e)
+
+### ci
+
+#### 🔧 Bug Fixes
+
+- Create test data symlinks on fetch to unblock CI ([#2869](https://github.com/reearth/reearth-flow/pull/2869)) [`412236`](https://github.com/reearth/reearth-flow/commit/412236)
+
+### engine
+
+#### 🚀 Features
+
+- Implement PLATEAU6 data-convert underground building workflow ([#2908](https://github.com/reearth/reearth-flow/pull/2908)) [`d4d327`](https://github.com/reearth/reearth-flow/commit/d4d327)
+- Add PLATEAU 6 space-boundary geometry dimension rule ([#2920](https://github.com/reearth/reearth-flow/pull/2920)) [`2e7c6b`](https://github.com/reearth/reearth-flow/commit/2e7c6b)
+- CityGML 3 Writer phase 3a, hierarchy and interiors ([#2895](https://github.com/reearth/reearth-flow/pull/2895)) [`36bd8c`](https://github.com/reearth/reearth-flow/commit/36bd8c)
+- CityGML 3 Writer phase 2, attributes, nested value checks and the 2.0 version stamp ([#2889](https://github.com/reearth/reearth-flow/pull/2889)) [`3d8cfb`](https://github.com/reearth/reearth-flow/commit/3d8cfb)
+- Add BuildingRoom spatial attribute check for PLATEAU 6 ([#2911](https://github.com/reearth/reearth-flow/pull/2911)) [`f55f39`](https://github.com/reearth/reearth-flow/commit/f55f39)
+- PLATEAU6 data-convert 07 tun&#x2F;cons parts ([#2896](https://github.com/reearth/reearth-flow/pull/2896)) [`c836aa`](https://github.com/reearth/reearth-flow/commit/c836aa)
+- Write CityGML object groups from the CityGML Writer ([#2676](https://github.com/reearth/reearth-flow/pull/2676)) [`befb9a`](https://github.com/reearth/reearth-flow/commit/befb9a)
+- JP Standard Grid Accumulator redesign and JP Mesh Code Replacer ([#2586](https://github.com/reearth/reearth-flow/pull/2586)) [`4e99d9`](https://github.com/reearth/reearth-flow/commit/4e99d9)
+- Add PLATEAU6.RuleBasedValidator for model constraint checks ([#2888](https://github.com/reearth/reearth-flow/pull/2888)) [`4092a6`](https://github.com/reearth/reearth-flow/commit/4092a6)
+- Add the CityGML 3 Writer, with CityGML 3.0 output as a preview ([#2872](https://github.com/reearth/reearth-flow/pull/2872)) [`780c31`](https://github.com/reearth/reearth-flow/commit/780c31)
+- PLATEAU6 data-convert 07-brid-tun-cons workflow (bridge) ([#2768](https://github.com/reearth/reearth-flow/pull/2768)) [`2eac33`](https://github.com/reearth/reearth-flow/commit/2eac33)
+
+#### 🔧 Bug Fixes
+
+- Move to fastxml 0.13 and quick-xml 0.42 ([#2914](https://github.com/reearth/reearth-flow/pull/2914)) [`424657`](https://github.com/reearth/reearth-flow/commit/424657)
+- Update the PLATEAU 6 C07 and L-bldg-06 quality checks ([#2910](https://github.com/reearth/reearth-flow/pull/2910)) [`ac5af9`](https://github.com/reearth/reearth-flow/commit/ac5af9)
+- Resolve Dependabot alerts and cargo audit advisories ([#2909](https://github.com/reearth/reearth-flow/pull/2909)) [`459712`](https://github.com/reearth/reearth-flow/commit/459712)
+
+#### ⚡️ Performance
+
+- Upload rendered view files concurrently ([#2843](https://github.com/reearth/reearth-flow/pull/2843)) [`6e817b`](https://github.com/reearth/reearth-flow/commit/6e817b)
+
+#### 🧪 Testing
+
+- Restore the PLATEAU tests in CI ([#2848](https://github.com/reearth/reearth-flow/pull/2848)) [`8f0ca3`](https://github.com/reearth/reearth-flow/commit/8f0ca3)
+- Skip tile output tests whose test data was removed ([#2845](https://github.com/reearth/reearth-flow/pull/2845)) [`8548b6`](https://github.com/reearth/reearth-flow/commit/8548b6)
+
+#### Miscellaneous Tasks
+
+- Glob the default tile test list ([#2883](https://github.com/reearth/reearth-flow/pull/2883)) [`0bc236`](https://github.com/reearth/reearth-flow/commit/0bc236)
+- Upgrade PROJ to 9.9.0 ([#2884](https://github.com/reearth/reearth-flow/pull/2884)) [`30f863`](https://github.com/reearth/reearth-flow/commit/30f863)
+- Replace yaml-include library with expand_yaml_includes ([#2876](https://github.com/reearth/reearth-flow/pull/2876)) [`e32585`](https://github.com/reearth/reearth-flow/commit/e32585)
+
+### server, ui
+
+#### 🚀 Features
+
+- Measure opened debug runs against the workflow they ran ([#2847](https://github.com/reearth/reearth-flow/pull/2847)) [`f00122`](https://github.com/reearth/reearth-flow/commit/f00122)
+- Count workflow variable changes as project edits ([#2833](https://github.com/reearth/reearth-flow/pull/2833)) [`249d5f`](https://github.com/reearth/reearth-flow/commit/249d5f)
+- Switch between debug runs without losing your own ([#2842](https://github.com/reearth/reearth-flow/pull/2842)) [`30ab56`](https://github.com/reearth/reearth-flow/commit/30ab56)
+- Add workspace pictures&#x2F;avatars to flow ([#2830](https://github.com/reearth/reearth-flow/pull/2830)) [`5108e8`](https://github.com/reearth/reearth-flow/commit/5108e8)
+
+#### 🔧 Bug Fixes
+
+- List each person&[#39](https://github.com/reearth/reearth-flow/pull/39);s latest debug run however old ([#2860](https://github.com/reearth/reearth-flow/pull/2860)) [`d2036c`](https://github.com/reearth/reearth-flow/commit/d2036c)
+- List each person&[#39](https://github.com/reearth/reearth-flow/pull/39);s latest debug run under a playlist icon ([#2844](https://github.com/reearth/reearth-flow/pull/2844)) [`f2bd7c`](https://github.com/reearth/reearth-flow/commit/f2bd7c)
+
+### ui
+
+#### 🚀 Features
+
+- Add drag-drop-file upload ([#2916](https://github.com/reearth/reearth-flow/pull/2916)) [`957d67`](https://github.com/reearth/reearth-flow/commit/957d67)
+- Add fuzzy search to action search and canvas search ([#2887](https://github.com/reearth/reearth-flow/pull/2887)) [`b286d2`](https://github.com/reearth/reearth-flow/commit/b286d2)
+- Match the view map to the theme and use credited satellite imagery ([#2856](https://github.com/reearth/reearth-flow/pull/2856)) [`bff369`](https://github.com/reearth/reearth-flow/commit/bff369)
+- Show render time only on slow view renders ([#2853](https://github.com/reearth/reearth-flow/pull/2853)) [`77041b`](https://github.com/reearth/reearth-flow/commit/77041b)
+
+#### 🔧 Bug Fixes
+
+- Resolve open Dependabot alerts and sanitize rich-text output ([#2907](https://github.com/reearth/reearth-flow/pull/2907)) [`c230d0`](https://github.com/reearth/reearth-flow/commit/c230d0)
+- Attribute placeholder light theme fix ([#2901](https://github.com/reearth/reearth-flow/pull/2901)) [`1105f1`](https://github.com/reearth/reearth-flow/commit/1105f1)
+- Align theme styles and add FLOW Icon to navigation ([#2900](https://github.com/reearth/reearth-flow/pull/2900)) [`ccd265`](https://github.com/reearth/reearth-flow/commit/ccd265)
+- Allow for dropdown scrolling ([#2885](https://github.com/reearth/reearth-flow/pull/2885)) [`1094d2`](https://github.com/reearth/reearth-flow/commit/1094d2)
+- Stack the editor toolbar vertically when the window is narrow ([#2882](https://github.com/reearth/reearth-flow/pull/2882)) [`60c021`](https://github.com/reearth/reearth-flow/commit/60c021)
+- Require alias field for project creation ([#2866](https://github.com/reearth/reearth-flow/pull/2866)) [`38caf1`](https://github.com/reearth/reearth-flow/commit/38caf1)
+- Ensure the edge staleness state is  the same across users ([#2862](https://github.com/reearth/reearth-flow/pull/2862)) [`7996b0`](https://github.com/reearth/reearth-flow/commit/7996b0)
+- Fly Zoom to where the map draws a row ([#2849](https://github.com/reearth/reearth-flow/pull/2849)) [`58d4a5`](https://github.com/reearth/reearth-flow/commit/58d4a5)
+- Keep each project&[#39](https://github.com/reearth/reearth-flow/pull/39);s debug run in its own IndexedDB record ([#2831](https://github.com/reearth/reearth-flow/pull/2831)) [`a68530`](https://github.com/reearth/reearth-flow/commit/a68530)
+
+#### Miscellaneous Tasks
+
+- December package updates 2 ([#2919](https://github.com/reearth/reearth-flow/pull/2919)) [`135910`](https://github.com/reearth/reearth-flow/commit/135910)
+- Update react-flow package and associated files ([#2817](https://github.com/reearth/reearth-flow/pull/2817)) [`21091d`](https://github.com/reearth/reearth-flow/commit/21091d)
+- December dep updates ([#2863](https://github.com/reearth/reearth-flow/pull/2863)) [`1d2b62`](https://github.com/reearth/reearth-flow/commit/1d2b62)
+
+### 
+
+#### Miscellaneous Tasks
+
+- Update CodeRabbit config for the current repo ([#2930](https://github.com/reearth/reearth-flow/pull/2930)) [`2752df`](https://github.com/reearth/reearth-flow/commit/2752df)
+- Assign code owners to sensitive paths and widen the PR checklist ([#2927](https://github.com/reearth/reearth-flow/pull/2927)) [`8dcc68`](https://github.com/reearth/reearth-flow/commit/8dcc68)
+- Add ui-pr and server-pr skills ([#2917](https://github.com/reearth/reearth-flow/pull/2917)) [`4f3f73`](https://github.com/reearth/reearth-flow/commit/4f3f73)
+- Ask PRs for evidence, regression links and sensitive areas ([#2913](https://github.com/reearth/reearth-flow/pull/2913)) [`016bcd`](https://github.com/reearth/reearth-flow/commit/016bcd)
+- Update module github.com&#x2F;labstack&#x2F;echo&#x2F;v5 to v5.4.1 [security] ([#2794](https://github.com/reearth/reearth-flow/pull/2794)) [`e69332`](https://github.com/reearth/reearth-flow/commit/e69332)
+- Update module github.com&#x2F;labstack&#x2F;echo&#x2F;v4 to v4.16.3 [security] ([#2793](https://github.com/reearth/reearth-flow/pull/2793)) [`d27ea9`](https://github.com/reearth/reearth-flow/commit/d27ea9)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;exporters&#x2F;otlp&#x2F;otlptrace&#x2F;otlptracegrpc to v1.45.0 [security] ([#2797](https://github.com/reearth/reearth-flow/pull/2797)) [`38feb6`](https://github.com/reearth/reearth-flow/commit/38feb6)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;exporters&#x2F;otlp&#x2F;otlptrace to v1.45.0 [security] ([#2796](https://github.com/reearth/reearth-flow/pull/2796)) [`63b163`](https://github.com/reearth/reearth-flow/commit/63b163)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;sdk to v1.47.0 [security] ([#2798](https://github.com/reearth/reearth-flow/pull/2798)) [`f23106`](https://github.com/reearth/reearth-flow/commit/f23106)
+- Update module go.mongodb.org&#x2F;mongo-driver to v1.17.7 [security] ([#2791](https://github.com/reearth/reearth-flow/pull/2791)) [`f5106b`](https://github.com/reearth/reearth-flow/commit/f5106b)
+- Update module github.com&#x2F;jackc&#x2F;pgx&#x2F;v5 to v5.9.2 [security] ([#2792](https://github.com/reearth/reearth-flow/pull/2792)) [`b59f1c`](https://github.com/reearth/reearth-flow/commit/b59f1c)
+- Update module github.com&#x2F;go-jose&#x2F;go-jose&#x2F;v4 to v4.1.6 [security] ([#2789](https://github.com/reearth/reearth-flow/pull/2789)) [`59e341`](https://github.com/reearth/reearth-flow/commit/59e341)
+- Update module github.com&#x2F;klauspost&#x2F;compress to v1.18.7 [security] ([#2790](https://github.com/reearth/reearth-flow/pull/2790)) [`759764`](https://github.com/reearth/reearth-flow/commit/759764)
+- Update dependency golangci&#x2F;golangci-lint to v2.15.0 ([#2810](https://github.com/reearth/reearth-flow/pull/2810)) [`6feeb5`](https://github.com/reearth/reearth-flow/commit/6feeb5)
+- Update actions&#x2F;create-github-app-token action to v3 ([#2814](https://github.com/reearth/reearth-flow/pull/2814)) [`6bb52f`](https://github.com/reearth/reearth-flow/commit/6bb52f)
+- Update actions&#x2F;labeler action to v7 ([#2859](https://github.com/reearth/reearth-flow/pull/2859)) [`ac639c`](https://github.com/reearth/reearth-flow/commit/ac639c)
+- Update module go.opentelemetry.io&#x2F;otel&#x2F;trace to v1.47.0 [security] ([#2799](https://github.com/reearth/reearth-flow/pull/2799)) [`8b7121`](https://github.com/reearth/reearth-flow/commit/8b7121)
+- Update module golang.org&#x2F;x&#x2F;crypto to v0.52.0 [security] ([#2800](https://github.com/reearth/reearth-flow/pull/2800)) [`ecdac6`](https://github.com/reearth/reearth-flow/commit/ecdac6)
+- Update module google.golang.org&#x2F;grpc to v1.83.2 [security] ([#2841](https://github.com/reearth/reearth-flow/pull/2841)) [`5ae203`](https://github.com/reearth/reearth-flow/commit/5ae203)
+- Update module google.golang.org&#x2F;grpc to v1.83.1 [security] ([#2802](https://github.com/reearth/reearth-flow/pull/2802)) [`cbfbaa`](https://github.com/reearth/reearth-flow/commit/cbfbaa)
+- Share Claude Code settings, skills and up-to-date agent docs ([#2822](https://github.com/reearth/reearth-flow/pull/2822)) [`4673be`](https://github.com/reearth/reearth-flow/commit/4673be)
+
+#### 
+
+- Update CODEOWNERS [`0d318a`](https://github.com/reearth/reearth-flow/commit/0d318a)
+
 ## 0.1.0-beta.2 - 2026-12-16
 
 ### Server
