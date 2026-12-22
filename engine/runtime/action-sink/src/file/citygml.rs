@@ -330,7 +330,7 @@ pub fn write_citygml_documents(
             tree: properties.tree,
             referenced: properties.referenced,
             data_owners: properties.data_owners,
-            emptied_holders: properties.emptied_holders,
+            extracted: properties.extracted,
         };
         let mut built = build_feature_objects(parts, schema, prefixes, &mut classes);
         codes.extend(std::mem::take(&mut built.reports));
@@ -755,8 +755,8 @@ struct FeatureProperties {
     referenced: HashSet<String>,
     /// The city object holding each keyed object that is not one.
     data_owners: HashMap<String, Option<String>>,
-    /// The empty properties that can nest a city object, in source order.
-    emptied_holders: Vec<hierarchy::EmptiedHolder>,
+    /// See [`hierarchy::FeatureParts::extracted`].
+    extracted: Vec<hierarchy::ExtractedFrom>,
     /// The codelist URLs any of them may reference that can be staged.
     code_spaces: Vec<String>,
 }
@@ -813,7 +813,7 @@ fn place_properties(
     // held it behind as an empty string, and the object is joined back into
     // that property. Such an empty property is absent, not a lost value.
     #[cfg(feature = "new-geometry")]
-    let emptied_holders: Vec<hierarchy::EmptiedHolder> = converted
+    let extracted: Vec<hierarchy::ExtractedFrom> = converted
         .blank_elements
         .iter()
         .filter_map(|blank| {
@@ -826,26 +826,34 @@ fn place_properties(
             let property = prefixes
                 .namespace(&blank.prefix)
                 .map(|namespace| QName::new(namespace, blank.local.as_str()));
-            match (parent, property) {
-                (Some(parent), Some(property))
-                    if containment.holds_objects(schema, prefixes, &parent, &property) =>
-                {
-                    Some(hierarchy::EmptiedHolder {
-                        property,
-                        own: blank.parent.is_none(),
-                    })
-                }
-                _ => None,
+            let (parent, property) = (parent?, property?);
+            if hierarchy::is_relation_target(prefixes, &parent, &property) {
+                let target = blank.href.as_deref().and_then(hierarchy::local_link_target);
+                return Some(hierarchy::ExtractedFrom::Relation(
+                    target.map(str::to_owned),
+                ));
             }
+            if blank.href.is_some()
+                || !containment.holds_objects(schema, prefixes, &parent, &property)
+            {
+                return None;
+            }
+            Some(match blank.parent {
+                None => hierarchy::ExtractedFrom::Own(property),
+                Some(_) => hierarchy::ExtractedFrom::Nested,
+            })
         })
         .collect();
     // The legacy writer joins nothing, so every empty property is reported.
     #[cfg(not(feature = "new-geometry"))]
-    let emptied_holders: Vec<hierarchy::EmptiedHolder> = {
+    let extracted: Vec<hierarchy::ExtractedFrom> = {
         let _ = containment;
         Vec::new()
     };
-    let mut wrappers = emptied_holders.len();
+    let mut wrappers = extracted
+        .iter()
+        .filter(|from| !matches!(from, hierarchy::ExtractedFrom::Relation(_)))
+        .count();
     // Each wrapper was counted once as an empty value.
     let reported_skips = converted.skipped.iter().filter(|skip| {
         let wrapper = **skip == Skip::EmptyValue && wrappers > 0;
@@ -868,7 +876,7 @@ fn place_properties(
         tree,
         referenced,
         data_owners,
-        emptied_holders,
+        extracted,
         code_spaces: converted.code_spaces,
     }
 }
@@ -6703,6 +6711,100 @@ mod hierarchy_tests {
                 "{xml}"
             );
             assert!(xml.contains(unit), "{xml}");
+        }
+    }
+
+    /// `core:relatedTo` to `target`, as the 3 Writer writes it.
+    fn relation_3_0(target: &str) -> String {
+        format!(
+            r##"<core:relatedTo><core:CityObjectRelation><core:relationType>adjacent</core:relationType><core:relatedTo xlink:href="#{target}"/></core:CityObjectRelation></core:relatedTo>"##
+        )
+    }
+
+    /// Reads `members` with buildings and rooms, but not units, extracted.
+    fn write_without_units(members: &str) -> (String, Vec<Diagnostic>) {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("nested.gml", &linked_3_0(members))],
+            &["bldg:Building", "bldg:BuildingRoom"],
+            true,
+            None,
+        );
+        write3(features, json!({}))
+    }
+
+    #[test]
+    fn a_room_an_unextracted_unit_relates_to_is_not_linked_from_its_building() {
+        let relation = relation_3_0("r1");
+        let unit = unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{relation}"));
+        let b1 = building_member_3_0("b1", 0, &room_3_0("r1"));
+        let b2 = building_member_3_0("b2", 2, &unit);
+        for members in [[&b1, &b2], [&b2, &b1]] {
+            let (xml, diagnostics) = write_without_units(&members.map(String::as_str).concat());
+            assert!(xml.contains(&unit), "{xml}");
+            assert_eq!(xml.matches("#r1").count(), 1, "{xml}");
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_unit_relating_to_its_buildings_room_does_not_make_another_units_room_the_buildings() {
+        // `b1` holds `r1`, `u2` references `b2`'s `r2`, and `u3` relates to
+        // `r1`, so copies of `r1` arrive on both sides of `r2`.
+        let unit = |id: &str, content: &str| {
+            format!(
+                r#"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="{id}"><gml:name>unit</gml:name>{content}</bldg:BuildingUnit></bldg:buildingSubdivision>"#
+            )
+        };
+        let b1 = building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                "{}{}{}",
+                room_3_0("r1"),
+                unit("u2", r##"<bldg:buildingRoom xlink:href="#r2"/>"##),
+                unit("u3", &relation_3_0("r1")),
+            ),
+        );
+        let b2 = building_member_3_0(
+            "b2",
+            2,
+            &format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p2">{}</bldg:BuildingPart></bldg:buildingPart>"#,
+                room_3_0("r2")
+            ),
+        );
+        for members in [[&b1, &b2], [&b2, &b1]] {
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[(
+                    "nested.gml",
+                    &linked_3_0(&members.map(String::as_str).concat()),
+                )],
+                &["bldg:Building", "bldg:BuildingPart", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            let (xml, _) = write3(features, json!({}));
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingPart gml:id="p2">"#,
+                    "</bldg:BuildingPart>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r2">"#),
+                "{xml}"
+            );
         }
     }
 

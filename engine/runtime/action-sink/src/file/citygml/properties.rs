@@ -121,10 +121,11 @@ pub struct Converted {
     /// data, but in a configured CityGML map each is a source element in a
     /// default namespace, so the caller decides whether to report them.
     pub unprefixed: Vec<String>,
-    /// Elements left out because their whole value was an empty string, each
-    /// also counted once in `skipped` as [`Skip::EmptyValue`]. A reader that
-    /// extracts a nested city object leaves its wrapper property so, so the
-    /// caller, which knows the schema, decides whether to report each.
+    /// Elements whose whole value was an empty string, in source order. One
+    /// without an `href` is left out and counted once in `skipped` as
+    /// [`Skip::EmptyValue`]. A reader that extracts a nested city object leaves
+    /// its wrapper property so, so the caller, which knows the schema, decides
+    /// whether to report each.
     pub blank_elements: Vec<BlankElement>,
 }
 
@@ -136,6 +137,8 @@ pub struct BlankElement {
     pub parent: Option<(String, String)>,
     pub prefix: String,
     pub local: String,
+    /// Its `xlink:href`, which makes it a reference that is written.
+    pub href: Option<String>,
 }
 
 /// The top-level attributes that are CityGML properties, as elements.
@@ -353,22 +356,24 @@ fn push_elements(
                 })
                 .collect(),
         };
-        let blank = matches!(item, AttributeValue::String(text) if text.is_empty())
-            && own.code.is_none()
-            && own.code_space.is_none()
-            && own.attrs.is_empty();
-        match element(prefix, local, item, &own, prefixes, out) {
+        let empty = matches!(item, AttributeValue::String(text) if text.is_empty());
+        let bare = own.code.is_none() && own.code_space.is_none() && own.attrs.is_empty();
+        let written = element(prefix, local, item, &own, prefixes, out);
+        let href = written
+            .as_ref()
+            .and_then(|element| element.attr(XLINK_HREF))
+            .map(str::to_owned);
+        if empty && (href.is_some() || (bare && written.is_none())) {
+            out.blank_elements.push(BlankElement {
+                parent: parent.map(|(prefix, local)| (prefix.to_owned(), local.to_owned())),
+                prefix: prefix.to_owned(),
+                local: local.to_owned(),
+                href,
+            });
+        }
+        match written {
             Some(element) => into.push(element),
-            None => {
-                emptied = true;
-                if blank {
-                    out.blank_elements.push(BlankElement {
-                        parent: parent.map(|(prefix, local)| (prefix.to_owned(), local.to_owned())),
-                        prefix: prefix.to_owned(),
-                        local: local.to_owned(),
-                    });
-                }
-            }
+            None => emptied = true,
         }
     }
     emptied
