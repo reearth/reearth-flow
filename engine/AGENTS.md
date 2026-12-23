@@ -97,7 +97,7 @@ cargo make clippy
 cargo make test
 ```
 
-Before opening or updating a PR, use the `engine-pr` skill: it covers the required version bump, the checks CI runs beyond these, and merging main.
+Before opening or updating a PR, use the `engine-pr` skill: it covers the checks CI runs beyond these and merging main. Don't bump the engine version: the release workflow sets it.
 
 ## Documentation
 

@@ -31,8 +31,10 @@ RUN  \
 
 RUN echo "ja_JP UTF-8" > /etc/locale.gen && locale-gen
 
-# The commit the worker reports as build metadata on its version; the build
-# context has no .git, so CI passes it in. Declared here so it changes no earlier layer.
+# The commit the worker reports as build metadata on its version, passed in by CI because
+# the build context has no .git, and declared here so it changes no earlier layer.
+# Without it the worker reports the plain release version, so every such build since the
+# last release shares one version and one intermediate-data view cache key.
 ARG REEARTH_FLOW_ENGINE_COMMIT
 
 RUN \
