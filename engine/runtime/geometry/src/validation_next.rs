@@ -111,6 +111,8 @@ impl ValidationType {
             SelfIntersection => &[Finite, TooFewPoints, UnclosedRing],
             InteriorRingContainment | InteriorConnectivity => &[Finite, SelfIntersection],
             Orientation => &[Finite, Orientable, Degenerate],
+            // FIXME: Without the `Orientation` dependency this check could judge each face
+            // on its own like `FaceOrientation`, and the two could be merged into one.
             ShellOrientation => &[Orientation, ShellManifold],
             FaceOrientation => &[Finite, Orientable, ShellManifold, ShellConnected],
         }
