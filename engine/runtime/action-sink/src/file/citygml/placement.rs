@@ -100,7 +100,7 @@ pub fn place(
             }
             None if accepted => skipped.push(Skip::OverLimit),
             None => match ade::as_ade_object(schema, prefixes, class_element, &property) {
-                AdeObject::Wrapped {
+                AdeObject::Hook {
                     slot,
                     mut container,
                 } => {
@@ -108,9 +108,10 @@ pub fn place(
                         skipped.push(Skip::OverLimit);
                         continue;
                     }
-                    if !nested::settle(schema, prefixes, class, &mut container, &mut skipped) {
+                    if !nested::settle_flat_ade(schema, prefixes, &mut property, &mut skipped) {
                         continue;
                     }
+                    container.children.push(property);
                     used[slot] += 1;
                     placed.push(Placed {
                         slot,
@@ -793,6 +794,93 @@ mod tests {
         fn place_on(class: &QName, properties: Vec<XmlProperty>) -> (Vec<Placed>, Vec<Skip>) {
             let (schema, prefixes) = iur4();
             place(&schema, &prefixes, class, properties)
+        }
+
+        #[test]
+        fn a_flat_object_missing_a_required_child_leaves_no_empty_hook() {
+            let mut id = building_id("b1");
+            id.children.pop();
+            let mut detail = building_detail();
+            detail.children.pop();
+            let mut pair = key_value_pair();
+            pair.children.remove(0);
+            let (placed, skipped) =
+                place_on(&building3(), vec![id, detail, pair, building_id("b2")]);
+            assert_eq!(placed.len(), 1);
+            assert_eq!(placed[0].property.children, [building_id("b2")]);
+            assert_eq!(skipped, [Skip::NotPlaced; 3]);
+        }
+
+        #[test]
+        fn flat_objects_limit_singletons_but_keep_repeatable_children() {
+            let mut id = building_id("b1");
+            id.children.push(text("uro", "city", "13105"));
+            let detail = object(
+                "uro",
+                "BuildingDetailAttribute",
+                vec![
+                    text("uro", "districtsAndZonesType", "A"),
+                    text("uro", "districtsAndZonesType", "B"),
+                    survey_year(),
+                ],
+            );
+            let (placed, skipped) = place_on(&building3(), vec![id, detail.clone()]);
+            assert_eq!(placed[0].property.children, [building_id("b1")]);
+            assert_eq!(placed[1].property.children, [detail]);
+            assert_eq!(skipped, [Skip::OverLimit]);
+        }
+
+        #[test]
+        fn an_unexpected_gml_child_is_dropped_from_a_flat_object() {
+            let mut id = building_id("b1");
+            id.children.push(text("gml", "name", "Office"));
+            let (placed, skipped) = place_on(&building3(), vec![id]);
+            assert_eq!(placed[0].property.children, [building_id("b1")]);
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn a_map_cannot_supply_a_required_simple_value() {
+            let mut id = building_id("b1");
+            id.children[0] = object("uro", "buildingID", vec![text("uro", "city", "A")]);
+            let (placed, skipped) = place_on(&building3(), vec![id]);
+            assert!(placed.is_empty(), "{placed:?}");
+            assert!(skipped.contains(&Skip::NotPlaced));
+        }
+
+        #[test]
+        fn flat_objects_drop_undeclared_attributes_and_keep_measure_units() {
+            let mut detail = building_detail();
+            detail.attrs.push(("gml:id".into(), "invalid".into()));
+            detail.children[0]
+                .attrs
+                .push(("xlink:href".into(), "#invalid".into()));
+            let (placed, skipped) = place_on(&building3(), vec![detail]);
+            assert_eq!(placed[0].property.children, [building_detail()]);
+            assert_eq!(skipped, [Skip::NotPlaced, Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn flat_objects_keep_code_spaces_and_require_measure_units() {
+            let mut id = building_id("b1");
+            id.children[1]
+                .attrs
+                .push(("codeSpace".into(), "cities.xml".into()));
+            let mut detail = building_detail();
+            detail.children[0].attrs.clear();
+            let (placed, skipped) = place_on(&building3(), vec![id.clone(), detail]);
+            assert_eq!(placed[0].property.children, [id]);
+            assert_eq!(placed[1].property.children[0].children, [survey_year()]);
+            assert_eq!(skipped, [Skip::NotPlaced]);
+        }
+
+        #[test]
+        fn a_bare_href_is_not_a_flat_building_id() {
+            let mut id = XmlProperty::new("uro", "BuildingIDAttribute");
+            id.attrs.push(("xlink:href".into(), "#missing".into()));
+            let (placed, skipped) = place_on(&building3(), vec![id]);
+            assert!(placed.is_empty(), "{placed:?}");
+            assert!(skipped.contains(&Skip::NotPlaced));
         }
 
         #[test]

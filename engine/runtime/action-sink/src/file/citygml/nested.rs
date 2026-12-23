@@ -11,7 +11,7 @@
 //! child here and is left with fewer of one than its model requires is left
 //! out too.
 
-use reearth_flow_citygml::schema::{ClassModel, QName, SchemaSet};
+use reearth_flow_citygml::schema::{ClassModel, MaxOccurs, QName, SchemaSet};
 
 use super::classes::Prefixes;
 use super::properties::{Skip, XmlProperty};
@@ -26,77 +26,162 @@ pub(super) fn settle(
     skipped: &mut Vec<Skip>,
 ) -> bool {
     let name = property.qname(prefixes);
-    let model = value_model(schema, prefixes, owner, &name);
-    settle_value(schema, prefixes, model, property, skipped)
+    let ty = value_type(schema, owner, &name);
+    settle_value(
+        schema,
+        prefixes,
+        ty.as_ref(),
+        property,
+        skipped,
+        Source::Replay,
+    )
 }
 
-/// The content model of `element`'s value inside `owner`: the type a slot of
-/// `owner` declares it with, a choice or nested sequence included, else the
-/// type of its global declaration. `None`
-/// where there is nothing to check against: an untyped declaration, a GML
-/// type, a type with no element content, or one the set does not model.
-fn value_model<'s>(
-    schema: &'s SchemaSet,
+/// Flat ADE input creates new element content. Check its declared bounds even
+/// when nothing was pruned. Replayed properties keep their existing policy.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Replay,
+    FlatAde,
+}
+
+pub(super) fn settle_flat_ade(
+    schema: &SchemaSet,
     prefixes: &Prefixes,
-    owner: &ClassModel,
-    element: &QName,
-) -> Option<&'s ClassModel> {
-    let type_name = match owner
+    property: &mut XmlProperty,
+    skipped: &mut Vec<Skip>,
+) -> bool {
+    let ty = schema.element_type(&property.qname(prefixes));
+    settle_value(schema, prefixes, ty, property, skipped, Source::FlatAde)
+}
+
+/// A local declaration takes precedence over a global element of the same name.
+fn value_type(schema: &SchemaSet, owner: &ClassModel, element: &QName) -> Option<QName> {
+    owner
         .slots()
         .iter()
         .find_map(|slot| slot.declared_type(element))
-    {
-        Some(declared) => declared,
-        None => schema.element_type(element).cloned(),
-    }?;
-    if type_name.namespace == prefixes.profile().gml {
-        return None;
-    }
-    schema
-        .class_for_type(&type_name)
-        .filter(|model| !model.slots().is_empty())
+        .unwrap_or_else(|| schema.element_type(element).cloned())
 }
 
-/// Checks `element`'s children against `model`, its value's content model,
-/// and returns whether `element` stays.
-fn settle_value(
-    schema: &SchemaSet,
+fn attribute_name(prefixes: &Prefixes, key: &str) -> QName {
+    match key.split_once(':') {
+        None => QName::new("", key),
+        Some(("xml", local)) => QName::new("http://www.w3.org/XML/1998/namespace", local),
+        Some((prefix, local)) => QName::new(
+            prefixes.namespace(prefix).expect("known attribute prefix"),
+            local,
+        ),
+    }
+}
+
+/// Checks the XML attributes of a newly constructed value. A simple type has
+/// no attributes. Complex types include measures with uom and codes with codeSpace.
+fn settle_attributes(
     prefixes: &Prefixes,
     model: Option<&ClassModel>,
     element: &mut XmlProperty,
     skipped: &mut Vec<Skip>,
 ) -> bool {
-    let Some(model) = model else {
-        reorder(schema, prefixes, element);
-        return true;
-    };
-    let gml = prefixes.profile().gml;
-    let before = element.children.len();
-    element.children.retain_mut(|child| {
-        let name = child.qname(prefixes);
-        // `accepts.elements` holds each named element's substitution group, so
-        // only a wildcard match is left out of `named`.
-        let named = model
-            .slots()
-            .iter()
-            .any(|slot| slot.accepts.elements.contains(&name));
-        if name.namespace == gml || (!named && model.slot_index(&name).is_some()) {
-            reorder(schema, prefixes, child);
+    element.attrs.retain(|(key, _)| {
+        if model.is_some_and(|m| m.accepts_attribute(&attribute_name(prefixes, key))) {
             return true;
         }
-        if !named {
+        skipped.push(Skip::NotPlaced);
+        false
+    });
+    model.is_none_or(|m| {
+        m.required_attributes().all(|name| {
+            element
+                .attrs
+                .iter()
+                .any(|(key, _)| attribute_name(prefixes, key) == *name)
+        })
+    })
+}
+
+fn settle_value(
+    schema: &SchemaSet,
+    prefixes: &Prefixes,
+    ty: Option<&QName>,
+    element: &mut XmlProperty,
+    skipped: &mut Vec<Skip>,
+    source: Source,
+) -> bool {
+    let flat = source == Source::FlatAde;
+    let gml = prefixes.profile().gml;
+    let model = ty
+        .filter(|ty| flat || ty.namespace != gml)
+        .and_then(|ty| schema.class_for_type(ty));
+    if flat && (model.is_some() || ty.is_some_and(|ty| schema.is_simple_type(ty))) {
+        if !settle_attributes(prefixes, model, element, skipped) {
             skipped.push(Skip::NotPlaced);
             return false;
         }
-        let child_model = value_model(schema, prefixes, model, &name);
-        settle_value(schema, prefixes, child_model, child, skipped)
+        // A named simple type has no child elements. An object in place of
+        // its scalar value cannot satisfy a required slot.
+        if model.is_none() {
+            if !element.children.is_empty() || element.text.is_none() {
+                skipped.push(Skip::NotPlaced);
+                return false;
+            }
+            return true;
+        }
+    }
+    let Some(model) = model.filter(|m| flat || !m.slots().is_empty()) else {
+        reorder(schema, prefixes, element);
+        return true;
+    };
+    let before = element.children.len();
+    let mut used = if flat {
+        vec![0u32; model.slots().len()]
+    } else {
+        Vec::new()
+    };
+    element.children.retain_mut(|child| {
+        let name = child.qname(prefixes);
+        let slot = model
+            .slots()
+            .iter()
+            .position(|slot| slot.accepts.elements.contains(&name));
+        if (!flat && name.namespace == gml) || (slot.is_none() && model.slot_index(&name).is_some())
+        {
+            reorder(schema, prefixes, child);
+            return true;
+        }
+        let Some(index) = slot else {
+            skipped.push(Skip::NotPlaced);
+            return false;
+        };
+        let slot = &model.slots()[index];
+        // A grouped sequence can hold multiple children per occurrence.
+        if flat
+            && slot.declared.is_some()
+            && matches!(slot.max, MaxOccurs::Bounded(max) if used[index] >= max)
+        {
+            skipped.push(Skip::OverLimit);
+            return false;
+        }
+        let child_type = value_type(schema, model, &name);
+        let kept = settle_value(
+            schema,
+            prefixes,
+            child_type.as_ref(),
+            child,
+            skipped,
+            source,
+        );
+        if flat && kept {
+            used[index] += 1;
+        }
+        kept
     });
     element.children.sort_by_cached_key(|child| {
         model
             .slot_index(&child.qname(prefixes))
             .unwrap_or(usize::MAX)
     });
-    if element.children.len() == before {
+    if !flat && element.children.len() == before {
         return true;
     }
     let complete = element.has_content() && holds_required(prefixes, model, &element.children);

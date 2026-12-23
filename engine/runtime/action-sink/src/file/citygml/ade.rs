@@ -14,13 +14,13 @@ use super::properties::XmlProperty;
 pub(super) enum AdeObject {
     /// Not an object of a listed ADE: report as before.
     No,
-    /// The hook container holding the object, and the class slot it goes in.
-    Wrapped { slot: usize, container: XmlProperty },
+    /// The hook container to fill after checking the object, and the class slot it goes in.
+    Hook { slot: usize, container: XmlProperty },
     /// An object of a listed ADE that cannot be written on this class.
     Refused,
 }
 
-/// Wraps `property`, under CityGML 3.0, in the one hook property of
+/// Finds the one hook property for `property` under CityGML 3.0 on
 /// `class_element` whose type holds an `ADEOf…` head it substitutes for. A
 /// value given as text is no object, and an abstract object is refused.
 pub(super) fn as_ade_object(
@@ -58,9 +58,8 @@ pub(super) fn as_ade_object(
     let Some(prefix) = prefixes.prefix_of(&declared.namespace) else {
         return AdeObject::Refused;
     };
-    let mut container = XmlProperty::new(prefix, &declared.local);
-    container.children.push(property.clone());
-    AdeObject::Wrapped { slot, container }
+    let container = XmlProperty::new(prefix, &declared.local);
+    AdeObject::Hook { slot, container }
 }
 
 /// Whether `element` substitutes, through its chain of substitution groups,

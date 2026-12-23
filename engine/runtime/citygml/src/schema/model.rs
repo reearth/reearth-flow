@@ -228,6 +228,7 @@ pub struct SchemaSet {
     version: CityGmlVersion,
     elements: HashMap<QName, ElementInfo>,
     classes: HashMap<QName, ClassModel>,
+    simple_types: HashSet<QName>,
 }
 
 impl SchemaSet {
@@ -304,6 +305,12 @@ impl SchemaSet {
     /// `<OwningType>/<element>` a [`Slot::property_type`] names.
     pub fn class_for_type(&self, type_name: &QName) -> Option<&ClassModel> {
         self.classes.get(type_name)
+    }
+
+    /// Whether a named type accepts only a scalar value and no XML attributes.
+    pub fn is_simple_type(&self, name: &QName) -> bool {
+        (name.namespace == fastxml::schema::xsd::XSD_NAMESPACE && name.local != "anyType")
+            || self.simple_types.contains(name)
     }
 
     /// The slots of `class`, by index and in schema order, whose property type
@@ -491,6 +498,14 @@ impl SchemaSet {
             version,
             elements,
             classes,
+            simple_types: compiled
+                .types_ns
+                .iter()
+                .filter_map(|(name, ty)| match ty {
+                    fastxml::schema::types::TypeDef::Simple(_) => Some(slots::qname(name)),
+                    _ => None,
+                })
+                .collect(),
         })
     }
 }
@@ -499,11 +514,28 @@ impl SchemaSet {
 #[derive(Debug, Clone)]
 pub struct ClassModel {
     pub(super) slots: Vec<Slot>,
+    /// Attribute declarations by expanded name, with their required flag.
+    pub(super) attributes: HashMap<QName, bool>,
+    pub(super) attribute_wildcard: Option<Wildcard>,
 }
 
 impl ClassModel {
     pub fn slots(&self) -> &[Slot] {
         &self.slots
+    }
+
+    pub fn accepts_attribute(&self, name: &QName) -> bool {
+        self.attributes.contains_key(name)
+            || self
+                .attribute_wildcard
+                .as_ref()
+                .is_some_and(|wildcard| wildcard.accepts(name))
+    }
+
+    pub fn required_attributes(&self) -> impl Iterator<Item = &QName> {
+        self.attributes
+            .iter()
+            .filter_map(|(name, required)| required.then_some(name))
     }
 
     /// The first slot accepting `child`, for ordering.
@@ -638,6 +670,45 @@ mod tests {
 
     fn t(local: &str) -> QName {
         QName::new("urn:t", local)
+    }
+
+    #[test]
+    fn attribute_uses_follow_bases_namespaces_and_wildcards() {
+        let schema = load_as(
+            CityGmlVersion::V3,
+            &[(
+                "attributes.xsd",
+                r#"
+            <xs:attribute name="tag" type="xs:string"/>
+            <xs:complexType name="Base">
+              <xs:attribute name="unit" type="xs:string" use="required"/>
+              <xs:attribute name="old" type="xs:string"/>
+            </xs:complexType>
+            <xs:complexType name="Limited">
+              <xs:complexContent><xs:restriction base="t:Base">
+                <xs:attribute name="unit" type="xs:string" use="required"/>
+                <xs:attribute name="old" use="prohibited"/>
+              </xs:restriction></xs:complexContent>
+            </xs:complexType>
+            <xs:complexType name="Extended">
+              <xs:complexContent><xs:extension base="t:Limited">
+                <xs:attribute ref="t:tag"/>
+                <xs:anyAttribute namespace="urn:extra" processContents="lax"/>
+              </xs:extension></xs:complexContent>
+            </xs:complexType>
+        "#,
+            )],
+        )
+        .unwrap();
+        let class = schema.class_for_type(&t("Extended")).unwrap();
+        assert_eq!(
+            class.required_attributes().cloned().collect::<Vec<_>>(),
+            [QName::new("", "unit")]
+        );
+        assert!(class.accepts_attribute(&t("tag")));
+        assert!(!class.accepts_attribute(&QName::new("", "tag")));
+        assert!(!class.accepts_attribute(&QName::new("", "old")));
+        assert!(class.accepts_attribute(&QName::new("urn:extra", "anything")));
     }
 
     fn declared(class: &ClassModel) -> Vec<String> {
