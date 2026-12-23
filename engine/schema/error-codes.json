@@ -434,6 +434,13 @@
     "help": "Check that the geometry is valid and in a frame the predicate can test."
   },
   {
+    "code": "geometry.validate_unoriented_frame",
+    "category": "geometry",
+    "defaultDisposition": "warn_drop",
+    "message": "did not check the shell and face orientation of a solid whose coordinate system's axis orientation is unknown",
+    "help": "Check the solid's coordinate system and reproject it to a known projected one upstream with Coordinate Frame Reprojector."
+  },
+  {
     "code": "gltf.zero_face_solid",
     "category": "geometry",
     "defaultDisposition": "warn_drop",

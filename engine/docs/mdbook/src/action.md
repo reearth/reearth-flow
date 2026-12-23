@@ -7496,6 +7496,16 @@ Validates feature geometry for issues such as duplicate points, corrupt geometry
           "$ref": "#/definitions/DegenerateThresholds"
         }
       ]
+    },
+    "expectedFaceOrientation": {
+      "title": "Expected Face Orientation",
+      "description": "Orientation that the face orientation check expects of every face of a solid: `outward` (the default) or `inward`. A face is judged by its stored vertex order, so a `gml:OrientableSurface` with `orientation=\"-\"` does not reverse it. When expecting `inward`, disable the `shellOrientation` check, which always expects outward faces.",
+      "default": "outward",
+      "allOf": [
+        {
+          "$ref": "#/definitions/ExpectedFaceOrientation"
+        }
+      ]
     }
   },
   "definitions": {
@@ -7532,6 +7542,14 @@ Validates feature geometry for issues such as duplicate points, corrupt geometry
           "type": "string",
           "enum": [
             "shellOrientation"
+          ]
+        },
+        {
+          "title": "Face Orientation",
+          "description": "Detection of solid faces whose orientation is not the expected one.",
+          "type": "string",
+          "enum": [
+            "faceOrientation"
           ]
         }
       ]
@@ -7625,6 +7643,27 @@ Validates feature geometry for issues such as duplicate points, corrupt geometry
           "format": "double"
         }
       }
+    },
+    "ExpectedFaceOrientation": {
+      "description": "The orientation every face of a solid is expected to have.",
+      "oneOf": [
+        {
+          "title": "Outward",
+          "description": "Faces are turned away from the solid's material; a face bounding a void is turned into the void.",
+          "type": "string",
+          "enum": [
+            "outward"
+          ]
+        },
+        {
+          "title": "Inward",
+          "description": "Faces are turned into the solid's material.",
+          "type": "string",
+          "enum": [
+            "inward"
+          ]
+        }
+      ]
     }
   }
 }

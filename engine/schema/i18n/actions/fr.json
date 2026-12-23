@@ -2642,6 +2642,10 @@
           "title": "Duplicate Point Tolerance",
           "description": "Optional distance below which two coordinates count as duplicates for the duplicate-points check. Omitted (the default) means exact-equality detection."
         },
+        "expectedFaceOrientation": {
+          "title": "Expected Face Orientation",
+          "description": "Orientation that the face orientation check expects of every face of a solid: `outward` (the default) or `inward`. A face is judged by its stored vertex order, so a `gml:OrientableSurface` with `orientation=\"-\"` does not reverse it. When expecting `inward`, disable the `shellOrientation` check, which always expects outward faces."
+        },
         "planarityThreshold": {
           "title": "Planarity Threshold",
           "description": "Optional override for how the planarity check bounds a face's out-of-plane deviation: a scale-invariant `ratio` (the default), or an absolute `maxHeight` in the frame's linear unit (linear-unit frames only)."
@@ -2678,10 +2682,24 @@
             "description": "One problem per coordinate close to an earlier one: the points to drop so that no two remain close."
           }
         },
+        "ExpectedFaceOrientation": {
+          "inward": {
+            "title": "Inward",
+            "description": "Faces are turned into the solid's material."
+          },
+          "outward": {
+            "title": "Outward",
+            "description": "Faces are turned away from the solid's material; a face bounding a void is turned into the void."
+          }
+        },
         "OptionalCheck": {
           "duplicatePoints": {
             "title": "Duplicate Points",
             "description": "Detection of coordinates that repeat within the geometry."
+          },
+          "faceOrientation": {
+            "title": "Face Orientation",
+            "description": "Detection of solid faces whose orientation is not the expected one."
           },
           "orientable": {
             "title": "Orientable",
