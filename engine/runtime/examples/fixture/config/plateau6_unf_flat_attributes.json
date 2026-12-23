@@ -17,20 +17,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:SewerPipe": [
@@ -51,20 +43,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:ThermalPipe": [
@@ -85,20 +69,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:OilGasChemicalsPipe": [
@@ -119,20 +95,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Pipe": [
@@ -153,20 +121,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Duct": [
@@ -187,20 +147,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:TelecommunicationsCable": [
@@ -221,20 +173,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:ElectricityCable": [
@@ -255,20 +199,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Cable": [
@@ -289,20 +225,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Appurtenance": [
@@ -323,20 +251,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Manhole": [
@@ -357,20 +277,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ],
   "uro:Handhole": [
@@ -391,20 +303,12 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
-      "destinationPath": "urc:geometrySrcDescLod1",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
-    },
-    {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "urc:lodType",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
-    },
-    {
-      "destinationPath": "urc:lodType",
-      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:lodType"
     }
   ]
 }
