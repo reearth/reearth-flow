@@ -30,7 +30,7 @@ jobs:
         uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.16.0
-          args: --timeout=10m --new-from-rev=origin/main --timeout=10m
+          args: --timeout=10m --new-from-rev=origin/main
           working-directory: server/api
 
   ci-api-test:
@@ -59,10 +59,6 @@ jobs:
           egress-policy: audit
       - name: checkout
         uses: actions/checkout@v7.0.1
-      - name: Install Protoc
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y protobuf-compiler
       - name: set up Go
         uses: actions/setup-go@v7.1.0
         with:
@@ -77,6 +73,16 @@ jobs:
           LD_LIBRARY_PATH: ${{ github.workspace }}/server/target/release
           REEARTH_FLOW_DB_PG: postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable
         working-directory: server/api
+      # server/db is its own module, so the step above doesn't test it. Its Postgres test skips without the DSN, so the step fails unless that test passed.
+      - name: test server/db
+        run: |
+          set -o pipefail
+          go test ./... -v -race -count=1 | tee "$RUNNER_TEMP/db-test.txt"
+          grep -q -- "--- PASS: TestApply_CreatesSchema" "$RUNNER_TEMP/db-test.txt" \
+            || { echo "::error::server/db Postgres test was skipped; check the postgres service and REEARTH_FLOW_DB_PG"; exit 1; }
+        env:
+          REEARTH_FLOW_DB_PG: postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable
+        working-directory: server/db
       - name: Send coverage report
         continue-on-error: true
         uses: codecov/codecov-action@v7.1.1
@@ -111,3 +117,6 @@ jobs:
       - name: atlas migrate validate
         working-directory: server/db
         run: atlas migrate validate --env local
+      - name: atlas migrate validate (websocket-go schema)
+        working-directory: server/db
+        run: atlas migrate validate --env ws
