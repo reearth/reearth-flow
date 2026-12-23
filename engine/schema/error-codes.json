@@ -24,7 +24,7 @@
     "code": "citygml.appearance_not_written",
     "category": "geometry",
     "defaultDisposition": "warn_drop",
-    "message": "left out a CityGML appearance because no written surface carried it",
+    "message": "left out all or part of a local CityGML appearance",
     "help": "Check that the appearance targets a surface in the output, that each textured ring has texture coordinates, and that the workflow keeps the appearance on the geometry."
   },
   {

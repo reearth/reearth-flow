@@ -74,7 +74,7 @@ use super::appearance_next::{
 use super::attribute_keys::ResolvedKeys;
 use super::model::{
     ConvertedCityObject, EntryOwner, GeometryEntry, GeometryOmission, GmlElement, GmlSolid,
-    GmlSurface, GmlTriangles, POINT_CLOUD_OMISSION,
+    GmlSurface, GmlTriangles, MemberTargets, POINT_CLOUD_OMISSION,
 };
 use super::writer::is_ncname;
 use crate::errors::SinkError;
@@ -483,7 +483,40 @@ impl Conversion {
                 Some(Err(message)) => return Err(SinkError::CityGmlWriter(message)),
                 None => inherited_property.clone(),
             };
+            let first = self.palette.bundle.materials.len();
             self.convert_member(member, lod_mask, &lod, &property, &owner)?;
+            let bundle = &mut self.palette.bundle;
+            if let Some(attrs) = member_attributes
+                && first < bundle.materials.len()
+                && let Some(theme) = &bundle.theme
+            {
+                use reearth_flow_citygml::pipeline::{
+                    MEMBER_MATERIAL_TARGETS, MEMBER_TEXTURE_TARGETS,
+                };
+                let targets = |key: &str| -> Vec<(String, usize)> {
+                    if let Some(AttributeValue::Map(themes)) = attrs.get(key)
+                        && let Some(AttributeValue::Map(ids)) = themes.get(theme.as_str())
+                    {
+                        return ids
+                            .iter()
+                            .filter_map(|(id, count)| {
+                                let n = usize::try_from(count.as_i64()?).ok()?;
+                                (n > 0).then(|| (id.to_string(), n))
+                            })
+                            .collect();
+                    }
+                    Vec::new()
+                };
+                let materials = targets(MEMBER_MATERIAL_TARGETS);
+                let textures = targets(MEMBER_TEXTURE_TARGETS);
+                if !materials.is_empty() || !textures.is_empty() {
+                    bundle.local_targets.push(MemberTargets {
+                        slots: first..bundle.materials.len(),
+                        materials,
+                        textures,
+                    });
+                }
+            }
         }
         Ok(())
     }

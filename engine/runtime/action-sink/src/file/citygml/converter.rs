@@ -183,6 +183,7 @@ pub fn convert_citygml_geometry(
         .collect();
 
     let appearance = AppearanceBundle {
+        local_targets: Vec::new(),
         // The legacy geometry model records no theme name, so the writer uses
         // its fallback theme.
         theme: None,

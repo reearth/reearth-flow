@@ -235,9 +235,21 @@ pub struct GmlSurface {
     pub uv_interiors: Vec<Vec<[f64; 2]>>,
 }
 
+/// The local bindings attached to one collection member under the selected
+/// theme. Each member allocates its own contiguous range of material slots,
+/// even when its images are shared with other members.
+#[derive(Debug, Clone)]
+pub struct MemberTargets {
+    pub slots: std::ops::Range<usize>,
+    /// Original target reference and the number of faces it painted.
+    pub materials: Vec<(String, usize)>,
+    pub textures: Vec<(String, usize)>,
+}
+
 /// The palettes [`GmlSurface`]'s indices point into.
 #[derive(Debug, Clone, Default)]
 pub struct AppearanceBundle {
+    pub local_targets: Vec<MemberTargets>,
     /// Written as `app:theme`. `None` writes the writer's fallback theme, which
     /// is all the legacy model can offer: it carries no theme name.
     pub theme: Option<String>,

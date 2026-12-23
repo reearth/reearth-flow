@@ -695,7 +695,7 @@ pub fn write_citygml_documents(
                 for (source, dropped) in outcome.tin_appearance_dropped {
                     *tin_appearance_dropped.entry(source).or_default() += dropped;
                 }
-                appearance_not_written.extend(outcome.appearance_not_written);
+                appearance_not_written.extend(outcome.appearance_not_written.into_keys());
                 not_yet_written_in_3_0.extend(outcome.not_yet_written_in_3_0.into_keys());
             }
 
@@ -6411,6 +6411,207 @@ mod hierarchy_tests {
         assert_eq!(
             reported_for(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
             [id]
+        );
+    }
+
+    fn with_second_wall(gml: &str, lod: u8) -> String {
+        let wall = inside(gml, "<core:lod2MultiSurface>", "</core:lod2MultiSurface>")
+            .replace("wall-poly-1", "wall-poly-2")
+            .replace("wall-ring-1", "wall-ring-2")
+            .replace("135.001", "135.002");
+        gml.replace(
+            "</bldg:Building>",
+            &format!(
+                "<core:lod{lod}MultiSurface>{wall}</core:lod{lod}MultiSurface></bldg:Building>"
+            ),
+        )
+    }
+
+    #[test]
+    fn partial_local_material_warns_once_and_keeps_the_valid_target() {
+        let gml = building_with_local_material().replace(
+            "</app:X3DMaterial>",
+            "<app:target>#missing</app:target><app:target>#also-missing</app:target></app:X3DMaterial>",
+        );
+        let features = read_textured_3_0(&gml);
+        let id = features[0].id.to_string();
+        let (xml, diagnostics) = write3(features, json!({}));
+        assert_eq!(xml.matches("<app:target>").count(), 1);
+        assert_eq!(
+            inside(&xml, "<app:target>", "</app:target>"),
+            format!("#{}", written_id(&xml, "<gml:Polygon "))
+        );
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+            [id]
+        );
+    }
+
+    #[test]
+    fn partial_local_material_cannot_be_hidden_by_an_unrelated_global_target() {
+        let gml = with_second_wall(&building_with_local_material(), 3);
+        let global = inside(&gml, "<core:appearance>", "</core:appearance>")
+            .replace("#wall-poly-1", "#wall-poly-2");
+        let gml = gml.replace("#wall-poly-1", "#missing").replace(
+            "</core:CityModel>",
+            &format!("<core:appearanceMember>{global}</core:appearanceMember></core:CityModel>"),
+        );
+        let (xml, diagnostics) = write3(read_textured_3_0(&gml), json!({}));
+        assert_eq!(xml.matches("<app:target>").count(), 1);
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+            1
+        );
+    }
+
+    #[test]
+    fn partial_local_material_tracks_lod_filtering_without_warning_on_complete_output() {
+        let gml = with_second_wall(&building_with_local_material(), 3).replace(
+            "</app:X3DMaterial>",
+            "<app:target>#wall-poly-2</app:target></app:X3DMaterial>",
+        );
+        let features = read_textured_3_0(&gml);
+        let (xml, diagnostics) = write3(features.clone(), json!({}));
+        assert_eq!(xml.matches("<app:target>").count(), 2);
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+            0
+        );
+        let (xml, diagnostics) = write3(features, json!({"lodFilter": [2]}));
+        assert_eq!(xml.matches("<app:target>").count(), 1);
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+            1
+        );
+    }
+
+    #[test]
+    fn partial_local_texture_keeps_the_valid_association_and_reports_incomplete_uvs() {
+        let building = inside(
+            TEXTURED_3_0_MEMBERS,
+            "<core:cityObjectMember>",
+            "</core:cityObjectMember>",
+        );
+        let appearance = inside(
+            TEXTURED_3_0_MEMBERS,
+            "<core:appearanceMember>",
+            "</core:appearanceMember>",
+        );
+        let association = inside(
+            appearance,
+            "<app:TextureAssociation>",
+            "</app:TextureAssociation>",
+        )
+        .replace("wall-poly-1", "wall-poly-2")
+        .replace("wall-ring-1", "wall-ring-2");
+        let appearance = appearance.replace(
+            "</app:ParameterizedTexture>",
+            &format!("<app:textureParameterization><app:TextureAssociation>{association}</app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture>"),
+        );
+        let building = building.replace(
+            "<core:lod2MultiSurface>",
+            &format!("<core:appearance>{appearance}</core:appearance><core:lod2MultiSurface>"),
+        );
+        let gml = with_second_wall(
+            &citygml3(&format!(
+                "<core:cityObjectMember>{building}</core:cityObjectMember>"
+            )),
+            3,
+        );
+        for (ring, count, warnings) in [("#wall-ring-2", 2, 0), ("#missing", 1, 1)] {
+            let features = read_textured_3_0(&gml.replace("#wall-ring-2", ring));
+            let (xml, diagnostics, staged) =
+                write_staging(CityGmlWriterFactory::V3, features, json!({}));
+            assert_eq!(staged, ["out_appearance/wall.png"]);
+            assert_eq!(xml.matches("<app:TextureAssociation>").count(), count);
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+                warnings
+            );
+        }
+    }
+
+    #[test]
+    fn partial_local_texture_on_an_aggregate_requires_every_face() {
+        let wall = inside(
+            TEXTURED_3_0_MEMBERS,
+            "<gml:MultiSurface>",
+            "</gml:MultiSurface>",
+        );
+        let second = wall
+            .replace("wall-poly-1", "wall-poly-2")
+            .replace("wall-ring-1", "wall-ring-2")
+            .replace("135.001", "135.002");
+        let appearance = inside(
+            TEXTURED_3_0_MEMBERS,
+            "<core:appearanceMember>",
+            "</core:appearanceMember>",
+        )
+        .replace("#wall-poly-1", "#walls");
+        let gml = citygml3(&format!(
+            r#"<core:cityObjectMember><bldg:Building gml:id="b1"><core:appearance>{appearance}</core:appearance><core:lod2MultiSurface><gml:MultiSurface gml:id="walls">{wall}{second}</gml:MultiSurface></core:lod2MultiSurface></bldg:Building></core:cityObjectMember>"#
+        ));
+        let complete = gml.replace("<app:ring>#wall-ring-1</app:ring>",
+            "<app:textureCoordinates>0 0 1 0 1 1 0 1 0 0</app:textureCoordinates><app:ring>#wall-ring-1</app:ring><app:ring>#wall-ring-2</app:ring>");
+        for (document, count, warnings) in [(&complete, 2, 0), (&gml, 1, 1)] {
+            let (xml, diagnostics) = write3(read_textured_3_0(document), json!({}));
+            assert_eq!(xml.matches("<app:TextureAssociation>").count(), count);
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+                warnings
+            );
+        }
+    }
+
+    #[test]
+    fn partial_local_texture_does_not_discard_the_same_walls_material() {
+        let texture = inside(
+            TEXTURED_3_0_MEMBERS,
+            "<app:surfaceData>",
+            "</app:surfaceData>",
+        );
+        let gml = building_with_local_material()
+            .replace(
+                "<gml:LinearRing>",
+                r#"<gml:LinearRing gml:id="wall-ring-1">"#,
+            )
+            .replace(
+                "</app:Appearance>",
+                &format!("<app:surfaceData>{texture}</app:surfaceData></app:Appearance>"),
+            );
+        for (ring, textures, warnings) in [("#wall-ring-1", 1, 0), ("#absent", 0, 1)] {
+            let features = read_textured_3_0(&gml.replace("#wall-ring-1", ring));
+            let (xml, diagnostics, staged) =
+                write_staging(CityGmlWriterFactory::V3, features, json!({}));
+            assert_eq!(xml.matches("<app:X3DMaterial>").count(), 1, "{xml}");
+            assert_eq!(
+                inside(&xml, "<app:diffuseColor>", "</app:diffuseColor>"),
+                "0.5 0.5 0.5"
+            );
+            assert_eq!(xml.matches("<app:TextureAssociation>").count(), textures);
+            assert_eq!(staged.len(), textures);
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+                warnings
+            );
+        }
+    }
+
+    #[test]
+    fn partial_local_appearance_reports_a_second_theme_on_the_same_target() {
+        let gml = building_with_local_material();
+        let other =
+            inside(&gml, "<core:appearance>", "</core:appearance>").replace("rgbTexture", "winter");
+        let gml = gml.replace(
+            "</core:appearance>",
+            &format!("</core:appearance><core:appearance>{other}</core:appearance>"),
+        );
+        let (xml, diagnostics) = write3(read_textured_3_0(&gml), json!({}));
+        assert_eq!(xml.matches("<app:X3DMaterial>").count(), 1);
+        assert_eq!(inside(&xml, "<app:theme>", "</app:theme>"), "rgbTexture");
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlAppearanceNotWritten),
+            1
         );
     }
 
