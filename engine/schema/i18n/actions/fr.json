@@ -1112,7 +1112,7 @@
     },
     {
       "name": "CityGML 3 Writer",
-      "description": "Écrit les entités dans des fichiers CityGML 3.0, ou dans une archive zip qui les contient, avec les attributs préfixés comme propriétés CityGML et les objets imbriqués sous leurs parents. Cette préversion omet les apparences, les nuages de points et le terrain, ainsi que tout objet de premier niveau lu par le CityGML 2 Reader, avec un avertissement pour chacun ; convertissez d'abord les données 2.0, par exemple avec citygml-tools upgrade.",
+      "description": "Écrit les entités dans des fichiers CityGML 3.0, ou dans une archive zip qui les contient, avec les attributs préfixés comme propriétés CityGML et les objets imbriqués sous leurs parents. Cette préversion omet les nuages de points et le terrain, ainsi que tout objet de premier niveau lu par le CityGML 2 Reader, avec un avertissement pour chacun ; convertissez d'abord les données 2.0, par exemple avec citygml-tools upgrade.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
@@ -1136,7 +1136,7 @@
         },
         "output": {
           "title": "Output File",
-          "description": "Chemin du fichier CityGML à créer, sous forme de texte ou d'expression sur les variables du workflow et les attributs de l'entité, par exemple `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille, chaque objet imbriqué allant avec l'objet de premier niveau auquel il appartient. Un chemin se terminant par `.zip` est une archive zip unique contenant les fichiers CityGML avec leurs listes de codes, écrite en entier par cette action, donc toutes les entités de cette archive doivent parvenir à cette action."
+          "description": "Chemin du fichier CityGML à créer, sous forme de texte ou d'expression sur les variables du workflow et les attributs de l'entité, par exemple `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` pour un fichier par maille, chaque objet imbriqué allant avec l'objet de premier niveau auquel il appartient. Un chemin se terminant par `.zip` est une archive zip unique contenant les fichiers CityGML avec leurs textures et listes de codes, écrite en entier par cette action, donc toutes les entités de cette archive doivent parvenir à cette action."
         },
         "pathInArchive": {
           "title": "Chemin dans l'archive",

@@ -20,7 +20,7 @@ use url::Url;
 
 use super::parser::{RawNode, RawRegistry};
 use super::resolver::FaceIds;
-use super::utils::{XmlChild, XmlNode, local_name, resolve_uri};
+use super::utils::{XmlChild, XmlNode, local_name, resolve_uri_beside};
 use super::xlink;
 
 /// A geometry id qualified by the source file it belongs to: `(file_url, gml_id)`.
@@ -66,6 +66,10 @@ struct SurfaceStyle {
 struct SideMaterial {
     /// The X3DMaterial's colour Phong (no diffuse map), if a colour was bound.
     color: Option<PhongMaterial>,
+    // The original references, only for contributions from a local core:appearance.
+    // Geometry drops source ids when it welds polygons into a mesh.
+    local_color: Option<String>,
+    local_texture: Option<String>,
     /// The texture's image and sampler, if a texture was bound.
     texture: Option<(Arc<Raster>, Sampler)>,
 }
@@ -79,7 +83,32 @@ impl SideMaterial {
     /// The merged material: the X3DMaterial colour (or white when only a texture
     /// was bound) carrying the bound texture as its diffuse map. When both a colour
     /// and a texture are bound, the texture is modulated by the colour.
-    fn resolve(&self) -> Material {
+    fn resolve(
+        &self,
+        surface: &str,
+        theme: &str,
+        side: Side,
+        coordinates: impl FnOnce() -> Option<Vec<[f64; 2]>>,
+    ) -> Option<ResolvedSide> {
+        let uv = if self.is_textured() {
+            match coordinates() {
+                Some(coords) => Some(UvSource::Explicit(coords.into_boxed_slice())),
+                None => {
+                    warn_incomplete_uv(surface, theme, side);
+                    // A valid local colour survives independently. A texture
+                    // alone must never turn into a synthetic white material.
+                    if self.local_color.is_none() && self.local_texture.is_none() {
+                        return None;
+                    }
+                    return Some(ResolvedSide {
+                        material: Material::Phong(self.color.clone()?),
+                        uv: None,
+                    });
+                }
+            }
+        } else {
+            None
+        };
         let mut phong = self.color.clone().unwrap_or_else(white_phong);
         if let Some((raster, sampler)) = &self.texture {
             phong.diffuse_map = Some(Texture {
@@ -89,7 +118,65 @@ impl SideMaterial {
                 uv_channel: ChannelId::default(),
             });
         }
-        Material::Phong(phong)
+        Some(ResolvedSide {
+            material: Material::Phong(phong),
+            uv,
+        })
+    }
+}
+
+/// A local target can name an aggregate. It is covered only if every
+/// participating face bound successfully, even if another face succeeds later.
+#[derive(Default)]
+pub(super) struct BoundTargets {
+    pub materials: TargetFaces,
+    pub textures: TargetFaces,
+}
+
+#[derive(Default)]
+pub(super) struct TargetFaces(std::collections::BTreeMap<(String, String), Option<usize>>);
+
+impl TargetFaces {
+    fn record(&mut self, theme: &str, reference: Option<&str>, attached: bool) {
+        let Some(reference) = reference else { return };
+        let count = self
+            .0
+            .entry((theme.to_owned(), reference.to_owned()))
+            .or_insert(Some(0));
+        if !attached {
+            *count = None;
+        } else if let Some(n) = count {
+            *n += 1;
+        }
+    }
+
+    pub(super) fn into_attributes(self) -> reearth_flow_types::Attributes {
+        use reearth_flow_types::{Attribute, AttributeValue, Attributes};
+        let mut themes = Attributes::new();
+        for ((theme, reference), count) in self.0 {
+            if let Some(n) = count
+                && let AttributeValue::Map(ids) = themes
+                    .entry(Attribute::new(theme))
+                    .or_insert_with(|| AttributeValue::Map(Attributes::new()))
+            {
+                ids.insert(Attribute::new(reference), AttributeValue::Number(n.into()));
+            }
+        }
+        themes
+    }
+}
+
+impl BoundTargets {
+    fn record(&mut self, style: &SurfaceStyle, attached: bool, textured: bool) {
+        if let Some(front) = &style.front {
+            self.materials
+                .record(&style.theme, front.local_color.as_deref(), attached);
+            self.textures.record(
+                &style.theme,
+                front.local_texture.as_deref(),
+                attached && textured,
+            );
+        }
     }
 }
 
@@ -122,6 +209,7 @@ impl AppearanceIndex {
         side: Side,
         raster: &Arc<Raster>,
         sampler: Sampler,
+        local_target: Option<String>,
     ) {
         set_side(
             self,
@@ -129,6 +217,7 @@ impl AppearanceIndex {
             theme,
             side,
             Contribution::Texture(Arc::clone(raster), sampler),
+            local_target,
         );
         for ((file, ring), uv) in target.rings {
             self.ring_uv
@@ -161,25 +250,19 @@ impl AppearanceIndex {
         candidates: &[(&str, &str)],
         ring_file: &str,
         rings: &[Option<String>],
+        bound: &mut BoundTargets,
     ) {
         for (surface, style) in self.merged_styles(candidates) {
             let theme = ThemeId(Arc::from(style.theme.as_str()));
-            let front = style
-                .front
-                .as_ref()
-                .and_then(|m| self.resolve_side(m, ring_file, &style.theme, Side::Front, rings));
-            let back = style
-                .back
-                .as_ref()
-                .and_then(|m| self.resolve_side(m, ring_file, &style.theme, Side::Back, rings));
-            // A side that carried a material but resolved to `None` was textured
-            // with incomplete per-ring UV and is being dropped; surface it.
-            if style.front.is_some() && front.is_none() {
-                warn_incomplete_uv(surface, &style.theme, Side::Front);
-            }
-            if style.back.is_some() && back.is_none() {
-                warn_incomplete_uv(surface, &style.theme, Side::Back);
-            }
+            let resolve = |material: &SideMaterial, side| {
+                material.resolve(surface, &style.theme, side, || {
+                    self.ring_uv_for(ring_file, &style.theme, side, rings, polygon)
+                })
+            };
+            let front = style.front.as_ref().and_then(|m| resolve(m, Side::Front));
+            let back = style.back.as_ref().and_then(|m| resolve(m, Side::Back));
+            let attached = front.is_some();
+            let textured = front.as_ref().is_some_and(|binding| binding.uv.is_some());
             let result = match (front, back) {
                 (Some(f), Some(b)) => polygon.set_two_sided_appearance(
                     theme,
@@ -190,8 +273,12 @@ impl AppearanceIndex {
                 (Some(s), None) | (None, Some(s)) => {
                     polygon.set_appearance(theme, s.material, s.uv)
                 }
-                (None, None) => continue,
+                (None, None) => {
+                    bound.record(style, false, false);
+                    continue;
+                }
             };
+            bound.record(style, result.is_ok() && attached, textured);
             if let Err(e) = result {
                 tracing::warn!("citygml appearance: could not attach to surface {surface}: {e}");
             }
@@ -224,31 +311,6 @@ impl AppearanceIndex {
         out
     }
 
-    /// Resolve one side's material and, for a texture, its assembled per-ring UV.
-    /// `None` when a textured side lacks complete UV, so it is skipped rather than
-    /// attached with a mismatched UV length.
-    fn resolve_side(
-        &self,
-        side_material: &SideMaterial,
-        ring_file: &str,
-        theme: &str,
-        side: Side,
-        rings: &[Option<String>],
-    ) -> Option<ResolvedSide> {
-        let uv = if side_material.is_textured() {
-            Some(UvSource::Explicit(
-                self.ring_uv_for(ring_file, theme, side, rings)?
-                    .into_boxed_slice(),
-            ))
-        } else {
-            None
-        };
-        Some(ResolvedSide {
-            material: side_material.resolve(),
-            uv,
-        })
-    }
-
     /// Concatenate the texture coordinates of every `rings` entry under
     /// `(ring_file, theme, side)`, in order. `None` if any ring lacks an id or its
     /// UV, so a partial UV never mismatches the polygon's corner count.
@@ -258,12 +320,20 @@ impl AppearanceIndex {
         theme: &str,
         side: Side,
         rings: &[Option<String>],
+        polygon: &Polygon3D,
     ) -> Option<Vec<[f64; 2]>> {
         let by_ring = self.ring_uvs(ring_file, theme, side)?;
         let mut out = Vec::new();
+        let mut geometry = std::iter::once(polygon.exterior()).chain(polygon.interiors());
         for ring in rings {
-            let ring = ring.as_ref()?;
-            out.extend_from_slice(by_ring.get(ring.as_str())?);
+            let uv = by_ring.get(ring.as_deref()?)?;
+            if uv.len() != geometry.next()?.len() {
+                return None;
+            }
+            out.extend_from_slice(uv);
+        }
+        if geometry.next().is_some() {
+            return None;
         }
         Some(out)
     }
@@ -292,6 +362,7 @@ impl AppearanceIndex {
         candidates: &[(&str, &str)],
         ring_file: &str,
         faces: &[FaceIds],
+        bound: &mut BoundTargets,
     ) {
         for (surface, style) in self.merged_styles(candidates) {
             let (side, side_material) = match (style.front.as_ref(), style.back.as_ref()) {
@@ -299,19 +370,17 @@ impl AppearanceIndex {
                 (None, Some(back)) => (Side::Back, back),
                 (None, None) => continue,
             };
-            let uv = if side_material.is_textured() {
-                match self.mesh_uv(ring_file, &style.theme, side, faces) {
-                    Some(uv) => Some(UvSource::Explicit(uv.into_boxed_slice())),
-                    None => {
-                        warn_incomplete_uv(surface, &style.theme, side);
-                        continue;
-                    }
-                }
-            } else {
-                None
+            let Some(binding) = side_material.resolve(surface, &style.theme, side, || {
+                self.mesh_uv(ring_file, &style.theme, side, faces)
+            }) else {
+                bound.record(style, false, false);
+                continue;
             };
+            let textured = binding.uv.is_some();
             let theme = ThemeId(Arc::from(style.theme.as_str()));
-            if let Err(e) = mesh.set_appearance(theme, side_material.resolve(), uv) {
+            let result = mesh.set_appearance(theme, binding.material, binding.uv);
+            bound.record(style, result.is_ok(), textured);
+            if let Err(e) = result {
                 tracing::warn!(
                     "citygml appearance: could not attach to triangulated surface {surface}: {e}"
                 );
@@ -364,7 +433,12 @@ pub(super) fn build_index(members: &[Arc<RawNode>], registry: &RawRegistry) -> A
 fn index_appearance_member(member: &XmlNode, index: &mut AppearanceIndex) {
     for appearance in child_elements(member) {
         if local_name(&appearance.name.0) == "Appearance" {
-            index_appearance(appearance, index);
+            index_appearance(
+                appearance,
+                index,
+                member.name.1 == super::utils::CITYGML_NS_30_ID
+                    && local_name(&member.name.0) == "appearance",
+            );
         }
     }
 }
@@ -372,7 +446,7 @@ fn index_appearance_member(member: &XmlNode, index: &mut AppearanceIndex) {
 /// Index one `app:Appearance`: its theme's `app:ParameterizedTexture`s and
 /// `app:X3DMaterial`s. The surface-data property is `surfaceData` in CityGML 3.0
 /// and `surfaceDataMember` in 2.0.
-fn index_appearance(appearance: &XmlNode, index: &mut AppearanceIndex) {
+fn index_appearance(appearance: &XmlNode, index: &mut AppearanceIndex, local: bool) {
     let theme = child_text(appearance, "theme").unwrap_or_default();
     for member in child_elements(appearance) {
         if !matches!(
@@ -383,8 +457,8 @@ fn index_appearance(appearance: &XmlNode, index: &mut AppearanceIndex) {
         }
         for data in child_elements(member) {
             match local_name(&data.name.0) {
-                "ParameterizedTexture" => index_texture(data, &theme, index),
-                "X3DMaterial" => index_material(data, &theme, index),
+                "ParameterizedTexture" => index_texture(data, &theme, index, local),
+                "X3DMaterial" => index_material(data, &theme, index, local),
                 "GeoreferencedTexture" => warn_unsupported(index, "GeoreferencedTexture"),
                 // TODO: TexCoordGen (worldToTexture) as an alternative to explicit
                 // textureCoordinates.
@@ -412,6 +486,7 @@ fn set_side(
     theme: &str,
     side: Side,
     contribution: Contribution,
+    local_target: Option<String>,
 ) {
     let (file, id) = surface;
     let styles = index
@@ -440,11 +515,13 @@ fn set_side(
         Contribution::Color(phong) => {
             if sm.color.is_none() {
                 sm.color = Some(phong);
+                sm.local_color = local_target;
             }
         }
         Contribution::Texture(raster, sampler) => {
             if sm.texture.is_none() {
                 sm.texture = Some((raster, sampler));
+                sm.local_texture = local_target;
             }
         }
     }
@@ -455,12 +532,14 @@ fn set_side(
 /// both the CityGML 2.0 shape (`target` with a `uri` attribute, `textureCoordinates`
 /// with a `ring` attribute) and the 3.0 shape (`textureParameterization` of
 /// `TextureAssociation`, with element-text `target` / `ring`).
-fn index_texture(texture: &XmlNode, theme: &str, index: &mut AppearanceIndex) {
+fn index_texture(texture: &XmlNode, theme: &str, index: &mut AppearanceIndex, local: bool) {
     let Some(image) = child_text(texture, "imageURI") else {
         return;
     };
-    let Some(uri) = resolve_uri(&texture.source_url, &image) else {
-        tracing::warn!("citygml appearance: invalid image uri {image}");
+    let Some(uri) = resolve_uri_beside(&texture.source_url, &image) else {
+        tracing::warn!(
+            "citygml appearance: image uri {image} is invalid or outside the document's directory, texture skipped"
+        );
         return;
     };
     warn_unsupported_texture_fields(texture, index);
@@ -471,7 +550,7 @@ fn index_texture(texture: &XmlNode, theme: &str, index: &mut AppearanceIndex) {
         match local_name(&child.name.0) {
             "target" => {
                 if let Some(target) = inline_target(child) {
-                    index.add_texture_target(target, theme, side, &raster, sampler);
+                    index.add_texture_target(target, theme, side, &raster, sampler, None);
                 }
             }
             "textureParameterization" => {
@@ -480,7 +559,12 @@ fn index_texture(texture: &XmlNode, theme: &str, index: &mut AppearanceIndex) {
                         continue;
                     }
                     if let Some(target) = texture_association(assoc) {
-                        index.add_texture_target(target, theme, side, &raster, sampler);
+                        let reference = if local {
+                            child_text(assoc, "target")
+                        } else {
+                            None
+                        };
+                        index.add_texture_target(target, theme, side, &raster, sampler, reference);
                     }
                 }
             }
@@ -532,7 +616,7 @@ fn warn_unsupported(index: &mut AppearanceIndex, feature: &'static str) {
     }
 }
 
-/// Warn that a textured surface side is being dropped because its per-ring texture
+/// Warn that a texture is being dropped because its per-ring texture
 /// coordinates are incomplete (a ring carries no `textureCoordinates`), so no full
 /// UV can be assembled. Deriving the missing UV from a fitted world-to-texture
 /// transform is not yet supported.
@@ -650,7 +734,7 @@ fn tex_coord_pairs(coord_list: &XmlNode) -> Vec<(SurfaceKey, Vec<[f64; 2]>)> {
 /// Index one `app:X3DMaterial`: a colour-only Phong material bound to each target
 /// surface. Its `app:target`s are element text (`#surface-id`), not the `uri`
 /// attribute a `ParameterizedTexture` uses.
-fn index_material(material_node: &XmlNode, theme: &str, index: &mut AppearanceIndex) {
+fn index_material(material_node: &XmlNode, theme: &str, index: &mut AppearanceIndex, local: bool) {
     if child_elements(material_node).any(|e| local_name(&e.name.0) == "isSmooth") {
         warn_unsupported(index, "X3DMaterial isSmooth");
     }
@@ -670,7 +754,8 @@ fn index_material(material_node: &XmlNode, theme: &str, index: &mut AppearanceIn
         if local_name(&target.name.0) != "target" {
             continue;
         }
-        let Some(surface) = target_key(&text_of(target), &target.source_url) else {
+        let reference = text_of(target);
+        let Some(surface) = target_key(&reference, &target.source_url) else {
             continue;
         };
         set_side(
@@ -679,6 +764,7 @@ fn index_material(material_node: &XmlNode, theme: &str, index: &mut AppearanceIn
             theme,
             side,
             Contribution::Color(phong.clone()),
+            local.then(|| reference.trim().to_owned()),
         );
     }
 }

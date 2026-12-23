@@ -174,11 +174,18 @@ message = "wrote terrain without its appearance"
 help = "This writer does not texture terrain: the triangles are written and their materials and textures are left out."
 
 [[codes]]
+code = "citygml.appearance_not_written"
+category = "geometry"
+default_disposition = "warn_drop"
+message = "left out all or part of a local CityGML appearance"
+help = "Check that the appearance targets a surface in the output, that each textured ring has texture coordinates, and that the workflow keeps the appearance on the geometry."
+
+[[codes]]
 code = "citygml.v3_not_yet_written"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left content out of a CityGML 3.0 document because this writer does not write it in 3.0 yet"
-help = "The CityGML 3 Writer is a preview that does not write appearances, point clouds or terrain yet. Appearances and point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
+help = "The CityGML 3 Writer is a preview that does not write point clouds or terrain yet. Point clouds were skipped and the rest of the feature written; terrain objects were left out whole. Use the CityGML Writer to keep them."
 
 [[codes]]
 code = "citygml.v2_content_in_v3"

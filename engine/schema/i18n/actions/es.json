@@ -1112,7 +1112,7 @@
     },
     {
       "name": "CityGML 3 Writer",
-      "description": "Escribe las entidades en archivos CityGML 3.0, o en un archivo zip que los contiene, con los atributos con prefijo como propiedades CityGML y los objetos anidados bajo sus padres. Esta versión preliminar omite las apariencias, las nubes de puntos y el terreno, y todo objeto de nivel superior leído por el CityGML 2 Reader, con una advertencia para cada uno; convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade.",
+      "description": "Escribe las entidades en archivos CityGML 3.0, o en un archivo zip que los contiene, con los atributos con prefijo como propiedades CityGML y los objetos anidados bajo sus padres. Esta versión preliminar omite las nubes de puntos y el terreno, y todo objeto de nivel superior leído por el CityGML 2 Reader, con una advertencia para cada uno; convierta primero los datos 2.0, por ejemplo con citygml-tools upgrade.",
       "parameterI18n": {
         "": {
           "title": "CityGmlWriterParam",
@@ -1136,7 +1136,7 @@
         },
         "output": {
           "title": "Output File",
-          "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción."
+          "description": "Ruta del archivo CityGML que se crea, como texto o como una expresión sobre variables del flujo de trabajo y atributos de la entidad, por ejemplo `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` para un archivo por malla, donde cada objeto anidado va con el objeto de nivel superior al que pertenece. Una ruta que termina en `.zip` es un único archivo zip con los archivos CityGML y sus texturas y listas de códigos, que esta acción escribe completo, así que todas las entidades de ese archivo zip deben llegar a esta acción."
         },
         "pathInArchive": {
           "title": "Ruta en el archivo zip",
