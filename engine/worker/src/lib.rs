@@ -8,7 +8,4 @@ pub mod types;
 mod user_facing_log_handler;
 pub mod wrapper;
 
-/// The engine version this worker was built as. Every engine change bumps it,
-/// so it identifies what produced an output without anyone maintaining a
-/// separate renderer version.
-pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub use reearth_flow_runtime::ENGINE_VERSION;

@@ -21,6 +21,8 @@ mod ops;
 mod predicates;
 #[cfg(feature = "new-geometry")]
 mod validation;
+#[cfg(feature = "new-geometry")]
+pub use validation::FaceOrientation;
 
 /// One closed boundary of a [`Solid`]: a general polygon mesh or a triangle
 /// mesh, stored as coordinate-free mesh data so the boundary cannot carry a

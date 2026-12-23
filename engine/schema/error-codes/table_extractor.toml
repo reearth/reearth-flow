@@ -11,3 +11,10 @@ category = "parse"
 default_disposition = "warn_drop"
 message = "kept a value as-is because it could not be parsed as the target type"
 help = "Check that the source attribute's value matches the int or float format expected by the extract rule."
+
+[[codes]]
+code = "table_extractor.type_expression_failed"
+category = "expression"
+default_disposition = "warn_drop"
+message = "passed a feature through unchanged because its type expression failed or did not return a string"
+help = "Check the Type Expression. It must evaluate to a string key of the table, or to null to skip the feature."

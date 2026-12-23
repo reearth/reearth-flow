@@ -7,13 +7,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use reearth_flow_geometry::Euclidean3DGeometry;
 use reearth_flow_geometry::collection::Collection3D;
 use reearth_flow_geometry::coordinate::{CoordinateFrame, EpsgCode};
 use reearth_flow_geometry::line_string::LineString3D;
+use reearth_flow_geometry::ops::merge::merge;
 use reearth_flow_geometry::polygon::Polygon3D;
 use reearth_flow_geometry::polygon_mesh::PolygonMesh3D;
 use reearth_flow_geometry::solid::{Shell, Solid};
+use reearth_flow_geometry::{Euclidean3DGeometry, Geometry};
 
 use super::appearance::AppearanceIndex;
 use super::malformation::{Malformation, MalformationKind};
@@ -441,10 +442,10 @@ fn ring(
 
 /// Assemble surface members into one mesh, for an inline `Surface` /
 /// `PolyhedralSurface`, a `CompositeSurface`, or a solid's `Shell`. A single
-/// already-built mesh passes through as-is; otherwise bare polygon members are
-/// welded into a single mesh, carrying each member polygon's appearance across.
-/// Mesh members mixed with other members are not yet supported and are skipped
-/// with a warning.
+/// already-built mesh passes through as-is. Bare polygon members are welded into
+/// a single mesh; when some members are already meshes (such as a shell whose
+/// members reference composite surfaces), all of them are merged into one mesh.
+/// Either way each member's appearance is carried across.
 fn surface_mesh(
     members: Vec<(Role, Euclidean3DGeometry)>,
     frame: &CoordinateFrame,
@@ -459,16 +460,14 @@ fn surface_mesh(
         return members.into_iter().next().map(|(_, geometry)| geometry);
     }
 
-    let mut faces: Vec<Polygon3D> = Vec::new();
+    let mut surfaces: Vec<Euclidean3DGeometry> = Vec::new();
+    let mut has_mesh = false;
     for (_, geometry) in members {
         match geometry {
-            Euclidean3DGeometry::Polygon(polygon) => faces.push(*polygon),
+            Euclidean3DGeometry::Polygon(_) => surfaces.push(geometry),
             Euclidean3DGeometry::PolygonMesh(_) | Euclidean3DGeometry::TriangularMesh(_) => {
-                // Not present-but-malformed input: our resolver simply can't
-                // merge a mesh member into a composite surface yet.
-                tracing::warn!(
-                    "citygml geometry: merging a mesh into a composite surface is not yet supported, member skipped"
-                )
+                has_mesh = true;
+                surfaces.push(geometry);
             }
             _ => {
                 tracing::warn!("citygml geometry: expected a surface member, skipped");
@@ -476,11 +475,38 @@ fn surface_mesh(
             }
         }
     }
-    if faces.is_empty() {
+    if surfaces.is_empty() {
         return None;
     }
-    build_mesh(faces, frame, malformations)
+    if has_mesh {
+        return merge_surfaces(surfaces, malformations);
+    }
+    let faces = surfaces.into_iter().filter_map(|geometry| match geometry {
+        Euclidean3DGeometry::Polygon(polygon) => Some(*polygon),
+        _ => None,
+    });
+    build_mesh(faces.collect(), frame, malformations)
         .map(|mesh| Euclidean3DGeometry::PolygonMesh(Box::new(mesh)))
+}
+
+/// Merge polygon and mesh members into one mesh, keeping every face and its
+/// appearance. The result is a triangular mesh only when every member is one.
+fn merge_surfaces(
+    surfaces: Vec<Euclidean3DGeometry>,
+    malformations: &mut Vec<Malformation>,
+) -> Option<Euclidean3DGeometry> {
+    match merge(surfaces.into_iter().map(Geometry::Euclidean3D)) {
+        Ok(Some((Geometry::Euclidean3D(merged), _))) => Some(merged),
+        Ok(Some(_)) => unreachable!("merging 3D surfaces yields a 3D geometry"),
+        Ok(None) => None,
+        Err(e) => {
+            tracing::error!("citygml geometry: failed to merge surface members: {e}");
+            malformations.push(Malformation::new(MalformationKind::MeshWeldFailed(
+                e.to_string(),
+            )));
+            None
+        }
+    }
 }
 
 /// Pair an exterior boundary with any interior void boundaries into a `Solid`.
@@ -739,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn composite_surface_welds_polygons_and_skips_mesh_members() {
+    fn composite_surface_merges_mesh_and_polygon_members() {
         let n = node(
             GmlGeometryType::CompositeSurface,
             vec![
@@ -749,8 +775,38 @@ mod tests {
             ],
         );
         match resolve_root_bare(&n, &GeomRegistry::new()).unwrap() {
-            Euclidean3DGeometry::PolygonMesh(mesh) => assert_eq!(mesh.num_faces(), 2),
+            Euclidean3DGeometry::PolygonMesh(mesh) => assert_eq!(mesh.num_faces(), 4),
             other => panic!("expected PolygonMesh, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn solid_from_shell_of_referenced_composite_surfaces() {
+        // A shell whose members are xlinks to composite surfaces, each already a mesh.
+        let mut registry = GeomRegistry::new();
+        for id in ["cs1", "cs2"] {
+            registry.insert(
+                key(id),
+                node(
+                    GmlGeometryType::CompositeSurface,
+                    vec![
+                        (Role::Member, resolved(triangle())),
+                        (Role::Member, resolved(triangle())),
+                    ],
+                ),
+            );
+        }
+        let shell = node(
+            GmlGeometryType::Shell,
+            vec![
+                (Role::Member, GeomNode::Ref(key("cs1"))),
+                (Role::Member, GeomNode::Ref(key("cs2"))),
+            ],
+        );
+        let n = node(GmlGeometryType::Solid, vec![(Role::Exterior, shell)]);
+        match resolve_root_bare(&n, &registry).unwrap() {
+            Euclidean3DGeometry::Solid(solid) => assert_eq!(solid.exterior().num_faces(), 4),
+            other => panic!("expected Solid, got {other:?}"),
         }
     }
 

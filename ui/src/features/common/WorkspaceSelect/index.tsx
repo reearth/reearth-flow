@@ -55,7 +55,7 @@ const WorkspaceSelect: React.FC<Props> = ({
       <SelectTrigger className="w-full">
         <SelectValue placeholder={t("Select a workspace")} />
       </SelectTrigger>
-      <SelectContent className="max-h-80 overflow-y-auto">
+      <SelectContent className="max-h-80">
         {personalWorkspaces.length > 0 && (
           <SelectGroup>
             <SelectLabel className="text-xs text-muted-foreground">

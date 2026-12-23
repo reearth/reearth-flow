@@ -25,13 +25,15 @@ jobs:
       policies: ${{ steps.policies.outputs.any_changed }}
       subscriber: ${{ steps.subscriber.outputs.any_changed }}
       ui: ${{ steps.ui.outputs.any_changed }}
+      ui_external_inputs: ${{ steps.ui_external_inputs.outputs.any_changed }}
       websocket_go: ${{ steps.websocket_go.outputs.any_changed }}
+      websocket_go_db_inputs: ${{ steps.websocket_go_db_inputs.outputs.any_changed }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - name: changed files for api
@@ -81,10 +83,19 @@ jobs:
         with:
           files: |
             ui/**
-            engine/schema/feature-intermediate.schema.json
             .github/workflows/ci.yml
             .github/workflows/ci_ui.yml
             .github/workflows/build_deploy_ui.yml
+      # Files outside ui/ that UI CI reads: the tests read actions.json and lint checks queries against the GraphQL schema.
+      # They run UI CI but not the UI preview or deploy, which build only ui/.
+      - name: changed files outside ui that ui ci reads
+        id: ui_external_inputs
+        uses: reearth/changed-files@9200e69727eb73eb060652b19946b8a2fdfb654b
+        with:
+          files: |
+            engine/schema/actions.json
+            engine/schema/feature-intermediate.schema.json
+            server/api/gql/**
       - name: changed files for websocket-go
         id: websocket_go
         uses: reearth/changed-files@9200e69727eb73eb060652b19946b8a2fdfb654b
@@ -94,6 +105,14 @@ jobs:
             .github/workflows/ci.yml
             .github/workflows/ci_websocket_go.yml
             .github/workflows/build_deploy_websocket_go.yml
+      # The websocket-go schema sources, which its migration copy check reads. They run websocket-go CI but not its deploy.
+      - name: changed websocket-go schema sources
+        id: websocket_go_db_inputs
+        uses: reearth/changed-files@9200e69727eb73eb060652b19946b8a2fdfb654b
+        with:
+          files: |
+            server/db/ws-schema.hcl
+            server/db/ws-migrations/**
 
   ci-api:
     needs: prepare
@@ -115,28 +134,38 @@ jobs:
     uses: ./.github/workflows/ci_subscriber.yml
   ci-ui:
     needs: prepare
-    if: needs.prepare.outputs.ui == 'true'
+    if: needs.prepare.outputs.ui == 'true' || needs.prepare.outputs.ui_external_inputs == 'true'
     uses: ./.github/workflows/ci_ui.yml
   ci-websocket-go:
     needs: prepare
-    if: needs.prepare.outputs.websocket_go == 'true'
+    if: needs.prepare.outputs.websocket_go == 'true' || needs.prepare.outputs.websocket_go_db_inputs == 'true'
     uses: ./.github/workflows/ci_websocket_go.yml
 
   ci:
     runs-on: ubuntu-latest
     needs:
+      - prepare
       - ci-api
       - ci-engine
       - ci-policies
       - ci-subscriber
       - ci-ui
       - ci-websocket-go
-    if: "!failure()"
+    # This is the required status check, and GitHub counts a skipped required check as passing, so it must always run.
+    # A skipped component is unchanged and passes; a failed or cancelled one fails the check.
+    if: always()
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
+      - name: Check results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          exit 1
       - run: echo OK
 
   ci-collect-info:
@@ -151,11 +180,11 @@ jobs:
       sha_short: ${{ steps.info.outputs.sha_short || 'blank' }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       - name: Fetch tags
         run: git fetch --prune --unshallow --tags
       - name: Get info
@@ -227,11 +256,12 @@ jobs:
       SUBSCRIBER_IMAGE_GC: ${{ secrets.SUBSCRIBER_IMAGE_GC }}
   build-and-deploy-ui:
     needs:
+      - prepare
       - ci
       - ci-ui
       - ci-collect-info
     uses: ./.github/workflows/build_deploy_ui.yml
-    if: ${{ !failure() && needs.ci-ui.result == 'success' && github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'release' || startsWith(github.ref_name, 'release/')) }}
+    if: ${{ !failure() && needs.prepare.outputs.ui == 'true' && needs.ci-ui.result == 'success' && github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'release' || startsWith(github.ref_name, 'release/')) }}
     with:
       name: ${{ needs.ci-collect-info.outputs.name }}
       new_tag: ${{ needs.ci-collect-info.outputs.new_tag }}
@@ -247,11 +277,12 @@ jobs:
       WEB_IMAGE_GC: ${{ secrets.WEB_IMAGE_GC }}
   build-and-deploy-websocket-go:
     needs:
+      - prepare
       - ci
       - ci-websocket-go
       - ci-collect-info
     uses: ./.github/workflows/build_deploy_websocket_go.yml
-    if: ${{ !failure() && needs.ci-websocket-go.result == 'success' && github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'release' || startsWith(github.ref_name, 'release/')) }}
+    if: ${{ !failure() && needs.prepare.outputs.websocket_go == 'true' && needs.ci-websocket-go.result == 'success' && github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'release' || startsWith(github.ref_name, 'release/')) }}
     with:
       name: ${{ needs.ci-collect-info.outputs.name }}
       new_tag: ${{ needs.ci-collect-info.outputs.new_tag }}
@@ -300,7 +331,7 @@ jobs:
       name: ${{ steps.prepare.outputs.name }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - uses: reearth/actions/prepare-build@8511a755c72ca34993728b98a7140765aef1a4d9
@@ -315,7 +346,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - uses: reearth/actions/build-docker-image@8511a755c72ca34993728b98a7140765aef1a4d9
@@ -341,16 +372,16 @@ jobs:
       pull-requests: write
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3.4.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: reearth/actions/deploy-cloud-run-with-tag@8511a755c72ca34993728b98a7140765aef1a4d9 # main
+      - uses: reearth/actions/deploy-cloud-run-with-tag@abd27da2cedc9981fa918b5b4dd94ff939cc212f # main
         id: deploy
         with:
           image: ghcr.io/reearth/reearth-flow/reearth-flow-web:${{ needs.prepare-info-pr.outputs.sha_short }}

@@ -79,6 +79,8 @@ type Job interface {
 	Refresh(context.Context, *job.Job) (*job.Job, error)
 	// Reconcile syncs a job with Batch and its completion event; side effects run once across instances.
 	Reconcile(context.Context, id.JobID) (*job.Job, error)
+	// ReconcileEvent is Reconcile that uses event when the live store does not hold the job's completion event yet.
+	ReconcileEvent(context.Context, *gateway.JobCompleteEvent) (*job.Job, error)
 	// RunCloudRunWorker runs j on the Cloud Run worker in the background.
 	// notStarted, when set, is called if the worker is known not to have
 	// started the run.

@@ -18,6 +18,7 @@ import (
 	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearth-flow/api/pkg/variable"
 	flowv1 "github.com/reearth/reearth-proto/gen/go/flow/v1"
+	"github.com/reearth/reearthx/rerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -118,6 +119,15 @@ func (f *fakeJobs) Fetch(_ context.Context, ids []id.JobID) ([]*job.Job, error) 
 	return res, nil
 }
 
+func (f *fakeJobs) FindByID(_ context.Context, jid id.JobID) (*job.Job, error) {
+	for _, j := range f.jobs {
+		if j.ID() == jid {
+			return j, nil
+		}
+	}
+	return nil, rerror.ErrNotFound
+}
+
 func (f *fakeJobs) Refresh(_ context.Context, j *job.Job) (*job.Job, error) {
 	f.mu.Lock()
 	f.refreshed = append(f.refreshed, j.ID())
@@ -174,6 +184,23 @@ func TestRunTrigger(t *testing.T) {
 		assert.Equal(t, "Shinjuku 3-chome", f.ran.Origin.CMSItem.ItemTitle)
 		assert.Equal(t, tid.String(), res.GetJob().GetTriggerId())
 		assert.Equal(t, "c1", res.GetJob().GetOrigin().GetCmsItem().GetConnectionId())
+		assert.Nil(t, f.ran.NotificationURL)
+	})
+
+	t.Run("passes the notification URL", func(t *testing.T) {
+		t.Parallel()
+		f := &fakeTriggers{}
+		url := "https://cms.example.com/hooks/flow"
+
+		_, err := NewServer().RunTrigger(withUsecases(&interfaces.Container{Trigger: f}), &flowv1.RunTriggerRequest{
+			TriggerId:       id.NewTriggerID().String(),
+			Origin:          cmsItemOrigin(),
+			NotificationUrl: &url,
+		})
+
+		require.NoError(t, err)
+		require.NotNil(t, f.ran.NotificationURL)
+		assert.Equal(t, url, *f.ran.NotificationURL)
 	})
 
 	t.Run("needs the CMS item", func(t *testing.T) {
@@ -208,6 +235,7 @@ func TestRunTrigger_Errors(t *testing.T) {
 		want codes.Code
 	}{
 		{name: "not a CMS trigger", err: interfaces.ErrTriggerNotCMS, want: codes.FailedPrecondition},
+		{name: "deployment in another workspace", err: interfaces.ErrDeploymentNotInWorkspace, want: codes.FailedPrecondition},
 		{name: "turned off", err: interfaces.ErrTriggerDisabled, want: codes.FailedPrecondition},
 		{name: "plan's runs used up", err: &interfaces.UsageLimitError{Err: interfaces.ErrDeploymentRunsPerDayLimit}, want: codes.ResourceExhausted},
 		{name: "bad value", err: fmt.Errorf("%w: port", interfaces.ErrInvalidVariableValue), want: codes.InvalidArgument},
@@ -340,6 +368,27 @@ func TestToJob_CMS(t *testing.T) {
 	assert.Nil(t, plain.TriggerId)
 	assert.Nil(t, plain.GetOrigin())
 	assert.Empty(t, plain.GetOutputs())
+}
+
+func TestGetJob_FailureReason(t *testing.T) {
+	t.Parallel()
+
+	reason := "Quality check failed: 12 buildings have invalid geometry."
+	failed := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusFailed).
+		StartedAt(time.Now()).FailureReason(&reason).MustBuild()
+	ok := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Status(job.StatusCompleted).
+		StartedAt(time.Now()).MustBuild()
+	ctx := withUsecases(&interfaces.Container{Job: &fakeJobs{jobs: []*job.Job{failed, ok}}})
+
+	res, err := NewServer().GetJob(ctx, &flowv1.GetJobRequest{JobId: failed.ID().String()})
+	require.NoError(t, err)
+	assert.Equal(t, flowv1.JobStatus_JOB_STATUS_FAILED, res.GetJob().GetStatus())
+	require.NotNil(t, res.GetJob().FailureReason)
+	assert.Equal(t, reason, res.GetJob().GetFailureReason())
+
+	res, err = NewServer().GetJob(ctx, &flowv1.GetJobRequest{JobId: ok.ID().String()})
+	require.NoError(t, err)
+	assert.Nil(t, res.GetJob().FailureReason)
 }
 
 func TestBatchGetJobs(t *testing.T) {

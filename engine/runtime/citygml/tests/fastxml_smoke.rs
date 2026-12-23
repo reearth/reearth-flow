@@ -11,14 +11,32 @@ fn bundle_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas")
 }
 
-/// Every document in the embedded bundle, by its `MANIFEST.tsv` key.
+/// Whether a `MANIFEST.tsv` key belongs to the CityGML 3.0 set (3.0 modules, GML 3.2.1 and
+/// ISO 19139). The shared W3C files belong to both sets.
+fn is_3_0_key(key: &str) -> bool {
+    key.contains("/3.0/")
+        || key.starts_with("schemas.opengis.net/gml/3.2.1/")
+        || key.starts_with("schemas.opengis.net/iso/")
+        || key.starts_with("www.w3.org/")
+}
+
+/// Every document of the CityGML 2.0 set, by its `MANIFEST.tsv` key.
 fn bundle_files() -> Vec<PathBuf> {
+    manifest_files(|key| !is_3_0_key(key) || key.starts_with("www.w3.org/"))
+}
+
+/// Every document of the CityGML 3.0 set, by its `MANIFEST.tsv` key.
+fn bundle_3_0_files() -> Vec<PathBuf> {
+    manifest_files(is_3_0_key)
+}
+
+fn manifest_files(keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     let manifest = fs::read_to_string(bundle_dir().join("MANIFEST.tsv")).unwrap();
     let files: Vec<PathBuf> = manifest
         .lines()
         .filter(|line| !line.starts_with('#') && !line.starts_with("path\t"))
         .filter_map(|line| line.split('\t').next())
-        .filter(|key| !key.is_empty())
+        .filter(|key| !key.is_empty() && keep(key))
         .map(|key| bundle_dir().join(key))
         .collect();
     assert!(!files.is_empty(), "MANIFEST.tsv lists no documents");
@@ -63,6 +81,11 @@ fn compile(files: &[PathBuf]) {
 #[test]
 fn the_bundle_compiles_on_fastxml() {
     compile(&bundle_files());
+}
+
+#[test]
+fn the_3_0_bundle_compiles_on_fastxml() {
+    compile(&bundle_3_0_files());
 }
 
 #[test]

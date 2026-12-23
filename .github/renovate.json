@@ -2,5 +2,54 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>reearth/renovate-config"
+  ],
+  "prConcurrentLimit": 25,
+  "packageRules": [
+    {
+      "description": "Look up major updates separately, so a dependency with a new major still gets its minor and patch updates.",
+      "matchManagers": ["cargo", "docker-compose", "dockerfile", "gomod", "npm"],
+      "separateMajorMinor": true
+    },
+    {
+      "description": "Each major update gets its own PR, so one that needs code changes does not block the grouped updates.",
+      "matchManagers": ["cargo", "docker-compose", "dockerfile", "gomod", "npm"],
+      "matchUpdateTypes": ["major"],
+      "groupName": null,
+      "groupSlug": null
+    },
+    {
+      "description": "Cargo treats a minor update of a 0.x crate as breaking, so these stay out of the main Cargo PR.",
+      "matchManagers": ["cargo"],
+      "matchCurrentVersion": "/^0\\./",
+      "matchUpdateTypes": ["minor"],
+      "groupName": "Cargo 0.x dependencies",
+      "groupSlug": "cargo-0.x"
+    },
+    {
+      "description": "The Rust toolchain file and the Rust build images use the same version.",
+      "matchManagers": ["rust-toolchain", "dockerfile"],
+      "matchDepNames": ["rust"],
+      "groupName": "Rust toolchain",
+      "groupSlug": "rust-toolchain"
+    },
+    {
+      "description": "gqlgen code generation depends on the Go version, so they move together. Renovate does not update go.work; change it by hand in the same PR.",
+      "matchDepNames": ["go", "golang", "github.com/99designs/gqlgen", "github.com/vektah/gqlparser/v2"],
+      "groupName": "Go toolchain",
+      "groupSlug": "go-toolchain"
+    },
+    {
+      "description": "CI and local Postgres match the production major version. Raise this when production is upgraded.",
+      "matchManagers": ["github-actions", "docker-compose"],
+      "matchPackageNames": ["postgres"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Playwright 1.60 has no Chromium build for Ubuntu 26.04. Remove this when ui/e2e uses a Playwright version that supports it.",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/e2e_ui.yml"],
+      "matchPackageNames": ["ubuntu"],
+      "allowedVersions": "<26"
+    }
   ]
 }

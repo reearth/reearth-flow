@@ -43,7 +43,7 @@ const SelectScrollUpButton = React.forwardRef<
   <SelectPrimitive.ScrollUpArrow
     ref={ref}
     className={cn(
-      "flex cursor-default items-center justify-center py-1",
+      "absolute inset-x-0 top-0 z-10 flex h-6 cursor-default items-center justify-center bg-primary",
       className,
     )}
     {...props}>
@@ -59,7 +59,7 @@ const SelectScrollDownButton = React.forwardRef<
   <SelectPrimitive.ScrollDownArrow
     ref={ref}
     className={cn(
-      "flex cursor-default items-center justify-center py-1",
+      "absolute inset-x-0 bottom-0 z-10 flex h-6 cursor-default items-center justify-center bg-primary",
       className,
     )}
     {...props}>
@@ -100,12 +100,12 @@ const SelectContent = React.forwardRef<
         <SelectPrimitive.Popup
           ref={ref}
           className={cn(
-            "relative z-50 max-h-96 min-w-[8rem] origin-(--transform-origin) overflow-hidden rounded-md bg-primary text-popover-foreground shadow-md transition-[opacity,transform,scale] duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
+            "relative z-50 flex max-h-[min(24rem,var(--available-height))] min-w-[8rem] origin-(--transform-origin) flex-col overflow-hidden rounded-md bg-primary text-popover-foreground shadow-md transition-[opacity,transform,scale] duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
             className,
           )}
           {...props}>
           <SelectScrollUpButton />
-          <SelectPrimitive.List className="w-full min-w-[var(--anchor-width)] p-1">
+          <SelectPrimitive.List className="min-h-0 w-full min-w-[var(--anchor-width)] flex-1 scroll-py-6 overflow-x-hidden overflow-y-auto p-1">
             {children}
           </SelectPrimitive.List>
           <SelectScrollDownButton />

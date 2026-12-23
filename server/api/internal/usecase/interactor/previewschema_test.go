@@ -201,6 +201,9 @@ func (j *previewFakeJob) Refresh(context.Context, *job.Job) (*job.Job, error) {
 func (j *previewFakeJob) Reconcile(context.Context, id.JobID) (*job.Job, error) {
 	panic("unused")
 }
+func (j *previewFakeJob) ReconcileEvent(context.Context, *gateway.JobCompleteEvent) (*job.Job, error) {
+	panic("unused")
+}
 func (j *previewFakeJob) Subscribe(context.Context, id.JobID) (chan job.Status, error) {
 	panic("unused")
 }

@@ -789,12 +789,38 @@ nodes:
     with:
       filterType: geometryType
 
+  # A room's solid is wound the other way round from a building's: L-bldg-10 (indoor
+  # boundary orientation) wants its faces turned into the room, so it is validated
+  # apart, without the two checks that make up L14's condition that every face is
+  # turned out of the solid. Everything else is checked alike.
+  - id: 29270799-ce2a-4130-a170-52e6e5c844ff
+    name: FeatureFilterRoomSolidLod1
+    type: action
+    action: Feature Filter
+    with:
+      conditions:
+        - expr:
+            type: flowExpr
+            value: attributes["__citygml_geometry_feature_type"] == "bldg:BuildingRoom"
+          outputPort: room
+
   - id: 45007e89-4cd7-49aa-b145-a40d6539f83c
     name: GeometryValidatorSolidLod1
     type: action
     action: Geometry Validator
     with:
       duplicateTolerance: 0.01
+
+  - id: 5e58653f-f519-452e-86d3-473fc4a6005c
+    name: GeometryValidatorRoomSolidLod1
+    type: action
+    action: Geometry Validator
+    with:
+      duplicateTolerance: 0.01
+      expectedFaceOrientation: inward
+      disabledOptionalChecks:
+        - orientation
+        - shellOrientation
 
   # Face-level failures on the same solid are reported by the boundary surface
   # checks, so only the shell-level checks are classified here.
@@ -1279,6 +1305,15 @@ nodes:
           expr:
             type: flowExpr
             value: attributes.get("_num_lod3_solid_issues", 0)
+        # L-bldg-10 (outdoor / indoor boundary orientation)
+        - attribute: "屋外境界面の向き不正"
+          expr:
+            type: flowExpr
+            value: attributes.get("_num_outdoor_incorrect_orientation", 0)
+        - attribute: "屋内境界面の向き不正"
+          expr:
+            type: flowExpr
+            value: attributes.get("_num_indoor_incorrect_orientation", 0)
         # Wired to the Z-bldg-03 mesh-code pipeline (IncorrectMeshCodeCounter).
         - attribute: "図郭不正"
           expr:
@@ -1406,6 +1441,14 @@ nodes:
           expr:
             type: flowExpr
             value: attributes.get("LOD3 立体の交差", 0)
+        - newAttribute: "屋外境界面の向き不正"
+          expr:
+            type: flowExpr
+            value: attributes.get("屋外境界面の向き不正", 0)
+        - newAttribute: "屋内境界面の向き不正"
+          expr:
+            type: flowExpr
+            value: attributes.get("屋内境界面の向き不正", 0)
         - newAttribute: "T-bldg-02エラー"
           expr:
             type: flowExpr
@@ -1438,6 +1481,8 @@ nodes:
               + attributes.get("LOD3 非水密立体", 0)
               + attributes.get("LOD2 立体のエラー", 0)
               + attributes.get("LOD3 立体のエラー", 0)
+              + attributes.get("屋外境界面の向き不正", 0)
+              + attributes.get("屋内境界面の向き不正", 0)
               + attributes.get("LOD0-1のBuildingPart", 0)
               + attributes.get("LOD1 立体の交差", 0)
               + attributes.get("LOD2 立体の交差", 0)
@@ -1754,12 +1799,34 @@ nodes:
       writeCrs: true
 
   # --- LOD2 solid-boundary validation pipeline (L14) ---
+  - id: 53d4dc26-a7de-4ced-ac75-6424aa831d16
+    name: FeatureFilterRoomSolidLod2
+    type: action
+    action: Feature Filter
+    with:
+      conditions:
+        - expr:
+            type: flowExpr
+            value: attributes["__citygml_geometry_feature_type"] == "bldg:BuildingRoom"
+          outputPort: room
+
   - id: f2cfc80d-26e2-43e9-9038-89f698e84147
     name: GeometryValidatorSolidLod2
     type: action
     action: Geometry Validator
     with:
       duplicateTolerance: 0.01
+
+  - id: 9e84dc78-c080-49de-871d-b798629e8448
+    name: GeometryValidatorRoomSolidLod2
+    type: action
+    action: Geometry Validator
+    with:
+      duplicateTolerance: 0.01
+      expectedFaceOrientation: inward
+      disabledOptionalChecks:
+        - orientation
+        - shellOrientation
 
   - id: f2cfc80e-26e2-43e9-9038-89f698e84147
     name: AttributeManagerSolidIssueLod2
@@ -1861,12 +1928,34 @@ nodes:
             value: InvalidSolidBoundaries
 
   # --- LOD3 solid-boundary validation pipeline (L14) ---
+  - id: 2fa9f742-7cf2-4bcf-889d-dd1242694f83
+    name: FeatureFilterRoomSolidLod3
+    type: action
+    action: Feature Filter
+    with:
+      conditions:
+        - expr:
+            type: flowExpr
+            value: attributes["__citygml_geometry_feature_type"] == "bldg:BuildingRoom"
+          outputPort: room
+
   - id: de965e92-16ac-4d49-ad14-5e5a688d1de6
     name: GeometryValidatorSolidLod3
     type: action
     action: Geometry Validator
     with:
       duplicateTolerance: 0.01
+
+  - id: 336163de-c818-4687-9771-326e0827ae17
+    name: GeometryValidatorRoomSolidLod3
+    type: action
+    action: Geometry Validator
+    with:
+      duplicateTolerance: 0.01
+      expectedFaceOrientation: inward
+      disabledOptionalChecks:
+        - orientation
+        - shellOrientation
 
   - id: de965e93-16ac-4d49-ad14-5e5a688d1de6
     name: AttributeManagerSolidIssueLod3
@@ -1966,6 +2055,267 @@ nodes:
           expr:
             type: string
             value: InvalidSolidBoundaries
+
+  # --- L-bldg-10 (outdoor / indoor boundary orientation) pipelines ---
+  # One feature per face of a building's or a room's own solid with the wrong
+  # orientation. Solids of other objects, such as a BuildingInstallation, are not
+  # covered by either requirement.
+  - id: c8484fec-6136-4752-ae5b-53648369cd64
+    name: FeatureFilterFaceOrientation
+    type: action
+    action: Feature Filter
+    with:
+      conditions:
+        - expr:
+            type: flowExpr
+            value: |
+              property = attributes.get("gmlPropertyName", "");
+              owner = attributes["__citygml_geometry_feature_type"];
+              attributes["validationCheck"] == "FaceOrientation"
+              and (property == "lod1Solid" or property == "lod2Solid" or property == "lod3Solid")
+              and (owner == "bldg:Building" or owner == "bldg:BuildingPart")
+          outputPort: outdoor
+        - expr:
+            type: flowExpr
+            value: |
+              property = attributes.get("gmlPropertyName", "");
+              owner = attributes["__citygml_geometry_feature_type"];
+              attributes["validationCheck"] == "FaceOrientation"
+              and (property == "lod1Solid" or property == "lod2Solid" or property == "lod3Solid")
+              and owner == "bldg:BuildingRoom"
+          outputPort: indoor
+
+  - id: d0daec66-caac-413c-bfba-5cc98753bbf2
+    name: OutdoorIncorrectOrientationCounter
+    type: action
+    action: Statistics Calculator
+    with:
+      groupBy:
+        - name
+      calculations:
+        - newAttribute: _num_outdoor_incorrect_orientation
+          expr:
+            type: flowExpr
+            value: "1"
+
+  - id: e450b2ee-6f89-4ec3-bd34-0c53059e4ee8
+    name: AttributeMapperOutdoorIncorrectOrientation
+    type: action
+    action: Attribute Mapper
+    with:
+      mappers:
+        - attribute: Index
+          expr:
+            type: flowExpr
+            value: attributes.get("index", "")
+        - attribute: Folder
+          expr:
+            type: string
+            value: bldg
+        - attribute: Filename
+          valueAttribute: name
+        - attribute: FeatureType
+          expr:
+            type: flowExpr
+            value: attributes["__citygml_geometry_feature_type"].split(":")[-1]
+        - attribute: LOD
+          valueAttribute: lod
+        - attribute: GmlId
+          expr:
+            type: flowExpr
+            value: attributes.get("__citygml_geometry_gml_id") or attributes.get("__citygml_gml_id", "")
+        - attribute: "面の番号"
+          valueAttribute: validationFace
+        - attribute: "エラー数"
+          expr:
+            type: flowExpr
+            value: "1"
+        - attribute: "エラー内容"
+          expr:
+            type: string
+            value: NotOutward
+
+  - id: 7d924fc2-b5da-4d81-b7ea-cb8fbc0da10f
+    name: FeatureWriterOutdoorIncorrectOrientation
+    type: action
+    action: Feature Writer
+    with:
+      format:
+        type: csv
+      output:
+        type: string
+        value: 02_建築物_屋外境界面の向き不正.csv
+
+  # GeoJSON error-detail output for the same check, one polygon per face.
+  - id: aa120355-5d07-445f-b014-793d386c75e7
+    name: AttributeMapperOutdoorIncorrectOrientationGeoJson
+    type: action
+    action: Attribute Mapper
+    with:
+      mappers:
+        - attribute: check
+          expr:
+            type: string
+            value: 屋外境界面の向き不正
+        - attribute: issue
+          expr:
+            type: string
+            value: NotOutward
+        - attribute: filename
+          valueAttribute: name
+        - attribute: featureType
+          valueAttribute: __citygml_geometry_feature_type
+        - attribute: gmlId
+          expr:
+            type: flowExpr
+            value: attributes.get("__citygml_geometry_gml_id") or attributes.get("__citygml_gml_id", "")
+        - attribute: parentGmlId
+          valueAttribute: __citygml_parent_gml_id
+        - attribute: rootGmlId
+          valueAttribute: __citygml_root_gml_id
+        - attribute: lod
+          valueAttribute: lod
+        - attribute: faceIndex
+          valueAttribute: validationFace
+
+  - id: e83d47bf-2ee2-40d7-a4ac-fe0a85d27c16
+    name: FeatureGeoJsonWriterOutdoorIncorrectOrientation
+    type: action
+    action: Feature GeoJSON Writer
+    with:
+      output:
+        type: string
+        value: error_geometry/02_建築物_屋外境界面の向き不正.geojson
+      writeCrs: true
+
+  # Join the per-file outdoor orientation-error counts onto each file feature.
+  - id: 3773bdfe-555b-4631-9817-f96f300f1106
+    name: OutdoorOrientationSummaryMerger
+    type: action
+    action: Feature Merger
+    with:
+      requestorAttributeValue:
+        type: flowExpr
+        value: attributes["name"]
+      supplierAttributeValue:
+        type: flowExpr
+        value: attributes["name"]
+
+  - id: 578fedd6-70c9-4955-9b7a-4d0ce8a3c163
+    name: IndoorIncorrectOrientationCounter
+    type: action
+    action: Statistics Calculator
+    with:
+      groupBy:
+        - name
+      calculations:
+        - newAttribute: _num_indoor_incorrect_orientation
+          expr:
+            type: flowExpr
+            value: "1"
+
+  - id: b39e68e2-9066-4cdf-a977-a774e6b376cc
+    name: AttributeMapperIndoorIncorrectOrientation
+    type: action
+    action: Attribute Mapper
+    with:
+      mappers:
+        - attribute: Index
+          expr:
+            type: flowExpr
+            value: attributes.get("index", "")
+        - attribute: Folder
+          expr:
+            type: string
+            value: bldg
+        - attribute: Filename
+          valueAttribute: name
+        - attribute: FeatureType
+          expr:
+            type: flowExpr
+            value: attributes["__citygml_geometry_feature_type"].split(":")[-1]
+        - attribute: LOD
+          valueAttribute: lod
+        - attribute: GmlId
+          expr:
+            type: flowExpr
+            value: attributes.get("__citygml_geometry_gml_id") or attributes.get("__citygml_gml_id", "")
+        - attribute: "面の番号"
+          valueAttribute: validationFace
+        - attribute: "エラー数"
+          expr:
+            type: flowExpr
+            value: "1"
+        - attribute: "エラー内容"
+          expr:
+            type: string
+            value: NotInward
+
+  - id: 025d8040-131c-4a68-a919-36181c94add2
+    name: FeatureWriterIndoorIncorrectOrientation
+    type: action
+    action: Feature Writer
+    with:
+      format:
+        type: csv
+      output:
+        type: string
+        value: 02_建築物_屋内境界面の向き不正.csv
+
+  # GeoJSON error-detail output for the same check, one polygon per face.
+  - id: 52078c2d-97b3-4233-9b30-84ba8aaf7531
+    name: AttributeMapperIndoorIncorrectOrientationGeoJson
+    type: action
+    action: Attribute Mapper
+    with:
+      mappers:
+        - attribute: check
+          expr:
+            type: string
+            value: 屋内境界面の向き不正
+        - attribute: issue
+          expr:
+            type: string
+            value: NotInward
+        - attribute: filename
+          valueAttribute: name
+        - attribute: featureType
+          valueAttribute: __citygml_geometry_feature_type
+        - attribute: gmlId
+          expr:
+            type: flowExpr
+            value: attributes.get("__citygml_geometry_gml_id") or attributes.get("__citygml_gml_id", "")
+        - attribute: parentGmlId
+          valueAttribute: __citygml_gml_id
+        - attribute: rootGmlId
+          valueAttribute: __citygml_root_gml_id
+        - attribute: lod
+          valueAttribute: lod
+        - attribute: faceIndex
+          valueAttribute: validationFace
+
+  - id: 94ebecbd-3acc-4965-b0f3-6cce8f7339b0
+    name: FeatureGeoJsonWriterIndoorIncorrectOrientation
+    type: action
+    action: Feature GeoJSON Writer
+    with:
+      output:
+        type: string
+        value: error_geometry/02_建築物_屋内境界面の向き不正.geojson
+      writeCrs: true
+
+  # Join the per-file indoor orientation-error counts onto each file feature.
+  - id: 1d7548bc-48d7-4952-8892-52af5b113b93
+    name: IndoorOrientationSummaryMerger
+    type: action
+    action: Feature Merger
+    with:
+      requestorAttributeValue:
+        type: flowExpr
+        value: attributes["name"]
+      supplierAttributeValue:
+        type: flowExpr
+        value: attributes["name"]
 
   # --- LOD2 solid intersection pipeline (L-BLDG-01) ---
   - id: b453e3de-1050-49da-9e7d-a5b31c09d874
@@ -4039,7 +4389,7 @@ edges:
     toPort: features
   - id: c8e9a494-b108-4ec6-a177-e634cb6570f9
     from: 45007e88-4cd7-49aa-b145-a40d6539f83c
-    to: 45007e89-4cd7-49aa-b145-a40d6539f83c
+    to: 29270799-ce2a-4130-a170-52e6e5c844ff
     fromPort: solid
     toPort: features
   - id: 9771ff12-a3f9-4585-95c1-e8dfa3cc7ddd
@@ -4428,7 +4778,7 @@ edges:
   # --- LOD2 solid-boundary validation pipeline (L14) ---
   - id: 9f511f88-ab56-4e23-b7a0-aad21afe8ad7
     from: ef2ca3c4-3113-4ac7-a99f-2bd184cfd3bb
-    to: f2cfc80d-26e2-43e9-9038-89f698e84147
+    to: 53d4dc26-a7de-4ced-ac75-6424aa831d16
     fromPort: solid
     toPort: features
   - id: 135969eb-640a-4063-a156-db34ee19401b
@@ -4485,7 +4835,7 @@ edges:
   # --- LOD3 solid-boundary validation pipeline (L14) ---
   - id: cdf452eb-11f8-423d-8c84-de784612b413
     from: 99ecedf2-7d7f-425e-b79c-90d598cf1e1e
-    to: de965e92-16ac-4d49-ad14-5e5a688d1de6
+    to: 2fa9f742-7cf2-4bcf-889d-dd1242694f83
     fromPort: solid
     toPort: features
   - id: c7e2d7e0-6950-40cb-a058-6453dc9e8467
@@ -5152,14 +5502,14 @@ edges:
   # L-bldg-02 summary merger output -> building summary mapper.
   - id: c1b0e09c-0000-4000-8000-00000000009c
     from: c1b00099-0000-4000-8000-000000000099
-    to: 428129b3-ad69-4a18-bf99-25492d41ba26
+    to: 3773bdfe-555b-4631-9817-f96f300f1106
     fromPort: merged
-    toPort: features
+    toPort: requestor
   - id: c1b0e09d-0000-4000-8000-00000000009d
     from: c1b00099-0000-4000-8000-000000000099
-    to: 428129b3-ad69-4a18-bf99-25492d41ba26
+    to: 3773bdfe-555b-4631-9817-f96f300f1106
     fromPort: unmerged
-    toPort: features
+    toPort: requestor
 
   # --- GeoJSON error-detail edges for the solid checks ---
   # Every LOD feeds one layer per check, mirroring the shared CSVs.
@@ -5347,6 +5697,198 @@ edges:
     from: e1000000-0000-4000-8000-000000000045
     to: 3730412c-8a45-417c-a669-fa10fec80028
     fromPort: features
+    toPort: features
+
+  # --- L-bldg-10 (outdoor / indoor boundary orientation) edges ---
+  - id: fc57ea5a-68bc-469e-83b7-96f7f75bf367
+    from: 29270799-ce2a-4130-a170-52e6e5c844ff
+    to: 45007e89-4cd7-49aa-b145-a40d6539f83c
+    fromPort: unfiltered
+    toPort: features
+  - id: 4e8d0e9b-3073-48bd-93e8-56837154e63f
+    from: 29270799-ce2a-4130-a170-52e6e5c844ff
+    to: 5e58653f-f519-452e-86d3-473fc4a6005c
+    fromPort: room
+    toPort: features
+  - id: 1289689e-f8a8-492f-8de6-6cdca9bd5b77
+    from: 5e58653f-f519-452e-86d3-473fc4a6005c
+    to: 45007e8a-4cd7-49aa-b145-a40d6539f83c
+    fromPort: failed
+    toPort: features
+  - id: 5d4289ba-bc51-4e16-b42b-9656f48a4a5c
+    from: 5e58653f-f519-452e-86d3-473fc4a6005c
+    to: e1000000-0000-4000-8000-000000000041
+    fromPort: issue-locations
+    toPort: features
+  - id: 4eb2971a-fcfa-4dbc-9124-ff5d2a1f28fd
+    from: 45007e89-4cd7-49aa-b145-a40d6539f83c
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: f3896cfc-9874-4f5d-b79f-752b422a4b42
+    from: 5e58653f-f519-452e-86d3-473fc4a6005c
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: 91d8dff2-9a6c-4684-b032-64dcb27061ce
+    from: 53d4dc26-a7de-4ced-ac75-6424aa831d16
+    to: f2cfc80d-26e2-43e9-9038-89f698e84147
+    fromPort: unfiltered
+    toPort: features
+  - id: c0ab7eba-b7c3-4352-a5ac-80b35682052b
+    from: 53d4dc26-a7de-4ced-ac75-6424aa831d16
+    to: 9e84dc78-c080-49de-871d-b798629e8448
+    fromPort: room
+    toPort: features
+  - id: c1e3d818-c6b0-4075-bd04-f9c6c9a3c84c
+    from: 9e84dc78-c080-49de-871d-b798629e8448
+    to: f2cfc80e-26e2-43e9-9038-89f698e84147
+    fromPort: failed
+    toPort: features
+  - id: 663c9c32-9775-4df3-8987-f88abafdef29
+    from: 9e84dc78-c080-49de-871d-b798629e8448
+    to: e1000000-0000-4000-8000-000000000041
+    fromPort: issue-locations
+    toPort: features
+  - id: c639198b-5b23-4520-9766-baef8cd6f3a4
+    from: f2cfc80d-26e2-43e9-9038-89f698e84147
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: afc66a57-759a-4dd7-bee7-10c130aa281a
+    from: 9e84dc78-c080-49de-871d-b798629e8448
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: 9bae8577-db35-403b-9e7a-4b077a8a5bc6
+    from: 2fa9f742-7cf2-4bcf-889d-dd1242694f83
+    to: de965e92-16ac-4d49-ad14-5e5a688d1de6
+    fromPort: unfiltered
+    toPort: features
+  - id: a7ee0a0d-5f31-4558-bd9e-f7c3399e1f3a
+    from: 2fa9f742-7cf2-4bcf-889d-dd1242694f83
+    to: 336163de-c818-4687-9771-326e0827ae17
+    fromPort: room
+    toPort: features
+  - id: b53337e1-b77a-4124-a4e0-3b1b95ae81fb
+    from: 336163de-c818-4687-9771-326e0827ae17
+    to: de965e93-16ac-4d49-ad14-5e5a688d1de6
+    fromPort: failed
+    toPort: features
+  - id: 9d845b10-c534-41e1-9e5d-3e7072c18f34
+    from: 336163de-c818-4687-9771-326e0827ae17
+    to: e1000000-0000-4000-8000-000000000041
+    fromPort: issue-locations
+    toPort: features
+  - id: e2f187b5-5c75-4420-a248-cdb8e7388915
+    from: de965e92-16ac-4d49-ad14-5e5a688d1de6
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: 904e65ba-22fc-45dd-9a27-6213dba97778
+    from: 336163de-c818-4687-9771-326e0827ae17
+    to: c8484fec-6136-4752-ae5b-53648369cd64
+    fromPort: issue-locations
+    toPort: features
+  - id: 3c175337-d25c-467a-bad9-77b41e7571d0
+    from: c8484fec-6136-4752-ae5b-53648369cd64
+    to: d0daec66-caac-413c-bfba-5cc98753bbf2
+    fromPort: outdoor
+    toPort: features
+  - id: 8af95547-5579-40ba-a5c2-aed0b3d4d509
+    from: d0daec66-caac-413c-bfba-5cc98753bbf2
+    to: e450b2ee-6f89-4ec3-bd34-0c53059e4ee8
+    fromPort: complete
+    toPort: features
+  - id: 15ad2e42-0dff-44ae-9d68-70767df43613
+    from: e450b2ee-6f89-4ec3-bd34-0c53059e4ee8
+    to: 7d924fc2-b5da-4d81-b7ea-cb8fbc0da10f
+    fromPort: features
+    toPort: features
+  - id: 92ed15d5-ba74-46b2-87bf-3848d2067d0a
+    from: 7d924fc2-b5da-4d81-b7ea-cb8fbc0da10f
+    to: 3730412c-8a45-417c-a669-fa10fec80028
+    fromPort: features
+    toPort: features
+  - id: 5b72173a-7687-4388-85f2-94c43fb98e5d
+    from: d0daec66-caac-413c-bfba-5cc98753bbf2
+    to: aa120355-5d07-445f-b014-793d386c75e7
+    fromPort: complete
+    toPort: features
+  - id: 3af00a26-1038-4d09-9f36-83ef1a128c46
+    from: aa120355-5d07-445f-b014-793d386c75e7
+    to: e83d47bf-2ee2-40d7-a4ac-fe0a85d27c16
+    fromPort: features
+    toPort: features
+  - id: c48502dd-e5cd-453e-94f2-8aa5838c435d
+    from: e83d47bf-2ee2-40d7-a4ac-fe0a85d27c16
+    to: 3730412c-8a45-417c-a669-fa10fec80028
+    fromPort: features
+    toPort: features
+  - id: 058ae8d1-40b4-4594-acad-1f999803d0dc
+    from: d0daec66-caac-413c-bfba-5cc98753bbf2
+    to: 3773bdfe-555b-4631-9817-f96f300f1106
+    fromPort: features
+    toPort: supplier
+  - id: c37df547-b960-46df-9a31-2ac5eca05e08
+    from: c8484fec-6136-4752-ae5b-53648369cd64
+    to: 578fedd6-70c9-4955-9b7a-4d0ce8a3c163
+    fromPort: indoor
+    toPort: features
+  - id: bdcac868-e41d-439b-a6ef-1cbc692f8778
+    from: 578fedd6-70c9-4955-9b7a-4d0ce8a3c163
+    to: b39e68e2-9066-4cdf-a977-a774e6b376cc
+    fromPort: complete
+    toPort: features
+  - id: d83fa136-0854-4e44-ae9a-d2fec2c29f18
+    from: b39e68e2-9066-4cdf-a977-a774e6b376cc
+    to: 025d8040-131c-4a68-a919-36181c94add2
+    fromPort: features
+    toPort: features
+  - id: 84cd936e-47fc-4baf-8f87-8fa1c0f4caac
+    from: 025d8040-131c-4a68-a919-36181c94add2
+    to: 3730412c-8a45-417c-a669-fa10fec80028
+    fromPort: features
+    toPort: features
+  - id: 51879bbb-5101-4cb7-9780-d7520fbbe92d
+    from: 578fedd6-70c9-4955-9b7a-4d0ce8a3c163
+    to: 52078c2d-97b3-4233-9b30-84ba8aaf7531
+    fromPort: complete
+    toPort: features
+  - id: 23ae7473-e2c7-4e08-8384-9aeab4b79328
+    from: 52078c2d-97b3-4233-9b30-84ba8aaf7531
+    to: 94ebecbd-3acc-4965-b0f3-6cce8f7339b0
+    fromPort: features
+    toPort: features
+  - id: d4758889-e652-4e7c-ae81-0b4143d04424
+    from: 94ebecbd-3acc-4965-b0f3-6cce8f7339b0
+    to: 3730412c-8a45-417c-a669-fa10fec80028
+    fromPort: features
+    toPort: features
+  - id: 06f00fcc-0c68-4335-853c-6ed5cbb4f5a4
+    from: 578fedd6-70c9-4955-9b7a-4d0ce8a3c163
+    to: 1d7548bc-48d7-4952-8892-52af5b113b93
+    fromPort: features
+    toPort: supplier
+  - id: 154f9494-7b3e-4e03-889d-21a7fdc2d729
+    from: 3773bdfe-555b-4631-9817-f96f300f1106
+    to: 1d7548bc-48d7-4952-8892-52af5b113b93
+    fromPort: merged
+    toPort: requestor
+  - id: 1328a5bc-a22f-48ed-a0be-b7dcd66e6a86
+    from: 1d7548bc-48d7-4952-8892-52af5b113b93
+    to: 428129b3-ad69-4a18-bf99-25492d41ba26
+    fromPort: merged
+    toPort: features
+  - id: a7f4dcc9-54e0-4f2c-8d15-ed5920ccc78a
+    from: 3773bdfe-555b-4631-9817-f96f300f1106
+    to: 1d7548bc-48d7-4952-8892-52af5b113b93
+    fromPort: unmerged
+    toPort: requestor
+  - id: 474ad173-a1fb-4900-9a88-ff68f1cb1448
+    from: 1d7548bc-48d7-4952-8892-52af5b113b93
+    to: 428129b3-ad69-4a18-bf99-25492d41ba26
+    fromPort: unmerged
     toPort: features
 
   # Anything the reader could not read is reported on its own sheet, whatever

@@ -3,6 +3,8 @@ use std::collections::HashMap;
 #[cfg(not(feature = "new-geometry"))]
 use num_traits::FromPrimitive;
 use once_cell::sync::Lazy;
+#[cfg(feature = "new-geometry")]
+use reearth_flow_diagnostics::{DiagnosticDraft, ErrorCode};
 #[cfg(not(feature = "new-geometry"))]
 use reearth_flow_geometry::{
     algorithm::{GeoFloat, GeoNum},
@@ -143,6 +145,24 @@ pub enum OptionalCheck {
     /// Detection of solid shells whose faces point the wrong way.
     #[serde(rename = "shellOrientation")]
     ShellOrientation,
+    /// # Face Orientation
+    /// Detection of solid faces whose orientation is not the expected one.
+    #[serde(rename = "faceOrientation")]
+    FaceOrientation,
+}
+
+/// The orientation every face of a solid is expected to have.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ExpectedFaceOrientation {
+    /// # Outward
+    /// Faces are turned away from the solid's material; a face bounding a void is turned into
+    /// the void.
+    #[default]
+    Outward,
+    /// # Inward
+    /// Faces are turned into the solid's material.
+    Inward,
 }
 
 /// How the planarity check bounds a face's out-of-plane deviation.
@@ -236,6 +256,16 @@ impl From<DuplicateCounting> for reearth_flow_geometry::validation_next::Duplica
 }
 
 #[cfg(feature = "new-geometry")]
+impl From<ExpectedFaceOrientation> for reearth_flow_geometry::solid::FaceOrientation {
+    fn from(expected: ExpectedFaceOrientation) -> Self {
+        match expected {
+            ExpectedFaceOrientation::Outward => Self::Outward,
+            ExpectedFaceOrientation::Inward => Self::Inward,
+        }
+    }
+}
+
+#[cfg(feature = "new-geometry")]
 impl From<OptionalCheck> for reearth_flow_geometry::validation_next::ValidationType {
     fn from(check: OptionalCheck) -> Self {
         use reearth_flow_geometry::validation_next::ValidationType;
@@ -244,6 +274,7 @@ impl From<OptionalCheck> for reearth_flow_geometry::validation_next::ValidationT
             OptionalCheck::Orientable => ValidationType::Orientable,
             OptionalCheck::Orientation => ValidationType::Orientation,
             OptionalCheck::ShellOrientation => ValidationType::ShellOrientation,
+            OptionalCheck::FaceOrientation => ValidationType::FaceOrientation,
         }
     }
 }
@@ -355,6 +386,14 @@ pub struct GeometryValidator {
     #[serde(default)]
     #[cfg_attr(not(feature = "new-geometry"), allow(dead_code))]
     degenerate_thresholds: DegenerateThresholds,
+
+    /// # Expected Face Orientation
+    /// Orientation that the face orientation check expects of every face of a solid:
+    /// `outward` (the default) or `inward`. A face is judged by its stored vertex order, so a
+    /// `gml:OrientableSurface` with `orientation="-"` does not reverse it. When expecting
+    /// `inward`, disable the `shellOrientation` check, which always expects outward faces.
+    #[serde(default)]
+    expected_face_orientation: ExpectedFaceOrientation,
 }
 
 impl Processor for GeometryValidator {
@@ -411,7 +450,9 @@ impl Processor for GeometryValidator {
     /// with the geometry replaced by the position the check flagged. A position
     /// on one ring of a face also carries `validationRing` (0 for the exterior,
     /// `n` for the `n`-th hole), and one where two rings meet carries
-    /// `validationRingPair`. When the position has a vertex, `validationPoint`
+    /// `validationRingPair`. A position that is one face of a solid carries
+    /// `validationFace`, counted from 0 through the exterior shell's faces and then
+    /// each void shell's. When the position has a vertex, `validationPoint`
     /// carries its first vertex as a point, encoded the way Geometry Extractor
     /// stores a geometry, so the position can be swapped for that point.
     #[cfg(feature = "new-geometry")]
@@ -460,11 +501,17 @@ impl Processor for GeometryValidator {
                 ),
             );
         }
+        if !skips.unoriented_solids.is_empty() {
+            ctx.warn(DiagnosticDraft::new(
+                ErrorCode::GeometryValidateUnorientedFrame,
+            ));
+        }
 
         let mut params = ValidationParams {
             duplicate_tolerance: self.duplicate_tolerance,
             duplicate_counting: self.duplicate_counting.into(),
             degenerate: self.degenerate_thresholds.into(),
+            expected_face_orientation: self.expected_face_orientation.into(),
             ..ValidationParams::default()
         };
         for check in &self.disabled_optional_checks {
@@ -514,6 +561,9 @@ impl Processor for GeometryValidator {
                     }
                     IssuePart::RingPair(a, b) => {
                         located.insert("validationRingPair", serde_json::json!([a, b]).into());
+                    }
+                    IssuePart::Face(face) => {
+                        located.insert("validationFace", serde_json::json!(face).into());
                     }
                 }
                 if let Some(point) = first_vertex_point(&position) {
@@ -636,6 +686,8 @@ mod tests {
     use reearth_flow_geometry::coordinate::CoordinateFrame;
     use reearth_flow_geometry::point::Point3D;
     use reearth_flow_geometry::polygon::Polygon3D;
+    use reearth_flow_geometry::polygon_mesh::PolygonMesh3DData;
+    use reearth_flow_geometry::solid::Solid;
     use reearth_flow_geometry::{Euclidean3DGeometry, Geometry};
     use reearth_flow_runtime::forwarder::NoopChannelForwarder;
     use reearth_flow_types::{Attribute, AttributeValue, Feature};
@@ -686,9 +738,14 @@ mod tests {
 
     /// Run the validator over `feature`, returning what it sent, port by port.
     fn validate(feature: &Feature) -> Vec<(Port, Feature)> {
+        validate_with_params(feature, serde_json::json!({}))
+    }
+
+    /// As [`validate`], with the action's `with` block.
+    fn validate_with_params(feature: &Feature, with: Value) -> Vec<(Port, Feature)> {
         let fw = ProcessorChannelForwarder::Noop(NoopChannelForwarder::default());
-        serde_json::from_value::<GeometryValidator>(serde_json::json!({}))
-            .expect("every parameter has a default")
+        serde_json::from_value::<GeometryValidator>(with)
+            .expect("the parameters are valid")
             .process(create_default_execute_context(feature), &fw)
             .unwrap();
         let ProcessorChannelForwarder::Noop(noop) = fw else {
@@ -859,5 +916,149 @@ mod tests {
             );
             assert!(feature.get(Attribute::new("validationRing")).is_none());
         }
+    }
+
+    /// The faces of the unit cube as vertex indices, wound outward.
+    const CUBE_FACES: [[u32; 4]; 6] = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+    ];
+
+    fn reversed(mut face: [u32; 4]) -> [u32; 4] {
+        face.reverse();
+        face
+    }
+
+    fn cube_feature(faces: &[[u32; 4]]) -> Feature {
+        let vertices = [0.0, 1.0]
+            .into_iter()
+            .flat_map(|z| [[0.0, 0.0, z], [1.0, 0.0, z], [1.0, 1.0, z], [0.0, 1.0, z]])
+            .collect();
+        let closed_rings = faces.iter().map(|f| f.iter().chain(f.first()).copied());
+        let shell = PolygonMesh3DData::from_parts(vertices, closed_rings).unwrap();
+        Feature::from(Geometry::Euclidean3D(Euclidean3DGeometry::Solid(Box::new(
+            Solid::from_exterior(CoordinateFrame::Euclidean, shell),
+        ))))
+    }
+
+    fn outward_cube_with_flipped_top() -> Feature {
+        let mut faces = CUBE_FACES;
+        faces[1] = reversed(faces[1]);
+        cube_feature(&faces)
+    }
+
+    fn located_by<'a>(sent: &'a [(Port, Feature)], check: &str) -> Vec<&'a Feature> {
+        on_port(sent, &ISSUE_LOCATIONS_PORT)
+            .into_iter()
+            .filter(|f| {
+                f.get(Attribute::new("validationCheck"))
+                    == Some(&AttributeValue::String(check.to_string()))
+            })
+            .collect()
+    }
+
+    fn located_faces(sent: &[(Port, Feature)]) -> Vec<&AttributeValue> {
+        located_by(sent, "FaceOrientation")
+            .into_iter()
+            .map(|f| f.get(Attribute::new("validationFace")).unwrap())
+            .collect()
+    }
+
+    fn face_numbers(faces: impl IntoIterator<Item = usize>) -> Vec<AttributeValue> {
+        faces
+            .into_iter()
+            .map(|face| AttributeValue::Number(face.into()))
+            .collect()
+    }
+
+    fn expecting(orientation: &str) -> Value {
+        serde_json::json!({ "expectedFaceOrientation": orientation })
+    }
+
+    /// What a solid whose faces should be turned inward is validated with.
+    fn inward_only() -> Value {
+        serde_json::json!({
+            "expectedFaceOrientation": "inward",
+            "disabledOptionalChecks": ["orientation", "shellOrientation"],
+        })
+    }
+
+    #[test]
+    fn each_face_of_unexpected_orientation_becomes_one_issue_location() {
+        let feature = outward_cube_with_flipped_top();
+
+        let sent = validate_with_params(&feature, expecting("outward"));
+        assert_eq!(
+            located_faces(&sent),
+            face_numbers([1]).iter().collect::<Vec<_>>()
+        );
+        let Geometry::Euclidean3D(Euclidean3DGeometry::Polygon(face)) =
+            located_by(&sent, "FaceOrientation")[0].geometry.as_ref()
+        else {
+            panic!("the position is the face");
+        };
+        assert_eq!(
+            face.exterior(),
+            [
+                [0.0, 1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+            ]
+        );
+        assert!(
+            !located_by(&sent, "Orientation").is_empty(),
+            "the winding conflict is still reported on its own"
+        );
+
+        let sent = validate_with_params(&feature, expecting("inward"));
+        assert_eq!(
+            located_faces(&sent),
+            face_numbers([0, 2, 3, 4, 5]).iter().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn faces_are_expected_outward_by_default() {
+        let feature = outward_cube_with_flipped_top();
+        assert_eq!(
+            located_faces(&validate(&feature)),
+            located_faces(&validate_with_params(&feature, expecting("outward")))
+        );
+    }
+
+    #[test]
+    fn the_face_orientation_check_can_be_disabled() {
+        let sent = validate_with_params(
+            &outward_cube_with_flipped_top(),
+            serde_json::json!({ "disabledOptionalChecks": ["faceOrientation"] }),
+        );
+        assert!(located_faces(&sent).is_empty());
+        assert!(!located_by(&sent, "Orientation").is_empty());
+    }
+
+    #[test]
+    fn an_inward_solid_passes_once_the_outward_checks_are_disabled() {
+        let inward = cube_feature(&CUBE_FACES.map(reversed));
+
+        let sent = validate_with_params(&inward, expecting("inward"));
+        assert!(located_faces(&sent).is_empty());
+        assert_eq!(located_by(&sent, "ShellOrientation").len(), 1);
+
+        let sent = validate_with_params(&inward, inward_only());
+        assert_eq!(on_port(&sent, &SUCCESS_PORT).len(), 1);
+        assert_eq!(sent.len(), 1);
+    }
+
+    #[test]
+    fn an_open_solid_is_reported_by_the_manifold_check_only() {
+        let sent = validate_with_params(&cube_feature(&CUBE_FACES[..5]), inward_only());
+        assert!(!located_by(&sent, "ShellManifold").is_empty());
+        assert!(located_faces(&sent).is_empty());
     }
 }

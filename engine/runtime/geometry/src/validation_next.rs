@@ -35,6 +35,7 @@ use crate::csg::{Csg, ThreeDimensional};
 use crate::line_string::{LineString2D, LineString3D};
 use crate::point::{Point2D, Point3D};
 use crate::polygon::signed_area_2d;
+use crate::solid::{self, Solid};
 use crate::{Euclidean2DGeometry, Euclidean3DGeometry, Geometry};
 
 /// Type of validity check. One variant per row of the
@@ -88,6 +89,13 @@ pub enum ValidationType {
     /// (normals into the void). Defined on a closed, consistently-oriented solid.
     /// Solid only.
     ShellOrientation,
+    /// Whether every face of a solid has the
+    /// [expected](ValidationParams::expected_face_orientation) orientation. Each face is
+    /// judged on its own, by its vertex order as stored: a `gml:OrientableSurface`
+    /// with `orientation="-"` is not taken into account. Not judged on a solid that
+    /// encloses no volume or whose frame has no determinable orientation sign. Solid
+    /// only.
+    FaceOrientation,
 }
 
 impl ValidationType {
@@ -103,7 +111,10 @@ impl ValidationType {
             SelfIntersection => &[Finite, TooFewPoints, UnclosedRing],
             InteriorRingContainment | InteriorConnectivity => &[Finite, SelfIntersection],
             Orientation => &[Finite, Orientable, Degenerate],
+            // FIXME: Without the `Orientation` dependency this check could judge each face
+            // on its own like `FaceOrientation`, and the two could be merged into one.
             ShellOrientation => &[Orientation, ShellManifold],
+            FaceOrientation => &[Finite, Orientable, ShellManifold, ShellConnected],
         }
     }
 
@@ -117,6 +128,7 @@ impl ValidationType {
                 | ValidationType::Orientable
                 | ValidationType::Orientation
                 | ValidationType::ShellOrientation
+                | ValidationType::FaceOrientation
         )
     }
 }
@@ -149,6 +161,9 @@ pub struct ValidationParams {
     /// [`Degenerate`](ValidationType::Degenerate): the smallest measure a geometry
     /// may have before it counts as degenerate.
     pub degenerate: DegenerateThresholds,
+    /// [`FaceOrientation`](ValidationType::FaceOrientation): the orientation every
+    /// face of a solid must have.
+    pub expected_face_orientation: solid::FaceOrientation,
     /// Optional (advisory) checks the caller disabled. A disabled optional check
     /// does not run and reports [`Success`](ValidationResult::Success), so it
     /// neither flags problems nor blocks a dependent check. A non-optional check
@@ -164,6 +179,7 @@ impl Default for ValidationParams {
             duplicate_counting: DuplicateCounting::ExtraPoints,
             planarity: PlanarityThreshold::Ratio(0.001),
             degenerate: DegenerateThresholds::default(),
+            expected_face_orientation: solid::FaceOrientation::default(),
             disabled_checks: HashSet::new(),
         }
     }
@@ -243,10 +259,11 @@ pub enum SkipReason {
     UndeterminableFrame,
 }
 
-/// Which ring of a face a flagged position concerns. Only the face checks that
+/// Which part of a geometry a flagged position concerns. The face checks that
 /// judge rings one by one ([`UnclosedRing`](ValidationType::UnclosedRing) and
-/// [`SelfIntersection`](ValidationType::SelfIntersection)) tell the rings apart;
-/// every other position is [`Whole`](IssuePart::Whole).
+/// [`SelfIntersection`](ValidationType::SelfIntersection)) tell the rings apart, and
+/// [`FaceOrientation`](ValidationType::FaceOrientation) names the face; every other
+/// position is [`Whole`](IssuePart::Whole).
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum IssuePart {
     /// The position concerns the geometry as a whole.
@@ -256,6 +273,9 @@ pub enum IssuePart {
     Ring(usize),
     /// The position is where two rings meet, numbered as in [`Ring`](IssuePart::Ring).
     RingPair(usize, usize),
+    /// The position is one face of a solid, numbered from 0 through the exterior
+    /// shell's faces and then each void shell's.
+    Face(usize),
 }
 
 /// One problem a check found: where it is, and which part of the geometry it
@@ -570,6 +590,8 @@ validation_checks! {
     check_shell_connected => ShellConnected,
     /// [`ShellOrientation`](ValidationType::ShellOrientation).
     check_shell_orientation => ShellOrientation,
+    /// [`FaceOrientation`](ValidationType::FaceOrientation).
+    check_face_orientation => FaceOrientation,
 }
 
 /// Validate a geometry by running every check that
@@ -606,6 +628,7 @@ validation_checks! {
 /// | ShellManifold           |   ·   |    ·    |   ·    |   ·    |     ·      |     ·      |     ·     |     ·     |   ✓   |  ✓  |    ·    |  ✓   |
 /// | ShellConnected          |   ·   |    ·    |   ·    |   ·    |     ·      |     ·      |     ·     |     ·     |   ✓   |  ✓  |    ·    |  ✓   |
 /// | ShellOrientation        |   ·   |    ·    |   ·    |   ·    |     ·      |     ·      |     ·     |     ·     |   ✓   |  ✓  |    ·    |  ✓   |
+/// | FaceOrientation         |   ·   |    ·    |   ·    |   ·    |     ·      |     ·      |     ·     |     ·     |   ✓   |  ✓  |    ·    |  ✓   |
 ///
 /// # Check dependencies
 ///
@@ -638,6 +661,7 @@ validation_checks! {
 /// | `ShellManifold`              | (none) |
 /// | `ShellConnected`             | (none) |
 /// | `ShellOrientation`           | `Orientation`, `ShellManifold` |
+/// | `FaceOrientation`            | `Finite`, `Orientable`, `ShellManifold`, `ShellConnected` |
 pub fn validate(geometry: &Geometry) -> ValidationResults {
     validate_with(geometry, &ValidationParams::default())
 }
@@ -741,8 +765,9 @@ fn merge_members(members: impl IntoIterator<Item = ValidationResults>) -> Valida
     acc
 }
 
-/// Why a geometry's unit-sensitive checks (planarity, 3D surface
-/// self-intersection) were skipped, gathered across all its leaves. A leaf
+/// Why checks that depend on a geometry's frame were skipped, gathered across all
+/// its leaves: the unit-sensitive ones (planarity, 3D surface self-intersection)
+/// and the ones that need the frame's orientation sign. A leaf
 /// without a unit-sensitive check (a 2D leaf, or any 3D leaf other than a
 /// polygon, polygon mesh, or solid) never contributes.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -754,12 +779,27 @@ pub struct FrameSkips {
     /// distinct failure messages, to surface rather than silently treat the
     /// frame as angular.
     pub undeterminable: Vec<String>,
+    /// The orientation sign of at least one solid's frame could not be determined,
+    /// so the shell and face orientation checks judged nothing; the distinct failure
+    /// messages.
+    pub unoriented_solids: Vec<String>,
 }
 
 impl FrameSkips {
-    /// Whether any unit-sensitive check was skipped.
+    /// Whether any check was skipped.
     pub fn any(&self) -> bool {
-        self.angular || !self.undeterminable.is_empty()
+        self.angular || !self.undeterminable.is_empty() || !self.unoriented_solids.is_empty()
+    }
+
+    /// Fold one solid's frame in: its units and its orientation sign.
+    fn record_solid(&mut self, solid: &Solid) {
+        self.record(solid.unit_kind());
+        if let Err(error) = solid.frame().orientation_sign() {
+            let message = error.to_string();
+            if !self.unoriented_solids.contains(&message) {
+                self.unoriented_solids.push(message);
+            }
+        }
     }
 
     /// Fold one leaf's frame classification in, deduplicating repeated PROJ
@@ -806,7 +846,8 @@ fn collect_frame_skips_3d(g: &Euclidean3DGeometry, skips: &mut FrameSkips) {
             .iter()
             .for_each(|m| collect_frame_skips_3d(m, skips)),
         Euclidean3DGeometry::Csg(csg) => collect_frame_skips_csg(csg, skips),
-        // Only Polygon3D / PolygonMesh3D / Solid override `unit_kind`; every
+        Euclidean3DGeometry::Solid(solid) => skips.record_solid(solid),
+        // Of the rest, only Polygon3D / PolygonMesh3D override `unit_kind`; every
         // other leaf reports the `Linear` default, so it never contributes.
         leaf => skips.record(leaf.unit_kind()),
     }
@@ -822,7 +863,7 @@ fn collect_frame_skips_csg(csg: &Csg, skips: &mut FrameSkips) {
 
 fn collect_frame_skips_operand(operand: &ThreeDimensional, skips: &mut FrameSkips) {
     match operand {
-        ThreeDimensional::Solid(solid) => skips.record(solid.unit_kind()),
+        ThreeDimensional::Solid(solid) => skips.record_solid(solid),
         ThreeDimensional::Csg(csg) => collect_frame_skips_csg(csg, skips),
     }
 }
@@ -1344,11 +1385,13 @@ impl EdgeOrientation {
     }
 }
 
-/// Six times the signed volume of the tetrahedron from the origin to triangle
-/// `(a, b, c)`: the scalar triple product `a · (b × c)`. Summed over a closed
-/// surface's triangles and divided by six it gives the enclosed signed volume,
-/// whose sign follows the surface's orientation.
-pub(crate) fn tetra_volume_6x(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+/// Six times the signed volume of the tetrahedron from `apex` to triangle
+/// `(a, b, c)`: the scalar triple product `a · (b × c)` relative to `apex`. Summed
+/// over a closed surface's triangles and divided by six it gives the enclosed signed
+/// volume, whose sign follows the surface's orientation. The sum does not depend on
+/// `apex`, but an apex near the surface loses less precision to cancellation.
+pub(crate) fn tetra_volume_6x(apex: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let [a, b, c] = [a, b, c].map(|p| [p[0] - apex[0], p[1] - apex[1], p[2] - apex[2]]);
     let cross = [
         b[1] * c[2] - b[2] * c[1],
         b[2] * c[0] - b[0] * c[2],
@@ -1472,10 +1515,16 @@ impl FaceTopology {
     /// Whether a consistent orientation exists: no edge is shared by more than two
     /// faces, and the per-face flip constraints have no contradiction.
     pub(crate) fn is_orientable(&self) -> bool {
+        self.face_windings().is_some()
+    }
+
+    /// How each face winds relative to the others it is connected to, in face order.
+    /// `None` when no consistent orientation exists.
+    pub(crate) fn face_windings(&self) -> Option<Vec<FaceWinding>> {
         let mut uf: UnionFind<Parity> = UnionFind::new(self.n_faces);
         for inc in self.edges.values() {
             if inc.len() > 2 {
-                return false;
+                return None;
             }
             if inc.len() == 2 {
                 let (f1, forward1) = inc[0];
@@ -1488,12 +1537,29 @@ impl FaceTopology {
                     Parity::Same
                 };
                 if !uf.union(f1, f2, relation) {
-                    return false;
+                    return None;
                 }
             }
         }
-        true
+        let winding = |face| {
+            let (component, relation) = uf.find(face);
+            FaceWinding {
+                component,
+                relation,
+            }
+        };
+        Some((0..self.n_faces).map(winding).collect())
     }
+}
+
+/// How one face winds within its connected component (see
+/// [`FaceTopology::face_windings`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FaceWinding {
+    /// The face representing the component.
+    pub(crate) component: usize,
+    /// Whether the face winds coherently with the representative.
+    pub(crate) relation: Parity,
 }
 
 #[cfg(test)]
@@ -1927,6 +1993,7 @@ mod tests {
             ValidationType::Orientable,
             ValidationType::Orientation,
             ValidationType::ShellOrientation,
+            ValidationType::FaceOrientation,
         ] {
             assert!(optional.is_optional(), "{optional:?} should be optional");
         }
@@ -1951,7 +2018,7 @@ mod tests {
 
     /// Every `ValidationType` variant, so the dependency graph can be walked in
     /// full.
-    const ALL_TYPES: [ValidationType; 13] = [
+    const ALL_TYPES: [ValidationType; 14] = [
         ValidationType::Finite,
         ValidationType::TooFewPoints,
         ValidationType::DuplicatePoints,
@@ -1965,6 +2032,7 @@ mod tests {
         ValidationType::ShellManifold,
         ValidationType::ShellConnected,
         ValidationType::ShellOrientation,
+        ValidationType::FaceOrientation,
     ];
 
     #[test]
@@ -1980,6 +2048,16 @@ mod tests {
         assert_eq!(
             ValidationType::ShellOrientation.dependencies(),
             &[ValidationType::Orientation, ValidationType::ShellManifold]
+        );
+        // Neither orientation check: they fail on the very faces this one reports.
+        assert_eq!(
+            ValidationType::FaceOrientation.dependencies(),
+            &[
+                ValidationType::Finite,
+                ValidationType::Orientable,
+                ValidationType::ShellManifold,
+                ValidationType::ShellConnected
+            ]
         );
         assert_eq!(
             ValidationType::InteriorRingContainment.dependencies(),
