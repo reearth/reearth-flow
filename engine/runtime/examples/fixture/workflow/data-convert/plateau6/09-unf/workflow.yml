@@ -317,10 +317,10 @@ graphs:
         action: Feature Filter
         with:
           conditions:
-            # LOD2 holds both lodType 2.0_exterior (solids) and 2.1_exterior (surfaces)
+            # unf is a frn:CityFurniture in i-UR 4.0, so it carries LOD0 to LOD3 geometry
             - expr:
                 type: flowExpr
-                value: type(attributes.get("__dm")) != dict and attributes["__lod"] == 2
+                value: type(attributes.get("__dm")) != dict and attributes["__lod"] in [0, 1, 2, 3]
               outputPort: features
             - expr:
                 type: flowExpr
