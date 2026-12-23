@@ -123,6 +123,7 @@ func TestCancelJob(t *testing.T) {
 		rec := s.cancel(j.ID(), tr.ID(), token)
 
 		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.JSONEq(t, `{"error":"cancelling with a trigger's token is not available yet"}`, rec.Body.String())
 		assert.Empty(t, s.accounts.received())
 		stored, err := s.jobs.FindByID(context.Background(), j.ID())
 		require.NoError(t, err)

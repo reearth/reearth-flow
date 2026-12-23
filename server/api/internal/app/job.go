@@ -32,7 +32,7 @@ func NewJobHandler() *JobHandler {
 // @Success      200      {object}  job.CancelResponse "Cancellation response with runID, deploymentID, and status"
 // @Failure      400      {object}  object             "Invalid request"
 // @Failure      401      {object}  object             "Missing or invalid authentication token, or no such job started by the trigger"
-// @Failure      403      {object}  object             "The trigger has no recorded creator, or its creator may not cancel the job"
+// @Failure      403      {object}  object             "The trigger has no recorded creator, its creator may not cancel the job, or the API cannot check the creator's permissions yet"
 // @Failure      404      {object}  object             "The job was deleted during the cancel"
 // @Failure      409      {object}  object             "Job has already finished"
 // @Failure      500      {object}  object             "Internal server error"
@@ -96,9 +96,10 @@ func cancelError(c echo.Context, err error) error {
 	case errors.Is(err, interfaces.ErrJobNotStartedByTrigger):
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": err.Error()})
 	case errors.Is(err, trigger.ErrNoCreator),
-		errors.Is(err, gateway.ErrNoPrincipal),
 		errors.Is(err, interfaces.ErrOperationDenied):
 		return c.JSON(http.StatusForbidden, map[string]string{"error": "the trigger's token may not cancel this job"})
+	case errors.Is(err, gateway.ErrNoPrincipal):
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "cancelling with a trigger's token is not available yet"})
 	case errors.Is(err, rerror.ErrNotFound):
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "job not found"})
 	case errors.Is(err, interfaces.ErrJobNotCancellable):
