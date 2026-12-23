@@ -74,7 +74,10 @@ func (s *cancelServer) cancel(jobID id.JobID, triggerID id.TriggerID, token stri
 }
 
 func TestCancelJob(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a wrong token: 401 and accounts is never asked", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
 		tr, _, j := s.apiTrigger(t, &creator)
@@ -87,6 +90,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("an unknown trigger answers exactly as a wrong token", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
 		_, token, j := s.apiTrigger(t, &creator)
@@ -99,6 +103,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("a trigger with no creator: 403 and accounts is never asked", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		tr, token, j := s.apiTrigger(t, nil)
 
@@ -109,6 +114,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("a valid token with a creator: 403, since no accounts client can act for the creator", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
 		tr, token, j := s.apiTrigger(t, &creator)
@@ -123,6 +129,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("a job of another deployment: 401", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
 		tr, token, _ := s.apiTrigger(t, &creator)
@@ -135,6 +142,7 @@ func TestCancelJob(t *testing.T) {
 	})
 
 	t.Run("an unknown job: 401, as for a job of another deployment", func(t *testing.T) {
+		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
 		tr, token, _ := s.apiTrigger(t, &creator)

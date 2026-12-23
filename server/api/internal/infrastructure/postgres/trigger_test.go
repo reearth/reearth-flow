@@ -48,6 +48,8 @@ func TestTrigger_Save_FindByID(t *testing.T) {
 }
 
 func TestTrigger_CreatedBy(t *testing.T) {
+	t.Parallel()
+
 	pool := pgtest.Connect(t)(t)
 	ctx := context.Background()
 	r := postgres.NewTrigger(pgxx.NewClient(pool))
@@ -55,6 +57,7 @@ func TestTrigger_CreatedBy(t *testing.T) {
 	creator := accountsid.NewUserID()
 
 	t.Run("an update keeps the creator", func(t *testing.T) {
+		t.Parallel()
 		tid := id.NewTriggerID()
 		require.NoError(t, r.Save(ctx, trigger.New().ID(tid).Workspace(wid).Deployment(did).
 			Description("d").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&creator).MustBuild()))
@@ -76,6 +79,7 @@ func TestTrigger_CreatedBy(t *testing.T) {
 	})
 
 	t.Run("a trigger saved without a creator has none", func(t *testing.T) {
+		t.Parallel()
 		tid := id.NewTriggerID()
 		require.NoError(t, r.Save(ctx, newTrig(wid, did, tid)))
 		got, err := r.FindByID(ctx, tid)

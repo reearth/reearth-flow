@@ -11,6 +11,8 @@ import (
 )
 
 func TestTrigger_Authorize(t *testing.T) {
+	t.Parallel()
+
 	creator := accountsid.NewUserID()
 	build := func(createdBy *UserID) *Trigger {
 		return New().NewID().Workspace(accountsid.NewWorkspaceID()).Deployment(id.NewDeploymentID()).
@@ -18,6 +20,7 @@ func TestTrigger_Authorize(t *testing.T) {
 	}
 
 	t.Run("valid token acts for the creator", func(t *testing.T) {
+		t.Parallel()
 		tr := build(&creator)
 		token := tr.GenerateAuthToken()
 
@@ -28,6 +31,7 @@ func TestTrigger_Authorize(t *testing.T) {
 	})
 
 	t.Run("wrong token", func(t *testing.T) {
+		t.Parallel()
 		tr := build(&creator)
 		tr.GenerateAuthToken()
 
@@ -37,12 +41,14 @@ func TestTrigger_Authorize(t *testing.T) {
 	})
 
 	t.Run("no token set", func(t *testing.T) {
+		t.Parallel()
 		a, err := build(&creator).Authorize("")
 		assert.ErrorIs(t, err, ErrInvalidToken)
 		assert.True(t, a.IsZero())
 	})
 
 	t.Run("valid token without a creator", func(t *testing.T) {
+		t.Parallel()
 		tr := build(nil)
 		token := tr.GenerateAuthToken()
 
@@ -52,6 +58,7 @@ func TestTrigger_Authorize(t *testing.T) {
 	})
 
 	t.Run("a wrong token is refused before the missing creator", func(t *testing.T) {
+		t.Parallel()
 		tr := build(nil)
 		tr.GenerateAuthToken()
 
@@ -61,6 +68,8 @@ func TestTrigger_Authorize(t *testing.T) {
 }
 
 func TestBuilder_CreatedBy(t *testing.T) {
+	t.Parallel()
+
 	uid := accountsid.NewUserID()
 	tr := New().NewID().Workspace(accountsid.NewWorkspaceID()).Deployment(id.NewDeploymentID()).
 		Description("d").EventSource(EventSourceTypeAPIDriven).CreatedBy(&uid).MustBuild()

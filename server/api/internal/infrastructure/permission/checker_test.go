@@ -215,6 +215,8 @@ func actingAuthority(t *testing.T, workspaceID accountsid.WorkspaceID) trigger.A
 }
 
 func TestChecker_ActingUserWithoutSession_IsRefusedWithoutCallingAccounts(t *testing.T) {
+	t.Parallel()
+
 	ws := workspace.New().NewID().Alias("acme").MustBuild()
 	cer := &countingCerbosRepo{}
 	workspaces := &countingWorkspaceRepo{ws: ws}
@@ -230,6 +232,8 @@ func TestChecker_ActingUserWithoutSession_IsRefusedWithoutCallingAccounts(t *tes
 }
 
 func TestChecker_AnonymousWithoutActingUser_KeepsNoUserTokenError(t *testing.T) {
+	t.Parallel()
+
 	c := NewChecker(&countingCerbosRepo{}, &countingWorkspaceRepo{}, "flow")
 
 	_, err := c.CheckPermission(context.Background(), "job", "any")

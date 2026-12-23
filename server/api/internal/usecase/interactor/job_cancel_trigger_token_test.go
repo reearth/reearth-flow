@@ -199,6 +199,8 @@ func TestJob_CancelWithTriggerToken(t *testing.T) {
 }
 
 func TestCheckPermission_ActingVerdictIsNotServedToAnAnonymousCheck(t *testing.T) {
+	t.Parallel()
+
 	ctx := adapter.AttachPermissionVerdictMemo(context.Background())
 	creator := accountsid.NewUserID()
 	tr := trigger.New().NewID().Workspace(accountsid.NewWorkspaceID()).Deployment(id.NewDeploymentID()).
