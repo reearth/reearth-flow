@@ -358,6 +358,46 @@ graphs:
             - attribute: __output_base
               valueAttribute: __output_base
 
+      # LOD0 is new for unf in i-UR 4.0 and, as in frn, goes to MVT rather than 3D Tiles
+      - id: 847f8f7f-4e21-4a63-94ae-4409762776e8
+        name: FeatureFilterLod0
+        type: action
+        action: Feature Filter
+        with:
+          conditions:
+            - expr:
+                type: flowExpr
+                value: attributes["__lod"] == 0
+              outputPort: lod0
+            - expr:
+                type: flowExpr
+                value: attributes["__lod"] != 0
+              outputPort: features
+
+      - id: b3e97fbc-b78e-4cb6-bde6-8a3af43c3ffd
+        name: TwoDimensionForcerLod0
+        type: action
+        action: Two Dimension Forcer
+
+      - id: 16a9e39e-04bf-45f5-834f-aa8cd8c12416
+        name: MVTWriterLod0
+        type: action
+        action: MVT Writer
+        with:
+          layerName:
+            type: flowExpr
+            value: attributes["feature_type"].split(":")[1]
+          skipUnexposedAttributes: true
+          minZoom: 8
+          maxZoom: 16
+          extent: 4096
+          extentAtMaxZoom: 65536
+          maxTileBytes: 10000000
+          keepAllAtMaxZoom: true
+          output:
+            type: flowExpr
+            value: attributes["__output_base"] + "_mvt_lod" + str(attributes["__lod"]) + ".zip"
+
       - id: 955f5ee6-42bc-48ee-abbf-765b98a2e980
         name: Cesium3DTilesWriter
         type: action
@@ -545,7 +585,22 @@ graphs:
         toPort: features
       - id: 54cbefdb-25e2-4b66-9cae-da38cefa97b3
         from: 416229bf-e93f-4755-894a-68e63c4f7f8b
+        to: 847f8f7f-4e21-4a63-94ae-4409762776e8
+        fromPort: features
+        toPort: features
+      - id: f2ed53f7-61ad-4e7c-8bb6-6dd5b4de04c3
+        from: 847f8f7f-4e21-4a63-94ae-4409762776e8
         to: 955f5ee6-42bc-48ee-abbf-765b98a2e980
+        fromPort: features
+        toPort: features
+      - id: eabd33f8-be6e-4219-9ef5-fbea69b2d0ef
+        from: 847f8f7f-4e21-4a63-94ae-4409762776e8
+        to: b3e97fbc-b78e-4cb6-bde6-8a3af43c3ffd
+        fromPort: lod0
+        toPort: features
+      - id: bb4cf257-5937-442d-9eb9-736f15a3ad3a
+        from: b3e97fbc-b78e-4cb6-bde6-8a3af43c3ffd
+        to: 16a9e39e-04bf-45f5-834f-aa8cd8c12416
         fromPort: features
         toPort: features
       - id: 1b864cfe-446a-4817-a688-ab6cf3b4f626
