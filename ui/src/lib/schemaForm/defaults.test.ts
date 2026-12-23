@@ -285,3 +285,22 @@ describe("validate", () => {
     expect(errors["rules.1.name"]).toEqual([]);
   });
 });
+
+describe("applyDefaults on a value of the wrong type", () => {
+  const schema = {
+    type: "object",
+    properties: { size: { type: "number", default: 1 } },
+  } as const;
+
+  it("leaves a non-object where an object belongs, so validation rejects it", () => {
+    for (const wrong of [[], "text", 5]) {
+      const seeded = applyDefaults(compile(schema), wrong);
+      expect(seeded).toBe(wrong);
+      expect(isValid(validate(schema, seeded))).toBe(false);
+    }
+  });
+
+  it("still fills defaults into an absent object", () => {
+    expect(applyDefaults(compile(schema), undefined)).toEqual({ size: 1 });
+  });
+});

@@ -38,6 +38,7 @@ type SchemaFormProps = {
   onFieldFocus?: (fieldKey: string | null) => void;
   onChange: (data: unknown, changedFieldKey?: string) => void;
   onValidationChange?: (isValid: boolean) => void;
+  hideRootHeading?: boolean;
   onPythonEditorOpen?: (context: EditorContext) => void;
   onFlowExprEditorOpen?: (context: EditorContext) => void;
 };
@@ -59,6 +60,7 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
   onFieldFocus,
   onChange,
   onValidationChange,
+  hideRootHeading,
   onPythonEditorOpen,
   onFlowExprEditorOpen,
 }) => {
@@ -111,7 +113,8 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
       const next =
         value === undefined
           ? deleteAtPath(seeded, path)
-          : setAtPath(seeded, path, value);
+          : // A field's own edit may replace a container of the wrong type.
+            setAtPath(seeded, path, value, { replaceMismatched: true });
       onChange(next, pathKey(path));
     },
     [onChange, seeded],
@@ -154,6 +157,7 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
               path={[]}
               value={seeded}
               isRoot
+              hideLabel={hideRootHeading}
               descriptions={descriptions}
               onChange={handleChange}
             />
@@ -162,6 +166,7 @@ const SchemaForm: React.FC<SchemaFormProps> = ({
               node={root}
               path={[]}
               value={seeded}
+              hideLabel={hideRootHeading}
               onChange={handleChange}
             />
           )}

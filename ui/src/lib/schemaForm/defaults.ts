@@ -39,6 +39,8 @@ export const applyDefaults = (node: FieldNode, value: unknown): unknown => {
 
   switch (node.kind) {
     case "object": {
+      // A value of the wrong type is left for validation to reject.
+      if (value !== undefined && !isPlainObject(value)) return value;
       const source = isPlainObject(value) ? value : {};
       const result: Record<string, unknown> = { ...source };
       let filled = false;

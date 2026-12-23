@@ -33,6 +33,7 @@ import {
   FlowExprEditorDialog,
 } from "./components";
 import type { CodeValue } from "./components";
+import type { ParamEditorHandle } from "./components/ParamEditor";
 import type { AutocompleteSuggestion } from "./components/ValueEditorDialog/components/flowExprConstants";
 import {
   applyMergedPatch,
@@ -45,6 +46,7 @@ import type {
   DraftStore,
   NodeDrafts,
 } from "./utils/paramsAwareness";
+import type { JsonEditPatch } from "./utils/paramsJsonPatch";
 
 type Props = {
   yDoc?: Doc | null;
@@ -99,25 +101,28 @@ const ParamsDialog: React.FC<Props> = ({
     return applyMergedPatch(openNode.data.params, nodeDrafts, "paramsPatch");
   }, [openNode, nodeDrafts]);
 
-  const hasUnsavedChanges = useMemo(() => {
-    const myDraft = nodeDrafts?.[clientId];
-    if (!openNode || !myDraft) return false;
-    const mine = { [clientId]: myDraft };
-    return (
-      !isEqual(
-        applyMergedPatch(openNode.data.params, mine, "paramsPatch"),
-        openNode.data.params ?? {},
-      ) ||
-      !isEqual(
-        applyMergedPatch(
-          openNode.data.customizations,
-          mine,
-          "customizationsPatch",
-        ),
-        openNode.data.customizations ?? {},
-      )
-    );
-  }, [openNode, nodeDrafts, clientId]);
+  const draftsChangeNode = useCallback(
+    (drafts: NodeDrafts | undefined) => {
+      const myDraft = drafts?.[clientId];
+      if (!openNode || !myDraft) return false;
+      const mine = { [clientId]: myDraft };
+      return (
+        !isEqual(
+          applyMergedPatch(openNode.data.params, mine, "paramsPatch"),
+          openNode.data.params ?? {},
+        ) ||
+        !isEqual(
+          applyMergedPatch(
+            openNode.data.customizations,
+            mine,
+            "customizationsPatch",
+          ),
+          openNode.data.customizations ?? {},
+        )
+      );
+    },
+    [openNode, clientId],
+  );
 
   const [discardConfirmNodeId, setDiscardConfirmNodeId] = useState<
     string | undefined
@@ -197,6 +202,28 @@ const ParamsDialog: React.FC<Props> = ({
       }));
     },
     [setMyDraft],
+  );
+
+  const handleParamsJsonPatch = useCallback(
+    (patches: JsonEditPatch[]) => {
+      if (!openNode || patches.length === 0) return;
+      setMyDraft(openNode.id, (existing, nodeDrafts) => {
+        const seq = nextSeq(nodeDrafts);
+        const updatedAt = Date.now();
+        const paramsPatch = { ...(existing.paramsPatch ?? {}) };
+        for (const { path, value } of patches) {
+          // Defined rather than assigned, so a `__proto__` path stays a key.
+          Object.defineProperty(paramsPatch, path, {
+            value: { value, updatedAt, seq },
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
+        return { ...existing, paramsPatch };
+      });
+    },
+    [openNode, setMyDraft],
   );
 
   const handleUpdate = useCallback(
@@ -393,13 +420,23 @@ const ParamsDialog: React.FC<Props> = ({
       applyFieldPatch(flowExprEditorContext, codeValue);
   };
 
+  const paramEditorRef = useRef<ParamEditorHandle>(null);
+
+  // A JSON edit still waiting for its typing pause is sent first, and JSON that
+  // does not parse counts as unsaved, so neither closes without the prompt.
   const handleOpenNode = useCallback(() => {
-    if (hasUnsavedChanges) {
-      setDiscardConfirmNodeId(openNode?.id);
-      return;
+    if (openNode) {
+      paramEditorRef.current?.flushJson();
+      if (
+        draftsChangeNode(liveNodeDrafts(openNode.id)) ||
+        paramEditorRef.current?.hasUnparsedJson()
+      ) {
+        setDiscardConfirmNodeId(openNode.id);
+        return;
+      }
     }
     onOpenNode();
-  }, [hasUnsavedChanges, openNode?.id, onOpenNode]);
+  }, [openNode, draftsChangeNode, liveNodeDrafts, onOpenNode]);
 
   const handleDiscardChanges = useCallback(() => {
     setDiscardConfirmNodeId(undefined);
@@ -443,6 +480,7 @@ const ParamsDialog: React.FC<Props> = ({
           </DialogHeader>
           {openNode && (
             <ParamEditor
+              ref={paramEditorRef}
               readonly={readonly}
               nodeId={openNode.id}
               nodeMeta={openNode.data}
@@ -452,6 +490,7 @@ const ParamsDialog: React.FC<Props> = ({
               fieldFocusMap={fieldFocusMap}
               onParamsUpdate={handleParamChange}
               onCustomizationsUpdate={handleCustomizationChange}
+              onParamsJsonPatch={handleParamsJsonPatch}
               onUpdate={handleUpdate}
               onMigrate={handleMigrate}
               onWorkflowRename={onWorkflowRename}
