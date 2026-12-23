@@ -14,19 +14,18 @@ make run-db           # Start the accounts MongoDB via Docker Compose
 make build            # Build the application
 
 # Code Quality
-make lint             # Runs go fmt (rewrites files) and go vet, not golangci-lint; always exits 0, so read its output
+make lint             # golangci-lint as CI runs it: issues new since origin/main (fetch first)
 make test             # Run all tests with race detection, e2e included
 make e2e              # Run end-to-end tests (need both databases, see below)
 
 # Code Generation
 make gql              # Generate GraphQL resolvers and types
 make gen-policies     # Generate RBAC policies
-make proto            # Generate gRPC code from protobuf
 make sqlc             # Generate Postgres query bindings
 make atlas-diff name=<change>  # Generate a Postgres migration from db/schema.hcl
 ```
 
-- CI lints with `golangci-lint run --new-from-rev=origin/main` (version pinned in `.github/workflows/ci_api.yml`); run that locally to match it.
+- `make lint` runs the golangci-lint command CI runs (version pinned in `.github/workflows/ci_api.yml`). It compares against your local `origin/main`, so fetch first.
 - Under Go 1.27, `make gql` fails and deletes `generated.go` and `models_gen.go`. Restore them with `git checkout` and run `GOTOOLCHAIN=go1.26.12 make gql`.
 - Database-backed tests, e2e included (also run by `make test`), need both databases running (`make run-db-pg`, `make run-db`) and two variables the Makefile doesn't set: `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable` and `REEARTH_FLOW_DB=mongodb://localhost` (the values CI uses). Without them those tests skip, and e2e reports failures whatever your change. Each Postgres test gets its own database with the migrations applied.
 - To run the API locally, follow "Running locally" in [docs/development-guide.md](docs/development-guide.md): a fresh Postgres needs its schema applied once.
@@ -117,7 +116,6 @@ func TestSomething_Inputs(t *testing.T) {
 make lint
 make test
 make gql              # If schema changed
-golangci-lint run --new-from-rev=origin/main
 ```
 
 Before opening or updating a PR, use the `server-pr` skill: it covers every check CI runs for each service, generated files that must ship together, and deploy order.

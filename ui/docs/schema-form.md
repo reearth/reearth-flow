@@ -245,8 +245,8 @@ One thing to know before reaching for Storybook:
 
 The corpus gate reads `engine/schema/actions.json` directly, so a shape the
 engine introduces that the UI cannot draw fails in the UI's CI on an
-engine-only change — `engine/schema/**` is in the UI's change detection for
-this reason.
+engine-only change — `engine/schema/actions.json` is in the UI's change
+detection for this reason.
 
 ## Gotchas
 

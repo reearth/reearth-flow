@@ -10,27 +10,27 @@ jobs:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'v')
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref }}
       - name: Fetch base branch
         run: git fetch origin main
       - name: set up
-        uses: actions/setup-go@v5.6.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           check-latest: true
           cache: false
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8.0.0
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0
-          args: --timeout=10m --new-from-rev=origin/main --timeout=10m
+          version: v2.16.0
+          args: --timeout=10m --new-from-rev=origin/main
           working-directory: server/api
 
   ci-api-test:
@@ -54,17 +54,13 @@ jobs:
           --health-retries 5
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
-      - name: Install Protoc
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y protobuf-compiler
+        uses: actions/checkout@v7.0.1
       - name: set up Go
-        uses: actions/setup-go@v5.6.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: "server/api/go.mod"
           check-latest: true
@@ -77,9 +73,19 @@ jobs:
           LD_LIBRARY_PATH: ${{ github.workspace }}/server/target/release
           REEARTH_FLOW_DB_PG: postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable
         working-directory: server/api
+      # server/db is its own module, so the step above doesn't test it. Its Postgres test skips without the DSN, so the step fails unless that test passed.
+      - name: test server/db
+        run: |
+          set -o pipefail
+          go test ./... -v -race -count=1 | tee "$RUNNER_TEMP/db-test.txt"
+          grep -q -- "--- PASS: TestApply_CreatesSchema" "$RUNNER_TEMP/db-test.txt" \
+            || { echo "::error::server/db Postgres test was skipped; check the postgres service and REEARTH_FLOW_DB_PG"; exit 1; }
+        env:
+          REEARTH_FLOW_DB_PG: postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable
+        working-directory: server/db
       - name: Send coverage report
         continue-on-error: true
-        uses: codecov/codecov-action@v4.6.0
+        uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: api
@@ -89,13 +95,13 @@ jobs:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'v')
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.21.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       - name: set up Go
-        uses: actions/setup-go@v5.6.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: "server/api/go.mod"
           check-latest: true
@@ -111,3 +117,6 @@ jobs:
       - name: atlas migrate validate
         working-directory: server/db
         run: atlas migrate validate --env local
+      - name: atlas migrate validate (websocket-go schema)
+        working-directory: server/db
+        run: atlas migrate validate --env ws

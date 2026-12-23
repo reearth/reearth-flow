@@ -22,7 +22,7 @@ All commands run from `engine/`.
 8. Run `cargo make schema-translated`. It generates `schema/actions_{lang}.json` and `docs/mdbook/src/action.md`.
 9. If the action is listed in `server/api/internal/app/base_actions.go`, run `go test ./internal/app/` from `server/api`. `TestBaseActionsAreTranslatedToJapanese` fails when a listed action shows English in `actions_ja.json` (standard §7.2).
 
-Before opening the PR, use the `engine-pr` skill for the version bump and the full set of CI checks.
+Before opening the PR, use the `engine-pr` skill for the full set of CI checks.
 
 ## How the i18n files behave
 
