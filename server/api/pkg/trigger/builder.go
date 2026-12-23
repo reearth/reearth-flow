@@ -108,6 +108,11 @@ func (b *Builder) CreatedAt(createdAt time.Time) *Builder {
 	return b
 }
 
+func (b *Builder) CreatedBy(uid *UserID) *Builder {
+	b.t.createdBy = uid.CloneRef()
+	return b
+}
+
 func (b *Builder) UpdatedAt(updatedAt time.Time) *Builder {
 	b.t.updatedAt = updatedAt
 	return b

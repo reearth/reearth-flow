@@ -11,6 +11,7 @@ type (
 	ProjectID    = id.ProjectID
 	WorkflowID   = id.WorkflowID
 	WorkspaceID  = accountsid.WorkspaceID
+	UserID       = accountsid.UserID
 )
 
 var NewID = id.NewTriggerID

@@ -3,8 +3,10 @@ package adapter
 import (
 	"context"
 
+	accountsid "github.com/reearth/reearth-accounts/server/pkg/id"
 	accountsuser "github.com/reearth/reearth-accounts/server/pkg/user"
 	"github.com/reearth/reearth-flow/api/internal/usecase/interfaces"
+	"github.com/reearth/reearth-flow/api/pkg/trigger"
 	"github.com/reearth/reearthx/appx"
 )
 
@@ -12,6 +14,7 @@ type (
 	userKey             struct{}
 	jwtTokenKey         struct{}
 	gqlOperationNameKey struct{}
+	actingUserKey       struct{}
 )
 
 type ContextKey string
@@ -49,6 +52,20 @@ func AttachJWT(ctx context.Context, token string) context.Context {
 
 func AttachGQLOperationName(ctx context.Context, op string) context.Context {
 	return context.WithValue(ctx, gqlOperationNameKey{}, op)
+}
+
+// AttachActingUser marks permission checks in ctx as made for the creator of
+// the trigger whose token was verified.
+func AttachActingUser(ctx context.Context, a trigger.Authority) context.Context {
+	if a.IsZero() {
+		return ctx
+	}
+	return context.WithValue(ctx, actingUserKey{}, a.Creator())
+}
+
+func ActingUser(ctx context.Context) (accountsid.UserID, bool) {
+	uid, ok := ctx.Value(actingUserKey{}).(accountsid.UserID)
+	return uid, ok
 }
 
 func User(ctx context.Context) *accountsuser.User {

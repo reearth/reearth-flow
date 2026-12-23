@@ -47,6 +47,47 @@ func TestTrigger_Save_FindByID(t *testing.T) {
 	assert.True(t, got.Enabled())
 }
 
+func TestTrigger_CreatedBy(t *testing.T) {
+	t.Parallel()
+
+	pool := pgtest.Connect(t)(t)
+	ctx := context.Background()
+	r := postgres.NewTrigger(pgxx.NewClient(pool))
+	wid, did := accountsid.NewWorkspaceID(), id.NewDeploymentID()
+	creator := accountsid.NewUserID()
+
+	t.Run("an update keeps the creator", func(t *testing.T) {
+		t.Parallel()
+		tid := id.NewTriggerID()
+		require.NoError(t, r.Save(ctx, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+			Description("d").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&creator).MustBuild()))
+
+		other := accountsid.NewUserID()
+		require.NoError(t, r.Save(ctx, trigger.New().ID(tid).Workspace(wid).Deployment(did).
+			Description("edited").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(&other).MustBuild()))
+		got, err := r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		assert.Equal(t, "edited", got.Description())
+		require.NotNil(t, got.CreatedBy())
+		assert.Equal(t, creator, *got.CreatedBy())
+
+		require.NoError(t, r.Save(ctx, newTrig(wid, did, tid)))
+		got, err = r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		require.NotNil(t, got.CreatedBy())
+		assert.Equal(t, creator, *got.CreatedBy())
+	})
+
+	t.Run("a trigger saved without a creator has none", func(t *testing.T) {
+		t.Parallel()
+		tid := id.NewTriggerID()
+		require.NoError(t, r.Save(ctx, newTrig(wid, did, tid)))
+		got, err := r.FindByID(ctx, tid)
+		require.NoError(t, err)
+		assert.Nil(t, got.CreatedBy())
+	})
+}
+
 func TestTrigger_LastRefusal(t *testing.T) {
 	pool := pgtest.Connect(t)(t)
 	ctx := context.Background()
@@ -208,6 +249,31 @@ func TestTrigger_FindByWorkspace_Paginated(t *testing.T) {
 	assert.Equal(t, int64(5), info.TotalCount)
 	assert.Equal(t, 3, info.TotalPages)
 	assert.Equal(t, 1, info.CurrentPage)
+}
+
+func TestTrigger_FindByWorkspace_AfterColumnAdded(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.Connect(t)(t)
+	ctx := context.Background()
+	r := postgres.NewTrigger(pgxx.NewClient(pool))
+	wid := accountsid.NewWorkspaceID()
+	tid := id.NewTriggerID()
+	require.NoError(t, r.Save(ctx, newTrig(wid, id.NewDeploymentID(), tid)))
+	_, err := pool.Exec(ctx, "ALTER TABLE triggers ADD COLUMN added_later text NULL")
+	require.NoError(t, err)
+
+	for name, p := range map[string]*interfaces.PaginationParam{
+		"all":  nil,
+		"page": {Page: &interfaces.PageBasedPaginationParam{Page: 1, PageSize: 10}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, _, err := r.FindByWorkspace(ctx, wid, p, interfaces.TriggerFilter{})
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			assert.Equal(t, tid, got[0].ID())
+		})
+	}
 }
 
 func TestTrigger_FindByWorkspace_Keyword(t *testing.T) {

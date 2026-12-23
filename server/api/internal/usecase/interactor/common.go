@@ -109,10 +109,7 @@ func checkPermission(ctx context.Context, permissionChecker gateway.PermissionCh
 		return nil
 	}
 
-	memoUser := ""
-	if u := adapter.User(ctx); u != nil {
-		memoUser = u.ID().String()
-	}
+	memoUser := memoPrincipal(ctx)
 	memoWorkspace := ""
 	if len(workspaceID) == 1 {
 		memoWorkspace = workspaceID[0].String()
@@ -142,6 +139,18 @@ func checkPermission(ctx context.Context, permissionChecker gateway.PermissionCh
 	log.Printf("DEBUG: Permission granted for resource=%s action=%s", resource, action)
 
 	return nil
+}
+
+// memoPrincipal keys a request's memoized verdicts by who they were decided
+// for, so an acting user's verdict is never served to an anonymous check.
+func memoPrincipal(ctx context.Context) string {
+	if u := adapter.User(ctx); u != nil {
+		return u.ID().String()
+	}
+	if uid, ok := adapter.ActingUser(ctx); ok {
+		return "acting:" + uid.String()
+	}
+	return ""
 }
 
 // alignToRequestedIDs reassembles a FindByIDs result into one slot per

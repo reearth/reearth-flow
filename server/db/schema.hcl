@@ -94,6 +94,12 @@ table "triggers" {
     type = timestamptz
     null = true
   }
+  // The user who created the trigger; its token acts for them. Null on triggers
+  // created before it was recorded, or by a caller with no user.
+  column "created_by" {
+    type = text
+    null = true
+  }
 
   primary_key {
     columns = [column.id]
