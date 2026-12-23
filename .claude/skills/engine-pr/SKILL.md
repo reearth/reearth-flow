@@ -39,7 +39,7 @@ If Go or UI files changed too, follow the `server-pr` or `ui-pr` skill as well.
 Generated files (the `schema/actions*.json` family and the other schemas `check-schema` regenerates, plus `docs/mdbook/src/action.md`) conflict whenever another engine PR changes an action. `Cargo.lock` conflicts when both sides changed dependencies.
 
 1. Don't hand-merge generated files. Take either side, then regenerate: `cargo make schema-base && cargo make schema-translated && cargo make schema-feature`. Hand-merge only the sources, such as `schema/i18n/actions/*.json`.
-2. For `Cargo.lock`, take main's side, then run `cargo fetch` to add the dependencies your `Cargo.toml` changes need. Rerun any `cargo update -p <crate>` your branch did.
+2. For `Cargo.lock`, take main's side, then run `cargo fetch` to add the dependencies your `Cargo.toml` changes need. Rerun any `cargo update` your branch ran, with or without `-p`, since taking main's side drops those updates.
 3. Before pushing, run `git fetch origin main && git log HEAD..origin/main --oneline`. If main moved again while you were resolving, repeat.
 
 ## 5. Working in parallel
