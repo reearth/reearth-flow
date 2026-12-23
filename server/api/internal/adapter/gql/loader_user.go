@@ -20,6 +20,8 @@ func NewUserLoader(usecase interfaces.User) *UserLoader {
 	}
 }
 
+// Fetch asks no permission of its own. Accounts decides what the signed-in
+// caller may see of each user, and returns an email only to its owner.
 func (c *UserLoader) Fetch(ctx context.Context, ids []gqlmodel.ID) ([]*gqlmodel.User, []error) {
 	uids, err := util.TryMap(ids, gqlmodel.ToID[accountsid.User])
 	if err != nil {
