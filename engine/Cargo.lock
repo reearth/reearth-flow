@@ -1807,9 +1807,9 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "draco-nd-vector"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1693a254fb172c2c32d71814e6512063ee5bda08bd91fcfcef758540ad21b142"
+checksum = "52b477c0abcfb4fb77afc6b43c494bd3966f53a7e77cb01656cab29936e60457"
 dependencies = [
  "quote",
  "seq-macro",
@@ -1818,9 +1818,9 @@ dependencies = [
 
 [[package]]
 name = "draco-oxide"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "134bf10cac483988989c914d4aac90563780ff6d7aada4ef6fd0a560df989414"
+checksum = "08824a573a7ca0fd2ca08307b05a2d486a29e34787ef6ab36f87b1b2cd2df67b"
 dependencies = [
  "draco-oxide-core",
  "draco-oxide-decoder",
@@ -1836,9 +1836,9 @@ dependencies = [
 
 [[package]]
 name = "draco-oxide-core"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46870626b5c129b2ba1b84de05cbedf25b7c750b56c1f9f85fec18a9692190ec"
+checksum = "621260c9b7b6f3a912580e0d7ad3888953784edd9bd3fd916d874c59fd74570d"
 dependencies = [
  "draco-nd-vector",
  "kiddo 5.3.3",
@@ -1852,9 +1852,9 @@ dependencies = [
 
 [[package]]
 name = "draco-oxide-decoder"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "641dbf131af8d1b37994cab06c4d67229be60dd35b1f1af2e2ca03c2c3eff493"
+checksum = "bb7bcf77fc3a1a2c157b1486fe1c0c3b47efa3a847fa353cea76de9cf9838f41"
 dependencies = [
  "draco-oxide-core",
  "remain",
@@ -4460,7 +4460,7 @@ checksum = "c41e0c4fef86961ac6d6f8a82609f55f31b05e4fce149ac5710e439df7619ba4"
 [[package]]
 name = "macros"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4953,7 +4953,7 @@ dependencies = [
 [[package]]
 name = "nusamai-citygml"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "ahash",
  "chrono",
@@ -4974,7 +4974,7 @@ dependencies = [
 [[package]]
 name = "nusamai-czml"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -4985,7 +4985,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "byteorder",
  "nusamai-gltf-json",
@@ -4995,7 +4995,7 @@ dependencies = [
 [[package]]
 name = "nusamai-gltf-json"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "cesiumtiles 0.0.0 (git+https://github.com/reearth/cesiumtiles-rs?tag=v0.0.1)",
  "serde",
@@ -5006,7 +5006,7 @@ dependencies = [
 [[package]]
 name = "nusamai-plateau"
 version = "0.8.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "chrono",
  "flatgeom",
@@ -5024,7 +5024,7 @@ dependencies = [
 [[package]]
 name = "nusamai-projection"
 version = "0.1.0"
-source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.34#1683b2fda99dc2d44daddaae037d136e384b01ca"
+source = "git+https://github.com/reearth/plateau-gis-converter?tag=v0.8.35#20e87fa91afdcf7321fe0b029b63c7ff58bc0edc"
 dependencies = [
  "japan-geoid",
  "lz4_flex",
@@ -5899,7 +5899,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plateau-gis-quality-checker"
-version = "0.0.356"
+version = "0.0.357"
 dependencies = [
  "directories",
  "log",
@@ -5928,7 +5928,7 @@ dependencies = [
 
 [[package]]
 name = "plateau-tiles-test"
-version = "0.2.68"
+version = "0.2.69"
 dependencies = [
  "bytes",
  "gltf 1.4.1 (git+https://github.com/gltf-rs/gltf?rev=3def30c9caf96f2dbc85238179ea5a6152c5cf22)",
@@ -6609,7 +6609,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-log"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "once_cell",
  "serde",
@@ -6624,7 +6624,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-plateau-processor"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "approx",
  "bytes",
@@ -6662,7 +6662,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-processor"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "Inflector",
  "approx",
@@ -6714,7 +6714,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-python-processor"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "indexmap 2.14.2",
  "once_cell",
@@ -6732,7 +6732,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-sink"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -6785,7 +6785,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-action-source"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-trait",
  "async_zip",
@@ -6831,7 +6831,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-atlas"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "image 0.25.10",
  "reearth-flow-common",
@@ -6843,7 +6843,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-cli"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "clap",
  "colored",
@@ -6878,7 +6878,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-common"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "approx",
  "async-recursion",
@@ -6919,7 +6919,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-eval-expr"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "chrono",
  "reearth-flow-common",
@@ -6931,7 +6931,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-examples"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-trait",
  "bytes",
@@ -6959,7 +6959,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-geometry"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "approx",
  "bvh",
@@ -6988,7 +6988,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-gltf"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "ahash",
  "base64 0.23.1",
@@ -7017,7 +7017,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-macros"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7026,7 +7026,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runner"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-trait",
  "bytes",
@@ -7050,7 +7050,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-runtime"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -7082,7 +7082,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sevenz"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "bit-set",
  "byteorder",
@@ -7096,7 +7096,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-sql"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "futures-util",
  "once_cell",
@@ -7106,7 +7106,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-state"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "bytes",
  "futures",
@@ -7123,7 +7123,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-storage"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "bytes",
  "chrono",
@@ -7142,7 +7142,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-telemetry"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "once_cell",
  "opentelemetry",
@@ -7155,7 +7155,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-tests"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-trait",
  "bytes",
@@ -7190,7 +7190,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-types"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "ahash",
  "bytes",
@@ -7224,7 +7224,7 @@ dependencies = [
 
 [[package]]
 name = "reearth-flow-worker"
-version = "0.0.419"
+version = "0.0.420"
 dependencies = [
  "async-trait",
  "backon",
@@ -11033,7 +11033,7 @@ dependencies = [
 
 [[package]]
 name = "workflow-tests"
-version = "0.1.258"
+version = "0.1.259"
 dependencies = [
  "anyhow",
  "csv",
