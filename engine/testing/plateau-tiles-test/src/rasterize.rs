@@ -107,10 +107,10 @@ impl Canvas {
                 }
             }
             xs.sort_by(f64::total_cmp);
-            for pair in xs.chunks_exact(2) {
-                // pixels whose centre x + 0.5 lies in [pair[0], pair[1])
-                let a = (pair[0] - 0.5).ceil().max(0.0) as usize;
-                let b = ((pair[1] - 0.5).ceil().max(0.0) as usize).min(self.width);
+            for &[x0, x1] in xs.as_chunks::<2>().0 {
+                // pixels whose centre x + 0.5 lies in [x0, x1)
+                let a = (x0 - 0.5).ceil().max(0.0) as usize;
+                let b = ((x1 - 0.5).ceil().max(0.0) as usize).min(self.width);
                 for x in a..b {
                     self.data[y * self.width + x] = 1.0;
                 }
