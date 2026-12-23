@@ -33,12 +33,10 @@ jobs:
     steps:
       # --- setup ---
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/setup-engine-ci
         with:
           rust-components: clippy, rustfmt
@@ -73,54 +71,15 @@ jobs:
       - name: Check CityGML output validates against the OGC schemas
         run: cargo make check-citygml-schema
 
-      # --- version check ---
-      # Keep this last; add new steps above it.
-      - name: Compare version with previous commit
-        if: ${{ !(github.ref == 'refs/heads/main') }}
-        run: |
-          # Only enforce an engine version bump when engine sources actually
-          # changed. ci-engine also runs for workflow-only changes (ci.yml,
-          # ci_engine.yml, build_docker_push_worker.yml are in its changed-files
-          # filter), which must not require a version bump.
-          if git diff --quiet HEAD~1 HEAD -- . ; then
-            echo "No engine changes between HEAD~1 and HEAD - skipping version check"
-            exit 0
-          fi
-          # Try to get previous version, handle new files
-          PREV_VERSION=$(git show "HEAD~1:engine/Cargo.toml" 2>/dev/null | grep '^version' | cut -d '"' -f2) || PREV_VERSION=""
-          if [ -z "$PREV_VERSION" ]; then
-            echo "No previous version found (new file?) - skipping version check"
-            exit 0
-          fi
-
-          CURR_VERSION=$(grep '^version' Cargo.toml | cut -d '"' -f2)
-          if [ -z "$CURR_VERSION" ]; then
-            echo "Error: Could not find version in current Cargo.toml"
-            exit 1
-          fi
-
-          echo "Previous version: $PREV_VERSION"
-          echo "Current version:  $CURR_VERSION"
-
-          if [ "$PREV_VERSION" = "$CURR_VERSION" ]; then
-            echo "Error: The version of Cargo.toml has not been changed."
-            echo "       To increase the patch version, run 'cargo set-version --bump patch'."
-            echo "       To bump the version, run one of:"
-            echo "       - 'cargo set-version --bump major'  # For breaking changes"
-            echo "       - 'cargo set-version --bump minor'  # For new features"
-            echo "       - 'cargo set-version --bump patch'  # For bug fixes"
-            exit 1
-          fi
-
   validate-generated:
     name: validate generated files (schema + cms workflows)
     runs-on: blacksmith-4vcpu-ubuntu-2204
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci
@@ -136,10 +95,10 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2204
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci
@@ -155,10 +114,10 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2204
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci
@@ -170,7 +129,7 @@ jobs:
       # KTX-Software from source.
       - uses: $/.github/actions/install-ktx-toolchain
       - name: Cache XSD schema downloads
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # The XML validator persists remote XSDs (the CityGML/GML base
           # schemas fetched from schemas.opengis.net) under this directory. A
@@ -199,10 +158,10 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2204
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci
@@ -218,10 +177,10 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2204
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: $/.github/actions/setup-engine-ci

@@ -5,7 +5,7 @@
  * This is the guard that makes the compiler safe to own. If the engine
  * introduces a schema shape the UI cannot express, it fails here — in the UI's
  * CI, on an engine-only change, the same way the intermediate-data schema
- * drift check does (`engine/schema/**` is in the UI's change detection).
+ * drift check does (`engine/schema/actions.json` is in the UI's change detection).
  *
  * Fixing a failure means teaching `compile` the new shape, not widening this
  * assertion.
