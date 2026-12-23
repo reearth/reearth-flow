@@ -38,7 +38,7 @@ cargo run -p plateau-tiles-test --bin generate-truth -- <toml_path>
 
 ## Directory structure
 
-- `../plateau-tests/testing/data/testcases/{workflow-path}/{category}/` - Test-specific data (tracked in the `plateau-tests` submodule)
+- `../data/testcases/{workflow-path}/{category}/` - Test-specific data
   - `{workflow-path}` is relative to `runtime/examples/fixture/workflow/` (e.g., `data-convert/plateau4/02-tran-rwy-trk-squr-wwy`)
   - `profile.toml` - Test configuration (`workflow_path` is optional, auto-derived from directory structure)
   - `{zip_stem}/udx/` - Test-specific GML files (filtered from source)
