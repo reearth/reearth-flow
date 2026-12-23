@@ -25,7 +25,7 @@ CI uses Go 1.26 and golangci-lint v2.16.0. Go 1.27 or newer works for everything
 
 ```bash
 git fetch origin main
-golangci-lint run --timeout=10m --new-from-rev=origin/main
+make lint                               # golangci-lint, new issues only, as CI runs it
 go test ./... -race -timeout 10m        # needs both databases, see below
 make atlas-validate                     # needs Docker: Atlas replays migrations in a throwaway postgres:18
 ```
@@ -37,7 +37,7 @@ go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 git diff --stat gen/
 ```
 
-The full test suite, e2e included, takes several minutes; run it in the background, or run only the packages you touched (`go test -race ./internal/usecase/interactor/...`) and let CI cover the rest. `make sqlc` calls a `sqlc` binary; the `go run` form pins v1.31.1, which matches the header of the generated files. `make lint` is not CI's lint: it runs `go fmt` (which rewrites files) and `go vet`, and always exits 0.
+The full test suite, e2e included, takes several minutes; run it in the background, or run only the packages you touched (`go test -race ./internal/usecase/interactor/...`) and let CI cover the rest. `make sqlc` calls a `sqlc` binary; the `go run` form pins v1.31.1, which matches the header of the generated files.
 
 **Databases for api tests.** CI sets `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable` and `REEARTH_FLOW_DB=mongodb://localhost`; set both. `make run-db-pg` and `make run-db` start them, but from a worktree they take over another checkout's containers (section 2). In a worktree, or if port 5432 or 27017 is taken, start the images CI uses on spare ports and point the variables there:
 
@@ -51,12 +51,12 @@ Each Postgres test creates its own database, so one running Postgres can serve s
 **subscriber**, from `server/subscriber`:
 
 ```bash
-golangci-lint run --timeout=10m
+make lint
 REEARTH_FLOW_DB_PG=<as above> go test ./... -race -timeout 10m
 go test ./internal/infrastructure/postgres/ -run TestStorage_Ping -v -count=1   # with the same variable; CI fails unless it prints --- PASS
 ```
 
-CI lints the whole module, not only new issues. `make lint` adds `--fix` and rewrites files; `make test` adds `-short`, which CI doesn't use.
+CI lints the whole module, not only new issues. `make lint-fix` rewrites files to fix what it can.
 
 **websocket-go**, from `server/websocket-go`. The module is left out of the root `go.work`, so Go commands need `GOWORK=off` or fail with "directory prefix . does not contain modules listed in go.work".
 
@@ -77,7 +77,7 @@ docker run -d --rm --name flow-<topic>-ws-pg -e POSTGRES_USER=ws -e POSTGRES_PAS
 
 Like the subscriber, CI then checks that `go test ./internal/pg/ -run TestTablesAreUnlogged -v -count=1` prints `--- PASS`. govulncheck fails CI only on called vulnerabilities in third-party modules; standard-library findings are warnings. Run locally, it exits non-zero on standard-library findings too, so read which module each finding is in.
 
-**RBAC policies**, from `server/api`: `make gen-policies`. It writes `policies/*.yaml`, which are not tracked; delete them and don't commit them. CI then runs `cerbos compile ./policies` with Cerbos v0.40.0; without the `cerbos` binary, leave that step to CI.
+**RBAC policies**, from `server/api`: `make gen-policies`. It writes `policies/*.yaml`, which git ignores. CI then runs `cerbos compile ./policies` with Cerbos v0.40.0; without the `cerbos` binary, leave that step to CI.
 
 ## 2. Checks that fail for non-obvious reasons
 

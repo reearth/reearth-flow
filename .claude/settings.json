@@ -26,6 +26,7 @@
       "Bash(GOWORK=off go vet ./...)",
       "Bash(GOWORK=off go test *)",
       "Bash(gofmt -l .)",
+      "Bash(make lint)",
       "Bash(golangci-lint run --timeout=10m --new-from-rev=origin/main)",
       "Bash(golangci-lint run --timeout=10m)",
       "Bash(GOWORK=off golangci-lint run)",

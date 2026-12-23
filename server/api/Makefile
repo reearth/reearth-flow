@@ -1,6 +1,6 @@
+# The same command ci_api.yml runs: only issues new since origin/main fail, so fetch origin first.
 lint:
-	# Temporary workaround until golangci-lint supports Go 1.24
-	./lint-wrapper.sh
+	golangci-lint run --timeout=10m --new-from-rev=origin/main
 
 test:
 	go test -race -v ./...
@@ -26,13 +26,7 @@ gen-policies:
 swagger:
 	swag init -g cmd/reearth-flow/main.go -o internal/app/docs --parseDependency --parseInternal
 
-.PHONY: lint test e2e build run-app run-db gql gen-policies swagger proto run-db-pg sqlc atlas-diff atlas-validate run-jaeger down-jaeger
-
-proto:
-	@echo "Generating gRPC code..."
-	@protoc --go_out=. --go_opt=paths=source_relative \
-		--go-grpc_out=. --go-grpc_opt=paths=source_relative \
-		pkg/cms/proto/schema.proto
+.PHONY: lint test e2e build run-app run-db gql gen-policies swagger run-db-pg sqlc atlas-diff atlas-validate run-jaeger down-jaeger
 
 run-db-pg:
 	docker compose -f ./docker-compose.yml up -d reearth-flow-postgres
