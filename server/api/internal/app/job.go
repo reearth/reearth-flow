@@ -23,16 +23,17 @@ func NewJobHandler() *JobHandler {
 
 // CancelJob godoc
 // @Summary      Cancel a running job
-// @Description  Cancel a job that was started via an API trigger. Requires the trigger's auth token and acts for the user who created the trigger.
+// @Description  Cancel any job of an API trigger's deployment, including one started by hand or by another trigger. Requires the trigger's auth token. The user who created the trigger must be allowed to cancel the job, even if someone else has regenerated the token since.
 // @Tags         jobs
 // @Accept       json
 // @Produce      json
-// @Param        jobId    path      string             true  "Job ID (runId returned from trigger execution)"
+// @Param        jobId    path      string             true  "ID of a job of the trigger's deployment, such as the runId returned from trigger execution"
 // @Param        request  body      job.CancelRequest  true  "Cancel request with triggerId and optional authToken"
 // @Success      200      {object}  job.CancelResponse "Cancellation response with runID, deploymentID, and status"
 // @Failure      400      {object}  object             "Invalid request"
 // @Failure      401      {object}  object             "Missing or invalid authentication token, or no such job in the trigger's deployment"
-// @Failure      403      {object}  object             "The trigger's creator is unknown or may not cancel the job"
+// @Failure      403      {object}  object             "The trigger has no recorded creator, or its creator may not cancel the job"
+// @Failure      404      {object}  object             "The job was deleted during the cancel"
 // @Failure      409      {object}  object             "Job has already finished"
 // @Failure      500      {object}  object             "Internal server error"
 // @Router       /api/jobs/{jobId}/cancel [post]
