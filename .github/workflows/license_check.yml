@@ -16,11 +16,11 @@ jobs:
       ui: ${{ steps.ui.outputs.any_modified }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
       - name: checkout
-        uses: actions/checkout@v4.3.1
+        uses: actions/checkout@v7.0.1
       # - name: Server API changes
       #   id: server-api
       #   uses: step-security/changed-files@3dbe17c78367e7d60f00d78ae6781a35be47b4a1 # v45.0.1
@@ -37,7 +37,7 @@ jobs:
       #       server/subscriber/go.sum
       - name: ui changes
         id: ui
-        uses: step-security/changed-files@v45.0.1
+        uses: step-security/changed-files@v47.0.6
         with:
           files: |
             ui/package.json
@@ -90,17 +90,17 @@ jobs:
         working-directory: ui
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2.16.1
+        uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
-      - uses: actions/checkout@v4.3.1
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
       - name: Get yarn cache directory path
         id: yarn-cache-dir-path
         run: echo "dir=$(yarn config get cacheFolder)" >> $GITHUB_OUTPUT
-      - uses: actions/cache@v4.3.0
+      - uses: actions/cache@v6.1.0
         id: yarn-cache # use this to check for `cache-hit` (`steps.yarn-cache.outputs.cache-hit != 'true'`)
         with:
           path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
