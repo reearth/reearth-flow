@@ -144,18 +144,28 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     needs:
+      - prepare
       - ci-api
       - ci-engine
       - ci-policies
       - ci-subscriber
       - ci-ui
       - ci-websocket-go
-    if: "!failure()"
+    # This is the required status check, and GitHub counts a skipped required check as passing, so it must always run.
+    # A skipped component is unchanged and passes; a failed or cancelled one fails the check.
+    if: always()
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2.24.1
         with:
           egress-policy: audit
+      - name: Check results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          exit 1
       - run: echo OK
 
   ci-collect-info:
