@@ -73,35 +73,22 @@ fn run(profile_path: &Path) -> Result<(), String> {
         let mvt_zip_path = truth_dir.join(stem).with_extension("zip");
         let tmp_mvt_dir = extract_zip_to_tmp(&mvt_zip_path)?;
 
-        let tmp_png_dir =
-            std::env::temp_dir().join(format!("generate-truth-png-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp_png_dir);
-        fs::create_dir_all(&tmp_png_dir)
-            .map_err(|e| format!("Failed to create tmp png dir: {}", e))?;
+        let png_dir = truth_dir.join(&entry.truth_path);
+        let _ = fs::remove_dir_all(&png_dir);
+        fs::create_dir_all(&png_dir)
+            .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
 
-        let (w, h) = entry.size.dimensions();
         let result = mvt_png::write_png_truth(
             &tmp_mvt_dir,
-            &tmp_png_dir,
-            entry.tiles.as_deref(),
-            w,
-            h,
+            &png_dir,
+            &entry.cameras,
             entry.stroke,
             entry.mode,
         );
         fs::remove_dir_all(&tmp_mvt_dir).ok();
+        result?;
 
-        if let Err(e) = result {
-            fs::remove_dir_all(&tmp_png_dir).ok();
-            return Err(e);
-        }
-
-        let truth_zip_path = truth_dir.join(&entry.truth_path).with_extension("zip");
-        let zip_result = zip_dir(&tmp_png_dir, &truth_zip_path);
-        fs::remove_dir_all(&tmp_png_dir).ok();
-        zip_result?;
-
-        println!("wrote mvt_png/{} -> {}", id, truth_zip_path.display());
+        println!("wrote mvt_png/{} -> {}", id, png_dir.display());
     }
 
     for (id, entry) in &profile.convs.cesium_attributes {
