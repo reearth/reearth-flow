@@ -194,6 +194,7 @@ pub fn convert_citygml_geometry(
             .map(|texture| GmlTexture {
                 key: texture.uri.to_string(),
                 uri: texture.uri.to_string(),
+                wrap_mode: None,
             })
             .collect(),
     };

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 
 use quick_xml::Writer;
@@ -56,6 +56,8 @@ pub struct WriteOutcome {
     /// it because a `gml:Triangle` patch cannot be a texture target, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub tin_appearance_dropped: BTreeMap<usize, usize>,
+    /// Sources with a raw `core:appearance` but no surface queued for the footer.
+    pub appearance_not_written: BTreeSet<usize>,
     /// Terrain objects and `core:pointCloud` properties left out of a CityGML
     /// 3.0 document, which this writer does not write in 3.0 yet, per
     /// [`ObjectNode::source`]. A source with none has no entry.
@@ -491,6 +493,7 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
                 continue;
             }
             if let Some(appearance) = appearances.get(source).copied().flatten() {
+                tree.outcome.appearance_not_written.remove(&source);
                 self.pending_appearances
                     .push((appearance.clone(), surfaces));
             }
@@ -1209,7 +1212,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .cloned()
             .unwrap_or_else(|| texture.uri.clone());
         self.write_text_element("app:imageURI", image_uri.as_str())?;
-        self.write_text_element("app:mimeType", mime_type_from_uri(image_uri.as_str()))?;
+        if let Ok(format) = image::ImageFormat::from_path(&image_uri) {
+            self.write_text_element("app:mimeType", format.to_mime_type())?;
+        }
+        if let Some(mode) = texture.wrap_mode {
+            self.write_text_element("app:wrapMode", mode)?;
+        }
 
         if self.prefixes.version() == CityGmlVersion::V3 {
             for sa in targets {
@@ -1504,16 +1512,20 @@ fn settle_node(
     } = object;
 
     if prefixes.version() == CityGmlVersion::V3 {
-        // The footer writes an object's appearance from its bundle, so the
-        // reader's raw `core:appearance` copy is dropped without a report.
+        // Only a surface queued for the footer can replace the raw property.
+        // A palette alone may belong to geometry that was filtered out.
         let core = prefixes.profile().core;
         let point_cloud = QName::new(core, "pointCloud");
         let appearance = QName::new(core, "appearance");
         let mut left_out = 0;
         properties.retain(|placed| {
             let name = placed.property.qname(prefixes);
+            if name == appearance {
+                outcome.appearance_not_written.insert(source);
+                return false;
+            }
             left_out += usize::from(name == point_cloud);
-            name != point_cloud && name != appearance
+            name != point_cloud
         });
         if left_out > 0 {
             *outcome.not_yet_written_in_3_0.entry(source).or_insert(0) += left_out;
@@ -2051,19 +2063,6 @@ fn format_uv_coords(uvs: &[[f64; 2]]) -> String {
         .join(" ")
 }
 
-fn mime_type_from_uri(uri: &str) -> &'static str {
-    let lower = uri.to_lowercase();
-    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
-        "image/jpeg"
-    } else if lower.ends_with(".png") {
-        "image/png"
-    } else if lower.ends_with(".webp") {
-        "image/webp"
-    } else {
-        "image/jpeg"
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use reearth_flow_types::material::X3DMaterial;
@@ -2507,6 +2506,7 @@ mod tests {
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "wall.png".to_string(),
                 uri: "wall.png".to_string(),
             }],
@@ -2567,6 +2567,18 @@ mod tests {
             "</app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture></app:surfaceData>",
         )), "{xml}");
         assert!(!xml.contains("uri="), "{xml}");
+    }
+
+    #[test]
+    fn a_texture_with_an_unknown_format_omits_its_mime_type() {
+        let mut appearance = wall_texture();
+        appearance.textures[0].uri = "wall.unknown".to_owned();
+        let xml = flush_3_0_appearance(appearance, vec![textured(Some("poly_1_e"), vec![], &[])]);
+        assert!(
+            xml.contains("<app:imageURI>wall.unknown</app:imageURI>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("app:mimeType"), "{xml}");
     }
 
     /// A 3.0 `app:TexCoordList` lists every ring's coordinates, then every
@@ -3142,6 +3154,7 @@ mod tests {
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],
@@ -3205,6 +3218,7 @@ mod tests {
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],
@@ -3295,6 +3309,7 @@ mod tests {
             theme: Some("rgbTexture".to_string()),
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "inline:0123456789abcdef".to_string(),
                 uri: "0123456789abcdef.png".to_string(),
             }],
@@ -4032,6 +4047,7 @@ mod tests {
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],

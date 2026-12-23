@@ -251,13 +251,15 @@ impl AppearanceBundle {
     }
 }
 
-/// One `app:ParameterizedTexture`'s image.
+/// One `app:ParameterizedTexture` and its sampling mode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GmlTexture {
     /// The [`TextureRef::key`] this image was staged under.
     pub key: String,
     /// What `app:imageURI` says when nothing was staged under [`key`](Self::key).
     pub uri: String,
+    /// CityGML uses one wrap mode for both axes. An absent mode means repeat.
+    pub wrap_mode: Option<&'static str>,
 }
 
 /// The `gml:boundedBy` extent of what was emitted.

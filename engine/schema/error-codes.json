@@ -21,6 +21,13 @@
     "help": "Cesium 3D Tiles Writer only accepts CityGML geometry; route other geometry types to a different writer."
   },
   {
+    "code": "citygml.appearance_not_written",
+    "category": "geometry",
+    "defaultDisposition": "warn_drop",
+    "message": "left out a CityGML appearance because no written surface carried it",
+    "help": "Check that the appearance targets a surface in the output, that each textured ring has texture coordinates, and that the workflow keeps the appearance on the geometry."
+  },
+  {
     "code": "citygml.attribute_not_placed",
     "category": "schema",
     "defaultDisposition": "warn_drop",
