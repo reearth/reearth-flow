@@ -12,8 +12,9 @@ in `github.com/reearth/reearthx/pgxx`.
 5. Implement the repo adapter in `<entity>.go`, obtaining the executor via
    `pgxx.Executor(ctx, pool)` so writes join any active transaction.
 6. Add parity integration tests in `<entity>_test.go` using `pgtest.Connect`.
-   Run locally: `make run-db-pg` then
-   `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable make test`.
+   Run locally: `make run-db-pg`, then from `server/api`
+   `REEARTH_FLOW_DB_PG=postgres://reearth:reearth@localhost:5432/postgres?sslmode=disable go test ./internal/infrastructure/postgres/...`.
+   `make test` also runs e2e, which needs the accounts Mongo as well (`server/AGENTS.md`).
 7. CI runs the tests against a Postgres service and checks codegen drift
    (`sqlc generate` is clean) and migration validity (`atlas migrate validate`).
 
@@ -43,4 +44,5 @@ still come from the accounts Mongo (`REEARTH_FLOW_DB`).
 
 Postgres environments start empty; there is no Mongo-to-Postgres data migration.
 The schema comes from the Atlas migrations in `server/db/migrations`, which the
-migrations image (`server/db/Dockerfile`, `atlas.hcl` env `deploy`) applies on deploy.
+migrations image (`server/db/Dockerfile`, `atlas.hcl` env `deploy`) applies before each
+nightly deploy (`db_migrate.yml`); other environments run it separately.
