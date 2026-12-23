@@ -435,12 +435,7 @@ fn build_leaf(
     match ty {
         GmlGeometryType::Point => build_point(node, frame, malformations),
         GmlGeometryType::LineString => build_line_string(node, frame, malformations),
-        // TODO: gml:Curve support is deferred. Its segments may be arcs or splines,
-        // which cannot be handled by sweeping control points into a straight chain.
-        GmlGeometryType::Curve => {
-            tracing::warn!("citygml geometry: gml:Curve is not supported yet, skipped");
-            None
-        }
+        GmlGeometryType::Curve => build_curve(node, frame, malformations),
         GmlGeometryType::LinearRing => build_ring_polygon(node, frame, malformations),
         GmlGeometryType::Polygon => build_polygon(node, frame, malformations),
         GmlGeometryType::TriangulatedSurface | GmlGeometryType::Tin => match coordinate_handling {
@@ -477,6 +472,37 @@ fn build_line_string(
     malformations: &mut Vec<Malformation>,
 ) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
     let coords = gather_coords(node, malformations);
+    if coords.is_empty() {
+        return None;
+    }
+    let line = Euclidean3DGeometry::LineString(LineString3D::from_coords(frame.clone(), coords));
+    Some((line, Vec::new()))
+}
+
+/// Build a `LineString` from a `gml:Curve` whose segments are all
+/// `gml:LineStringSegment`, joining them end to start. Any other segment type (an
+/// arc or spline) is not a straight chain, so such a curve yields `None`.
+fn build_curve(
+    node: &RawNode,
+    frame: &CoordinateFrame,
+    malformations: &mut Vec<Malformation>,
+) -> Option<(Euclidean3DGeometry, Vec<FaceIds>)> {
+    let mut coords: Vec<[f64; 3]> = Vec::new();
+    for segments in element_children(node).filter(|c| local_name(&c.name.0) == "segments") {
+        for segment in element_children(segments) {
+            if local_name(&segment.name.0) != "LineStringSegment" {
+                tracing::warn!(
+                    "citygml geometry: gml:Curve segment {} is not supported, skipped",
+                    local_name(&segment.name.0)
+                );
+                return None;
+            }
+            let points = gather_coords(segment, malformations);
+            // a segment starts where the previous one ends
+            let skip = usize::from(!points.is_empty() && coords.last() == points.first());
+            coords.extend(points.into_iter().skip(skip));
+        }
+    }
     if coords.is_empty() {
         return None;
     }
@@ -1526,16 +1552,36 @@ mod tests {
     }
 
     #[test]
-    fn curve_is_deferred_and_skipped() {
+    fn curve_line_string_segments_join_into_line_string() {
         let (geoms, registry) = parse_one(
-            r#"<bldg:lod0MultiSurface><gml:MultiCurve><gml:curveMember>
-                 <gml:Curve><gml:segments><gml:LineStringSegment>
-                   <gml:posList>0 0 0 1 0 0</gml:posList>
-                 </gml:LineStringSegment></gml:segments></gml:Curve>
-               </gml:curveMember></gml:MultiCurve></bldg:lod0MultiSurface>"#,
+            r#"<core:lod0MultiCurve><gml:MultiCurve><gml:curveMember>
+                 <gml:Curve><gml:segments>
+                   <gml:LineStringSegment><gml:posList>0 0 0 1 0 0</gml:posList></gml:LineStringSegment>
+                   <gml:LineStringSegment><gml:posList>1 0 0 1 1 0</gml:posList></gml:LineStringSegment>
+                 </gml:segments></gml:Curve>
+               </gml:curveMember></gml:MultiCurve></core:lod0MultiCurve>"#,
         );
-        // The MultiCurve survives but its sole Curve member is dropped, leaving an
-        // empty collection.
+        let geometry = resolve_root_bare(&geoms[0].node, &registry).unwrap();
+        match only_member(&geometry) {
+            Euclidean3DGeometry::LineString(ls) => assert_eq!(
+                ls.coords(),
+                &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]
+            ),
+            other => panic!("expected LineString, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn curve_with_arc_segment_is_skipped() {
+        let (geoms, registry) = parse_one(
+            r#"<core:lod0MultiCurve><gml:MultiCurve><gml:curveMember>
+                 <gml:Curve><gml:segments>
+                   <gml:LineStringSegment><gml:posList>0 0 0 1 0 0</gml:posList></gml:LineStringSegment>
+                   <gml:Arc><gml:posList>1 0 0 2 1 0 3 0 0</gml:posList></gml:Arc>
+                 </gml:segments></gml:Curve>
+               </gml:curveMember></gml:MultiCurve></core:lod0MultiCurve>"#,
+        );
+        // The MultiCurve survives but its sole Curve member is dropped.
         assert_eq!(
             collection_len(&resolve_root_bare(&geoms[0].node, &registry).unwrap()),
             0
