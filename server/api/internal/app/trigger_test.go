@@ -40,18 +40,6 @@ func TestTriggerError(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"code":"api_trigger_daily_limit"`)
 	})
 
-	t.Run("the day's deployment runs used up: 429 with its own code and Retry-After", func(t *testing.T) {
-		t.Parallel()
-
-		rec := respond(t, &interfaces.UsageLimitError{Err: interfaces.ErrDeploymentRunsPerDayLimit, ResetAt: time.Now().Add(time.Hour)})
-
-		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
-		retryAfter, err := strconv.Atoi(rec.Header().Get(echo.HeaderRetryAfter))
-		require.NoError(t, err)
-		assert.InDelta(t, 3600, retryAfter, 2)
-		assert.Contains(t, rec.Body.String(), `"code":"deployment_runs_daily_limit"`)
-	})
-
 	t.Run("a disabled trigger: 409 with its own code and no Retry-After", func(t *testing.T) {
 		t.Parallel()
 

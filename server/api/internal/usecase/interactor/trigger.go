@@ -160,7 +160,7 @@ func (i *Trigger) Create(ctx context.Context, param interfaces.CreateTriggerPara
 		if err := i.scheduler.CreateScheduledJob(ctx, trg); err != nil {
 			log.Errorf("Failed to create scheduled job for trigger %s: %v", trg.ID(), err)
 			// Don't fail trigger creation if scheduler registration fails
-			// The trigger can still be executed manually @pyshx
+			// Saving the trigger again creates its scheduled job.
 		}
 	}
 
@@ -176,16 +176,10 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 		return nil, rerror.ErrNotFound
 	}
 
-	// API-driven triggers use their own secret token as the auth mechanism.
-	// No workspace membership is required — the token is sufficient proof of authorization.
-	if trigger.EventSource() == "API_DRIVEN" {
-		if !trigger.VerifyAuthToken(p.AuthenticationToken) {
-			return nil, interfaces.ErrInvalidTriggerToken
-		}
-	} else {
-		if err := i.checkPermission(ctx, rbac.ActionCreate, trigger.Workspace()); err != nil {
-			return nil, err
-		}
+	// The trigger's token is the only proof of authorization, and only an
+	// API-driven trigger has one.
+	if trigger.EventSource() != "API_DRIVEN" || !trigger.VerifyAuthToken(p.AuthenticationToken) {
+		return nil, interfaces.ErrInvalidTriggerToken
 	}
 	// Checked after the caller is authorized, so a caller without the token
 	// cannot learn whether the trigger is enabled.
@@ -228,16 +222,9 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 
 	// The job is saved under the deployment's workspace, so that is the one
 	// whose limit applies, even for a trigger saved before cross-workspace
-	// references were refused. Only calls authenticated by the trigger's token
-	// count toward the daily API trigger calls; a user running any other
-	// trigger by hand runs its deployment by hand. The variables are checked
-	// first so a call they refuse is not counted.
-	var admission jobAdmission
-	if trigger.EventSource() == "API_DRIVEN" {
-		admission, err = i.planLimits.ensureCanRunAPITrigger(ctx, deployment.Workspace())
-	} else {
-		admission, err = i.planLimits.ensureCanRunDeployment(ctx, deployment.Workspace())
-	}
+	// references were refused. The variables are checked first so a call they
+	// refuse is not counted.
+	admission, err := i.planLimits.ensureCanRunAPITrigger(ctx, deployment.Workspace())
 	if err != nil {
 		return nil, err
 	}
@@ -301,13 +288,7 @@ func (i *Trigger) ExecuteAPITrigger(ctx context.Context, p interfaces.ExecuteAPI
 		log.Errorf("Failed to save job %s with GCP ID: %v", j.ID(), err)
 		return nil, err
 	}
-	// A trigger run with its token is an API call; any other is a user running
-	// it by hand.
-	jobTrigger := jobTriggerManual
-	if trigger.EventSource() == "API_DRIVEN" {
-		jobTrigger = jobTriggerAPI
-	}
-	logJobEvent(ctx, jobEventSubmitted, j, "trigger", jobTrigger, "trigger_id", trigger.ID().String())
+	logJobEvent(ctx, jobEventSubmitted, j, "trigger", jobTriggerAPI, "trigger_id", trigger.ID().String())
 
 	if err := i.job.StartMonitoring(ctx, j); err != nil {
 		log.Errorf("Failed to start monitoring for job %s: %v", j.ID(), err)

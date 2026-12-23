@@ -79,9 +79,9 @@ func (h *TriggerHandler) ExecuteScheduledTrigger(c echo.Context) error {
 // @Param        request    body      object  true  "Execution request with optional authToken, notificationURL, and variables (with)"
 // @Success      200        {object}  object  "Execution response with runID, deploymentID, and status"
 // @Failure      400        {object}  object  "Invalid request"
-// @Failure      401        {object}  object  "Missing authentication token"
+// @Failure      401        {object}  object  "Missing or invalid authentication token, or the trigger is not API-driven"
 // @Failure      409        {object}  object  "The trigger is disabled (code trigger_disabled)"
-// @Failure      429        {object}  object  "No more API trigger calls today (code api_trigger_daily_limit), or no more manual deployment runs today (code deployment_runs_daily_limit); see Retry-After"
+// @Failure      429        {object}  object  "No more API trigger calls today (code api_trigger_daily_limit); see Retry-After"
 // @Failure      500        {object}  object  "Internal server error"
 // @Router       /api/triggers/{triggerId}/run [post]
 // @Security     BearerAuth
@@ -140,9 +140,8 @@ func (h *TriggerHandler) ExecuteTrigger(c echo.Context) error {
 
 // Codes in a refusal's body, so a caller can tell why it was refused.
 const (
-	codeAPITriggerDailyLimit     = "api_trigger_daily_limit"
-	codeDeploymentRunsDailyLimit = "deployment_runs_daily_limit"
-	codeTriggerDisabled          = "trigger_disabled"
+	codeAPITriggerDailyLimit = "api_trigger_daily_limit"
+	codeTriggerDisabled      = "trigger_disabled"
 	// The job for a scheduled time is still being started; a retry finds it
 	// once it is submitted.
 	codeScheduledRunInProgress = "scheduled_run_in_progress"
@@ -156,14 +155,9 @@ const (
 // on its own backoff and ignores Retry-After (see trigger.RetryPolicy).
 func triggerError(c echo.Context, err error) error {
 	var limit *interfaces.APITriggerLimitError
-	var usage *interfaces.UsageLimitError
 	switch {
 	case errors.As(err, &limit):
 		return refuse(c, err, codeAPITriggerDailyLimit, retryAfterSeconds(limit.ResetAt, time.Now()))
-	case errors.As(err, &usage) && errors.Is(err, interfaces.ErrDeploymentRunsPerDayLimit):
-		// A user running a trigger that is not API-driven runs its deployment
-		// by hand.
-		return refuse(c, err, codeDeploymentRunsDailyLimit, retryAfterSeconds(usage.ResetAt, time.Now()))
 	case errors.Is(err, interfaces.ErrTriggerDisabled):
 		// Not a limit to wait out, so there is no Retry-After: the trigger runs
 		// again only once it is enabled.
