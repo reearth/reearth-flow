@@ -8,7 +8,6 @@ import type { IntermediateDataViewFormat } from "@flow/types";
 
 import { FEATURE_COLOR, SELECTED_COLOR } from "../featureColors";
 
-import { toExplicitTileset } from "./explicitTileset";
 import type { Basemap, BasemapId } from "./sources";
 import { TERRAIN_MAX_ZOOM, TERRAIN_URL } from "./sources";
 
@@ -222,7 +221,6 @@ const TilesViewer: React.FC<Props> = ({
 
     let view: ThreeView<DefaultDescriptions> | undefined;
     let canvas: HTMLCanvasElement | undefined;
-    const tilesetUrls: string[] = [];
     let disposed = false;
 
     const restyle = (evaluator: FeatureEvaluator) => {
@@ -312,15 +310,17 @@ const TilesViewer: React.FC<Props> = ({
       const areas: FlyTarget[] = [];
       for (const layer of layers) {
         if (layer.format === "cesium3dTiles") {
-          const tileset = await toExplicitTileset(layer.entryPointUrl);
+          // Read here only for the root's extent; the engine loads the
+          // tileset itself.
+          const response = await fetch(layer.entryPointUrl);
+          if (!response.ok) {
+            throw new Error(`${response.status} for the view's tileset`);
+          }
+          const tileset = await response.json();
           if (disposed) return;
-          const tilesetUrl = URL.createObjectURL(
-            new Blob([JSON.stringify(tileset)], { type: "application/json" }),
-          );
-          tilesetUrls.push(tilesetUrl);
           const source = created.addSource({
             type: "3d-tiles",
-            url: tilesetUrl,
+            url: layer.entryPointUrl,
           });
           track(created.addLayer({ type: "3d-tiles", source, model: {} }));
           const region = tileset.root?.boundingVolume?.region;
@@ -405,7 +405,6 @@ const TilesViewer: React.FC<Props> = ({
       viewRef.current = undefined;
       view?.dispose();
       canvas?.remove();
-      for (const tilesetUrl of tilesetUrls) URL.revokeObjectURL(tilesetUrl);
     };
   }, [layers, basemaps]);
 
