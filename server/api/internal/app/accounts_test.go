@@ -79,7 +79,11 @@ func signedIn(ctx context.Context) context.Context {
 }
 
 func TestAccountsClient_PermissionCheck(t *testing.T) {
+	t.Parallel()
+
 	t.Run("signed in, asks accounts with the user's token", func(t *testing.T) {
+		t.Parallel()
+
 		accounts, host := newFakeAccounts(t)
 		client := newAccountsClient(host)
 		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
@@ -95,6 +99,8 @@ func TestAccountsClient_PermissionCheck(t *testing.T) {
 	})
 
 	t.Run("without a token, denies and sends accounts nothing", func(t *testing.T) {
+		t.Parallel()
+
 		accounts, host := newFakeAccounts(t)
 		client := newAccountsClient(host)
 		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
@@ -107,6 +113,8 @@ func TestAccountsClient_PermissionCheck(t *testing.T) {
 	})
 
 	t.Run("without a token, a workspace a signed-in check already resolved still sends accounts nothing", func(t *testing.T) {
+		t.Parallel()
+
 		accounts, host := newFakeAccounts(t)
 		client := newAccountsClient(host)
 		checker := permission.NewChecker(client.CerbosRepo, client.WorkspaceRepo, rbac.ServiceName)
@@ -124,6 +132,8 @@ func TestAccountsClient_PermissionCheck(t *testing.T) {
 }
 
 func TestAccountsClient_WorkspaceReads(t *testing.T) {
+	t.Parallel()
+
 	reads := map[string]func(ctx context.Context, f *fakeAccounts, host string) (any, error){
 		"findByID": func(ctx context.Context, f *fakeAccounts, host string) (any, error) {
 			return newAccountsClient(host).WorkspaceRepo.FindByID(ctx, f.wsID.String())
@@ -138,6 +148,8 @@ func TestAccountsClient_WorkspaceReads(t *testing.T) {
 
 	for field, read := range reads {
 		t.Run(field+" signed in", func(t *testing.T) {
+			t.Parallel()
+
 			accounts, host := newFakeAccounts(t)
 
 			got, err := read(signedIn(context.Background()), accounts, host)
@@ -148,6 +160,8 @@ func TestAccountsClient_WorkspaceReads(t *testing.T) {
 		})
 
 		t.Run(field+" without a token", func(t *testing.T) {
+			t.Parallel()
+
 			accounts, host := newFakeAccounts(t)
 
 			_, err := read(context.Background(), accounts, host)
