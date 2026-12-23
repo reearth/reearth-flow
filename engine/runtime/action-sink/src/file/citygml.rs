@@ -1859,6 +1859,9 @@ fn stage_codelists(
 }
 
 /// A codelist's file name, its URL's last path segment, and its bytes.
+///
+/// The URL comes from the input document, so a remote one is read through the
+/// client that refuses internal addresses, and only a GML dictionary is returned.
 fn load_codelist(
     url: &str,
     storage_resolver: &Arc<StorageResolver>,
@@ -1870,13 +1873,43 @@ fn load_codelist(
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .ok_or_else(|| format!("codelist URL has no file name, skipping copy: {url}"))?;
-    let storage = storage_resolver
-        .resolve(&uri)
-        .map_err(|e| format!("failed to resolve storage for codelist '{url}': {e}"))?;
-    let bytes = storage
-        .get_sync(uri.path().as_path())
-        .map_err(|e| format!("failed to read codelist file '{url}': {e}"))?;
+    let bytes = if is_remote_scheme(uri.protocol().as_str()) {
+        reearth_flow_http::fetch_remote_schema(url)
+            .map(Bytes::from)
+            .map_err(|e| format!("failed to fetch codelist '{url}': {e}"))?
+    } else {
+        let storage = storage_resolver
+            .resolve(&uri)
+            .map_err(|e| format!("failed to resolve storage for codelist '{url}': {e}"))?;
+        storage
+            .get_sync(uri.path().as_path())
+            .map_err(|e| format!("failed to read codelist file '{url}': {e}"))?
+    };
+    if !is_gml_dictionary(&bytes) {
+        return Err(format!("'{url}' is not a GML dictionary, skipping copy"));
+    }
     Ok((filename, bytes))
+}
+
+/// Whether the root element of the XML in `bytes` is a `gml:Dictionary`, under
+/// any prefix.
+fn is_gml_dictionary(bytes: &[u8]) -> bool {
+    use quick_xml::events::Event;
+    use reearth_flow_common::xml_text;
+
+    let mut reader = quick_xml::Reader::from_reader(bytes);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(root) | Event::Empty(root)) => {
+                return root.local_name().as_ref() == "Dictionary";
+            }
+            Ok(Event::Text(text)) if xml_text::trim(text.borrow()).is_none() => {}
+            Ok(Event::Decl(_) | Event::Comment(_) | Event::PI(_) | Event::DocType(_)) => {}
+            _ => return false,
+        }
+        buf.clear();
+    }
 }
 
 /// The embedded schemas of `version`, which a write with no ADEs resolves against.
@@ -4666,6 +4699,61 @@ mod attributes_tests {
         assert_eq!(reported(&handle, ErrorCode::CitygmlCodelistNotStaged), 1);
     }
 
+    /// Writes a building coded against `url` and asserts its codelist is left
+    /// out, with the URL kept and the miss reported.
+    fn assert_not_staged(job: &Job, url: &str) {
+        let handle = diagnostics();
+        let gml = job.write(
+            classified_building(url),
+            &ResolvedKeys::default(),
+            Some(&handle),
+        );
+        assert!(gml.contains(&format!(r#"codeSpace="{url}""#)), "{gml}");
+        assert!(!job.dir.path().join("out/city_codelists").exists(), "{url}");
+        assert_eq!(reported(&handle, ErrorCode::CitygmlCodelistNotStaged), 1);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_codelist_is_never_staged() {
+        for content in [
+            "secret",
+            "",
+            "<config><password>x</password></config>",
+            "<config><gml:Dictionary/></config>",
+            "secret <gml:Dictionary/>",
+        ] {
+            let job = Job::new();
+            std::fs::write(job.dir.path().join("secret.xml"), content).unwrap();
+            assert_not_staged(&job, &job.url("secret.xml"));
+        }
+    }
+
+    #[test]
+    fn a_codelist_is_told_by_its_root_element() {
+        for content in [
+            "<Dictionary/>",
+            "<g:Dictionary xmlns:g=\"http://www.opengis.net/gml\"></g:Dictionary>",
+            "\u{feff}<?xml version=\"1.0\"?>\r\n<!-- list -->\n<gml:Dictionary/>",
+        ] {
+            assert!(super::is_gml_dictionary(content.as_bytes()), "{content}");
+        }
+    }
+
+    #[test]
+    fn a_codelist_on_an_internal_address_is_never_requested() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let port = server.local_addr().unwrap().port();
+
+        assert_not_staged(
+            &Job::new(),
+            &format!("http://127.0.0.1:{port}/codelists/Building_class.xml"),
+        );
+
+        let refused = server.accept().unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock);
+    }
+
     /// A relative `codeSpace` is the source's own text, written as-is.
     #[test]
     fn a_relative_code_space_is_written_as_is_and_not_reported() {
@@ -6099,11 +6187,16 @@ mod hierarchy_tests {
     /// The textured case's CityGML 2.0 input, read where it lies so its image
     /// resolves.
     fn textured_2_0_case() -> Vec<Feature> {
+        read_textured_2_0(str::to_owned)
+    }
+
+    /// [`textured_2_0_case`] with its text changed by `edit`.
+    fn read_textured_2_0(edit: impl Fn(&str) -> String) -> Vec<Feature> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing/data/testcases/citygml_writer/textured/input.gml")
             .canonicalize()
             .unwrap();
-        let gml = std::fs::read_to_string(&path).unwrap();
+        let gml = edit(&std::fs::read_to_string(&path).unwrap());
         let url = Url::from_file_path(&path).unwrap();
         read_urls(CityGmlVersion::V2, &[(url, gml.as_str())], &[], true, None)
     }
@@ -6382,6 +6475,34 @@ mod hierarchy_tests {
         assert!(!group.contains("appearance"), "{xml}");
         assert_eq!(staged, ["out_appearance/wall.png"]);
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV3NotYetWritten), 0);
+    }
+
+    #[test]
+    fn an_image_outside_the_documents_directory_is_never_staged() {
+        let elsewhere = tempdir().unwrap();
+        let secret = elsewhere.path().join("secret.txt");
+        std::fs::write(&secret, "secret").unwrap();
+        let absolute = Url::from_file_path(&secret).unwrap().to_string();
+        // More `..` than any directory is deep.
+        let relative = format!("{}{}", "../".repeat(64), secret.display());
+        for image in [absolute, relative.replace("//", "/")] {
+            let with_image = |gml: &str| {
+                let from = gml.find("<app:imageURI>").unwrap() + "<app:imageURI>".len();
+                let to = gml.find("</app:imageURI>").unwrap();
+                format!("{}{image}{}", &gml[..from], &gml[to..])
+            };
+            let v3 = read_textured_3_0(&with_image(&textured_3_0_building()));
+            let v2 = read_textured_2_0(with_image);
+            for (factory, features) in [
+                (CityGmlWriterFactory::V3, v3),
+                (CityGmlWriterFactory::V2, v2),
+            ] {
+                assert!(!features.is_empty());
+                let (xml, _, staged) = write_staging(factory, features, json!({}));
+                assert_eq!(staged, [""; 0], "{factory:?} {image}");
+                assert!(!xml.contains("secret"), "{factory:?} {xml}");
+            }
+        }
     }
 
     #[test]

@@ -18,6 +18,37 @@ pub(super) fn resolve_uri(
     reearth_flow_common::uri::Uri::try_from(document.join(reference).ok()?).ok()
 }
 
+/// [`resolve_uri`] for a file whose bytes an output may copy, such as an
+/// `app:imageURI`: `None` unless it is in the document's own directory or one
+/// below it, so a document cannot name any other file, bucket or host.
+#[cfg(feature = "new-geometry")]
+pub(super) fn resolve_uri_beside(
+    document: &Url,
+    reference: &str,
+) -> Option<reearth_flow_common::uri::Uri> {
+    let directory = document.join(".").ok()?;
+    let target = document.join(reference).ok()?;
+    let authority = |url: &Url| {
+        (
+            url.scheme().to_owned(),
+            url.authority().to_owned(),
+            url.port_or_known_default(),
+        )
+    };
+    // `Url` resolves `..` and `%2e%2e`, but keeps an encoded separator that a
+    // server or store may decode.
+    let path = target.path().to_ascii_lowercase();
+    let beside = authority(&directory) == authority(&target)
+        && target.path().starts_with(directory.path())
+        && !["%2f", "%5c", "\\"]
+            .iter()
+            .any(|hidden| path.contains(hidden));
+    if !beside {
+        return None;
+    }
+    reearth_flow_common::uri::Uri::try_from(target).ok()
+}
+
 /// One value per element, or just the value when there is a single element.
 pub(super) fn one_or_array(mut values: Vec<AttributeValue>) -> AttributeValue {
     if values.len() == 1 {
@@ -267,6 +298,55 @@ mod tests {
 
     fn string(value: &str) -> AttributeValue {
         AttributeValue::String(value.to_string())
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn only_a_file_beside_or_below_the_document_resolves() {
+        let resolve = |document: &str, reference: &str| {
+            resolve_uri_beside(&Url::parse(document).unwrap(), reference)
+                .map(|uri| uri.as_str().to_owned())
+        };
+        for base in [
+            "file:///data/udx/bldg/",
+            "gs://bucket/udx/bldg/",
+            "ram:///data/udx/bldg/",
+            "https://example.com/udx/bldg/",
+        ] {
+            let document = format!("{base}a.gml");
+            for (reference, name) in [
+                ("wall.png", "wall.png"),
+                ("a_appearance/wall.png", "a_appearance/wall.png"),
+                ("./a_appearance/../wall.png", "wall.png"),
+                (&*format!("{base}wall.png"), "wall.png"),
+            ] {
+                assert_eq!(
+                    resolve(&document, reference),
+                    Some(format!("{base}{name}")),
+                    "{document} {reference}"
+                );
+            }
+            for reference in [
+                "../wall.png",
+                "../bldg2/wall.png",
+                "%2e%2e/wall.png",
+                "..%2fwall.png",
+                "..%5Cwall.png",
+                "/etc/passwd",
+                "//other/udx/bldg/wall.png",
+                "file:///etc/passwd",
+                "gs://other/udx/bldg/wall.png",
+                "http://169.254.169.254/udx/bldg/wall.png",
+                "https://example.com:8443/udx/bldg/wall.png",
+                "https://user@example.com/udx/bldg/wall.png",
+            ] {
+                assert_eq!(
+                    resolve(&document, reference),
+                    None,
+                    "{document} {reference}"
+                );
+            }
+        }
     }
 
     /// A derived `_code` key never replaces an element of that name, and is reported.

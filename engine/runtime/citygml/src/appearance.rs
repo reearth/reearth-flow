@@ -20,7 +20,7 @@ use url::Url;
 
 use super::parser::{RawNode, RawRegistry};
 use super::resolver::FaceIds;
-use super::utils::{XmlChild, XmlNode, local_name, resolve_uri};
+use super::utils::{XmlChild, XmlNode, local_name, resolve_uri_beside};
 use super::xlink;
 
 /// A geometry id qualified by the source file it belongs to: `(file_url, gml_id)`.
@@ -459,8 +459,10 @@ fn index_texture(texture: &XmlNode, theme: &str, index: &mut AppearanceIndex) {
     let Some(image) = child_text(texture, "imageURI") else {
         return;
     };
-    let Some(uri) = resolve_uri(&texture.source_url, &image) else {
-        tracing::warn!("citygml appearance: invalid image uri {image}");
+    let Some(uri) = resolve_uri_beside(&texture.source_url, &image) else {
+        tracing::warn!(
+            "citygml appearance: image uri {image} is invalid or outside the document's directory, texture skipped"
+        );
         return;
     };
     warn_unsupported_texture_fields(texture, index);
