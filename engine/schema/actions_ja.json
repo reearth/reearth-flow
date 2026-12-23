@@ -7708,6 +7708,16 @@
                 "$ref": "#/definitions/DegenerateThresholds"
               }
             ]
+          },
+          "expectedFaceOrientation": {
+            "title": "期待する面の向き",
+            "description": "面の向きチェックで、ソリッドのすべての面に期待する向き。`outward`（デフォルト）または`inward`を指定する。向きは格納された頂点の順序で判定し、`gml:OrientableSurface`の`orientation=\"-\"`による反転は考慮しない。`inward`を指定する場合は、常に外向きの面を期待する`shellOrientation`チェックを無効にする",
+            "default": "outward",
+            "allOf": [
+              {
+                "$ref": "#/definitions/ExpectedFaceOrientation"
+              }
+            ]
           }
         },
         "definitions": {
@@ -7744,6 +7754,14 @@
                 "type": "string",
                 "enum": [
                   "shellOrientation"
+                ]
+              },
+              {
+                "title": "面の向き",
+                "description": "期待する向きと異なる向きのソリッドの面の検出",
+                "type": "string",
+                "enum": [
+                  "faceOrientation"
                 ]
               }
             ]
@@ -7837,6 +7855,27 @@
                 "format": "double"
               }
             }
+          },
+          "ExpectedFaceOrientation": {
+            "description": "The orientation every face of a solid is expected to have.",
+            "oneOf": [
+              {
+                "title": "外向き",
+                "description": "面がソリッドの中身と反対の側を向く。空洞に接する面は空洞の側を向く",
+                "type": "string",
+                "enum": [
+                  "outward"
+                ]
+              },
+              {
+                "title": "内向き",
+                "description": "面がソリッドの中身の側を向く",
+                "type": "string",
+                "enum": [
+                  "inward"
+                ]
+              }
+            ]
           }
         }
       },
