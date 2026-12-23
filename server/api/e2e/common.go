@@ -14,6 +14,7 @@ import (
 	"github.com/reearth/reearth-accounts/server/pkg/gqlclient/workspace"
 	"github.com/reearth/reearth-flow/api/internal/app"
 	"github.com/reearth/reearth-flow/api/internal/app/config"
+	"github.com/reearth/reearth-flow/api/internal/infrastructure/auth"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/fs"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/gql"
 	"github.com/reearth/reearth-flow/api/internal/infrastructure/memory"
@@ -93,10 +94,10 @@ func StartServerWithRepos(t *testing.T, cfg *config.Config, repos *repo.Containe
 	// mockAccountGQLClient
 	var accountGQLClient *gqlclient.Client
 	if mock != nil {
-		accountGQLClient = gql.NewMockClient(&gql.MockClientParam{
+		accountGQLClient = auth.RequireUserToken(gql.NewMockClient(&gql.MockClientParam{
 			UserRepo:      mock.UserRepo,
 			WorkspaceRepo: mock.WorkspaceRepo,
-		})
+		}))
 	}
 
 	srv := app.NewServer(ctx, &app.ServerConfig{
@@ -168,10 +169,10 @@ func StartGQLServerWithRepos(t *testing.T, cfg *config.Config, repos *repo.Conta
 	// mockAccountGQLClient
 	var accountGQLClient *gqlclient.Client
 	if mock != nil {
-		accountGQLClient = gql.NewMockClient(&gql.MockClientParam{
+		accountGQLClient = auth.RequireUserToken(gql.NewMockClient(&gql.MockClientParam{
 			UserRepo:      mock.UserRepo,
 			WorkspaceRepo: mock.WorkspaceRepo,
-		})
+		}))
 	}
 
 	var policyChecker gateway.PolicyChecker

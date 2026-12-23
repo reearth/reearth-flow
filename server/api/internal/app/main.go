@@ -23,7 +23,6 @@ import (
 	"github.com/reearth/reearthx/account/accountusecase/accountgateway"
 	"github.com/reearth/reearthx/account/accountusecase/accountrepo"
 	"github.com/reearth/reearthx/log"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/api/idtoken"
@@ -79,9 +78,7 @@ func Start(debug bool, version string) {
 		return
 	}
 
-	// AccountGQLClient
-	const accountsTimeoutSec = 30
-	accountGQLClient := gqlclient.NewClient(conf.AccountsApiHost, accountsTimeoutSec, otelhttp.NewTransport(authserver.NewDynamicAuthTransport()))
+	accountGQLClient := newAccountsClient(conf.AccountsApiHost)
 
 	// PermissionChecker
 	permissionChecker := permission.NewChecker(accountGQLClient.CerbosRepo, accountGQLClient.WorkspaceRepo, rbac.ServiceName)

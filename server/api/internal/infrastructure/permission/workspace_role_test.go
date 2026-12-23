@@ -25,7 +25,7 @@ func wsWithMember(t *testing.T, r role.RoleType) (*workspace.Workspace, context.
 	ws := workspace.New().NewID().Alias("acme").
 		Members(map[workspace.UserID]workspace.Member{uid: {Role: r}}).
 		MustBuild()
-	return ws, adapter.AttachUser(context.Background(), u), uid
+	return ws, adapter.AttachUser(signedIn(), u), uid
 }
 
 // TestChecker_ReaderDeniedEvenWhenCerbosAllows is the regression this guard
@@ -99,7 +99,7 @@ func TestChecker_NoUserPrincipalKeepsCerbosVerdict(t *testing.T) {
 	cer := &fakeCerbosRepo{result: &cerbos.CheckPermissionResult{Allowed: true}}
 	c := NewChecker(cer, &fakeWorkspaceRepo{ws: ws}, "flow")
 
-	allowed, err := c.CheckPermission(context.Background(), "deployment", "any", ws.ID())
+	allowed, err := c.CheckPermission(signedIn(), "deployment", "any", ws.ID())
 
 	require.NoError(t, err)
 	assert.True(t, allowed)

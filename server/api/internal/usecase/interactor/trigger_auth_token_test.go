@@ -140,3 +140,25 @@ func TestTrigger_AuthToken(t *testing.T) {
 		assert.Nil(t, stored.AuthTokenHint())
 	})
 }
+
+func TestTrigger_ExecuteAPITrigger_NeedsAnAPIDrivenTrigger(t *testing.T) {
+	t.Parallel()
+
+	for name, b := range map[string]*trigger.Builder{
+		"a scheduled trigger": trigger.New().EventSource(trigger.EventSourceTypeTimeDriven).TimeInterval(trigger.TimeIntervalEveryDay),
+		"a CMS trigger":       trigger.New().EventSource(trigger.EventSourceTypeCMS),
+		"a scheduled trigger that still has a token": trigger.New().EventSource(trigger.EventSourceTypeTimeDriven).
+			TimeInterval(trigger.TimeIntervalEveryDay).AuthTokenHash(trigger.HashAuthToken("secret")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPlanFixture(t)
+			tr := f.trigger(t, b)
+			i := NewTrigger(f.repo, f.gw, f.job, f.perm)
+
+			_, err := i.ExecuteAPITrigger(f.ctx, interfaces.ExecuteAPITriggerParam{TriggerID: tr.ID(), AuthenticationToken: "secret"})
+
+			assert.ErrorIs(t, err, interfaces.ErrInvalidTriggerToken)
+		})
+	}
+}

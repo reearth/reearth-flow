@@ -20,6 +20,8 @@ func NewWorkspaceLoader(usecase interfaces.Workspace) *WorkspaceLoader {
 	}
 }
 
+// Fetch asks no permission of its own. Accounts decides what the signed-in
+// caller may see of each workspace and its members.
 func (c *WorkspaceLoader) Fetch(ctx context.Context, ids []gqlmodel.ID) ([]*gqlmodel.Workspace, []error) {
 	wids, err := util.TryMap(ids, gqlmodel.ToID[accountsid.Workspace])
 	if err != nil {

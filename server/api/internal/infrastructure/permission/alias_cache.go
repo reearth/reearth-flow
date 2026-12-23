@@ -32,24 +32,33 @@ func newAliasCache(size int, ttl time.Duration) *aliasCache {
 }
 
 // resolve returns the cached alias for key, calling fetch on a miss.
-// Concurrent misses for the same key collapse into a single fetch call.
-// Errors from fetch are never cached.
+// Concurrent misses for the same key share one fetch, made as the first caller,
+// so when it fails each of the others fetches for itself.
 func (c *aliasCache) resolve(ctx context.Context, key string, fetch func(context.Context) (string, error)) (string, error) {
 	if alias, ok := c.lru.Get(key); ok {
 		return alias, nil
 	}
 
-	v, err, _ := c.group.Do(key, func() (interface{}, error) {
-		if alias, ok := c.lru.Get(key); ok {
-			return alias, nil
-		}
+	fetchAndCache := func() (string, error) {
 		alias, err := fetch(ctx)
 		if err != nil {
 			return "", err
 		}
 		c.lru.Add(key, alias)
 		return alias, nil
+	}
+
+	first := false
+	v, err, _ := c.group.Do(key, func() (interface{}, error) {
+		first = true
+		if alias, ok := c.lru.Get(key); ok {
+			return alias, nil
+		}
+		return fetchAndCache()
 	})
+	if err != nil && !first {
+		return fetchAndCache()
+	}
 	if err != nil {
 		return "", err
 	}
