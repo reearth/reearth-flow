@@ -19,7 +19,7 @@ use crate::{Euclidean2DGeometry, Euclidean3DGeometry, Geometry};
 
 impl TriangularMesh3DData {
     /// The face-adjacency topology of this triangle mesh, one face per triangle.
-    fn topology(&self) -> FaceTopology {
+    pub(crate) fn topology(&self) -> FaceTopology {
         FaceTopology::from_faces(self.triangles())
     }
 
@@ -55,12 +55,20 @@ impl TriangularMesh3DData {
     /// Positive = outward normals. Meaningful only once the mesh is a closed,
     /// oriented shell.
     pub(crate) fn signed_volume(&self) -> f64 {
-        let v = self.vertices();
         let mut acc = 0.0;
-        for [a, b, c] in self.triangles() {
-            acc += tetra_volume_6x(v[a as usize], v[b as usize], v[c as usize]);
-        }
+        self.for_each_tetra_volume_6x([0.0; 3], |_, volume| acc += volume);
         acc / 6.0
+    }
+
+    /// Hand `f` each triangle's face index and [`tetra_volume_6x`] from `apex`.
+    pub(crate) fn for_each_tetra_volume_6x(&self, apex: [f64; 3], mut f: impl FnMut(usize, f64)) {
+        let v = self.vertices();
+        for (face, [a, b, c]) in self.triangles().enumerate() {
+            f(
+                face,
+                tetra_volume_6x(apex, v[a as usize], v[b as usize], v[c as usize]),
+            );
+        }
     }
 }
 

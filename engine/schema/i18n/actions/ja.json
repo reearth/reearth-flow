@@ -2643,6 +2643,10 @@
           "title": "重複点の許容誤差",
           "description": "重複点チェックで、距離がこの値未満の2つの座標を重複とみなす。省略した場合（デフォルト）は完全一致で判定する"
         },
+        "expectedFaceOrientation": {
+          "title": "期待する面の向き",
+          "description": "面の向きチェックで、ソリッドのすべての面に期待する向き。`outward`（デフォルト）または`inward`を指定する。向きは格納された頂点の順序で判定し、`gml:OrientableSurface`の`orientation=\"-\"`による反転は考慮しない。`inward`を指定する場合は、常に外向きの面を期待する`shellOrientation`チェックを無効にする"
+        },
         "planarityThreshold": {
           "title": "平面性しきい値",
           "description": "平面性チェックが面の平面外のずれをどう制限するかの上書き。スケール不変の ratio（デフォルト）、または座標系の線形単位による絶対値 maxHeight（線形単位の座標系のみ）"
@@ -2679,10 +2683,24 @@
             "description": "先にある座標に近い座標ごとに 1 件の問題とする。近接する 2 点が残らないように取り除くべき点を表す。"
           }
         },
+        "ExpectedFaceOrientation": {
+          "inward": {
+            "title": "内向き",
+            "description": "面がソリッドの中身の側を向く"
+          },
+          "outward": {
+            "title": "外向き",
+            "description": "面がソリッドの中身と反対の側を向く。空洞に接する面は空洞の側を向く"
+          }
+        },
         "OptionalCheck": {
           "duplicatePoints": {
             "title": "重複点",
             "description": "ジオメトリ内で繰り返される座標の検出"
+          },
+          "faceOrientation": {
+            "title": "面の向き",
+            "description": "期待する向きと異なる向きのソリッドの面の検出"
           },
           "orientable": {
             "title": "配向可能性",
