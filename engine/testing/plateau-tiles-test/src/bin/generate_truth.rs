@@ -3,7 +3,7 @@ use plateau_tiles_test::conv::cesium_statistics;
 use plateau_tiles_test::conv::mvt;
 use plateau_tiles_test::conv::mvt_png;
 use plateau_tiles_test::conv::raster3d;
-use plateau_tiles_test::file::{decompress_glbs, extract_zip_to_tmp, zip_dir};
+use plateau_tiles_test::file::{decompress_glbs, extract_zip_to_tmp};
 use plateau_tiles_test::profile_config::{Convs, Raster3dKind};
 use serde::Deserialize;
 use std::fs;
