@@ -80,6 +80,7 @@ func (h *TriggerHandler) ExecuteScheduledTrigger(c echo.Context) error {
 // @Success      200        {object}  object  "Execution response with runID, deploymentID, and status"
 // @Failure      400        {object}  object  "Invalid request"
 // @Failure      401        {object}  object  "Missing or invalid authentication token, or the trigger is not API-driven"
+// @Failure      404        {object}  object  "The trigger or its deployment does not exist"
 // @Failure      409        {object}  object  "The trigger is disabled (code trigger_disabled)"
 // @Failure      429        {object}  object  "No more API trigger calls today (code api_trigger_daily_limit); see Retry-After"
 // @Failure      500        {object}  object  "Internal server error"
