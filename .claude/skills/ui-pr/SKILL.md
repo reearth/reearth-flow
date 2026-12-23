@@ -10,7 +10,7 @@ Commands run from `ui/` unless stated. The checks are defined in `.github/workfl
 
 ## 1. Run what CI runs
 
-UI CI runs when a PR touches `ui/**`, `engine/schema/actions.json`, `engine/schema/feature-intermediate.schema.json`, `ci.yml`, `ci_ui.yml` or `build_deploy_ui.yml`. It installs with `yarn install --immutable`, then runs:
+UI CI runs when a PR touches `ui/**`, `engine/schema/actions.json`, `engine/schema/feature-intermediate.schema.json`, `server/api/gql/**`, `ci.yml`, `ci_ui.yml` or `build_deploy_ui.yml`. It installs with `yarn install --immutable`, then runs:
 
 ```bash
 cmp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/feature-intermediate.schema.json
