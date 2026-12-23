@@ -94,6 +94,14 @@ var triggerOrderByColumns = map[string]string{
 	"id":          "id",
 }
 
+// triggerColumns follows gen.Trigger's field order, which RowToStructByPos
+// reads by position. It is not SELECT *, because a migration adds a column
+// while the previous API is still running, and pgx refuses a row with more
+// columns than fields.
+const triggerColumns = "id, workspace_id, deployment_id, description, event_source, time_interval, enabled, " +
+	"last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, " +
+	"last_refused_at, last_refusal_code, last_refusal_retry_until"
+
 func (r *Trigger) FindByWorkspace(
 	ctx context.Context,
 	wid accountsid.WorkspaceID,
@@ -131,9 +139,7 @@ func (r *Trigger) FindByWorkspace(
 			}
 		}
 
-		// RowToStructByPos is valid here because SELECT * returns columns in
-		// table-definition order, matching gen.Trigger's field order.
-		listSQL := fmt.Sprintf("SELECT * FROM triggers %s ORDER BY %s %s", whereSQL, orderCol, dir)
+		listSQL := fmt.Sprintf("SELECT %s FROM triggers %s ORDER BY %s %s", triggerColumns, whereSQL, orderCol, dir)
 		rows, total, err := pgxx.CountAndList(ctx, db,
 			"SELECT count(*) FROM triggers "+whereSQL, listSQL, args,
 			int64(p.PageSize), int64((p.Page-1)*p.PageSize),
@@ -149,7 +155,7 @@ func (r *Trigger) FindByWorkspace(
 	}
 
 	rows, err := pgxx.List(ctx, db,
-		"SELECT * FROM triggers "+whereSQL+" ORDER BY updated_at DESC", args,
+		"SELECT "+triggerColumns+" FROM triggers "+whereSQL+" ORDER BY updated_at DESC", args,
 		pgx.RowToStructByPos[gen.Trigger])
 	if err != nil {
 		return nil, nil, err
