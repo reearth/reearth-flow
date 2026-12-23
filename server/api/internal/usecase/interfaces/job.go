@@ -70,7 +70,7 @@ type CancelWithTriggerTokenParam struct {
 
 type Job interface {
 	Cancel(context.Context, id.JobID) (*job.Job, error)
-	// CancelWithTriggerToken cancels a job of the trigger's deployment for a
+	// CancelWithTriggerToken cancels a job this trigger started, for a
 	// caller holding the trigger's token, acting for the trigger's creator.
 	CancelWithTriggerToken(context.Context, CancelWithTriggerTokenParam) (*job.Job, error)
 	Fetch(context.Context, []id.JobID) ([]*job.Job, error)
