@@ -63,4 +63,4 @@ jobs:
       #     token: ${{ secrets.CODECOV_TOKEN }}
       #     flags: web,web-beta,web-classic,web-utils
       - name: Check translations
-        run: yarn run i18n --fail-on-update
+        run: yarn run i18n --ci

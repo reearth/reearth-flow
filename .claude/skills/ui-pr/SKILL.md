@@ -18,7 +18,7 @@ yarn type
 yarn lint
 yarn format:check
 yarn test --run          # CI runs `yarn coverage`: the same Vitest suite, with coverage
-yarn i18n --fail-on-update
+yarn i18n --ci
 ```
 
 The test suite takes a few minutes. While iterating, pass a path to run only what you touched (`yarn test --run src/features/Editor`), then run the whole suite once before pushing.
@@ -29,7 +29,7 @@ On a PR to main, CI also builds the production image (`yarn build` inside `ui/Do
 
 ## 2. Checks that fail for non-obvious reasons
 
-- **`yarn i18n --fail-on-update`** fails when a `t("...")` key was added or removed and the locale files weren't re-extracted. Run `yarn i18n` and commit `src/lib/i18n/locales/*.json`. It adds new keys as `""` to all five files and drops unused ones.
+- **`yarn i18n --ci`** fails when a `t("...")` key was added or removed and the locale files weren't re-extracted. Run `yarn i18n` and commit `src/lib/i18n/locales/*.json`. It adds new keys as `""` to all five files and drops unused ones.
 - **`yarn type` fails after adding or renaming a route** until `src/routeTree.gen.ts` is regenerated. The TanStack Router Vite plugin writes it: run `yarn vite`, wait for the dev server, stop it and commit the file. Avoid `yarn start` for this, because it runs `yarn` first, which can rewrite `yarn.lock`. `yarn build` can't do it for you, because it runs `tsc` before `vite build`.
 - **The schema copy check** compares bytes. When the engine changes `feature-intermediate.schema.json`, copy it (`cp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/`). Never format the copy; `.prettierignore` excludes it for that reason.
 - **`yarn install --immutable` fails on a stale lockfile.** Commit `yarn.lock` with every `package.json` change. Add dependencies with exact versions (`yarn add -E`).
