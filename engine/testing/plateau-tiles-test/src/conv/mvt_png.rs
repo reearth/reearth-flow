@@ -23,7 +23,7 @@ fn render_feature(
             if let Ok(points) = decoder.decode_points() {
                 for p in &points {
                     let (x, y) = to_px(*p);
-                    canvas.draw_aa_circle(x, y, stroke);
+                    canvas.fill_disc(x, y, stroke);
                 }
             }
         }
@@ -33,7 +33,7 @@ fn render_feature(
                     for w in ls.windows(2) {
                         let (ax, ay) = to_px(w[0]);
                         let (bx, by) = to_px(w[1]);
-                        canvas.draw_capsule(ax, ay, bx, by, stroke);
+                        canvas.fill_capsule(ax, ay, bx, by, stroke);
                     }
                 }
             }
@@ -51,27 +51,14 @@ fn render_feature(
                     match mode {
                         RasterMode::Fill => {
                             canvas.scanline_fill(&px);
-                            for ring in &px {
-                                for w in ring.windows(2) {
-                                    canvas.draw_wu_line(w[0].0, w[0].1, w[1].0, w[1].1);
-                                }
-                                if ring.len() >= 2 {
-                                    canvas.draw_wu_line(
-                                        ring[ring.len() - 1].0,
-                                        ring[ring.len() - 1].1,
-                                        ring[0].0,
-                                        ring[0].1,
-                                    );
-                                }
-                            }
                         }
                         RasterMode::Wireframe => {
                             for ring in &px {
                                 for w in ring.windows(2) {
-                                    canvas.draw_capsule(w[0].0, w[0].1, w[1].0, w[1].1, stroke);
+                                    canvas.fill_capsule(w[0].0, w[0].1, w[1].0, w[1].1, stroke);
                                 }
                                 if ring.len() >= 2 {
-                                    canvas.draw_capsule(
+                                    canvas.fill_capsule(
                                         ring[ring.len() - 1].0,
                                         ring[ring.len() - 1].1,
                                         ring[0].0,
