@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 
 use quick_xml::Writer;
@@ -56,10 +56,128 @@ pub struct WriteOutcome {
     /// it because a `gml:Triangle` patch cannot be a texture target, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub tin_appearance_dropped: BTreeMap<usize, usize>,
+    /// Local bindings still unaccounted for after queuing painted surfaces.
+    pub(super) appearance_not_written: BTreeMap<usize, LocalAppearance>,
     /// Terrain objects and `core:pointCloud` properties left out of a CityGML
     /// 3.0 document, which this writer does not write in 3.0 yet, per
     /// [`ObjectNode::source`]. A source with none has no entry.
     pub not_yet_written_in_3_0: BTreeMap<usize, usize>,
+}
+
+/// The footer emits only one theme and front side per feature. Retain the
+/// original targets until the writer knows which bindings reached that footer.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct LocalAppearance {
+    themes: BTreeSet<String>,
+    materials: BTreeSet<String>,
+    textures: BTreeSet<String>,
+    unsupported: bool,
+}
+
+impl LocalAppearance {
+    fn expect(&mut self, property: &XmlProperty) {
+        fn children<'a>(
+            node: &'a XmlProperty,
+            name: &'static str,
+        ) -> impl Iterator<Item = &'a XmlProperty> {
+            node.children
+                .iter()
+                .filter(move |child| child.prefix == "app" && child.local == name)
+        }
+        fn value(node: &XmlProperty) -> Option<&str> {
+            node.text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        }
+        let Some(appearance) = children(property, "Appearance").next() else {
+            self.unsupported = true;
+            return;
+        };
+        let theme = children(appearance, "theme")
+            .find_map(value)
+            .unwrap_or_default();
+        self.themes.insert(theme.to_owned());
+        let mut any = false;
+        for member in children(appearance, "surfaceData") {
+            any = true;
+            let Some(data) = member.children.first() else {
+                self.unsupported = true;
+                continue;
+            };
+            if children(data, "isFront").any(|side| matches!(value(side), Some("false" | "0"))) {
+                self.unsupported = true;
+                continue;
+            }
+            match data.local.as_str() {
+                "X3DMaterial" => {
+                    let mut ids = children(data, "target").filter_map(value).peekable();
+                    self.unsupported |= ids.peek().is_none();
+                    self.materials.extend(ids.map(str::to_owned));
+                }
+                "ParameterizedTexture" => {
+                    let mut params = children(data, "textureParameterization").peekable();
+                    self.unsupported |= params.peek().is_none();
+                    for param in params {
+                        if let Some(id) = children(param, "TextureAssociation")
+                            .flat_map(|assoc| children(assoc, "target"))
+                            .find_map(value)
+                        {
+                            self.textures.insert(id.to_owned());
+                        } else {
+                            self.unsupported = true;
+                        }
+                    }
+                }
+                _ => self.unsupported = true,
+            }
+        }
+        self.unsupported |= !any;
+    }
+
+    fn covered_by(&self, palette: &AppearanceBundle, surfaces: &[SurfaceAppearance]) -> bool {
+        if self.unsupported
+            || self.themes.len() != 1
+            || !self
+                .themes
+                .contains(palette.theme.as_deref().unwrap_or_default())
+        {
+            return false;
+        }
+        // Material slots belong to one member. A shared image index cannot
+        // establish that its other associations survived filtering.
+        let mut written = vec![(0usize, 0usize); palette.materials.len()];
+        for surface in surfaces {
+            if let Some(slot) = surface
+                .material_idx
+                .and_then(|i| written.get_mut(i as usize))
+            {
+                slot.0 += 1;
+                slot.1 += usize::from(surface.texture_idx.is_some());
+            }
+        }
+        let mut materials = HashSet::new();
+        let mut textures = HashSet::new();
+        for member in &palette.local_targets {
+            let Some(slots) = written.get(member.slots.clone()) else {
+                continue;
+            };
+            let (colors, maps) = slots.iter().fold((0, 0), |(c, t), (a, b)| (c + a, t + b));
+            for (ids, count, covered) in [
+                (&member.materials, colors, &mut materials),
+                (&member.textures, maps, &mut textures),
+            ] {
+                let needed = ids
+                    .iter()
+                    .fold(0usize, |sum, (_, n)| sum.saturating_add(*n));
+                if count >= needed {
+                    covered.extend(ids.iter().map(|(id, _)| id));
+                }
+            }
+        }
+        self.materials.iter().all(|id| materials.contains(id))
+            && self.textures.iter().all(|id| textures.contains(id))
+    }
 }
 
 /// The state one [`CityGmlXmlWriter::write_object_tree`] call threads through
@@ -491,6 +609,11 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
                 continue;
             }
             if let Some(appearance) = appearances.get(source).copied().flatten() {
+                if let Some(expected) = tree.outcome.appearance_not_written.get(&source)
+                    && expected.covered_by(appearance, &surfaces)
+                {
+                    tree.outcome.appearance_not_written.remove(&source);
+                }
                 self.pending_appearances
                     .push((appearance.clone(), surfaces));
             }
@@ -1209,7 +1332,12 @@ impl<'a, W: Write> CityGmlXmlWriter<'a, W> {
             .cloned()
             .unwrap_or_else(|| texture.uri.clone());
         self.write_text_element("app:imageURI", image_uri.as_str())?;
-        self.write_text_element("app:mimeType", mime_type_from_uri(image_uri.as_str()))?;
+        if let Ok(format) = image::ImageFormat::from_path(&image_uri) {
+            self.write_text_element("app:mimeType", format.to_mime_type())?;
+        }
+        if let Some(mode) = texture.wrap_mode {
+            self.write_text_element("app:wrapMode", mode)?;
+        }
 
         if self.prefixes.version() == CityGmlVersion::V3 {
             for sa in targets {
@@ -1504,16 +1632,24 @@ fn settle_node(
     } = object;
 
     if prefixes.version() == CityGmlVersion::V3 {
-        // The footer writes an object's appearance from its bundle, so the
-        // reader's raw `core:appearance` copy is dropped without a report.
+        // Only a surface queued for the footer can replace the raw property.
+        // A palette alone may belong to geometry that was filtered out.
         let core = prefixes.profile().core;
         let point_cloud = QName::new(core, "pointCloud");
         let appearance = QName::new(core, "appearance");
         let mut left_out = 0;
         properties.retain(|placed| {
             let name = placed.property.qname(prefixes);
+            if name == appearance {
+                outcome
+                    .appearance_not_written
+                    .entry(source)
+                    .or_default()
+                    .expect(&placed.property);
+                return false;
+            }
             left_out += usize::from(name == point_cloud);
-            name != point_cloud && name != appearance
+            name != point_cloud
         });
         if left_out > 0 {
             *outcome.not_yet_written_in_3_0.entry(source).or_insert(0) += left_out;
@@ -2051,19 +2187,6 @@ fn format_uv_coords(uvs: &[[f64; 2]]) -> String {
         .join(" ")
 }
 
-fn mime_type_from_uri(uri: &str) -> &'static str {
-    let lower = uri.to_lowercase();
-    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
-        "image/jpeg"
-    } else if lower.ends_with(".png") {
-        "image/png"
-    } else if lower.ends_with(".webp") {
-        "image/webp"
-    } else {
-        "image/jpeg"
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use reearth_flow_types::material::X3DMaterial;
@@ -2464,6 +2587,7 @@ mod tests {
             Prefixes::for_version(version),
         );
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![X3DMaterial::default()],
             textures: vec![],
@@ -2504,9 +2628,11 @@ mod tests {
 
     fn wall_texture() -> AppearanceBundle {
         AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "wall.png".to_string(),
                 uri: "wall.png".to_string(),
             }],
@@ -2533,6 +2659,7 @@ mod tests {
     #[test]
     fn a_3_0_material_is_written_in_surface_data() {
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: Some("rgbTexture".to_owned()),
             materials: vec![X3DMaterial::default()],
             textures: vec![],
@@ -2567,6 +2694,18 @@ mod tests {
             "</app:TextureAssociation></app:textureParameterization></app:ParameterizedTexture></app:surfaceData>",
         )), "{xml}");
         assert!(!xml.contains("uri="), "{xml}");
+    }
+
+    #[test]
+    fn a_texture_with_an_unknown_format_omits_its_mime_type() {
+        let mut appearance = wall_texture();
+        appearance.textures[0].uri = "wall.unknown".to_owned();
+        let xml = flush_3_0_appearance(appearance, vec![textured(Some("poly_1_e"), vec![], &[])]);
+        assert!(
+            xml.contains("<app:imageURI>wall.unknown</app:imageURI>"),
+            "{xml}"
+        );
+        assert!(!xml.contains("app:mimeType"), "{xml}");
     }
 
     /// A 3.0 `app:TexCoordList` lists every ring's coordinates, then every
@@ -3080,6 +3219,7 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             // X3DMaterial::default(): diffuse=0.7/0.7/0.7, specular=0.04/0.04/0.04, ambient=0.9
             materials: vec![X3DMaterial::default()],
@@ -3139,9 +3279,11 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],
@@ -3202,9 +3344,11 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],
@@ -3263,6 +3407,7 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: Some("iurTexture".to_string()),
             materials: vec![X3DMaterial::default()],
             textures: vec![],
@@ -3292,9 +3437,11 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: Some("rgbTexture".to_string()),
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "inline:0123456789abcdef".to_string(),
                 uri: "0123456789abcdef.png".to_string(),
             }],
@@ -4029,9 +4176,11 @@ mod tests {
             uv_interiors: vec![],
         };
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![],
             textures: vec![GmlTexture {
+                wrap_mode: None,
                 key: "file:///textures/wall.jpg".to_string(),
                 uri: "file:///textures/wall.jpg".to_string(),
             }],
@@ -4069,6 +4218,7 @@ mod tests {
             material.diffuse_color.g = 0.0;
             material.diffuse_color.b = b;
             AppearanceBundle {
+                local_targets: Vec::new(),
                 theme: None,
                 materials: vec![material],
                 textures: vec![],
@@ -4515,6 +4665,7 @@ mod tests {
             ),
         );
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![X3DMaterial::default(), X3DMaterial::default()],
             textures: vec![],
@@ -4563,6 +4714,7 @@ mod tests {
             ),
         );
         let appearance = AppearanceBundle {
+            local_targets: Vec::new(),
             theme: None,
             materials: vec![X3DMaterial::default()],
             textures: vec![],

@@ -13,6 +13,11 @@ pub const MEMBER_GEOMETRY_NAME_KEY: &str = "geometryName";
 pub const MEMBER_GEOMETRY_GML_ID_KEY: &str = "__citygml_geometry_gml_id";
 pub const MEMBER_GEOMETRY_FEATURE_TYPE_KEY: &str = "__citygml_geometry_feature_type";
 
+/// Successful local CityGML 3 appearance targets by theme, on the member
+/// carrying the paint. Only present when the corresponding binding exists.
+pub const MEMBER_MATERIAL_TARGETS: &str = "__citygml_material_targets";
+pub const MEMBER_TEXTURE_TARGETS: &str = "__citygml_texture_targets";
+
 /// Records on every feature the CityGML edition of the document it was read from.
 fn stamp_version(
     features: &mut [reearth_flow_types::Feature],
@@ -428,17 +433,28 @@ mod build_next {
         let mut members: Vec<Geometry> = Vec::new();
         let mut attrs: Vec<Attributes> = Vec::new();
         for pending in geoms {
-            let Some(member) = resolver::resolve_root(
+            let mut bound = appearance::BoundTargets::default();
+            let Some(member) = resolver::resolve_root_with_targets(
                 &pending.node,
                 registry,
                 appearance,
                 srs_by_file,
                 malformations,
+                &mut bound,
             )
             .map(Geometry::Euclidean3D) else {
                 continue;
             };
             let mut member_attrs = Attributes::new();
+            for (key, targets) in [
+                (super::MEMBER_MATERIAL_TARGETS, bound.materials),
+                (super::MEMBER_TEXTURE_TARGETS, bound.textures),
+            ] {
+                let targets = targets.into_attributes();
+                if !targets.is_empty() {
+                    member_attrs.insert(Attribute::new(key), AttributeValue::Map(targets));
+                }
+            }
             if let Some(lod) = pending.lod {
                 member_attrs.insert(
                     Attribute::new(MEMBER_LOD_KEY),

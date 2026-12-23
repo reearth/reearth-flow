@@ -36,6 +36,7 @@ use std::ops::Range;
 use nusamai_citygml::Color;
 use reearth_flow_geometry::appearance::{
     Appearance, ChannelId, FaceBinding, Material, Raster, Side, Texture, ThemeBinding, UvSource,
+    WrapMode,
 };
 use reearth_flow_types::material::X3DMaterial;
 
@@ -80,10 +81,10 @@ pub(super) struct SurfaceBinding {
 #[derive(Default)]
 pub(super) struct Palette {
     pub(super) bundle: AppearanceBundle,
-    /// Deduplicated by [`TextureRef::key`], parallel to `bundle.textures`.
+    /// Parallel to `bundle.textures`. Staging deduplicates by image key alone.
     pub(super) textures: Vec<TextureRef>,
-    /// So one image referenced by several leaves is one `app:ParameterizedTexture`.
-    by_key: HashMap<String, u32>,
+    /// The same image can be sampled differently on two faces.
+    by_key: HashMap<(String, Option<&'static str>), u32>,
 }
 
 /// What a message points at: one leaf of one feature.
@@ -396,7 +397,24 @@ impl Resolver<'_> {
             return Ok(None);
         }
         let reference = texture_ref(map)?;
-        if let Some(index) = self.palette.by_key.get(&reference.key) {
+        let wrap_mode = if map.sampler.wrap_s == map.sampler.wrap_t {
+            match map.sampler.wrap_s {
+                WrapMode::Repeat => None,
+                WrapMode::MirroredRepeat => Some("mirror"),
+                WrapMode::ClampToEdge => Some("clamp"),
+                WrapMode::ClampToBorder => Some("border"),
+                WrapMode::None => Some("none"),
+            }
+        } else {
+            self.omit(
+                "per-axis texture wrapping",
+                "CityGML uses one wrap mode for both axes",
+                1,
+            );
+            None
+        };
+        let key = (reference.key.clone(), wrap_mode);
+        if let Some(index) = self.palette.by_key.get(&key) {
             return Ok(Some((*index, channel)));
         }
         let index = u32::try_from(self.palette.bundle.textures.len())
@@ -404,8 +422,9 @@ impl Resolver<'_> {
         self.palette.bundle.textures.push(GmlTexture {
             key: reference.key.clone(),
             uri: fallback_uri(&reference),
+            wrap_mode,
         });
-        self.palette.by_key.insert(reference.key.clone(), index);
+        self.palette.by_key.insert(key, index);
         self.palette.textures.push(reference);
         Ok(Some((index, channel)))
     }

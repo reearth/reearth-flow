@@ -16,7 +16,7 @@ use reearth_flow_geometry::polygon_mesh::PolygonMesh3D;
 use reearth_flow_geometry::solid::{Shell, Solid};
 use reearth_flow_geometry::{Euclidean3DGeometry, Geometry};
 
-use super::appearance::AppearanceIndex;
+use super::appearance::{AppearanceIndex, BoundTargets};
 use super::malformation::{Malformation, MalformationKind};
 use super::parser::RawNodeKey;
 use super::utils::frame_for;
@@ -176,6 +176,7 @@ impl GmlGeometryType {
 struct ResolveCtx<'a> {
     registry: &'a GeomRegistry,
     appearance: &'a AppearanceIndex,
+    bound: &'a mut BoundTargets,
     srs_by_file: &'a HashMap<String, EpsgCode>,
     malformations: &'a mut Vec<Malformation>,
 }
@@ -187,6 +188,25 @@ struct ResolveCtx<'a> {
 /// `PolygonMesh` / `Solid`. Returns `None` when the node, or every one of its
 /// members, cannot be resolved. Malformed input encountered while resolving
 /// (Action Standard §4.3) is appended to `malformations`.
+pub(super) fn resolve_root_with_targets(
+    node: &GeomNode,
+    registry: &GeomRegistry,
+    appearance: &AppearanceIndex,
+    srs_by_file: &HashMap<String, EpsgCode>,
+    malformations: &mut Vec<Malformation>,
+    bound: &mut BoundTargets,
+) -> Option<Euclidean3DGeometry> {
+    let mut ctx = ResolveCtx {
+        bound,
+        registry,
+        appearance,
+        srs_by_file,
+        malformations,
+    };
+    resolve(node, &mut ctx, &[], &mut HashSet::new())
+}
+
+#[cfg(test)]
 pub(super) fn resolve_root(
     node: &GeomNode,
     registry: &GeomRegistry,
@@ -194,13 +214,14 @@ pub(super) fn resolve_root(
     srs_by_file: &HashMap<String, EpsgCode>,
     malformations: &mut Vec<Malformation>,
 ) -> Option<Euclidean3DGeometry> {
-    let mut ctx = ResolveCtx {
+    resolve_root_with_targets(
+        node,
         registry,
         appearance,
         srs_by_file,
         malformations,
-    };
-    resolve(node, &mut ctx, &[], &mut HashSet::new())
+        &mut BoundTargets::default(),
+    )
 }
 
 /// Resolve a top-level geometry node with no appearance attached, no known CRS,
@@ -236,6 +257,7 @@ fn resolve(
             geometry.clone(),
             ids,
             ctx.appearance,
+            ctx.bound,
             enclosing,
         )),
         GeomNode::Ref(key) => resolve_ref(key, ctx, enclosing, in_progress),
@@ -253,6 +275,7 @@ fn with_appearance(
     mut geometry: Euclidean3DGeometry,
     ids: &LeafIds,
     appearance: &AppearanceIndex,
+    bound: &mut BoundTargets,
     enclosing: &[(&str, &str)],
 ) -> Euclidean3DGeometry {
     if appearance.is_empty() {
@@ -266,10 +289,10 @@ fn with_appearance(
     candidates.extend_from_slice(enclosing);
     match &mut geometry {
         Euclidean3DGeometry::Polygon(polygon) => {
-            appearance.apply_to_polygon(polygon, &candidates, &ids.file, &first.rings);
+            appearance.apply_to_polygon(polygon, &candidates, &ids.file, &first.rings, bound);
         }
         Euclidean3DGeometry::TriangularMesh(mesh) => {
-            appearance.apply_to_triangular_mesh(mesh, &candidates, &ids.file, &ids.faces);
+            appearance.apply_to_triangular_mesh(mesh, &candidates, &ids.file, &ids.faces, bound);
         }
         _ => {}
     }
