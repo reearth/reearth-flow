@@ -137,6 +137,14 @@
     {
       "destinationPath": "urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     }
   ]
 }

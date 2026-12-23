@@ -316,8 +316,24 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:thematicSrcDesc",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
     },
     {
       "destinationPath": "__flat core:terminationDate",
@@ -447,8 +463,24 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:thematicSrcDesc",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
     },
     {
       "destinationPath": "__flat core:terminationDate",
@@ -574,8 +606,24 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:thematicSrcDesc",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
+    },
+    {
+      "destinationPath": "__flat urc:thematicSrcDesc",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:thematicSrcDesc"
     },
     {
       "destinationPath": "__flat core:terminationDate",
@@ -724,6 +772,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -854,6 +910,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -1040,6 +1104,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -1210,6 +1282,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -1384,6 +1464,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -1531,6 +1619,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -1702,6 +1798,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -1862,6 +1966,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -1984,6 +2096,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -2119,6 +2239,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -2330,6 +2458,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -2456,6 +2592,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -2636,6 +2780,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -2765,6 +2917,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:name",
@@ -2910,6 +3070,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -3043,6 +3211,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -3198,6 +3374,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -3403,6 +3587,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -3542,6 +3734,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -3669,6 +3869,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -3803,6 +4011,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -3933,6 +4149,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -4079,6 +4303,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -4233,6 +4465,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -4378,6 +4618,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -4530,6 +4778,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -4669,6 +4925,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -4802,6 +5066,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -4947,6 +5219,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -5076,6 +5356,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -5237,6 +5525,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -5376,6 +5672,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -5507,6 +5811,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -5636,6 +5948,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -5781,6 +6101,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -5924,6 +6252,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -6042,6 +6378,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -6185,6 +6529,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -6319,6 +6671,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -6460,6 +6820,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -6536,6 +6904,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -6725,6 +7101,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -6838,6 +7222,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -7001,6 +7393,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -7138,6 +7538,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -7294,6 +7702,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -7394,6 +7810,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -7575,6 +7999,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -7800,6 +8232,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -7921,6 +8361,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -8054,6 +8502,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -8183,6 +8639,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -8316,6 +8780,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -8445,6 +8917,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -8578,6 +9058,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -8707,6 +9195,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -8852,6 +9348,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -8978,6 +9482,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -9148,6 +9660,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -9307,6 +9827,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -9451,6 +9979,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -9591,6 +10127,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat core:terminationDate",
       "sourcePath": "__city_gml_attributes core:terminationDate"
     },
@@ -9717,6 +10261,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -9865,6 +10417,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -9937,6 +10497,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -10159,6 +10727,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -10300,6 +10876,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -10455,6 +11039,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -10586,6 +11178,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -10709,6 +11309,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -10836,6 +11444,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -10967,6 +11583,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -11106,6 +11730,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -11251,6 +11883,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -11392,6 +12032,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -11493,6 +12141,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -11669,6 +12325,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -11827,6 +12491,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -11964,6 +12636,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -12127,6 +12807,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -12313,6 +13001,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -12478,6 +13174,14 @@
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat gml:description",
       "sourcePath": "__city_gml_attributes gml:description"
     },
@@ -12542,6 +13246,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
@@ -12731,6 +13443,14 @@
     {
       "destinationPath": "__flat urc:geometrySrcDescLod1",
       "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "__city_gml_attributes core:adeOfAbstractCityObject [] [*] [urc:InteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
       "destinationPath": "__flat gml:description",
