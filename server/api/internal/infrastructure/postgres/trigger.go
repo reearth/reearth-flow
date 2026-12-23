@@ -100,7 +100,7 @@ var triggerOrderByColumns = map[string]string{
 // columns than fields.
 const triggerColumns = "id, workspace_id, deployment_id, description, event_source, time_interval, enabled, " +
 	"last_triggered, variables, created_at, updated_at, auth_token_hash, auth_token_hint, " +
-	"last_refused_at, last_refusal_code, last_refusal_retry_until"
+	"last_refused_at, last_refusal_code, last_refusal_retry_until, created_by"
 
 func (r *Trigger) FindByWorkspace(
 	ctx context.Context,
