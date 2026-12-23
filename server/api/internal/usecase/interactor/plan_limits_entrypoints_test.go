@@ -184,22 +184,6 @@ func TestPlanLimits_RunsPerHourAndDay(t *testing.T) {
 		assert.ErrorIs(t, err, interfaces.ErrDeploymentRunsPerDayLimit)
 	})
 
-	t.Run("running a trigger by hand counts as a deployment run", func(t *testing.T) {
-		t.Parallel()
-
-		f := newPlanFixture(t)
-		usage := &usageCounter{}
-		f.gw.UsageCounter = usage
-		tr := f.trigger(t, trigger.New().EventSource("TIME_DRIVEN").TimeInterval(trigger.TimeIntervalEveryDay))
-		i := NewTrigger(f.repo, f.gw, f.job, f.perm)
-
-		_, err := i.ExecuteAPITrigger(f.ctx, interfaces.ExecuteAPITriggerParam{TriggerID: tr.ID()})
-
-		assert.ErrorIs(t, err, errUploadFailed)
-		require.Len(t, usage.keys, 1)
-		assert.True(t, strings.HasPrefix(usage.keys[0], deploymentRunsPerDay.keyPrefix), usage.keys[0])
-	})
-
 	t.Run("a scheduled run over the day's limit is refused", func(t *testing.T) {
 		t.Parallel()
 

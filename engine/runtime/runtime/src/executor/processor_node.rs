@@ -104,7 +104,7 @@ impl<F: Future + Unpin + Debug> ProcessorNode<F> {
             dag.event_hub().clone(),
             dag.executor_id(),
         ));
-        let version = env!("CARGO_PKG_VERSION");
+        let version = crate::ENGINE_VERSION;
         let span = info_span!(
             "action",
             "engine.version" = version,

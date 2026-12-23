@@ -1,4 +1,8 @@
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
+
+use reearth_flow_common::union_find::Parity;
+use serde::{Deserialize, Serialize};
 
 use super::{Shell, Solid};
 use crate::coordinate::CoordinateFrame;
@@ -9,8 +13,8 @@ use crate::predicates::surface_intersection::intersecting_faces_3d;
 use crate::predicates::view3d::TriangleSet;
 use crate::triangular_mesh::TriangularMesh3D;
 use crate::validation_next::{
-    Validate, ValidationParams, ValidationReport, ValidationType, check_degenerate_ring_3d,
-    check_duplicate_points, check_edge_orientation_3d, check_finite_3d,
+    FaceTopology, IssuePart, Validate, ValidationParams, ValidationReport, ValidationType,
+    check_degenerate_ring_3d, check_duplicate_points, check_edge_orientation_3d, check_finite_3d,
 };
 use crate::{Euclidean3DGeometry, Geometry};
 
@@ -69,6 +73,60 @@ impl Shell {
         }
     }
 
+    /// The face-adjacency topology of the shell, one face per boundary face.
+    fn topology(&self) -> FaceTopology {
+        match self {
+            Shell::PolygonMesh(data) => data.topology(),
+            Shell::TriangularMesh(data) => data.topology(),
+        }
+    }
+
+    /// Hand `f` the face index and the [`tetra_volume_6x`] from `apex` of each
+    /// triangle of the shell's faces.
+    ///
+    /// [`tetra_volume_6x`]: crate::validation_next::tetra_volume_6x
+    fn for_each_tetra_volume_6x(&self, apex: [f64; 3], f: impl FnMut(usize, f64)) {
+        match self {
+            Shell::PolygonMesh(data) => data.for_each_tetra_volume_6x(apex, f),
+            Shell::TriangularMesh(data) => data.for_each_tetra_volume_6x(apex, f),
+        }
+    }
+
+    /// The orientation of each face relative to the volume this shell encloses, in
+    /// face order, in a frame of orientation `sign`. `None` when the shell is not one
+    /// closed orientable surface or encloses no volume.
+    ///
+    /// Shared edges tell which faces wind alike, and the volume the shell encloses
+    /// once they all do tells which way that is. No face normal is involved, so a
+    /// face without area is judged like any other.
+    fn face_orientations(&self, sign: f64) -> Option<Vec<FaceOrientation>> {
+        let topology = self.topology();
+        if !topology.is_closed_manifold() {
+            return None;
+        }
+        let windings = topology.face_windings()?;
+        let representative = windings.first()?.component;
+        if windings.iter().any(|w| w.component != representative) {
+            return None;
+        }
+        let apex = *self.vertices().first()?;
+        let mut volume = 0.0;
+        self.for_each_tetra_volume_6x(apex, |face, v| match windings[face].relation {
+            Parity::Same => volume += v,
+            Parity::Opposite => volume -= v,
+        });
+        let orientation = match (volume * sign).partial_cmp(&0.0)? {
+            Ordering::Greater => FaceOrientation::Outward,
+            Ordering::Less => FaceOrientation::Inward,
+            Ordering::Equal => return None,
+        };
+        let orientations = windings.iter().map(|w| match w.relation {
+            Parity::Same => orientation,
+            Parity::Opposite => orientation.opposite(),
+        });
+        Some(orientations.collect())
+    }
+
     /// The shell as a standalone geometry, for use as a problem position.
     fn to_geometry(&self, frame: &CoordinateFrame) -> Geometry {
         match self {
@@ -88,7 +146,7 @@ impl Shell {
 /// solid's interiors are void *shells*, not interior rings. `Orientable` and
 /// `Orientation` are checked per shell; they are also the prerequisites that make
 /// `ShellOrientation`'s signed-volume test meaningful.
-const SOLID_CHECKS: [ValidationType; 11] = [
+const SOLID_CHECKS: [ValidationType; 12] = [
     ValidationType::Finite,
     ValidationType::TooFewPoints,
     ValidationType::UnclosedRing,
@@ -100,12 +158,51 @@ const SOLID_CHECKS: [ValidationType; 11] = [
     ValidationType::ShellManifold,
     ValidationType::ShellConnected,
     ValidationType::ShellOrientation,
+    ValidationType::FaceOrientation,
 ];
+
+/// The orientation of a face relative to the solid it bounds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FaceOrientation {
+    /// Away from the solid's material. A face of a void shell faces outward when it
+    /// is turned into the void.
+    #[default]
+    Outward,
+    /// Into the solid's material.
+    Inward,
+}
+
+impl FaceOrientation {
+    fn opposite(self) -> Self {
+        match self {
+            FaceOrientation::Outward => FaceOrientation::Inward,
+            FaceOrientation::Inward => FaceOrientation::Outward,
+        }
+    }
+}
 
 impl Solid {
     /// Each shell (exterior, then voids) of the solid.
     fn shells(&self) -> impl Iterator<Item = &Shell> {
         std::iter::once(self.exterior()).chain(self.interiors())
+    }
+
+    /// The orientation of each face, by its vertex order as stored, indexed as in
+    /// [`IssuePart::Face`]. `None` when it cannot be told: a shell is not one closed
+    /// orientable surface or encloses no volume, or the frame has no determinable
+    /// orientation sign.
+    fn face_orientations(&self) -> Option<Vec<FaceOrientation>> {
+        let sign = f64::from(self.frame.orientation_sign().ok()?);
+        let mut orientations = self.exterior().face_orientations(sign)?;
+        for void in self.interiors() {
+            // The solid's material lies outside a void shell.
+            orientations.extend(
+                void.face_orientations(sign)?
+                    .into_iter()
+                    .map(FaceOrientation::opposite),
+            );
+        }
+        Some(orientations)
     }
 }
 
@@ -314,13 +411,41 @@ impl Validate for Solid {
             }
         })
     }
+
+    fn check_face_orientation(&self, params: &ValidationParams) -> ValidationReport {
+        // The position is the face itself, holes included.
+        ValidationReport::ran(|r| {
+            let expected = params.expected_face_orientation;
+            let orientations = self.face_orientations().unwrap_or_default();
+            if orientations
+                .iter()
+                .all(|&orientation| orientation == expected)
+            {
+                return;
+            }
+            let mut face = 0;
+            self.for_each_boundary_face(|polygon| {
+                if orientations[face] != expected {
+                    r.record_part(IssuePart::Face(face), |r| {
+                        r.push(Geometry::Euclidean3D(Euclidean3DGeometry::Polygon(
+                            Box::new(polygon),
+                        )))
+                    });
+                }
+                face += 1;
+            });
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::coordinate::EpsgCode;
+    use crate::polygon::Polygon3D;
+    use crate::polygon_mesh::PolygonMesh3DData;
     use crate::triangular_mesh::TriangularMesh3DData;
+    use crate::validation_next::open_ring;
     use crate::validation_next::{ValidationParams, ValidationResult, validate_one};
 
     fn tetra_verts() -> Vec<[f64; 3]> {
@@ -365,8 +490,6 @@ mod tests {
     /// A closed, outward-wound 4 m cube as a polygon shell whose top face
     /// holds `top_holes`.
     fn cube_with_top_holes(top_holes: Vec<Vec<[f64; 3]>>) -> Solid {
-        use crate::polygon::Polygon3D;
-        use crate::polygon_mesh::PolygonMesh3DData;
         let face = |ring: [[f64; 3]; 4], holes: Vec<Vec<[f64; 3]>>| {
             let mut closed = ring.to_vec();
             closed.push(ring[0]);
@@ -677,6 +800,405 @@ mod tests {
             validate_one(&s, ValidationType::Degenerate, &at_volume),
             ValidationResult::Failed(_)
         ));
+    }
+
+    // --- FaceOrientation ---
+
+    type Ring = Vec<[f64; 3]>;
+
+    /// One face as its rings, exterior first.
+    #[derive(Clone)]
+    struct Face(Vec<Ring>);
+
+    impl Face {
+        /// Every ring traversed the other way, still starting at its own first vertex.
+        fn flipped(&self) -> Self {
+            Face(
+                self.0
+                    .iter()
+                    .map(|ring| ring.iter().rev().copied().collect())
+                    .collect(),
+            )
+        }
+    }
+
+    /// The outward-wound faces of the prism over the counter-clockwise `base` between
+    /// heights `z0` and `z1`: bottom, top, then one side per base edge.
+    fn prism(base: &[[f64; 2]], z0: f64, z1: f64) -> Vec<Face> {
+        let at = |z: f64| move |p: &[f64; 2]| [p[0], p[1], z];
+        let mut faces = vec![
+            Face(vec![base.iter().rev().map(at(z0)).collect()]),
+            Face(vec![base.iter().map(at(z1)).collect()]),
+        ];
+        for (i, a) in base.iter().enumerate() {
+            let b = &base[(i + 1) % base.len()];
+            faces.push(Face(vec![vec![at(z0)(a), at(z0)(b), at(z1)(b), at(z1)(a)]]));
+        }
+        faces
+    }
+
+    const UNIT_SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    const L_SHAPE: [[f64; 2]; 6] = [
+        [0.0, 0.0],
+        [3.0, 0.0],
+        [3.0, 1.0],
+        [1.0, 1.0],
+        [1.0, 3.0],
+        [0.0, 3.0],
+    ];
+
+    fn cube() -> Vec<Face> {
+        prism(&UNIT_SQUARE, 0.0, 1.0)
+    }
+
+    fn flip_all(faces: &[Face]) -> Vec<Face> {
+        faces.iter().map(Face::flipped).collect()
+    }
+
+    fn flip(mut faces: Vec<Face>, face: usize) -> Vec<Face> {
+        faces[face] = faces[face].flipped();
+        faces
+    }
+
+    /// The coordinates of `ring` with its first vertex repeated at the end, whether or
+    /// not `ring` stores that closing vertex.
+    fn closed_ring(ring: &[[f64; 3]]) -> impl Iterator<Item = [f64; 3]> + '_ {
+        let open = open_ring(ring);
+        open.iter().chain(open.first()).copied()
+    }
+
+    fn shell(faces: &[Face]) -> PolygonMesh3DData {
+        let polygons: Vec<Polygon3D> = faces
+            .iter()
+            .map(|Face(rings)| {
+                let mut closed = rings.iter().map(|ring| closed_ring(ring));
+                Polygon3D::from_rings(CoordinateFrame::Euclidean, closed.next().unwrap(), closed)
+            })
+            .collect();
+        PolygonMesh3DData::from_polygons(polygons.iter())
+    }
+
+    fn solid(faces: &[Face]) -> Solid {
+        solid_in(CoordinateFrame::Euclidean, faces)
+    }
+
+    fn solid_in(frame: CoordinateFrame, faces: &[Face]) -> Solid {
+        Solid::from_exterior(frame, shell(faces))
+    }
+
+    fn orientations(s: &Solid) -> Vec<FaceOrientation> {
+        s.face_orientations().expect("the solid is judged")
+    }
+
+    /// `n` faces of the same `orientation`, except the listed ones.
+    fn all_but(n: usize, orientation: FaceOrientation, except: &[usize]) -> Vec<FaceOrientation> {
+        (0..n)
+            .map(|i| {
+                if except.contains(&i) {
+                    orientation.opposite()
+                } else {
+                    orientation
+                }
+            })
+            .collect()
+    }
+
+    fn face_check(s: &Solid, expected: FaceOrientation) -> ValidationResult {
+        let params = ValidationParams {
+            expected_face_orientation: expected,
+            ..Default::default()
+        };
+        validate_one(s, ValidationType::FaceOrientation, &params)
+    }
+
+    fn misoriented_faces(s: &Solid, expected: FaceOrientation) -> Vec<usize> {
+        match face_check(s, expected) {
+            ValidationResult::Success => vec![],
+            ValidationResult::Failed(issues) => issues
+                .into_iter()
+                .map(|i| match i.part {
+                    IssuePart::Face(face) => face,
+                    other => panic!("expected a face, got {other:?}"),
+                })
+                .collect(),
+            other => panic!("expected the check to run, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_uniform_shell_has_one_orientation() {
+        for base in [&UNIT_SQUARE[..], &L_SHAPE[..]] {
+            let outward = prism(base, 0.0, 1.0);
+            let n = outward.len();
+            let s = solid(&outward);
+            assert_eq!(orientations(&s), all_but(n, FaceOrientation::Outward, &[]));
+            assert_eq!(
+                face_check(&s, FaceOrientation::Outward),
+                ValidationResult::Success
+            );
+            assert_eq!(misoriented_faces(&s, FaceOrientation::Inward).len(), n);
+
+            let s = solid(&flip_all(&outward));
+            assert_eq!(orientations(&s), all_but(n, FaceOrientation::Inward, &[]));
+            assert_eq!(
+                face_check(&s, FaceOrientation::Inward),
+                ValidationResult::Success
+            );
+        }
+    }
+
+    #[test]
+    fn exactly_the_flipped_face_is_reported() {
+        for base in [&UNIT_SQUARE[..], &L_SHAPE[..]] {
+            let outward = prism(base, 0.0, 1.0);
+            for face in 0..outward.len() {
+                let s = solid(&flip(outward.clone(), face));
+                assert_eq!(misoriented_faces(&s, FaceOrientation::Outward), vec![face]);
+                let s = solid(&flip(flip_all(&outward), face));
+                assert_eq!(misoriented_faces(&s, FaceOrientation::Inward), vec![face]);
+            }
+        }
+    }
+
+    #[test]
+    fn outward_is_expected_by_default() {
+        let s = solid(&flip(cube(), 3));
+        assert_eq!(
+            validate_one(
+                &s,
+                ValidationType::FaceOrientation,
+                &ValidationParams::default()
+            ),
+            face_check(&s, FaceOrientation::Outward)
+        );
+    }
+
+    /// A cube with a square shaft through it, so its bottom and top have a hole.
+    fn cube_with_shaft() -> Vec<Face> {
+        let outer = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
+        let inner = [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
+        let mut faces = prism(&outer, 0.0, 4.0);
+        let mut shaft = flip_all(&prism(&inner, 0.0, 4.0)).into_iter();
+        for cap in &mut faces[..2] {
+            cap.0.extend(shaft.next().unwrap().0);
+        }
+        faces.extend(shaft);
+        faces
+    }
+
+    #[test]
+    fn a_face_is_reported_with_its_holes() {
+        let faces = cube_with_shaft();
+        assert_eq!(
+            orientations(&solid(&faces)),
+            all_but(faces.len(), FaceOrientation::Outward, &[])
+        );
+        let s = solid(&flip(faces, 1));
+        assert_eq!(misoriented_faces(&s, FaceOrientation::Outward), vec![1]);
+        let ValidationResult::Failed(issues) = face_check(&s, FaceOrientation::Outward) else {
+            panic!("the flipped face fails");
+        };
+        let Geometry::Euclidean3D(Euclidean3DGeometry::Polygon(polygon)) = &issues[0].position
+        else {
+            panic!("the position is the face");
+        };
+        assert_eq!(polygon.exterior().len(), 5);
+        assert_eq!(polygon.interiors().count(), 1);
+    }
+
+    #[test]
+    fn a_face_without_area_is_judged_too() {
+        // Split the bottom-front edge at its midpoint on the front side only, and
+        // fill the resulting slit with a triangle collapsed onto that edge.
+        let mut faces = cube();
+        let (a, m, b) = ([0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        faces[2] = Face(vec![vec![a, m, b, [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]]]);
+        faces.push(Face(vec![vec![a, b, m]]));
+        let sliver = faces.len() - 1;
+        assert_eq!(
+            orientations(&solid(&faces)),
+            all_but(faces.len(), FaceOrientation::Outward, &[])
+        );
+        assert_eq!(
+            misoriented_faces(&solid(&flip(faces, sliver)), FaceOrientation::Outward),
+            vec![sliver]
+        );
+    }
+
+    /// The check does not run on a shell the volume argument does not hold for.
+    fn assert_unvalidated(s: &Solid, because_of: ValidationType) {
+        assert!(failure_count(s, because_of) > 0, "{because_of} fails");
+        for expected in [FaceOrientation::Outward, FaceOrientation::Inward] {
+            assert_eq!(face_check(s, expected), ValidationResult::Unvalidated);
+        }
+        assert_eq!(s.face_orientations(), None);
+    }
+
+    #[test]
+    fn a_shell_that_is_not_closed_is_not_judged() {
+        let mut open = cube();
+        open.pop();
+        assert_unvalidated(&solid(&open), ValidationType::ShellManifold);
+
+        // One corner of one face a hair off no longer shares its edges.
+        let mut shifted = cube();
+        shifted[1].0[0][0][2] += 1e-9;
+        assert_unvalidated(&solid(&shifted), ValidationType::ShellManifold);
+    }
+
+    #[test]
+    fn a_shell_with_an_overshared_edge_is_not_judged() {
+        // Two cubes touching along a vertical edge, which four faces then share.
+        let mut faces = cube();
+        let diagonal = UNIT_SQUARE.map(|[x, y]| [x + 1.0, y + 1.0]);
+        faces.extend(prism(&diagonal, 0.0, 1.0));
+        assert_unvalidated(&solid(&faces), ValidationType::ShellManifold);
+    }
+
+    #[test]
+    fn a_shell_in_two_pieces_is_not_judged() {
+        let mut faces = cube();
+        let apart = UNIT_SQUARE.map(|[x, y]| [x + 10.0, y]);
+        faces.extend(prism(&apart, 0.0, 1.0));
+        assert_unvalidated(&solid(&faces), ValidationType::ShellConnected);
+    }
+
+    #[test]
+    fn a_shell_that_cannot_be_oriented_is_not_judged() {
+        // The six-vertex projective plane: closed and connected, but one-sided.
+        let vertices = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 0.0, 1.0],
+        ];
+        let triangles = [
+            0u32, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 1, 1, 2, 4, 2, 3, 5, 3, 4, 1, 4, 5, 2, 5,
+            1, 3,
+        ];
+        let shell = TriangularMesh3DData::from_parts(vertices, triangles).unwrap();
+        let s = Solid::from_exterior(CoordinateFrame::Euclidean, shell);
+        assert!(is_success(&s, ValidationType::ShellManifold));
+        assert!(is_success(&s, ValidationType::ShellConnected));
+        assert_unvalidated(&s, ValidationType::Orientable);
+    }
+
+    #[test]
+    fn an_open_void_leaves_the_whole_solid_unjudged() {
+        let mut open = prism(&UNIT_SQUARE, 0.0, 1.0);
+        open.pop();
+        let s = Solid::new(
+            CoordinateFrame::Euclidean,
+            shell(&prism(&UNIT_SQUARE.map(|p| p.map(|c| c * 4.0)), -1.0, 3.0)),
+            vec![shell(&open).into()],
+        );
+        assert_unvalidated(&s, ValidationType::ShellManifold);
+    }
+
+    #[test]
+    fn a_shell_without_volume_is_left_to_the_degeneracy_check() {
+        let square: Ring = UNIT_SQUARE.map(|[x, y]| [x, y, 0.0]).to_vec();
+        let face = Face(vec![square]);
+        let s = solid(&[face.clone(), face.flipped()]);
+        assert_eq!(s.face_orientations(), None);
+        assert_eq!(
+            face_check(&s, FaceOrientation::Outward),
+            ValidationResult::Success
+        );
+        assert_eq!(
+            face_check(&s, FaceOrientation::Inward),
+            ValidationResult::Success
+        );
+        assert_eq!(failure_count(&s, ValidationType::Degenerate), 1);
+    }
+
+    #[test]
+    fn face_orientations_are_judged_in_canonical_orientation() {
+        // EPSG:6677 is north-first (orientation sign -1): faces wound outward in raw
+        // coordinates are turned inward on the ground.
+        let reflected = CoordinateFrame::Crs(EpsgCode::new(6677));
+        let s = solid_in(reflected.clone(), &cube());
+        assert_eq!(orientations(&s), all_but(6, FaceOrientation::Inward, &[]));
+        let s = solid_in(reflected, &flip(flip_all(&cube()), 4));
+        assert_eq!(misoriented_faces(&s, FaceOrientation::Outward), vec![4]);
+    }
+
+    #[test]
+    fn an_undeterminable_frame_is_not_judged() {
+        let s = solid_in(CoordinateFrame::Crs(EpsgCode::new(1)), &cube());
+        assert_eq!(s.face_orientations(), None);
+        assert_eq!(
+            face_check(&s, FaceOrientation::Inward),
+            ValidationResult::Success
+        );
+        let geometry = Geometry::Euclidean3D(Euclidean3DGeometry::Solid(Box::new(s)));
+        let skips = crate::validation_next::frame_skips(&geometry);
+        assert_eq!(skips.unoriented_solids.len(), 1);
+    }
+
+    #[test]
+    fn a_small_solid_far_from_the_origin_is_judged() {
+        // A 1 cm cube at projected magnitudes.
+        let base = UNIT_SQUARE.map(|[x, y]| [-35_000.0 + x * 0.01, -78_000.0 + y * 0.01]);
+        let faces = prism(&base, 30.0, 30.01);
+        assert_eq!(
+            orientations(&solid(&faces)),
+            all_but(6, FaceOrientation::Outward, &[])
+        );
+        assert_eq!(
+            misoriented_faces(&solid(&flip(faces, 5)), FaceOrientation::Outward),
+            vec![5]
+        );
+    }
+
+    #[test]
+    fn a_void_face_turned_into_the_void_faces_outward() {
+        let outer = prism(&UNIT_SQUARE.map(|p| p.map(|c| c * 4.0)), -1.0, 3.0);
+        let with_void = |void: &[Face]| {
+            Solid::new(
+                CoordinateFrame::Euclidean,
+                shell(&outer),
+                vec![shell(void).into()],
+            )
+        };
+        let void = flip_all(&prism(&[[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]], 0.0, 1.0));
+        let n = outer.len() + void.len();
+        assert_eq!(
+            orientations(&with_void(&void)),
+            all_but(n, FaceOrientation::Outward, &[])
+        );
+        // Void faces are numbered on from the exterior shell's.
+        assert_eq!(
+            misoriented_faces(&with_void(&flip(void, 2)), FaceOrientation::Outward),
+            vec![outer.len() + 2]
+        );
+    }
+
+    #[test]
+    fn a_triangular_shell_is_judged_and_reported_as_closed_polygons() {
+        let flipped = TriangularMesh3DData::from_parts(
+            tetra_verts(),
+            [1u32, 2, 3, 0, 2, 3, 0, 1, 3, 0, 2, 1],
+        )
+        .unwrap();
+        let s = Solid::from_exterior(CoordinateFrame::Euclidean, flipped);
+        assert_eq!(misoriented_faces(&s, FaceOrientation::Outward), vec![1]);
+        let ValidationResult::Failed(issues) = face_check(&s, FaceOrientation::Outward) else {
+            panic!("the flipped face fails");
+        };
+        let v = tetra_verts();
+        assert_eq!(
+            issues[0].position,
+            Geometry::Euclidean3D(Euclidean3DGeometry::Polygon(Box::new(
+                Polygon3D::from_rings(
+                    CoordinateFrame::Euclidean,
+                    [v[0], v[2], v[3], v[0]],
+                    Vec::<Ring>::new()
+                )
+            )))
+        );
     }
 
     #[test]

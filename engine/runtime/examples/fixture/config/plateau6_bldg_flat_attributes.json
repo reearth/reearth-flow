@@ -22,7 +22,8 @@
     },
     {
       "destinationPath": "__flat bldg:measuredHeight",
-      "sourcePath": "__city_gml_attributes con:height [] [*] [con:Height] [0] con:value"
+      "sourcePath": "__city_gml_attributes con:height [] [*] [con:Height] [0] con:value",
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat bldg:storeysAboveGround",
@@ -145,7 +146,7 @@
     {
       "destinationPath": "__flat uro:BuildingDetailAttribute_uro:eaveHeight",
       "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingDetailAttribute] [0] uro:eaveHeight",
-      "dataType": "int"
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat uro:BuildingDetailAttribute_uro:surveyYear",
@@ -246,7 +247,8 @@
     },
     {
       "destinationPath": "__flat bldg:measuredHeight",
-      "sourcePath": "__city_gml_attributes con:height [] [*] [con:Height] [0] con:value"
+      "sourcePath": "__city_gml_attributes con:height [] [*] [con:Height] [0] con:value",
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat bldg:storeysAboveGround",
@@ -369,7 +371,7 @@
     {
       "destinationPath": "__flat uro:BuildingDetailAttribute_uro:eaveHeight",
       "sourcePath": "__city_gml_attributes bldg:adeOfAbstractBuilding [] [*] [uro:BuildingDetailAttribute] [0] uro:eaveHeight",
-      "dataType": "int"
+      "dataType": "float"
     },
     {
       "destinationPath": "__flat uro:BuildingDetailAttribute_uro:surveyYear",

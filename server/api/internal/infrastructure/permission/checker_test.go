@@ -126,8 +126,8 @@ func (allowAllCerbosRepo) CheckPermission(context.Context, cerbos.CheckPermissio
 	return &cerbos.CheckPermissionResult{Allowed: true}, nil
 }
 
-// slowRefusalWorkspaceRepo answers a caller with a user token and refuses one
-// without, but only once release is closed.
+// slowRefusalWorkspaceRepo answers a request signed in as signedIn. It refuses
+// any other, but only once release is closed.
 type slowRefusalWorkspaceRepo struct {
 	gqlworkspace.WorkspaceRepo
 	ws      *workspace.Workspace
@@ -135,39 +135,64 @@ type slowRefusalWorkspaceRepo struct {
 }
 
 func (r *slowRefusalWorkspaceRepo) FindByID(ctx context.Context, _ string) (*workspace.Workspace, error) {
-	if adapter.JWT(ctx) == "" {
-		<-r.release
-		return nil, errors.New("no user token")
+	if ctx.Err() == nil && adapter.JWT(ctx) == adapter.JWT(signedIn()) {
+		return r.ws, nil
 	}
-	return r.ws, nil
+	<-r.release
+	return nil, errors.New("refused")
 }
 
-func TestChecker_SignedInCheckIsNotRefusedByAConcurrentAnonymousCheck(t *testing.T) {
-	ws := workspace.New().NewID().Alias("acme").MustBuild()
-	repo := &slowRefusalWorkspaceRepo{ws: ws}
-	c := NewChecker(allowAllCerbosRepo{}, repo, "flow")
+func TestChecker_AMembersCheckIsNotRefusedByAConcurrentRefusal(t *testing.T) {
+	t.Parallel()
 
-	synctest.Test(t, func(t *testing.T) {
-		repo.release = make(chan struct{})
-		var wg sync.WaitGroup
-		var anonymousErr, signedInErr error
-		var signedInAllowed bool
+	tests := []struct {
+		refused func() context.Context
+		name    string
+	}{
+		{name: "without a token", refused: context.Background},
+		{name: "of a user accounts refuses", refused: func() context.Context {
+			return adapter.AttachJWT(context.Background(), "other-token")
+		}},
+		{name: "whose request was cancelled", refused: func() context.Context {
+			ctx, cancel := context.WithCancel(signedIn())
+			cancel()
+			return ctx
+		}},
+	}
 
-		wg.Go(func() {
-			_, anonymousErr = c.CheckPermission(context.Background(), "job", "read", ws.ID())
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// The checker's cache runs a goroutine that never ends, which a synctest
+			// bubble would wait for, so it is made outside.
+			ws := workspace.New().NewID().Alias("acme").MustBuild()
+			repo := &slowRefusalWorkspaceRepo{ws: ws}
+			c := NewChecker(allowAllCerbosRepo{}, repo, "flow")
+
+			synctest.Test(t, func(t *testing.T) {
+				repo.release = make(chan struct{})
+				var wg sync.WaitGroup
+				var refusedErr, memberErr error
+				var memberAllowed bool
+
+				wg.Go(func() {
+					_, refusedErr = c.CheckPermission(tc.refused(), "job", "read", ws.ID())
+				})
+				synctest.Wait()
+				wg.Go(func() {
+					memberAllowed, memberErr = c.CheckPermission(signedIn(), "job", "read", ws.ID())
+				})
+				synctest.Wait()
+				close(repo.release)
+				wg.Wait()
+
+				assert.Error(t, refusedErr)
+				require.NoError(t, memberErr)
+				assert.True(t, memberAllowed)
+			})
 		})
-		synctest.Wait()
-		wg.Go(func() {
-			signedInAllowed, signedInErr = c.CheckPermission(signedIn(), "job", "read", ws.ID())
-		})
-		synctest.Wait()
-		close(repo.release)
-		wg.Wait()
-
-		assert.Error(t, anonymousErr)
-		require.NoError(t, signedInErr)
-		assert.True(t, signedInAllowed)
-	})
+	}
 }
 
 type countingCerbosRepo struct {

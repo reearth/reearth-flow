@@ -111,4 +111,5 @@ pub mod tls;
 pub mod union_find;
 pub mod uri;
 pub mod xml;
+pub mod xml_text;
 pub mod zip;

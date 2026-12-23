@@ -56,4 +56,19 @@ describe("ThemeProvider", () => {
     expect(screen.getByText("midnight as midnight")).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute("data-theme", "midnight");
   });
+
+  test("marks every theme but light as dark, for the `dark:` variant", () => {
+    const setSystemDark = stubSystemScheme(false);
+    setup("system");
+    expect(document.documentElement.className).toBe("light");
+
+    act(() => setSystemDark(true));
+    expect(document.documentElement.className).toBe("dark");
+  });
+
+  test("marks a dark custom theme with both its own class and `dark`", () => {
+    setup("midnight");
+    expect(document.documentElement).toHaveClass("midnight", "dark");
+    expect(document.documentElement).not.toHaveClass("light");
+  });
 });

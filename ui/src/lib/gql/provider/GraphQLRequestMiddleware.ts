@@ -57,6 +57,47 @@ const recursiveExtractFiles = (
   return [];
 };
 
+/**
+ * Builds a GraphQL multipart request (the graphql-multipart-request spec) from a
+ * JSON request body, or returns undefined when `variables.input` holds no file.
+ */
+export const toMultipartBody = (
+  body: string,
+  variables: unknown,
+): FormData | undefined => {
+  const files = Object.entries(
+    (variables as { input: unknown } | undefined)?.["input"] || {},
+  ).flatMap(([variableKey, variableValue]) => {
+    return recursiveExtractFiles(variableKey, variableValue, "variables.input");
+  });
+
+  if (!files.length) return undefined;
+
+  const form = new FormData();
+  const parsedBody = JSON.parse(body);
+  for (const file of files) {
+    //remove file here to reduce request size
+    set(parsedBody, file.variableKey[0], null);
+  }
+  form.append("operations", JSON.stringify(parsedBody));
+
+  const map = files.reduce((accumulator, { variableKey }, index) => {
+    return {
+      ...accumulator,
+      [index.toString()]: variableKey,
+    };
+  }, {});
+
+  form.append("map", JSON.stringify(map));
+
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+    form.append(index.toString(), file.file);
+  }
+
+  return form;
+};
+
 // The server treats an expired token as anonymous, so a token fixed at client
 // creation turns private projects into "not found" once it expires.
 export const requestMiddleware =
@@ -67,40 +108,9 @@ export const requestMiddleware =
       headers.set(key, value);
     }
 
-    const files = Object.entries(
-      (request.variables as { input: unknown })?.["input"] || {},
-    ).flatMap(([variableKey, variableValue]) => {
-      return recursiveExtractFiles(
-        variableKey,
-        variableValue,
-        "variables.input",
-      );
-    });
-
-    if (!files.length) {
+    const form = toMultipartBody(request.body as string, request.variables);
+    if (!form) {
       return { ...request, headers };
-    }
-
-    const form = new FormData();
-    const parsedBody = JSON.parse(request.body as string);
-    for (const file of files) {
-      //remove file here to reduce request size
-      set(parsedBody, file.variableKey[0], null);
-    }
-    form.append("operations", JSON.stringify(parsedBody));
-
-    const map = files.reduce((accumulator, { variableKey }, index) => {
-      return {
-        ...accumulator,
-        [index.toString()]: variableKey,
-      };
-    }, {});
-
-    form.append("map", JSON.stringify(map));
-
-    for (let index = 0; index < files.length; index++) {
-      const file = files[index];
-      form.append(index.toString(), file.file);
     }
 
     headers.delete("Content-Type");

@@ -1086,14 +1086,14 @@
     {
       "name": "Attribute Table Extractor",
       "type": "processor",
-      "description": "Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a feature type attribute. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.",
+      "description": "Copies values between nested map/list attribute paths, following a table of source/destination path pairs keyed by a per-feature expression. A source path handles lists explicitly with steps such as `[]`, `[*]` and `[n]`. A destination path with more than one segment creates nested maps as needed.",
       "parameter": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "Attribute Table Extractor Parameters",
         "description": "Configures the table of source/destination path pairs used to move nested attribute values. Supply the table either as a file, via Dataset URI, or directly, via Inline Table — one of the two is required.",
         "type": "object",
         "required": [
-          "typeAttribute"
+          "typeExpression"
         ],
         "properties": {
           "dataset": {
@@ -1123,7 +1123,7 @@
           },
           "inline": {
             "title": "Inline Table",
-            "description": "Extraction table given directly, keyed by feature type. Each key is a feature type name as it appears in the type attribute, and its value is the list of rules applied to features of that type. Provide either this or Dataset URI.",
+            "description": "Extraction table given directly. Each key is a value the Type Expression returns, and its value is the list of rules applied to features with that key. Provide either this or Dataset URI.",
             "type": [
               "object",
               "null"
@@ -1135,10 +1135,26 @@
               }
             }
           },
-          "typeAttribute": {
-            "title": "Feature Type Attribute",
-            "description": "Attribute whose value selects which rule set in the table applies to the feature. Features whose value matches no key in the table pass through unchanged.",
-            "type": "string"
+          "typeExpression": {
+            "title": "Type Expression",
+            "description": "Expression evaluated per feature whose string result selects the rule set in the table, e.g. `attributes[\"__citygml_feature_type\"]`. Features for which it returns null, fails, or returns a key not in the table pass through unchanged.",
+            "type": "object",
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
           }
         },
         "definitions": {
@@ -2860,6 +2876,311 @@
       ],
       "categories": [
         "Input"
+      ],
+      "tags": [
+        "citygml",
+        "3d"
+      ]
+    },
+    {
+      "name": "CityGML 3 Writer",
+      "type": "sink",
+      "description": "Writes features to CityGML 3.0 files, or a zip archive of them, with prefixed attributes as CityGML properties and nested objects under their parents. This preview leaves out appearances, point clouds and terrain, and any top-level object read by the CityGML 2 Reader, each with a warning; convert 2.0 data first, for example with citygml-tools upgrade.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "CityGmlWriter Parameters",
+        "description": "Configuration for writing features to CityGML 3.0 files.",
+        "type": "object",
+        "required": [
+          "output"
+        ],
+        "properties": {
+          "output": {
+            "title": "Output File",
+            "description": "Path of the CityGML file to create, as text or an expression over workflow variables and feature attributes, such as `\"bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` for one file per mesh, where each nested object goes with the top-level object it belongs to. A path ending in `.zip` is one zip archive holding the CityGML files with their codelists, written whole by this writer, so every feature for that archive must reach this writer.",
+            "type": "object",
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "pathInArchive": {
+            "title": "Path in Archive",
+            "description": "Only used when Output File ends in `.zip`: where the CityGML file goes inside the archive, as a path from its top with `/` between folders, given as text or an expression over workflow variables and feature attributes, such as `\"udx/bldg/\" + attributes[\"_meshcode\"] + \"_bldg_6697_op.gml\"` for one file per mesh. Defaults to the archive's own name with `.gml`, at the top of the archive.",
+            "default": null,
+            "type": [
+              "object",
+              "null"
+            ],
+            "format": "code",
+            "required": [
+              "type",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flowExpr",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "prettyPrint": {
+            "title": "Pretty Print",
+            "description": "Whether to indent the output for readability. Defaults to true.",
+            "default": true,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lodFilter": {
+            "title": "LOD Filter",
+            "description": "Levels of detail to write, each from 0 to 3, such as [0, 1, 2]. Every level is written when this is empty or left out, and LOD 4 geometry, which CityGML 3.0 does not have, is left out with a warning.",
+            "default": null,
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 3.0,
+              "minimum": 0.0
+            }
+          },
+          "epsgCode": {
+            "title": "EPSG Code",
+            "description": "EPSG code to declare when the geometry carries no CRS of its own. Otherwise the CRS is taken from the geometry, and a different code here is an error, as the writer does not reproject.",
+            "default": null,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "attributeKeys": {
+            "title": "Attribute Keys",
+            "description": "Names of the attributes the writer reads its CityGML inputs from, for data that did not come from a CityGML reader. Any key left out uses the reader's name.",
+            "default": null,
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AttributeKeys"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adeSchemas": {
+            "title": "ADE Schemas",
+            "description": "Application Domain Extensions (ADEs) built on CityGML 3.0 whose classes and properties may be written, each naming its prefix, namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects.",
+            "default": null,
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/definitions/AdeSchema"
+            }
+          }
+        },
+        "definitions": {
+          "AttributeKeys": {
+            "title": "Attribute Keys",
+            "description": "Names of the attributes the writer reads its CityGML inputs from. Any key left out uses the name the CityGML readers write.",
+            "type": "object",
+            "properties": {
+              "featureType": {
+                "title": "Feature Type",
+                "description": "Feature attribute holding the class to write, as a qualified name such as `bldg:Building` or `tran:Road`, or a CityGML 3.0 class name alone, such as `Building`, matched ignoring case. An ADE class needs its ADE listed in `adeSchemas`. A value that names no class is written as `gen:GenericOccupiedSpace` and reported. Defaults to `__citygml_feature_type`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gmlId": {
+                "title": "gml:id",
+                "description": "Feature attribute holding the `gml:id` to write. A value that is not a valid XML name is adjusted to one, and a missing, non-text or already-used value gets a generated id. Defaults to `__citygml_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lod": {
+                "title": "LOD",
+                "description": "Attribute holding the level of detail, a whole number from 0 to 4 given as a number or as text. Read from each geometry member, and from the feature as well when this key is set. Defaults to `lod`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gmlPropertyName": {
+                "title": "Geometry Property Name",
+                "description": "Attribute holding the geometry property's own name, such as `lod0MultiSurface`. Must be a valid element name; a value that is not one is an error. Read from each geometry member, and from the feature as well when this key is set. Defaults to `gmlPropertyName`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cityGmlAttributes": {
+                "title": "CityGML Attributes",
+                "description": "Feature attribute holding all the CityGML properties as one map, for features read with the CityGML reader's `cityGmlAttributesKey` set to this name. Leave it out when the properties are the feature's own attributes, which is the reader's default.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ownerGmlId": {
+                "title": "Owner gml:id",
+                "description": "Geometry member attribute holding the gml:id of the object that owns that piece of geometry. Nested objects are matched by gml:id alone: the geometry is written on the nested object in the feature's attributes with that gml:id, or on the feature itself when the value is the feature's own gml:id. Geometry whose owner has no gml:id, or whose gml:id matches no object, is written on the feature and reported as `citygml.nested_data_not_matched`. Defaults to `__citygml_geometry_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ownerFeatureType": {
+                "title": "Owner Feature Type",
+                "description": "Geometry member attribute holding the owner's class as a qualified name, such as `bldg:WallSurface`. Geometry with no owner gml:id whose class is not the feature's own is a nested object's that could not be matched: it is written on the feature and reported. Defaults to `__citygml_geometry_feature_type`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parentGmlId": {
+                "title": "Parent gml:id",
+                "description": "Feature attribute holding the gml:id of the object the feature nests under: another feature, or a nested object inside one, matched by gml:id. A feature whose parent is not found or cannot hold it is written as a top-level object and reported. Defaults to `__citygml_parent_gml_id`.",
+                "default": null,
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Attribute"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "Attribute": {
+            "type": "string"
+          },
+          "AdeSchema": {
+            "title": "ADE Schema",
+            "description": "An Application Domain Extension the writer can write classes from.",
+            "type": "object",
+            "required": [
+              "namespace",
+              "prefix",
+              "schemaLocation"
+            ],
+            "properties": {
+              "prefix": {
+                "title": "Prefix",
+                "description": "Prefix for the ADE. It cannot reuse a CityGML 3.0 prefix.",
+                "type": "string"
+              },
+              "namespace": {
+                "title": "Namespace",
+                "description": "The ADE's namespace, as declared by its XSD's `targetNamespace`.",
+                "type": "string"
+              },
+              "schemaLocation": {
+                "title": "Schema Location",
+                "description": "Path or expression for where to read the ADE's XSD, as an `https://` URL or a `file://` or `gs://` path. Schemas it imports by relative path are read from beside it. Imports of the OGC schemas come from the copy built into Flow.",
+                "type": "object",
+                "format": "code",
+                "required": [
+                  "type",
+                  "value"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "flowExpr",
+                      "string"
+                    ]
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              },
+              "declaredLocation": {
+                "title": "Declared Location",
+                "description": "Schema location written into the output's `xsi:schemaLocation` for this namespace, such as the official URL or a path relative to the output. Defaults to `schemaLocation`.",
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "builtin": true,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [],
+      "categories": [
+        "Output"
       ],
       "tags": [
         "citygml",
@@ -7387,6 +7708,16 @@
                 "$ref": "#/definitions/DegenerateThresholds"
               }
             ]
+          },
+          "expectedFaceOrientation": {
+            "title": "Expected Face Orientation",
+            "description": "Orientation that the face orientation check expects of every face of a solid: `outward` (the default) or `inward`. A face is judged by its stored vertex order, so a `gml:OrientableSurface` with `orientation=\"-\"` does not reverse it. When expecting `inward`, disable the `shellOrientation` check, which always expects outward faces.",
+            "default": "outward",
+            "allOf": [
+              {
+                "$ref": "#/definitions/ExpectedFaceOrientation"
+              }
+            ]
           }
         },
         "definitions": {
@@ -7423,6 +7754,14 @@
                 "type": "string",
                 "enum": [
                   "shellOrientation"
+                ]
+              },
+              {
+                "title": "Face Orientation",
+                "description": "Detection of solid faces whose orientation is not the expected one.",
+                "type": "string",
+                "enum": [
+                  "faceOrientation"
                 ]
               }
             ]
@@ -7516,6 +7855,27 @@
                 "format": "double"
               }
             }
+          },
+          "ExpectedFaceOrientation": {
+            "description": "The orientation every face of a solid is expected to have.",
+            "oneOf": [
+              {
+                "title": "Outward",
+                "description": "Faces are turned away from the solid's material; a face bounding a void is turned into the void.",
+                "type": "string",
+                "enum": [
+                  "outward"
+                ]
+              },
+              {
+                "title": "Inward",
+                "description": "Faces are turned into the solid's material.",
+                "type": "string",
+                "enum": [
+                  "inward"
+                ]
+              }
+            ]
           }
         }
       },
@@ -9290,10 +9650,253 @@
       "tags": []
     },
     {
+      "name": "JP Mesh Code Replacer",
+      "type": "processor",
+      "description": "Replaces each feature's geometry with the Japanese standard regional mesh cell (JIS X 0410) named by an attribute, whatever geometry and coordinate system the feature had before.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "JP Mesh Code Replacer Parameters",
+        "description": "Which attribute holds the mesh code, and the geometry that replaces each feature's own.",
+        "type": "object",
+        "required": [
+          "meshCodeAttribute"
+        ],
+        "properties": {
+          "meshCodeAttribute": {
+            "title": "Mesh Code Attribute",
+            "description": "Attribute holding the mesh code. Text is recommended, since a number loses leading zeros; a number is accepted only when it is a whole number.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              }
+            ]
+          },
+          "output": {
+            "title": "Output Geometry",
+            "description": "The geometry each feature receives in place of its own.",
+            "default": "polygon",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CellOutput"
+              }
+            ]
+          },
+          "tenDigitCode": {
+            "title": "Ten-Digit Code",
+            "description": "How a 10-digit code is read, since the digits alone cannot say which mesh it names.",
+            "default": "quarterMesh",
+            "allOf": [
+              {
+                "$ref": "#/definitions/TenDigitCode"
+              }
+            ]
+          },
+          "epsgCode": {
+            "title": "EPSG Code",
+            "description": "The coordinate system of the output geometry, such as 6668 (latitude and longitude) or a plane rectangular system. A 3D code is replaced by its 2D counterpart, since the output is flat: 6697 becomes 6668, and 4979 becomes 4326. The coordinate values are unaffected.",
+            "default": 6668,
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          }
+        },
+        "definitions": {
+          "Attribute": {
+            "type": "string"
+          },
+          "CellOutput": {
+            "oneOf": [
+              {
+                "title": "Polygon",
+                "description": "The cell's outline, its edges following lines of latitude and longitude.",
+                "type": "string",
+                "enum": [
+                  "polygon"
+                ]
+              },
+              {
+                "title": "Point",
+                "description": "The cell's center.",
+                "type": "string",
+                "enum": [
+                  "point"
+                ]
+              }
+            ]
+          },
+          "TenDigitCode": {
+            "oneOf": [
+              {
+                "title": "1/4 Mesh",
+                "description": "A 10-digit code names a 250 m cell, ending in two digits that each run 1 to 4.",
+                "type": "string",
+                "enum": [
+                  "quarterMesh"
+                ]
+              },
+              {
+                "title": "1/10 Mesh",
+                "description": "A 10-digit code names a 100 m cell, ending in two digits that each run 0 to 9.",
+                "type": "string",
+                "enum": [
+                  "tenthMesh"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "builtin": true,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [
+        "features",
+        "rejected"
+      ],
+      "categories": [
+        "Geometry"
+      ],
+      "tags": []
+    },
+    {
       "name": "JP Standard Grid Accumulator",
       "type": "processor",
-      "description": "Divides geometries into Japanese standard mesh grid (1km) and adds mesh codes to features",
-      "parameter": null,
+      "description": "Outputs the Japanese standard regional mesh cells (JIS X 0410) that each group of features touches, one feature per cell, in place of the features themselves. Only the highest dimension a feature has with a positive measure counts: when it mixes surfaces with lines or points, the cells its lines and points touch are left out, unless its surfaces have no area at all. A large feature at a fine mesh level touches many cells, so it can produce very many features.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "JP Standard Grid Accumulator Parameters",
+        "description": "Which mesh cells are collected, how each is output, and how features are grouped.",
+        "type": "object",
+        "properties": {
+          "meshLevel": {
+            "title": "Mesh Level",
+            "description": "The size of the mesh cells collected.",
+            "default": "mesh1km",
+            "allOf": [
+              {
+                "$ref": "#/definitions/MeshLevel"
+              }
+            ]
+          },
+          "output": {
+            "title": "Output Geometry",
+            "description": "The geometry each output cell carries, in the coordinate system of its group's features.",
+            "default": "polygon",
+            "allOf": [
+              {
+                "$ref": "#/definitions/CellOutput"
+              }
+            ]
+          },
+          "outputAttribute": {
+            "title": "Output Attribute",
+            "description": "Attribute that receives each cell's mesh code, written as a string of digits.",
+            "default": "meshCode",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attribute"
+              }
+            ]
+          },
+          "groupBy": {
+            "title": "Group By Attributes",
+            "description": "Attributes whose values group features together. Each group collects its own cells, and its output carries these attributes; a missing attribute counts as null. None of them may be the output attribute, which would overwrite the group's own value.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/definitions/Attribute"
+            }
+          }
+        },
+        "definitions": {
+          "MeshLevel": {
+            "oneOf": [
+              {
+                "title": "80 km (1st Mesh)",
+                "description": "The primary mesh, 40 minutes of latitude by 1 degree of longitude, with a 4-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh80km"
+                ]
+              },
+              {
+                "title": "10 km (2nd Mesh)",
+                "description": "The 1st mesh cut 8 by 8, 5 minutes of latitude by 7.5 minutes of longitude, with a 6-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh10km"
+                ]
+              },
+              {
+                "title": "1 km (3rd Mesh)",
+                "description": "The 2nd mesh cut 10 by 10, 30 seconds of latitude by 45 seconds of longitude, with an 8-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh1km"
+                ]
+              },
+              {
+                "title": "500 m (1/2 Mesh)",
+                "description": "The 3rd mesh cut 2 by 2, with a 9-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh500m"
+                ]
+              },
+              {
+                "title": "250 m (1/4 Mesh)",
+                "description": "The 1/2 mesh cut 2 by 2, with a 10-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh250m"
+                ]
+              },
+              {
+                "title": "125 m (1/8 Mesh)",
+                "description": "The 1/4 mesh cut 2 by 2, with an 11-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh125m"
+                ]
+              },
+              {
+                "title": "100 m (1/10 Mesh)",
+                "description": "The 3rd mesh cut 10 by 10, 3 seconds of latitude by 4.5 seconds of longitude, with a 10-digit code.",
+                "type": "string",
+                "enum": [
+                  "mesh100m"
+                ]
+              }
+            ]
+          },
+          "CellOutput": {
+            "oneOf": [
+              {
+                "title": "Polygon",
+                "description": "The cell's outline, its edges following lines of latitude and longitude.",
+                "type": "string",
+                "enum": [
+                  "polygon"
+                ]
+              },
+              {
+                "title": "Point",
+                "description": "The cell's center.",
+                "type": "string",
+                "enum": [
+                  "point"
+                ]
+              }
+            ]
+          },
+          "Attribute": {
+            "type": "string"
+          }
+        }
+      },
       "builtin": true,
       "inputPorts": [
         "features"
@@ -12792,6 +13395,379 @@
       ],
       "outputPorts": [
         "features"
+      ],
+      "categories": [
+        "PLATEAU"
+      ],
+      "tags": []
+    },
+    {
+      "name": "PLATEAU6.RuleBasedValidator",
+      "type": "processor",
+      "description": "Checks whether the city objects in a CityGML file satisfy the constraints of the conceptual model that its XML schema cannot express, given as rules on XPath selections, and emits each violation as a feature.",
+      "parameter": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Rule Based Validator Parameters",
+        "description": "Rules the city objects of each city GML must satisfy.",
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "rules": {
+            "title": "Rules",
+            "description": "Rules evaluated on every `core:cityObjectMember` of the city GML. Each rule has a unique ID.",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/RuleParam"
+            }
+          }
+        },
+        "definitions": {
+          "RuleParam": {
+            "title": "Rule",
+            "description": "A constraint the elements selected by `context` must satisfy. Every XPath uses the standard prefixes of CityGML 3.0 and i-UR 4.0, whatever prefixes the document binds.",
+            "oneOf": [
+              {
+                "title": "Allowed Children",
+                "description": "Requires each property of a context element to contain only elements of the allowed types; each property containing another type is one violation. A property that refers to its value by `xlink:href` is not checked.",
+                "type": "object",
+                "required": [
+                  "allowed",
+                  "context",
+                  "id",
+                  "kind",
+                  "property"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "allowedChildren"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "property": {
+                    "title": "Property",
+                    "description": "XPath selecting the properties to check, from each context element.",
+                    "type": "string"
+                  },
+                  "allowed": {
+                    "title": "Allowed Types",
+                    "description": "Prefixed names of the elements a property may contain, such as `con:WallSurface`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Count",
+                "description": "Requires the number of nodes `select` finds from a context element to be within `min` and `max`.",
+                "type": "object",
+                "required": [
+                  "context",
+                  "id",
+                  "kind",
+                  "select"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "count"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "title": "Condition",
+                    "description": "XPath evaluated as a boolean from each context element; only the elements for which it is true are checked. All are checked when omitted.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "select": {
+                    "title": "Select",
+                    "description": "XPath selecting the elements or attributes to count, from each context element.",
+                    "type": "string"
+                  },
+                  "min": {
+                    "title": "Minimum",
+                    "description": "Smallest number allowed. No lower bound when omitted.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint",
+                    "minimum": 0.0
+                  },
+                  "max": {
+                    "title": "Maximum",
+                    "description": "Largest number allowed. No upper bound when omitted.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint",
+                    "minimum": 0.0
+                  },
+                  "reportPer": {
+                    "title": "Report Per",
+                    "description": "Whether a violation is counted once per context element or once per selected node.",
+                    "default": "context",
+                    "allOf": [
+                      {
+                        "$ref": "#/definitions/ReportPer"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "title": "Referenced By",
+                "description": "Requires each context element to be referenced, directly or through one intermediate element, by a property in the same city object member. A property references the element it contains or the element whose `gml:id` its `xlink:href` names after `#`.",
+                "type": "object",
+                "required": [
+                  "context",
+                  "id",
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "referencedBy"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "referrers": {
+                    "title": "Referrers",
+                    "description": "XPaths selecting, from the `core:cityObjectMember` element, the properties that reference a context element directly.",
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "via": {
+                    "title": "Indirect Referrers",
+                    "description": "Paths that reference a context element through an intermediate element.",
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/IndirectReference"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "No Mutual Reference",
+                "description": "Forbids a context element and an element it references through `forward` from referencing each other back through `backward`; each such pair is one violation.",
+                "type": "object",
+                "required": [
+                  "backward",
+                  "context",
+                  "forward",
+                  "id",
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "noMutualReference"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "forward": {
+                    "title": "Forward Property",
+                    "description": "XPath selecting, from each context element, the properties that reference the other element.",
+                    "type": "string"
+                  },
+                  "backward": {
+                    "title": "Backward Property",
+                    "description": "XPath selecting, from the other element, the properties that would reference the context element back.",
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "title": "Required Children",
+                "description": "Requires each context element to have the child elements that the keys taken from its values call for. The key of a value is the first group that `pattern` captures from it. A context element is not checked when it has no key, or when it has a key that `children` does not list.",
+                "type": "object",
+                "required": [
+                  "children",
+                  "context",
+                  "id",
+                  "kind",
+                  "pattern",
+                  "require",
+                  "values"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "requiredChildren"
+                    ]
+                  },
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Identifier reported with each violation of the rule.",
+                    "type": "string"
+                  },
+                  "context": {
+                    "title": "Context",
+                    "description": "XPath selecting the elements to check, from the `core:cityObjectMember` element.",
+                    "type": "string"
+                  },
+                  "values": {
+                    "title": "Values",
+                    "description": "XPath selecting, from each context element, the nodes whose values give the keys.",
+                    "type": "string"
+                  },
+                  "pattern": {
+                    "title": "Pattern",
+                    "description": "Regular expression with a capture group, matched against each value without its leading and trailing whitespace. A value it does not match gives no key.",
+                    "type": "string"
+                  },
+                  "children": {
+                    "title": "Children",
+                    "description": "For each key, prefixed names of the child elements it calls for, such as `core:lod1Solid`; any one of them meets the key.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "require": {
+                    "title": "Require",
+                    "description": "Whether one key or every key of a context element must be met.",
+                    "allOf": [
+                      {
+                        "$ref": "#/definitions/Require"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "ReportPer": {
+            "title": "Report Per",
+            "description": "What one violation of a count rule stands for.",
+            "oneOf": [
+              {
+                "title": "Context Element",
+                "description": "One violation for each context element whose count is out of range.",
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              {
+                "title": "Selected Node",
+                "description": "One violation for each selected node when the count exceeds `max`. Requires `max` and no `min`.",
+                "type": "string",
+                "enum": [
+                  "match"
+                ]
+              }
+            ]
+          },
+          "IndirectReference": {
+            "title": "Indirect Reference",
+            "description": "A reference through an intermediate element.",
+            "type": "object",
+            "required": [
+              "from",
+              "then"
+            ],
+            "properties": {
+              "from": {
+                "title": "From",
+                "description": "XPath selecting, from the `core:cityObjectMember` element, the properties that reference the intermediate elements.",
+                "type": "string"
+              },
+              "then": {
+                "title": "Then",
+                "description": "XPath selecting, from each intermediate element, the properties that reference a context element.",
+                "type": "string"
+              }
+            }
+          },
+          "Require": {
+            "title": "Require",
+            "description": "How many keys of a context element must be met.",
+            "oneOf": [
+              {
+                "title": "Any",
+                "description": "At least one key; one violation for each context element that meets none.",
+                "type": "string",
+                "enum": [
+                  "any"
+                ]
+              },
+              {
+                "title": "All",
+                "description": "Every key; one violation for each key not met, at the first node whose value gives it.",
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "builtin": false,
+      "inputPorts": [
+        "features"
+      ],
+      "outputPorts": [
+        "features",
+        "violations",
+        "rejected"
       ],
       "categories": [
         "PLATEAU"

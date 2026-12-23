@@ -105,7 +105,7 @@ impl Storage {
 
         let meta = ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: meta.last_modified().map(to_chrono).unwrap_or_default(),
             size: meta.content_length(),
             e_tag: meta.etag().map(|x| x.to_string()),
             version: None,
@@ -166,7 +166,7 @@ impl Storage {
 
         Ok(ObjectMeta {
             location: object_store::path::Path::parse(p)?,
-            last_modified: meta.last_modified().unwrap_or_default(),
+            last_modified: meta.last_modified().map(to_chrono).unwrap_or_default(),
             size: meta.content_length(),
             e_tag: None,
             version: None,
@@ -256,6 +256,11 @@ impl Storage {
     }
 }
 
+/// Converts an OpenDAL timestamp into the `chrono` type `object_store` uses.
+pub(crate) fn to_chrono(ts: opendal::raw::Timestamp) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::from(ts))
+}
+
 pub(crate) fn format_object_store_error(err: opendal::Error, path: &str) -> object_store::Error {
     use opendal::ErrorKind;
     match err.kind() {
@@ -299,11 +304,12 @@ impl Stream for OpendalReader {
 mod tests {
     use super::*;
     use opendal::services;
+    use pretty_assertions::assert_eq;
     use reearth_flow_common::uri::Uri;
     use std::path::Path;
 
     async fn create_test_object_store() -> Storage {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         let path = Path::new("/data/test.txt");
@@ -318,7 +324,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_basic() {
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let object_store = Storage::new(Uri::for_test("ram://"), op);
 
         // Retrieve a specific file
@@ -361,7 +367,7 @@ mod tests {
     fn test_stream_to_file_sync() {
         use std::io::{Read, Seek, SeekFrom};
 
-        let op = Operator::new(services::Memory::default()).unwrap().finish();
+        let op = Operator::new(services::Memory::default()).unwrap();
         let storage = Storage::new(Uri::for_test("ram://"), op);
 
         let data = b"hello, world!";
@@ -378,5 +384,62 @@ mod tests {
         let mut buf = Vec::new();
         tmp.read_to_end(&mut buf).unwrap();
         assert_eq!(buf, data);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn test_sync_calls_inside_runtime() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("ram://"), op);
+
+        let path = Path::new("/data/test.txt");
+        storage
+            .put_sync(path, Bytes::from_static(b"hello"))
+            .unwrap();
+        assert_eq!(
+            storage.get_sync(path).unwrap(),
+            Bytes::from_static(b"hello")
+        );
+        assert_eq!(storage.head_sync(path).unwrap().size, 5);
+        assert_eq!(
+            storage.get_range_sync(path, 1..4).unwrap(),
+            Bytes::from_static(b"ell")
+        );
+        let listed = storage.list_sync(Some(Path::new("/data")), false).unwrap();
+        assert_eq!(listed, vec![Uri::for_test("ram:///data/test.txt")]);
+        storage.delete_sync(path).unwrap();
+        assert!(matches!(
+            storage.get_sync(path),
+            Err(object_store::Error::NotFound { .. })
+        ));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn test_sync_append_and_copy_on_fs() {
+        let dir = tempfile::tempdir().unwrap();
+        let op = Operator::new(services::Fs::default().root(dir.path().to_str().unwrap())).unwrap();
+        let storage = Storage::new(Uri::for_test("file:///"), op);
+
+        let path = Path::new("log.jsonl");
+        storage
+            .append_sync(path, Bytes::from_static(b"a\n"))
+            .unwrap();
+        storage
+            .append_sync(path, Bytes::from_static(b"b\n"))
+            .unwrap();
+        storage.copy_sync(path, Path::new("copy.jsonl")).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("copy.jsonl")).unwrap(),
+            b"a\nb\n"
+        );
+    }
+
+    #[test]
+    fn test_sync_calls_reject_remote_backends() {
+        let op = Operator::new(services::Memory::default()).unwrap();
+        let storage = Storage::new(Uri::for_test("gs://bucket"), op);
+        assert!(matches!(
+            storage.put_sync(Path::new("/a.txt"), Bytes::from_static(b"x")),
+            Err(object_store::Error::NotSupported { .. })
+        ));
     }
 }

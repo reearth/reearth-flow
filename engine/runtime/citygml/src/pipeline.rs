@@ -13,6 +13,19 @@ pub const MEMBER_GEOMETRY_NAME_KEY: &str = "geometryName";
 pub const MEMBER_GEOMETRY_GML_ID_KEY: &str = "__citygml_geometry_gml_id";
 pub const MEMBER_GEOMETRY_FEATURE_TYPE_KEY: &str = "__citygml_geometry_feature_type";
 
+/// Records on every feature the CityGML edition of the document it was read from.
+fn stamp_version(
+    features: &mut [reearth_flow_types::Feature],
+    version: crate::utils::CityGmlVersion,
+) {
+    for feature in features {
+        feature.insert(
+            reearth_flow_types::CITYGML_VERSION_KEY,
+            reearth_flow_types::AttributeValue::String(version.as_str().to_string()),
+        );
+    }
+}
+
 #[cfg(not(feature = "new-geometry"))]
 pub use build_legacy::{build_features, build_features_reporting};
 
@@ -55,6 +68,7 @@ mod build_legacy {
     ) -> Vec<Feature> {
         let hoist_attributes =
             &codespace::hoisting_code_space(hoist_attributes, keep_absolute_code_space);
+        let version = parser.version();
         let (pending, raw_registry, ns_registry) = parser.finish();
         let mut codelist_resolver = codespace::CodelistResolver::new();
         let mut out = Vec::new();
@@ -101,6 +115,7 @@ mod build_legacy {
                 }
             }
         }
+        super::stamp_version(&mut out, version);
         out
     }
 
@@ -270,6 +285,7 @@ mod build_next {
     ) -> (Vec<Feature>, Vec<Malformation>) {
         let hoist_attributes =
             &codespace::hoisting_code_space(hoist_attributes, keep_absolute_code_space);
+        let version = parser.version();
         let ParserOutput {
             pending,
             raw_registry,
@@ -280,7 +296,7 @@ mod build_next {
             mut malformations,
         } = parser.finish();
         let appearance = appearance::build_index(&appearance_members, &raw_registry);
-        let features = assemble_features(
+        let mut features = assemble_features(
             pending,
             &raw_registry,
             &geom_registry,
@@ -294,6 +310,7 @@ mod build_next {
             keep_absolute_code_space,
             &mut malformations,
         );
+        super::stamp_version(&mut features, version);
         (features, malformations)
     }
 
@@ -893,6 +910,69 @@ mod build_next {
                 let kinds: Vec<_> = malformations.iter().map(|m| m.kind.clone()).collect();
                 assert_eq!(kinds, vec![kind]);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod version_stamp_tests {
+    use std::collections::{HashMap, HashSet};
+
+    use pretty_assertions::assert_eq;
+    use reearth_flow_types::{AttributeValue, CITYGML_VERSION_KEY, Feature};
+    use url::Url;
+
+    use super::build_features_reporting;
+    use crate::parser::{CityGmlVersion, Parser};
+
+    /// One Building with a WallSurface, written in `version`, run through the reader pipeline.
+    fn read(version: CityGmlVersion, extract_tags: &[&str]) -> Vec<Feature> {
+        let (core, gml, boundary) = match version {
+            CityGmlVersion::V2 => ("2.0", "http://www.opengis.net/gml", "bldg:boundedBy"),
+            CityGmlVersion::V3 => ("3.0", "http://www.opengis.net/gml/3.2", "core:boundary"),
+        };
+        let xml = format!(
+            r#"<core:CityModel xmlns:core="http://www.opengis.net/citygml/{core}" xmlns:bldg="http://www.opengis.net/citygml/building/{core}" xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="{gml}"><core:cityObjectMember><bldg:Building gml:id="b1"><{boundary}><{wall} gml:id="w1"/></{boundary}></bldg:Building></core:cityObjectMember></core:CityModel>"#,
+            wall = match version {
+                CityGmlVersion::V2 => "bldg:WallSurface",
+                CityGmlVersion::V3 => "con:WallSurface",
+            },
+        );
+        let mut parser = Parser::new(version);
+        parser
+            .parse(xml.as_bytes(), &Url::parse("file:///stamp.gml").unwrap())
+            .unwrap();
+        let tags: HashSet<String> = extract_tags.iter().map(|s| s.to_string()).collect();
+        build_features_reporting(parser, &tags, &HashMap::new(), None, &[], false).0
+    }
+
+    fn assert_stamped(features: &[Feature], expected: &str) {
+        assert!(!features.is_empty());
+        for feature in features {
+            assert_eq!(
+                feature.get(CITYGML_VERSION_KEY),
+                Some(&AttributeValue::String(expected.to_string())),
+                "{feature:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_feature_of_a_2_0_document_is_stamped_2_0() {
+        assert_stamped(&read(CityGmlVersion::V2, &[]), "2.0");
+    }
+
+    #[test]
+    fn every_feature_of_a_3_0_document_is_stamped_3_0() {
+        assert_stamped(&read(CityGmlVersion::V3, &[]), "3.0");
+    }
+
+    #[test]
+    fn extracted_features_carry_the_stamp() {
+        for (version, expected) in [(CityGmlVersion::V2, "2.0"), (CityGmlVersion::V3, "3.0")] {
+            let features = read(version, &["Building", "WallSurface"]);
+            assert_eq!(features.len(), 2, "{version:?}: {features:?}");
+            assert_stamped(&features, expected);
         }
     }
 }

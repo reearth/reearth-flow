@@ -1,0 +1,11 @@
+{
+  "description": "CityGML 3.0 authored from GeoJSON footprints extruded 10 m into LOD 1 solids: one with no class and one typed bldg:Building. The golden pins a 3.0 document in which both carry core:lod1Solid as a gml:Solid whose exterior is a gml:Shell.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_solid.yml",
+  "workflowVariables": [
+    { "name": "geojsonPath", "value": "input.geojson" }
+  ],
+  "expectedOutput": {
+    "expectedFile": "expected_output.gml"
+  }
+}

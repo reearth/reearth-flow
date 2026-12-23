@@ -1,0 +1,17 @@
+{
+  "description": "A CityGML 3.0 building read with keepAbsoluteCodeSpace and written back as CityGML 3.0: core:creationDate and core:validFrom, a core:ExternalReference, one generic attribute of every 3.0 kind (string, int, double, date, URI, measure with its uom, code with its codeSpace, and a set holding two nested attributes), core:spaceType, con:dateOfConstruction, a con:Height with its references, status and uom, bldg:class, bldg:function, bldg:storeysAboveGround and an xAL 3 address all come back in schema order around the LOD 1 solid. Both codeSpace attributes point at the codelist staged beside the output, whose copy is compared as text; a computed gen:MeasureAttribute appended to core:genericAttribute is the last generic attribute, and the unprefixed flowScore is not written.",
+  "skipLegacyGeometry": true,
+  "workflowPath": "citygml_writer/citygml3_attributes.yml",
+  "workflowVariables": [
+    {
+      "name": "cityGmlPath",
+      "value": "input.gml"
+    }
+  ],
+  "expectedOutput": {
+    "expectedFile": [
+      "expected_output.gml",
+      "expected_output_codelists/Building_class.xml"
+    ]
+  }
+}

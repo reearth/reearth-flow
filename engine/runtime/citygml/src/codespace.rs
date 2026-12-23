@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use reearth_flow_common::xml_text;
 use reearth_flow_types::{Attribute, AttributeValue};
 use url::Url;
 
@@ -145,6 +146,7 @@ fn load_dictionary(url: &Url) -> Option<HashMap<String, String>> {
     };
 
     let mut reader = Reader::from_str(src);
+    xml_text::configure(reader.config_mut());
     let mut map = HashMap::new();
     let mut name_buf = String::new();
     let mut desc_buf = String::new();
@@ -153,8 +155,8 @@ fn load_dictionary(url: &Url) -> Option<HashMap<String, String>> {
     let mut buf = Vec::new();
 
     loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => match local_name(&String::from_utf8_lossy(e.name().as_ref())) {
+        match xml_text::read_event_into(&mut reader, &mut buf) {
+            Ok(Event::Start(e)) => match local_name(e.name().as_ref()) {
                 "name" => in_name = true,
                 "description" => in_desc = true,
                 "Definition" => {
@@ -165,7 +167,7 @@ fn load_dictionary(url: &Url) -> Option<HashMap<String, String>> {
             },
             Ok(Event::Text(t)) => {
                 if in_name {
-                    match t.unescape() {
+                    match xml_text::unescape(&t) {
                         Ok(s) => name_buf = s.trim().to_string(),
                         Err(e) => tracing::error!(
                             url = url.as_str(),
@@ -173,7 +175,7 @@ fn load_dictionary(url: &Url) -> Option<HashMap<String, String>> {
                         ),
                     }
                 } else if in_desc {
-                    match t.unescape() {
+                    match xml_text::unescape(&t) {
                         Ok(s) => desc_buf = s.trim().to_string(),
                         Err(e) => tracing::error!(
                             url = url.as_str(),
@@ -182,7 +184,7 @@ fn load_dictionary(url: &Url) -> Option<HashMap<String, String>> {
                     }
                 }
             }
-            Ok(Event::End(e)) => match local_name(&String::from_utf8_lossy(e.name().as_ref())) {
+            Ok(Event::End(e)) => match local_name(e.name().as_ref()) {
                 "name" => in_name = false,
                 "description" => in_desc = false,
                 "Definition" if !name_buf.is_empty() && !desc_buf.is_empty() => {

@@ -5,13 +5,13 @@
 //! be checked in is undecided.
 
 mod building_usage_attribute_strategy;
-#[cfg(feature = "new-geometry")]
 mod errors;
 mod mapping;
 mod object_list_reader;
 mod profile;
+mod rule_based_validator;
 pub(crate) mod transportation_xlink_strategy;
-mod unmatched_xlink_strategy;
+pub(crate) mod unmatched_xlink_strategy;
 #[cfg(feature = "new-geometry")]
 mod unshared_edge_extractor;
 

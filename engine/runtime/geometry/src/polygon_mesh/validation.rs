@@ -315,7 +315,7 @@ impl PolygonMesh3DData {
 
     /// The face-adjacency topology of this mesh, one face per polygon (a face's
     /// hole rings belong to the same face).
-    fn topology(&self) -> FaceTopology {
+    pub(crate) fn topology(&self) -> FaceTopology {
         let mut topology = FaceTopology::new();
         let mut face = usize::MAX;
         for_each_ring(
@@ -370,11 +370,22 @@ impl PolygonMesh3DData {
     /// normals. Meaningful only once the mesh is a closed, oriented shell.
     pub(crate) fn signed_volume(&self) -> f64 {
         let mut acc = 0.0;
+        self.for_each_tetra_volume_6x([0.0; 3], |_, volume| acc += volume);
+        acc / 6.0
+    }
+
+    /// Fan-triangulate every face and hand `f` each triangle's face index and
+    /// [`tetra_volume_6x`] from `apex`. A hole's triangles belong to its face.
+    pub(crate) fn for_each_tetra_volume_6x(&self, apex: [f64; 3], mut f: impl FnMut(usize, f64)) {
+        let mut face = usize::MAX;
         for_each_ring(
             &self.face_indices,
             &self.face_offsets,
             &self.interior_offsets,
-            |ring, _, _| {
+            |ring, _, is_exterior| {
+                if is_exterior {
+                    face = face.wrapping_add(1);
+                }
                 // Drop the closing vertex so the fan uses only distinct corners.
                 let ring = open_ring(ring);
                 if ring.len() < 3 {
@@ -384,11 +395,10 @@ impl PolygonMesh3DData {
                 for k in 1..ring.len() - 1 {
                     let p1 = self.vertices[ring[k] as usize];
                     let p2 = self.vertices[ring[k + 1] as usize];
-                    acc += tetra_volume_6x(p0, p1, p2);
+                    f(face, tetra_volume_6x(apex, p0, p1, p2));
                 }
             },
         );
-        acc / 6.0
     }
 }
 

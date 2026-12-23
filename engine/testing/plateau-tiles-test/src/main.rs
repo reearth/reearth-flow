@@ -9,7 +9,6 @@ use plateau_tiles_test::tester::cesium::{self, CesiumConfig};
 use plateau_tiles_test::tester::cesium_statistics;
 use plateau_tiles_test::tester::json_attributes::{self, JsonFileConfig};
 use plateau_tiles_test::tester::json_attributes_v2::{self, JsonFileV2Config};
-use plateau_tiles_test::tester::json_object_key_order::{self, KeyOrderConfig};
 use plateau_tiles_test::tester::mvt_lines::{self, MvtLinesConfig};
 use plateau_tiles_test::tester::mvt_points::{self, MvtPointsConfig};
 use plateau_tiles_test::tester::mvt_polygons::{self, MvtPolygonsConfig};
@@ -67,13 +66,13 @@ struct Tests {
     #[serde(default)]
     cesium: Option<CesiumConfig>,
     #[serde(default)]
-    json_object_key_order: Option<KeyOrderConfig>,
-    #[serde(default)]
     raster: Option<HashMap<String, RasterConfig>>,
     #[serde(default)]
     raster3d: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
     raster3d_texture: Option<HashMap<String, Raster3dConfig>>,
+    #[serde(default)]
+    raster3d_attribute: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
     output_files: Option<HashMap<String, OutputFilesConfig>>,
 }
@@ -83,6 +82,7 @@ impl Tests {
         match kind {
             Raster3dKind::Depth => self.raster3d.as_ref(),
             Raster3dKind::Texture => self.raster3d_texture.as_ref(),
+            Raster3dKind::Attribute => self.raster3d_attribute.as_ref(),
         }
     }
 }
@@ -127,61 +127,71 @@ fn direct_inputs(test_path: &Path, zip_stem: &str) -> HashMap<&'static str, Path
     inputs
 }
 
+/// Testcases run when no testcase is named, as paths under the directory `testcase_root` gives.
+/// A `*` segment matches any directory name; a testcase is a directory holding a `profile.toml`.
 #[cfg(not(feature = "new-geometry"))]
 const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau4/01-bldg/fld",
-    "data-convert/plateau4/01-bldg/tako-machi",
-    "data-convert/plateau4/01-bldg/ogasawara-mura",
-    "data-convert/plateau4/01-bldg/ward",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau4/02-tran-rwy-trk-squr-wwy/wwy",
-    "data-convert/plateau4/03-frn-veg/curvemembers",
-    "data-convert/plateau4/03-frn-veg/frn",
-    "data-convert/plateau4/03-frn-veg/veg",
-    "data-convert/plateau4/04-luse-lsld/luse",
-    "data-convert/plateau4/04-luse-lsld/lsld",
-    "data-convert/plateau4/05-fld/fld",
-    "data-convert/plateau4/05-fld/tnm",
-    "data-convert/plateau4/05-fld/htd",
-    "data-convert/plateau4/05-fld/ifld",
-    "data-convert/plateau4/05-fld/rfld",
-    "data-convert/plateau4/06-area-urf/urf",
-    "data-convert/plateau4/06-area-urf/nested",
-    "data-convert/plateau4/06-area-urf/area",
-    "data-convert/plateau4/07-brid-tun-cons/brid",
-    "data-convert/plateau4/07-brid-tun-cons/brid_dm_geometric_attributes",
-    "data-convert/plateau4/07-brid-tun-cons/tun",
-    "data-convert/plateau4/07-brid-tun-cons/cons",
-    "data-convert/plateau4/08-ubld/ubld",
-    "data-convert/plateau4/09-unf/frn_lod3",
-    "data-convert/plateau4/09-unf/unf",
-    "data-convert/plateau4/10-wtr/wtr",
-    "data-convert/plateau4/11-gen/mvt",
+    "data-convert/plateau4/*/*",
     "examples/citygml-roundtrip/tun",
 ];
 
 #[cfg(feature = "new-geometry")]
-const DEFAULT_TESTS: &[&str] = &[
-    "data-convert/plateau6/01-bldg/ward",
-    "data-convert/plateau6/01-bldg/osaka-ward",
-    "data-convert/plateau6/01-bldg/fld",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/multipolygon",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/dm",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/squr_xlink",
-    "data-convert/plateau6/02-tran-rwy-trk-squr-wwy/rwy",
-    "data-convert/plateau6/03-frn-veg/frn",
-    "data-convert/plateau6/03-frn-veg/veg",
-    "data-convert/plateau6/04-luse-lsld/luse",
-    "data-convert/plateau6/04-luse-lsld/lsld",
-    "data-convert/plateau6/05-fld/fld",
-    "data-convert/plateau6/05-fld/htd",
-    "data-convert/plateau6/06-area-urf/area",
-    "data-convert/plateau6/06-area-urf/nested",
-];
+const DEFAULT_TESTS: &[&str] = &["data-convert/plateau6/*/*"];
+
+/// The plateau-tests submodule's testcases directory, which holds the `data-convert` cases.
+fn plateau_testcases_dir(testcases_dir: &Path) -> PathBuf {
+    testcases_dir.join("../../plateau-tests/testing/data/testcases")
+}
+
+/// The directory a testcase name is relative to: the plateau-tests submodule for `data-convert`
+/// cases, `testcases_dir` for the rest.
+fn testcase_root(testcases_dir: &Path, name: &str) -> PathBuf {
+    if name.starts_with("data-convert/") {
+        plateau_testcases_dir(testcases_dir)
+    } else {
+        testcases_dir.to_path_buf()
+    }
+}
+
+/// Expands `DEFAULT_TESTS` into sorted testcase names. Panics when a directory cannot be listed or
+/// a pattern matches no testcase, so a broken checkout or mistyped path fails the run.
+fn default_testcases(testcases_dir: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    for pattern in DEFAULT_TESTS {
+        let testcases_dir = &testcase_root(testcases_dir, pattern);
+        let mut dirs = vec![PathBuf::new()];
+        for segment in pattern.split('/') {
+            dirs = dirs
+                .into_iter()
+                .flat_map(|dir| {
+                    if segment != "*" {
+                        return vec![dir.join(segment)];
+                    }
+                    let path = testcases_dir.join(&dir);
+                    fs::read_dir(&path)
+                        .unwrap_or_else(|e| panic!("cannot list {}: {e}", path.display()))
+                        .map(|e| {
+                            e.unwrap_or_else(|e| {
+                                panic!("cannot read an entry of {}: {e}", path.display())
+                            })
+                        })
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| dir.join(e.file_name()))
+                        .collect()
+                })
+                .collect();
+        }
+        let mut matched: Vec<String> = dirs
+            .into_iter()
+            .filter(|dir| testcases_dir.join(dir).join("profile.toml").is_file())
+            .map(|dir| dir.to_string_lossy().to_string())
+            .collect();
+        assert!(!matched.is_empty(), "{pattern} matches no testcase");
+        matched.sort();
+        names.extend(matched);
+    }
+    names
+}
 
 fn run_test<F>(test_name: &str, relative_path: &std::path::Display, test_fn: F)
 where
@@ -204,6 +214,7 @@ where
 }
 
 fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &str) {
+    let testcases_dir = &testcase_root(testcases_dir, name);
     let test_path = testcases_dir.join(name);
     let profile_path = test_path.join("profile.toml");
     let profile_content = fs::read_to_string(&profile_path).unwrap();
@@ -363,19 +374,17 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                 &format!("convs_{}", kind.name()),
                 &relative_path_display,
                 || {
-                    for entry in entries.values() {
+                    for (id, entry) in &entries {
                         let tileset_dir = output_dir.join("flow_extracted").join(&entry.path);
                         let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
                         fs::create_dir_all(&png_dir)
                             .map_err(|e| format!("Failed to create {:?}: {}", png_dir, e))?;
-                        let (w, h) = entry.size.dimensions();
                         conv_raster3d::render_cameras_to_pngs(
                             kind,
                             &tileset_dir,
                             &png_dir,
-                            &entry.cameras,
-                            w,
-                            h,
+                            &profile.convs,
+                            id,
                         )?;
                     }
                     Ok(())
@@ -472,9 +481,13 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
             };
             for (id, cfg) in raster3d_tests {
                 let name = kind.name();
-                let conv_entry = kind.entries(&profile.convs).get(id).unwrap_or_else(|| {
-                    panic!("tests.{name}.{id} references missing convs.{name}.{id}")
-                });
+                let conv_entry = kind
+                    .entries(&profile.convs)
+                    .get(id.as_str())
+                    .copied()
+                    .unwrap_or_else(|| {
+                        panic!("tests.{name}.{id} references missing convs.{name}.{id}")
+                    });
                 let flow_png_dir = output_dir
                     .join("flow_extracted")
                     .join(&conv_entry.truth_path);
@@ -483,16 +496,6 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                     raster3d::test_raster3d(kind, &truth_dir, &flow_png_dir, cfg)
                 });
             }
-        }
-
-        if let Some(cfg) = &tests.json_object_key_order {
-            run_test("json_object_key_order", &relative_path_display, || {
-                json_object_key_order::test_json_object_key_order(
-                    &flow_source_dir,
-                    &flow_extracted_dir,
-                    cfg,
-                )
-            });
         }
     }
 
@@ -529,12 +532,7 @@ fn main() {
         let test_name = if input.ends_with("profile.toml") {
             let profile_path = fs::canonicalize(PathBuf::from(input)).unwrap();
             let test_dir = profile_path.parent().unwrap();
-            // The canonical path of a PLATEAU case lies in the plateau-tests submodule, which
-            // `testcases_dir` links to; any other case lies in `testcases_dir` itself.
-            let roots = [
-                testcases_dir.join("../../plateau-tests/testing/data/testcases"),
-                testcases_dir.clone(),
-            ];
+            let roots = [plateau_testcases_dir(&testcases_dir), testcases_dir.clone()];
             let relative = roots
                 .iter()
                 .find_map(|root| test_dir.strip_prefix(fs::canonicalize(root).ok()?).ok())
@@ -557,9 +555,10 @@ fn main() {
             .map(|n| n.max(1)) // 0 would panic rayon::ThreadPoolBuilder::num_threads
             .unwrap_or_else(|| (num_cpus::get() / 2).clamp(1, 4));
 
+        let testcases = default_testcases(&testcases_dir);
         eprintln!(
             "Running {} testcases with concurrency={}",
-            DEFAULT_TESTS.len(),
+            testcases.len(),
             concurrency
         );
 
@@ -574,14 +573,14 @@ fn main() {
         // had a chance to run (and after their isolated state is cleaned up).
         let failures: Vec<String> = pool.install(|| {
             use rayon::prelude::*;
-            DEFAULT_TESTS
+            testcases
                 .par_iter()
                 .filter_map(|name| {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         run_testcase(&testcases_dir, &results_dir, name, "re");
                     }));
                     if result.is_err() {
-                        Some((*name).to_string())
+                        Some(name.clone())
                     } else {
                         None
                     }

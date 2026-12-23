@@ -70,8 +70,8 @@ there.
 
 - Refresh it by hand when the engine's schema changes, in the same PR:
   `cp ../engine/schema/feature-intermediate.schema.json src/lib/intermediateData/`
-- `ci_ui.yml` fails when the two drift, and `engine/schema/**` is in the UI's
-  change-detection so that check runs on an engine-only change
+- `ci_ui.yml` fails when the two drift. The original and `engine/schema/actions.json`
+  are in the UI's change detection, so UI CI runs on an engine-only change to either
 - Never hand-edit the copy — regenerate with `cargo make schema-feature` from
   `engine/`, then copy
 - Nothing under `src/` may import from `engine/` or `server/`. If the UI needs a
@@ -96,6 +96,8 @@ yarn type           # Verify TypeScript compilation
 yarn format:write   # Apply Prettier formatting (critical for CI/CD)
 yarn test --run     # Ensure all tests pass
 ```
+
+Before opening or updating a PR, use the `ui-pr` skill: it covers every check CI runs, generated files and translations that must ship together, and what previews can't show.
 
 ## Common Tasks
 

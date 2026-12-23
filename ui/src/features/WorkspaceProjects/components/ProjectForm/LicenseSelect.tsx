@@ -63,7 +63,7 @@ const LicenseSelect: React.FC<Props> = ({
       <SelectTrigger id={id} className={className}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent className="max-h-80 w-[420px] max-w-[calc(100vw-2rem)] overflow-y-auto">
+      <SelectContent className="max-h-80 w-[420px] max-w-[calc(100vw-2rem)]">
         {withNoLicense && (
           <>
             <SelectItem value={NO_LICENSE_VALUE}>
