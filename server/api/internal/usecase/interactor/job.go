@@ -188,8 +188,8 @@ func (i *Job) CancelWithTriggerToken(ctx context.Context, p interfaces.CancelWit
 	if err != nil && !errors.Is(err, rerror.ErrNotFound) {
 		return nil, err
 	}
-	if target == nil || target.Deployment() == nil || *target.Deployment() != t.Deployment() {
-		return nil, interfaces.ErrJobNotInTriggerDeployment
+	if target == nil || target.Trigger() == nil || *target.Trigger() != t.ID() {
+		return nil, interfaces.ErrJobNotStartedByTrigger
 	}
 	return i.Cancel(adapter.AttachActingUser(ctx, authority), p.JobID)
 }

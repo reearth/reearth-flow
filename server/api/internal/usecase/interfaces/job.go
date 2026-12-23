@@ -16,7 +16,7 @@ import (
 // ErrJobNotCancellable refuses to cancel a job that has already finished.
 var ErrJobNotCancellable error = errors.New("job cannot be cancelled")
 
-var ErrJobNotInTriggerDeployment error = errors.New("job does not belong to this trigger's deployment")
+var ErrJobNotStartedByTrigger error = errors.New("job was not started by this trigger")
 
 // ErrJobAlreadyRunning refuses a run on a workspace that already has as many
 // pending or running jobs as its plan allows.

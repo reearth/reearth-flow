@@ -68,7 +68,8 @@ func newCancelFixture(t *testing.T, withCreator bool) *cancelFixture {
 	require.NoError(t, triggers.Save(ctx, tr))
 
 	running := job.StatusRunning
-	j := job.New().NewID().Workspace(wid).Deployment(&did).GCPJobID("gcp-1").
+	tid := tr.ID()
+	j := job.New().NewID().Workspace(wid).Deployment(&did).Trigger(&tid).GCPJobID("gcp-1").
 		Status(job.StatusRunning).BatchStatus(&running).StartedAt(time.Now()).MustBuild()
 	jobs := memory.NewJob()
 	require.NoError(t, jobs.Save(ctx, j))
@@ -147,23 +148,29 @@ func TestJob_CancelWithTriggerToken(t *testing.T) {
 		f.assertStillRunning(t)
 	})
 
-	t.Run("a job of another deployment is refused before any permission check", func(t *testing.T) {
-		t.Parallel()
-		f := newCancelFixture(t, true)
-		other := id.NewDeploymentID()
-		j := job.New().NewID().Workspace(f.trigger.Workspace()).Deployment(&other).
-			Status(job.StatusRunning).MustBuild()
-		require.NoError(t, f.jobs.Save(context.Background(), j))
-		p := f.param()
-		p.JobID = j.ID()
+	otherTrigger := id.NewTriggerID()
+	for name, startedBy := range map[string]*id.TriggerID{
+		"a job another trigger of the deployment started is refused before any permission check": &otherTrigger,
+		"a job started by hand is refused before any permission check":                           nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newCancelFixture(t, true)
+			did := f.trigger.Deployment()
+			j := job.New().NewID().Workspace(f.trigger.Workspace()).Deployment(&did).Trigger(startedBy).
+				Status(job.StatusRunning).MustBuild()
+			require.NoError(t, f.jobs.Save(context.Background(), j))
+			p := f.param()
+			p.JobID = j.ID()
 
-		_, err := f.cancel(p)
+			_, err := f.cancel(p)
 
-		assert.ErrorIs(t, err, interfaces.ErrJobNotInTriggerDeployment)
-		assert.Empty(t, f.checker.calls)
-	})
+			assert.ErrorIs(t, err, interfaces.ErrJobNotStartedByTrigger)
+			assert.Empty(t, f.checker.calls)
+		})
+	}
 
-	t.Run("an unknown job answers like a job of another deployment", func(t *testing.T) {
+	t.Run("an unknown job answers like a job the trigger did not start", func(t *testing.T) {
 		t.Parallel()
 		f := newCancelFixture(t, true)
 		p := f.param()
@@ -171,7 +178,7 @@ func TestJob_CancelWithTriggerToken(t *testing.T) {
 
 		_, err := f.cancel(p)
 
-		assert.ErrorIs(t, err, interfaces.ErrJobNotInTriggerDeployment)
+		assert.ErrorIs(t, err, interfaces.ErrJobNotStartedByTrigger)
 		assert.Empty(t, f.checker.calls)
 	})
 

@@ -58,7 +58,8 @@ func (s *cancelServer) apiTrigger(t *testing.T, creator *accountsid.UserID) (*tr
 		Description("api").EventSource(trigger.EventSourceTypeAPIDriven).CreatedBy(creator).MustBuild()
 	token := tr.GenerateAuthToken()
 	require.NoError(t, s.triggers.Save(ctx, tr))
-	j := job.New().NewID().Workspace(wid).Deployment(&did).Status(job.StatusRunning).MustBuild()
+	tid := tr.ID()
+	j := job.New().NewID().Workspace(wid).Deployment(&did).Trigger(&tid).Status(job.StatusRunning).MustBuild()
 	require.NoError(t, s.jobs.Save(ctx, j))
 	return tr, token, j
 }
@@ -128,7 +129,7 @@ func TestCancelJob(t *testing.T) {
 		assert.Equal(t, job.StatusRunning, stored.Status())
 	})
 
-	t.Run("a job of another deployment: 401", func(t *testing.T) {
+	t.Run("a job of another trigger: 401", func(t *testing.T) {
 		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
@@ -141,7 +142,7 @@ func TestCancelJob(t *testing.T) {
 		assert.Empty(t, s.accounts.received())
 	})
 
-	t.Run("an unknown job: 401, as for a job of another deployment", func(t *testing.T) {
+	t.Run("an unknown job: 401, as for a job of another trigger", func(t *testing.T) {
 		t.Parallel()
 		s := newCancelServer(t)
 		creator := accountsid.NewUserID()
@@ -162,7 +163,7 @@ func TestCancelError(t *testing.T) {
 		want int
 	}{
 		"a wrong token: 401":                     {interfaces.ErrInvalidTriggerToken, http.StatusUnauthorized},
-		"a job of another deployment: 401":       {interfaces.ErrJobNotInTriggerDeployment, http.StatusUnauthorized},
+		"a job of another trigger: 401":          {interfaces.ErrJobNotStartedByTrigger, http.StatusUnauthorized},
 		"a trigger with no creator: 403":         {trigger.ErrNoCreator, http.StatusForbidden},
 		"nobody to decide for: 403":              {gateway.ErrNoPrincipal, http.StatusForbidden},
 		"a creator who may not cancel: 403":      {interfaces.ErrOperationDenied, http.StatusForbidden},

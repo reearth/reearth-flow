@@ -23,15 +23,15 @@ func NewJobHandler() *JobHandler {
 
 // CancelJob godoc
 // @Summary      Cancel a running job
-// @Description  Cancel any job of an API trigger's deployment, including one started by hand or by another trigger. Requires the trigger's auth token. The user who created the trigger must be allowed to cancel the job, even if someone else has regenerated the token since.
+// @Description  Cancel a job that an API trigger started. Requires the trigger's auth token. The user who created the trigger must be allowed to cancel the job, even if someone else has regenerated the token since.
 // @Tags         jobs
 // @Accept       json
 // @Produce      json
-// @Param        jobId    path      string             true  "ID of a job of the trigger's deployment, such as the runId returned from trigger execution"
+// @Param        jobId    path      string             true  "The runId returned from trigger execution"
 // @Param        request  body      job.CancelRequest  true  "Cancel request with triggerId and optional authToken"
 // @Success      200      {object}  job.CancelResponse "Cancellation response with runID, deploymentID, and status"
 // @Failure      400      {object}  object             "Invalid request"
-// @Failure      401      {object}  object             "Missing or invalid authentication token, or no such job in the trigger's deployment"
+// @Failure      401      {object}  object             "Missing or invalid authentication token, or no such job started by the trigger"
 // @Failure      403      {object}  object             "The trigger has no recorded creator, or its creator may not cancel the job"
 // @Failure      404      {object}  object             "The job was deleted during the cancel"
 // @Failure      409      {object}  object             "Job has already finished"
@@ -93,7 +93,7 @@ func cancelError(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, interfaces.ErrInvalidTriggerToken):
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid authentication token"})
-	case errors.Is(err, interfaces.ErrJobNotInTriggerDeployment):
+	case errors.Is(err, interfaces.ErrJobNotStartedByTrigger):
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": err.Error()})
 	case errors.Is(err, trigger.ErrNoCreator),
 		errors.Is(err, gateway.ErrNoPrincipal),
