@@ -76,7 +76,7 @@ Re:Earth Flow uses **semantic versioning** (semver) with pre-release support.
 4. **Select Version Type:**
 
 **For Alpha/Beta (Pre-release):**
-   - Version: Select `custom`
+   - Version: Select `custom`. The dropdown starts on `minor`, and the custom version box is ignored unless `custom` is selected.
    - Custom version: Enter `0.1.0-alpha.2` (no `v` prefix)
 
 **For Stable Release:**
@@ -88,7 +88,7 @@ Re:Earth Flow uses **semantic versioning** (semver) with pre-release support.
 
 > ⚠️ **DO NOT** run from `main` branch - workflow will fail
 
-> 💡 Enter version WITHOUT the `v` prefix (e.g., `0.1.0-alpha.1`, not `v0.1.0-alpha.1`)
+> 💡 Enter version WITHOUT the `v` prefix (e.g., `0.1.0-alpha.1`, not `v0.1.0-alpha.1`). The workflow removes a leading `v` if one is typed, and stops if the rest isn't a version like `0.1.0` or `0.1.0-alpha.1`.
 
 ---
 
@@ -109,6 +109,11 @@ Re:Earth Flow uses **semantic versioning** (semver) with pre-release support.
 ✅ **Git Tag Created**
 - Go to: [Tags](https://github.com/reearth/reearth-flow/tags)
 - New tag (e.g., `v0.1.0-alpha.1`) should exist
+
+✅ **Worker Image Published**
+- CI on the `release` branch builds the worker for the tagged release commit, which takes longer than the release workflow because it runs the full engine CI
+- Go to: [Docker Hub tags](https://hub.docker.com/r/reearth/reearth-flow-worker/tags)
+- New tag without the `v` (e.g., `0.1.0-alpha.1`). Stable releases also move `0.1`, `0` and `latest`
 
 ✅ **Test Binaries** (Optional)
 - Download binaries from release page
@@ -260,12 +265,12 @@ All use the same version number.
 
 **Release Workflow (`release` branch):**
 1. Generates CHANGELOG from commits
-2. Updates version in `ui/package.json`
+2. Sets the engine version in `engine/Cargo.toml` to the release version (e.g., `0.1.0-alpha.1`)
 3. Creates git tag (e.g., `v0.1.0-alpha.1`)
 4. Pushes tag to GitHub
 5. Builds server binaries (Linux, macOS, Windows)
 6. Creates GitHub Release with binaries
-7. Syncs CHANGELOG to `main` branch
+7. Syncs CHANGELOG and the engine version to `main` branch
 8. Done! (~5-10 min)
 
 ---
@@ -319,6 +324,6 @@ All use the same version number.
 
 ---
 
-*Last Updated: 2025-11-15*
+*Last Updated: 2026-12-23*
 
 *Maintained by: DevOps Team*
