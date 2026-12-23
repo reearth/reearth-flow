@@ -1,3 +1,5 @@
+/// ADE objects under CityGML 3.0.
+mod ade;
 pub mod attribute_keys;
 pub mod classes;
 /// Loose files or a zip archive.
@@ -2169,7 +2171,7 @@ const CITYGML_3_PARAMETER_DOCS: [(&str, &str); 8] = [
     ),
     (
         "/properties/adeSchemas/description",
-        "Application Domain Extensions (ADEs) built on CityGML 3.0 whose classes and properties may be written, each naming its prefix, namespace and XSD location. List every ADE the features use: a class from an ADE left out is written as `gen:GenericOccupiedSpace`, and the objects nested in it as top-level objects.",
+        "Application Domain Extensions (ADEs) built on CityGML 3.0, such as PLATEAU i-UR 4.0 (`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`, with its `urc`, `urf`, `urg` and `urt` modules beside it under `/iur/schemas/`), whose classes and properties may be written, each naming its prefix (such as `uro`), namespace and XSD location. List every ADE the features use: an ADE object given as its own attribute, such as `uro:BuildingDetailAttribute`, is written inside the `adeOf…` property its feature's class has for it, and a class from an ADE left out is written as `gen:GenericOccupiedSpace`, with the objects nested in it as top-level objects.",
     ),
     (
         "/definitions/AttributeKeys/properties/featureType/description",
@@ -3886,9 +3888,12 @@ mod attribute_keys_tests {
         assert!(!schema.contains("GenericCityObject"), "{schema}");
         assert!(schema.contains("GenericOccupiedSpace"), "{schema}");
         assert!(schema.contains("textures and codelists"), "{schema}");
-        for example in ["lod0RoofEdge", "i-UR", "uro:", "`uro`"] {
-            assert!(!schema.contains(example), "{example} in {schema}");
-        }
+        assert!(!schema.contains("lod0RoofEdge"), "{schema}");
+        assert!(
+            schema.contains("https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd"),
+            "{schema}"
+        );
+        assert!(schema.contains("uro:BuildingDetailAttribute"), "{schema}");
     }
 
     #[test]
@@ -4956,6 +4961,19 @@ mod ade_schemas_tests {
             .map_err(|e| e.to_string())
     }
 
+    #[cfg(feature = "new-geometry")]
+    fn build_3(ade_schemas: Value) -> Result<(), String> {
+        CityGmlWriterFactory::V3
+            .build(
+                NodeContext::default(),
+                EventHub::new(10),
+                "CityGML 3 Writer".to_string(),
+                Some(params(Some(ade_schemas))),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     fn entry(prefix: &str, namespace: &str, location: &str) -> Value {
         json!({ "prefix": prefix, "namespace": namespace, "schemaLocation": literal(location) })
     }
@@ -5065,6 +5083,16 @@ mod ade_schemas_tests {
             .canonicalize()
             .unwrap();
         url::Url::from_file_path(path).unwrap().to_string()
+    }
+
+    #[cfg(feature = "new-geometry")]
+    #[test]
+    fn the_3_writer_refuses_an_iur_3_1_schema() {
+        let err = build_3(json!([entry("uro", URO, &iur_location())])).unwrap_err();
+        assert!(
+            err.contains("is built on CityGML 2.0, so it cannot extend CityGML 3.0"),
+            "{err}"
+        );
     }
 
     #[test]

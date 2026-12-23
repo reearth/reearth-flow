@@ -176,7 +176,38 @@ impl Builder {
         for (element, inline) in anonymous {
             self.class(schema, anonymous_type_name(&name, element), inline, classes)?;
         }
-        classes.insert(name, ClassModel { slots });
+        // Derived declarations override inherited uses, including a restriction
+        // that prohibits an attribute. Attribute names can be unqualified.
+        let mut attributes = HashMap::new();
+        let mut attribute_wildcard = None;
+        let mut current = ct;
+        for _ in 0..=MAX_DEPTH {
+            for attr in &current.attributes {
+                let key = QName::new(attr.namespace.as_deref().unwrap_or_default(), &attr.name);
+                attributes
+                    .entry(key)
+                    .or_insert((!attr.prohibited).then_some(attr.required));
+            }
+            if attribute_wildcard.is_none() {
+                attribute_wildcard = current.attr_wildcard.as_ref().map(Wildcard::from_fastxml);
+            }
+            let Some(TypeDef::Complex(base)) = schema.complex_base_def(current) else {
+                break;
+            };
+            current = base;
+        }
+        let attributes = attributes
+            .into_iter()
+            .filter_map(|(name, required)| Some((name, required?)))
+            .collect();
+        classes.insert(
+            name,
+            ClassModel {
+                slots,
+                attributes,
+                attribute_wildcard,
+            },
+        );
         Ok(())
     }
 
@@ -327,7 +358,7 @@ fn element_name(def: &ElementDef) -> QName {
     }
 }
 
-fn qname(name: &NsName) -> QName {
+pub(super) fn qname(name: &NsName) -> QName {
     QName::new(&*name.namespace_uri, &*name.local_name)
 }
 

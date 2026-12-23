@@ -1120,7 +1120,7 @@
         },
         "adeSchemas": {
           "title": "ADE Schemas",
-          "description": "Extensions de domaine d'application (ADE) fondées sur CityGML 3.0 dont les classes et propriétés peuvent être écrites, chacune indiquant son préfixe, son espace de noms et l'emplacement de son XSD. Listez toutes les ADE utilisées par les entités : une classe d'une ADE non listée est écrite comme `gen:GenericOccupiedSpace`, et les objets imbriqués comme objets de premier niveau."
+          "description": "Extensions de domaine d'application (ADE) fondées sur CityGML 3.0, telles que PLATEAU i-UR 4.0 (`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`, avec ses modules `urc`, `urf`, `urg` et `urt` à côté, sous `/iur/schemas/`), dont les classes et propriétés peuvent être écrites, chacune indiquant son préfixe (tel que `uro`), son espace de noms et l'emplacement de son XSD. Listez toutes les ADE utilisées par les entités : un objet d'ADE fourni comme son propre attribut, tel que `uro:BuildingDetailAttribute`, est écrit dans la propriété `adeOf…` que la classe de son entité possède pour lui, et une classe d'une ADE non listée est écrite comme `gen:GenericOccupiedSpace`, les objets qui y sont imbriqués étant écrits comme objets de premier niveau."
         },
         "attributeKeys": {
           "title": "Attribute Keys",

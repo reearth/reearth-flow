@@ -1120,7 +1120,7 @@
         },
         "adeSchemas": {
           "title": "ADEスキーマ",
-          "description": "クラスとプロパティを書き出せる、CityGML 3.0に基づくアプリケーションドメイン拡張（ADE）。各項目で接頭辞、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。指定しないADEのクラスは`gen:GenericOccupiedSpace`として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す"
+          "description": "CityGML 3.0上に構築され、クラスとプロパティを書き出せるアプリケーションドメイン拡張（ADE）。PLATEAU i-UR 4.0（`https://www.geospatial.jp/iur/schemas/uro/4.0/urbanObject.xsd`。`urc`、`urf`、`urg`、`urt`の各モジュールは`/iur/schemas/`の下に並ぶ）など。各項目で接頭辞（`uro`など）、名前空間、XSDの場所を指定する。地物が使うADEはすべて指定する。`uro:BuildingDetailAttribute`のように、ADEのオブジェクトを専用の属性として渡した場合は、その地物のクラスが持つ対応する`adeOf…`プロパティの中に書き出す。指定しないADEのクラスは`gen:GenericOccupiedSpace`として書き出し、その中に入れ子になったオブジェクトはトップレベルのオブジェクトとして書き出す"
         },
         "attributeKeys": {
           "title": "属性キー",
