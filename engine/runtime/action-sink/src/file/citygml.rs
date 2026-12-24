@@ -37,9 +37,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 pub use reearth_flow_citygml::schema::CityGmlVersion;
-#[cfg(feature = "new-geometry")]
-use reearth_flow_citygml::schema::QName;
-use reearth_flow_citygml::schema::{AdeSource, SchemaSet};
+use reearth_flow_citygml::schema::{AdeSource, QName, SchemaSet};
 use reearth_flow_common::uri::Uri;
 use reearth_flow_diagnostics::{Diagnostic, DiagnosticDraft, ErrorCode};
 use reearth_flow_runtime::diagnostics::NodeDiagnosticsHandle;
@@ -332,6 +330,7 @@ pub fn write_citygml_documents(
             tree: properties.tree,
             referenced: properties.referenced,
             data_owners: properties.data_owners,
+            extracted: properties.extracted,
         };
         let mut built = build_feature_objects(parts, schema, prefixes, &mut classes);
         codes.extend(std::mem::take(&mut built.reports));
@@ -371,11 +370,9 @@ pub fn write_citygml_documents(
     let mut written = vec![false; features.len()];
     let mut trees: Vec<TopLevel> = Vec::new();
     for tree in joined.top {
-        // A 2.0 group is its membership: it is written with or without
-        // geometry. 3.0 holds each member in a `grp:Role`, which is not written yet.
+        // A group is its membership: it is written with or without geometry.
         #[cfg(feature = "new-geometry")]
-        let group = prefixes.version() == CityGmlVersion::V2
-            && hierarchy::is_group(schema, prefixes, &tree.object.class.element);
+        let group = hierarchy::is_group(schema, prefixes, &tree.object.class.element);
         #[cfg(not(feature = "new-geometry"))]
         let group = false;
         if !tree.orphan && !group && !tree.object.has_geometry() {
@@ -758,6 +755,8 @@ struct FeatureProperties {
     referenced: HashSet<String>,
     /// The city object holding each keyed object that is not one.
     data_owners: HashMap<String, Option<String>>,
+    /// See [`hierarchy::FeatureParts::extracted`].
+    extracted: Vec<hierarchy::ExtractedFrom>,
     /// The codelist URLs any of them may reference that can be staged.
     code_spaces: Vec<String>,
 }
@@ -814,10 +813,10 @@ fn place_properties(
     // held it behind as an empty string, and the object is joined back into
     // that property. Such an empty property is absent, not a lost value.
     #[cfg(feature = "new-geometry")]
-    let mut wrappers = converted
+    let extracted: Vec<hierarchy::ExtractedFrom> = converted
         .blank_elements
         .iter()
-        .filter(|blank| {
+        .filter_map(|blank| {
             let parent = match &blank.parent {
                 None => Some(class.element.clone()),
                 Some((prefix, local)) => prefixes
@@ -827,18 +826,34 @@ fn place_properties(
             let property = prefixes
                 .namespace(&blank.prefix)
                 .map(|namespace| QName::new(namespace, blank.local.as_str()));
-            matches!(
-                (parent, property),
-                (Some(parent), Some(property)) if containment.holds_objects(schema, prefixes, &parent, &property)
-            )
+            let (parent, property) = (parent?, property?);
+            if hierarchy::is_relation_target(prefixes, &parent, &property) {
+                let target = blank.href.as_deref().and_then(hierarchy::local_link_target);
+                return Some(hierarchy::ExtractedFrom::Relation(
+                    target.map(str::to_owned),
+                ));
+            }
+            if blank.href.is_some()
+                || !containment.holds_objects(schema, prefixes, &parent, &property)
+            {
+                return None;
+            }
+            Some(match blank.parent {
+                None => hierarchy::ExtractedFrom::Own(property),
+                Some(_) => hierarchy::ExtractedFrom::Nested,
+            })
         })
-        .count();
+        .collect();
     // The legacy writer joins nothing, so every empty property is reported.
     #[cfg(not(feature = "new-geometry"))]
-    let mut wrappers = {
+    let extracted: Vec<hierarchy::ExtractedFrom> = {
         let _ = containment;
-        0
+        Vec::new()
     };
+    let mut wrappers = extracted
+        .iter()
+        .filter(|from| !matches!(from, hierarchy::ExtractedFrom::Relation(_)))
+        .count();
     // Each wrapper was counted once as an empty value.
     let reported_skips = converted.skipped.iter().filter(|skip| {
         let wrapper = **skip == Skip::EmptyValue && wrappers > 0;
@@ -861,6 +876,7 @@ fn place_properties(
         tree,
         referenced,
         data_owners,
+        extracted,
         code_spaces: converted.code_spaces,
     }
 }
@@ -1627,8 +1643,22 @@ fn link_target<'p>(property: &'p XmlProperty, prefixes: &Prefixes) -> Option<&'p
         .and_then(hierarchy::local_link_target)
 }
 
+/// The `gml:id` the object link `placed` is, if it is one: one the join
+/// wrote in place of a copy ([`Placed::link`]), or a [`link_target`].
+#[cfg(feature = "new-geometry")]
+fn placed_link_target<'p>(placed: &'p Placed, prefixes: &Prefixes) -> Option<&'p str> {
+    if placed.link {
+        return placed
+            .property
+            .attr("xlink:href")
+            .and_then(hierarchy::local_link_target);
+    }
+    link_target(&placed.property, prefixes)
+}
+
 /// Adds the source key of every object in `object`'s tree to `keys`, and the
-/// target of every object link in it to `targets`.
+/// target of every object link in it to `targets`. Under 3.0 links at any
+/// depth of a property's data count; under 2.0 only the property's own.
 #[cfg(feature = "new-geometry")]
 fn collect_links(
     object: &SettledNode,
@@ -1640,12 +1670,29 @@ fn collect_links(
         keys.insert(key.clone());
     }
     for placed in &object.properties {
-        if let Some(target) = link_target(&placed.property, prefixes) {
+        if let Some(target) = placed_link_target(placed, prefixes) {
             targets.push(target.to_owned());
+        }
+        if prefixes.version() != CityGmlVersion::V3 {
+            continue;
+        }
+        for child in &placed.property.children {
+            collect_property_links(child, prefixes, targets);
         }
     }
     for nested in &object.children {
         collect_links(&nested.object, prefixes, keys, targets);
+    }
+}
+
+/// Adds the target of every object link in `property`'s tree to `targets`.
+#[cfg(feature = "new-geometry")]
+fn collect_property_links(property: &XmlProperty, prefixes: &Prefixes, targets: &mut Vec<String>) {
+    if let Some(target) = link_target(property, prefixes) {
+        targets.push(target.to_owned());
+    }
+    for child in &property.children {
+        collect_property_links(child, prefixes, targets);
     }
 }
 
@@ -1660,7 +1707,7 @@ enum LinkKept {
 }
 
 /// Point each object link in `object`'s tree at the `gml:id` its target is
-/// written with.
+/// written with, at the depths [`collect_links`] reads.
 ///
 /// `claimed` says what each `gml:id` names among the objects the document
 /// writes. A link to a key no written object has is kept as given, as
@@ -1677,25 +1724,60 @@ fn resolve_links(
     prefixes: &Prefixes,
     kept: &mut impl FnMut(usize, LinkKept),
 ) {
+    let source = object.source;
     for placed in &mut object.properties {
-        let Some(target) = link_target(&placed.property, prefixes) else {
+        let mut kept = |link| kept(source, link);
+        if let Some(target) = placed_link_target(placed, prefixes).map(str::to_owned) {
+            resolve_link(&mut placed.property, &target, claimed, &mut kept);
+        }
+        if prefixes.version() != CityGmlVersion::V3 {
             continue;
-        };
-        match claimed.target(target) {
-            writer::LinkTarget::Written(id) => {
-                let href = format!("#{id}");
-                for (name, value) in &mut placed.property.attrs {
-                    if name == "xlink:href" {
-                        *value = href.clone();
-                    }
-                }
-            }
-            writer::LinkTarget::NotWritten => kept(object.source, LinkKept::NotWritten),
-            writer::LinkTarget::Ambiguous => kept(object.source, LinkKept::Ambiguous),
+        }
+        for child in &mut placed.property.children {
+            resolve_property_links(child, claimed, prefixes, &mut kept);
         }
     }
     for nested in &mut object.children {
         resolve_links(&mut nested.object, claimed, prefixes, kept);
+    }
+}
+
+/// [`resolve_links`] over `property`'s tree.
+#[cfg(feature = "new-geometry")]
+fn resolve_property_links(
+    property: &mut XmlProperty,
+    claimed: &writer::ClaimedIds,
+    prefixes: &Prefixes,
+    kept: &mut impl FnMut(LinkKept),
+) {
+    if let Some(target) = link_target(property, prefixes).map(str::to_owned) {
+        resolve_link(property, &target, claimed, kept);
+    }
+    for child in &mut property.children {
+        resolve_property_links(child, claimed, prefixes, kept);
+    }
+}
+
+/// Points the `xlink:href` of `property`, a link to `target`, at the
+/// `gml:id` `target` is written with.
+#[cfg(feature = "new-geometry")]
+fn resolve_link(
+    property: &mut XmlProperty,
+    target: &str,
+    claimed: &writer::ClaimedIds,
+    kept: &mut impl FnMut(LinkKept),
+) {
+    match claimed.target(target) {
+        writer::LinkTarget::Written(id) => {
+            let href = format!("#{id}");
+            for (name, value) in &mut property.attrs {
+                if name == "xlink:href" {
+                    *value = href.clone();
+                }
+            }
+        }
+        writer::LinkTarget::NotWritten => kept(LinkKept::NotWritten),
+        writer::LinkTarget::Ambiguous => kept(LinkKept::Ambiguous),
     }
 }
 
@@ -4223,6 +4305,32 @@ mod attributes_tests {
         assert!(report_counts(&handle).is_empty());
     }
 
+    /// Under 2.0 only a reference property's own link is resolved, so a link
+    /// nested in its data is written as given, even when its target is absent.
+    /// The link sits in xAL content, which the 2.0 schema set does not model.
+    #[test]
+    fn a_2_0_link_nested_in_data_is_written_as_given_and_not_reported() {
+        let job = Job::new();
+        let handle = diagnostics();
+        let feature = building_with_source_properties(&[(
+            "bldg:address",
+            json!({ "core:Address": {
+                "core:xalAddress": { "xAL:AddressDetails": {
+                    "core:generalizesTo": "",
+                    "core:generalizesTo@xlink:href": "#gone",
+                } },
+            } }),
+        )]);
+
+        let gml = job.write(feature, &ResolvedKeys::default(), Some(&handle));
+
+        assert!(
+            gml.contains(r##"<core:generalizesTo xlink:href="#gone"/></xAL:AddressDetails>"##),
+            "{gml}"
+        );
+        assert_eq!(reported(&handle, ErrorCode::CitygmlLinkTargetNotWritten), 0);
+    }
+
     /// An empty XML attribute is left off; the value it described is still
     /// written.
     #[test]
@@ -6035,39 +6143,1789 @@ mod hierarchy_tests {
         );
     }
 
-    #[test]
-    fn a_group_under_3_0_writes_no_group_markup() {
-        // The 3.0 shape of the group fixture from
-        // a_group_listed_before_its_building_leaves_the_room_in_the_building.
-        let surface = |property: &str, z: u32| {
-            format!(
-                "<core:{property}><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
-                 <gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList>\
-                 </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:{property}>"
-            )
-        };
-        let gml = citygml3(&format!(
+    /// `property` in the 3.0 core namespace, holding one triangle at height `z`.
+    fn surface_3_0(property: &str, z: u32) -> String {
+        format!(
+            "<core:{property}><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
+             <gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList>\
+             </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:{property}>"
+        )
+    }
+
+    /// A 3.0 document holding group `g1`, with `members` and a parent link to
+    /// `b1`, then the city object members `rest`.
+    fn group_3_0(members: &str, rest: &str) -> String {
+        citygml3(&format!(
             r##"<core:cityObjectMember><grp:CityObjectGroup gml:id="g1"><gml:name>floor</gml:name>
-<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>
+{members}
 <grp:parent xlink:href="#b1"/>
 </grp:CityObjectGroup></core:cityObjectMember>
-<core:cityObjectMember><bldg:Building gml:id="b1">{own}
-<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1"><bldg:function>office</bldg:function>{room}</bldg:BuildingRoom></bldg:buildingRoom>
-</bldg:Building></core:cityObjectMember>"##,
-            own = surface("lod2MultiSurface", 0),
-            room = surface("lod3MultiSurface", 1),
+{rest}"##
         ))
         .replace(
             "xmlns:gml=",
             r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/3.0" xmlns:gml="#,
+        )
+    }
+
+    /// A 3.0 building `id` with LOD 2 geometry at height `z`, holding `content`.
+    fn building_member_3_0(id: &str, z: u32, content: &str) -> String {
+        format!(
+            r#"<core:cityObjectMember><bldg:Building gml:id="{id}">{own}
+{content}
+</bldg:Building></core:cityObjectMember>"#,
+            own = surface_3_0("lod2MultiSurface", z),
+        )
+    }
+
+    /// A 3.0 room `id` with a function and LOD 3 geometry.
+    fn room_3_0(id: &str) -> String {
+        format!(
+            r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="{id}">{room}<bldg:function>office</bldg:function></bldg:BuildingRoom></bldg:buildingRoom>"#,
+            room = surface_3_0("lod3MultiSurface", 1),
+        )
+    }
+
+    #[test]
+    fn a_group_under_3_0_is_written_with_its_roles() {
+        let gml = group_3_0(
+            r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>
+<grp:groupMember><grp:Role><grp:role>office</grp:role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##,
+            &building_member_3_0("b1", 0, &room_3_0("r1")),
         );
         let features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
 
         let (xml, diagnostics) = write3(features, json!({}));
 
-        assert!(!xml.contains("grp:"), "{xml}");
-        assert!(xml.contains(r#"<bldg:Building gml:id="b1">"#), "{xml}");
+        assert!(
+            xml.contains(r#"<grp:CityObjectGroup gml:id="g1">"#),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(
+                r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##
+            ),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(
+                r##"<grp:groupMember><grp:Role><grp:role>office</grp:role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##
+            ),
+            "{xml}"
+        );
+        assert!(xml.contains(r##"<grp:parent xlink:href="#b1"/>"##), "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert_eq!(
+            xml.matches(r#"xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/3.0""#)
+                .count(),
+            1,
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_3_0_group_member_holding_a_unit_is_one_link() {
+        // The unit's copy under the group carries a copy of its room.
+        let unit = format!(
+            r#"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1">{room}</bldg:BuildingUnit></bldg:buildingSubdivision>"#,
+            room = room_3_0("r2"),
+        );
+        let gml = group_3_0(
+            r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#u1"/></grp:Role></grp:groupMember>"##,
+            &building_member_3_0("b1", 0, &unit),
+        );
+        let features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let group = inside(
+            &xml,
+            r#"<grp:CityObjectGroup gml:id="g1">"#,
+            "</grp:CityObjectGroup>",
+        );
+        assert_eq!(
+            group
+                .matches(r##"<grp:Role><grp:groupMember xlink:href="#u1"/></grp:Role>"##)
+                .count(),
+            1,
+            "{xml}"
+        );
+        assert!(!group.contains("bldg:BuildingRoom"), "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="r2""#).count(), 1, "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    fn assert_city_object_relation(tags: &[&str]) {
+        let relation = r##"<core:relatedTo><core:CityObjectRelation><core:relationType>adjacent</core:relationType><core:relatedTo xlink:href="#b2"/></core:CityObjectRelation></core:relatedTo>"##;
+        let gml = citygml3(&format!(
+            "{}\n{}",
+            building_member_3_0("b1", 0, "").replace(
+                r#"<bldg:Building gml:id="b1">"#,
+                &format!(r#"<bldg:Building gml:id="b1">{relation}"#),
+            ),
+            building_member_3_0("b2", 2, ""),
+        ))
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:gml="#,
+        );
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("related.gml", &gml)],
+            tags,
+            true,
+            None,
+        );
+        assert_eq!(features.len(), if tags.is_empty() { 2 } else { 3 });
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(xml.contains(relation), "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="b2""#).count(), 1, "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_3_0_city_object_relation_is_written_as_a_link() {
+        assert_city_object_relation(&[]);
+    }
+
+    #[test]
+    fn a_relation_to_an_extracted_building_keeps_its_target() {
+        assert_city_object_relation(&["bldg:Building"]);
+    }
+
+    #[test]
+    fn a_3_0_group_member_filtered_out_dangles_and_warns() {
+        let gml = group_3_0(
+            r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##,
+            &format!(
+                "{}\n{}",
+                building_member_3_0("b1", 0, ""),
+                building_member_3_0("b2", 2, &room_3_0("r1")),
+            ),
+        );
+        let mut features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 3);
+        // As if a filter had removed building b2, and the room with it.
+        features.retain(|feature| gml_id_of(feature).as_deref() != Some("b2"));
+        assert_eq!(features.len(), 2);
+        let group = features
+            .iter()
+            .find(|feature| gml_id_of(feature).as_deref() == Some("g1"))
+            .unwrap()
+            .id
+            .to_string();
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(
+            inside(
+                &xml,
+                r#"<grp:CityObjectGroup gml:id="g1">"#,
+                "</grp:CityObjectGroup>"
+            )
+            .contains(
+                r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##
+            ),
+            "{xml}"
+        );
+        assert!(!xml.contains(r#"gml:id="r1""#), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+            [group]
+        );
         assert_eq!(reported(&diagnostics, ErrorCode::CitygmlV2ContentInV3), 0);
+    }
+
+    /// `members` in a 3.0 document that declares `xlink`.
+    fn linked_3_0(members: &str) -> String {
+        citygml3(members).replace(
+            "xmlns:gml=",
+            r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:gml="#,
+        )
+    }
+
+    fn unit_with_rooms(rooms: &[&str]) -> String {
+        let links = rooms
+            .iter()
+            .map(|room| format!(r##"<bldg:buildingRoom xlink:href="#{room}"/>"##))
+            .collect::<String>();
+        format!(
+            r#"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name>{links}</bldg:BuildingUnit></bldg:buildingSubdivision>"#
+        )
+    }
+
+    fn part_with_room() -> String {
+        format!(
+            r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1">{}</bldg:BuildingPart></bldg:buildingPart>"#,
+            room_3_0("r1")
+        )
+    }
+
+    fn assert_room_in_part(members: &str) {
+        let gml = linked_3_0(members);
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("part.gml", &gml)],
+            &["bldg:Building", "bldg:BuildingPart", "bldg:BuildingRoom"],
+            true,
+            None,
+        );
+        let (xml, diagnostics) = write3(features, json!({}));
+        let part = inside(
+            &xml,
+            r#"<bldg:BuildingPart gml:id="p1">"#,
+            "</bldg:BuildingPart>",
+        );
+        assert!(part.contains(r#"<bldg:BuildingRoom gml:id="r1">"#), "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert_eq!(
+            xml.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                .count(),
+            1,
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_room_stays_in_an_extracted_part_when_another_building_references_it() {
+        let holding = building_member_3_0("b1", 0, &part_with_room());
+        let referencing = building_member_3_0("b2", 4, &unit_with_rooms(&["r1"]));
+        assert_room_in_part(&format!("{holding}{referencing}"));
+        assert_room_in_part(&format!("{referencing}{holding}"));
+    }
+
+    #[test]
+    fn a_room_stays_in_an_extracted_part_when_its_building_references_it() {
+        let contents = format!("{}{}", unit_with_rooms(&["r1"]), part_with_room());
+        assert_room_in_part(&building_member_3_0("b1", 0, &contents));
+    }
+
+    const STOREY_WITH_UNIT_LINK: &str = r##"<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name><bldg:buildingUnit xlink:href="#u1"/></bldg:Storey></bldg:buildingSubdivision>"##;
+
+    fn assert_one_linked_unit(members: &str, tags: &[&str], rooms: &[&str]) {
+        let gml = linked_3_0(members);
+        let features = read_as(CityGmlVersion::V3, &[("unit.gml", &gml)], tags, true, None);
+        let (xml, diagnostics) = write3(features, json!({}));
+        assert_eq!(xml.matches("<bldg:BuildingUnit ").count(), 1, "{xml}");
+        assert!(xml.contains(STOREY_WITH_UNIT_LINK), "{xml}");
+        let unit = inside(
+            &xml,
+            r#"<bldg:BuildingUnit gml:id="u1">"#,
+            "</bldg:BuildingUnit>",
+        );
+        assert_eq!(
+            unit.matches("<bldg:buildingRoom").count(),
+            rooms.len(),
+            "{xml}"
+        );
+        for room in rooms {
+            let link = format!(r##"<bldg:buildingRoom xlink:href="#{room}"/>"##);
+            assert_eq!(unit.matches(&link).count(), 1, "{xml}");
+            assert_eq!(
+                xml.matches(&format!(r#"gml:id="{room}""#)).count(),
+                1,
+                "{xml}"
+            );
+        }
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn another_buildings_storey_links_to_the_unit_after_its_rooms_become_links() {
+        for rooms in [&["r1"][..], &["r1", "r2"][..]] {
+            let held = rooms.iter().map(|id| room_3_0(id)).collect::<String>();
+            let b1 = building_member_3_0("b1", 0, &format!("{held}{}", unit_with_rooms(rooms)));
+            let b2 = building_member_3_0("b2", 2, STOREY_WITH_UNIT_LINK);
+            assert_one_linked_unit(&format!("{b1}{b2}"), &[], rooms);
+            assert_one_linked_unit(&format!("{b2}{b1}"), &[], rooms);
+        }
+    }
+
+    #[test]
+    fn an_extracted_storey_links_to_a_unit_with_a_room_reference() {
+        let contents = format!(
+            "{}{}{STOREY_WITH_UNIT_LINK}",
+            room_3_0("r1"),
+            unit_with_rooms(&["r1"])
+        );
+        assert_one_linked_unit(
+            &building_member_3_0("b1", 0, &contents),
+            &["bldg:Building", "bldg:Storey"],
+            &["r1"],
+        );
+    }
+
+    #[test]
+    fn duplicate_room_links_in_one_unit_are_reported_and_written_once() {
+        let content = format!("{}{}", room_3_0("r1"), unit_with_rooms(&["r1", "r1"]));
+        let gml = linked_3_0(&building_member_3_0("b1", 0, &content));
+        let features = read_as(CityGmlVersion::V3, &[("repeat.gml", &gml)], &[], true, None);
+        let (xml, diagnostics) = write3(features, json!({}));
+        assert_eq!(
+            xml.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                .count(),
+            1,
+            "{xml}"
+        );
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+            1
+        );
+    }
+
+    /// Writes `features` with an output path for `placed` only, and expects
+    /// room `r1` once with nothing linking to it.
+    fn assert_writable_room(features: Vec<Feature>, placed: &str) {
+        use super::{
+            Destination, LodMask, NoEvents, Prefixes, ResolvedKeys, StorageResolver, Uri,
+            core_schema, write_citygml_documents,
+        };
+        use std::str::FromStr;
+        use std::sync::Arc;
+        let tmp = tempdir().unwrap();
+        let sandbox_root = Uri::from_str(&format!("file://{}", tmp.path().display())).unwrap();
+        let output = Uri::from_str(&format!("file://{}/out.gml", tmp.path().display())).unwrap();
+        let resolver = Arc::new(StorageResolver::new());
+        let docs: Vec<_> = features
+            .iter()
+            .map(|feature| (gml_id_of(feature).as_deref() == Some(placed)).then_some(0))
+            .collect();
+        let handle = diagnostics();
+        write_citygml_documents(
+            &[Destination::Storage {
+                output: &output,
+                sandbox_root: &sandbox_root,
+            }],
+            &docs,
+            &mut NoEvents,
+            &features,
+            &LodMask::all(),
+            &ResolvedKeys::default(),
+            None,
+            false,
+            &resolver,
+            Some(&handle),
+            core_schema(CityGmlVersion::V3).unwrap(),
+            &Prefixes::for_version(CityGmlVersion::V3),
+            &[],
+        )
+        .unwrap();
+        let xml = std::fs::read_to_string(tmp.path().join("out.gml")).unwrap();
+        assert_eq!(
+            xml.matches(r#"<bldg:BuildingRoom gml:id="r1">"#).count(),
+            1,
+            "{xml}"
+        );
+        assert!(!xml.contains(r##"xlink:href="#r1""##), "{xml}");
+        assert_eq!(
+            reported(
+                &handle.inner.drain_summaries(),
+                ErrorCode::CitygmlLinkTargetNotWritten
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn nested_rooms_follow_the_writable_building_even_when_a_unit_has_no_path() {
+        for tags in [&[][..], &["bldg:Building", "bldg:BuildingUnit"][..]] {
+            for holder_first in [false, true] {
+                assert_writable_room(cross_building_unit_3_0(tags, holder_first), "b2");
+            }
+        }
+    }
+
+    #[test]
+    fn extracted_rooms_follow_the_writable_building() {
+        let tags = &["bldg:Building", "bldg:BuildingUnit", "bldg:BuildingRoom"];
+        for holder_first in [false, true] {
+            assert_writable_room(cross_building_unit_3_0(tags, holder_first), "b2");
+        }
+    }
+
+    const ROOMS_AND_UNITS: &[&str] = &["bldg:Building", "bldg:BuildingRoom", "bldg:BuildingUnit"];
+
+    /// A top-level room `r1`, with `geometry`, and building `b1` whose unit
+    /// `u1` references it, in the order `room_first` gives.
+    fn standalone_room_3_0(tags: &[&str], geometry: &str, room_first: bool) -> Vec<Feature> {
+        let room = format!(
+            r#"<core:cityObjectMember><bldg:BuildingRoom gml:id="r1">{geometry}<bldg:function>office</bldg:function></bldg:BuildingRoom></core:cityObjectMember>"#
+        );
+        let building = building_member_3_0("b1", 0, &unit_with_rooms(&["r1"]));
+        let gml = linked_3_0(&if room_first {
+            format!("{room}{building}")
+        } else {
+            format!("{building}{room}")
+        });
+        read_as(CityGmlVersion::V3, &[("room.gml", &gml)], tags, true, None)
+    }
+
+    #[test]
+    fn a_building_keeps_its_direct_room_when_the_standalone_target_has_no_geometry() {
+        let room = r#"<core:cityObjectMember><bldg:BuildingRoom gml:id="r1"><gml:name>Office</gml:name></bldg:BuildingRoom></core:cityObjectMember>"#;
+        let building = building_member_3_0("b2", 2, r##"<bldg:buildingRoom xlink:href="#r1"/>"##);
+        for members in [format!("{room}{building}"), format!("{building}{room}")] {
+            let gml = linked_3_0(&members);
+            let features = read_as(CityGmlVersion::V3, &[("room.gml", &gml)], &[], true, None);
+            let (xml, diagnostics) = write3(features, json!({}));
+            let owner = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert!(owner.contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1"><gml:name>Office</gml:name>"#), "{xml}");
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+            assert!(!xml.contains(r##"xlink:href="#r1""##), "{xml}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn a_building_keeps_its_direct_room_when_the_standalone_target_has_no_path() {
+        let geometry = surface_3_0("lod3MultiSurface", 1);
+        let room = format!(
+            r#"<core:cityObjectMember><bldg:BuildingRoom gml:id="r1">{geometry}</bldg:BuildingRoom></core:cityObjectMember>"#
+        );
+        let building = building_member_3_0("b2", 2, r##"<bldg:buildingRoom xlink:href="#r1"/>"##);
+        for members in [format!("{room}{building}"), format!("{building}{room}")] {
+            let gml = linked_3_0(&members);
+            let features = read_as(CityGmlVersion::V3, &[("room.gml", &gml)], &[], true, None);
+            assert_writable_room(features, "b2");
+        }
+    }
+
+    #[test]
+    fn a_standalone_room_without_geometry_leaves_the_units_copy_written() {
+        for tags in [&[][..], ROOMS_AND_UNITS] {
+            for room_first in [false, true] {
+                let (xml, diagnostics) =
+                    write3(standalone_room_3_0(tags, "", room_first), json!({}));
+                assert_eq!(
+                    xml.matches(r#"<bldg:BuildingRoom gml:id="r1">"#).count(),
+                    1,
+                    "{tags:?} {room_first}: {xml}"
+                );
+                assert!(!xml.contains("xlink:href"), "{tags:?} {room_first}: {xml}");
+                assert_eq!(
+                    reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+                    0,
+                    "{tags:?} {room_first}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_standalone_room_without_an_output_path_leaves_the_units_copy_written() {
+        let geometry = surface_3_0("lod3MultiSurface", 1);
+        for tags in [&[][..], ROOMS_AND_UNITS] {
+            for room_first in [false, true] {
+                assert_writable_room(standalone_room_3_0(tags, &geometry, room_first), "b1");
+            }
+        }
+    }
+
+    #[test]
+    fn a_standalone_room_that_can_be_written_is_linked_from_the_unit() {
+        let geometry = surface_3_0("lod3MultiSurface", 1);
+        for tags in [&[][..], ROOMS_AND_UNITS] {
+            for room_first in [false, true] {
+                let (xml, diagnostics) =
+                    write3(standalone_room_3_0(tags, &geometry, room_first), json!({}));
+                assert!(
+                    xml.contains(r#"<core:cityObjectMember><bldg:BuildingRoom gml:id="r1">"#),
+                    "{tags:?} {room_first}: {xml}"
+                );
+                assert!(xml.contains(&unit_with_rooms(&["r1"])), "{xml}");
+                assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_storeys_reference_to_another_room_does_not_move_its_buildings_room() {
+        // The storey is not extracted, so `b1` is named the parent of `r2` too.
+        let storey = r##"<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name><bldg:buildingRoom xlink:href="#r2"/></bldg:Storey></bldg:buildingSubdivision>"##;
+        let b1 = building_member_3_0("b1", 0, &format!("{}{storey}", room_3_0("r1")));
+        let b2 = building_member_3_0("b2", 2, &unit_with_rooms(&["r1"]));
+        let b3 = building_member_3_0("b3", 4, &room_3_0("r2"));
+        for members in [[&b1, &b2, &b3], [&b3, &b2, &b1], [&b2, &b3, &b1]] {
+            let gml = linked_3_0(&members.map(String::as_str).concat());
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("storey.gml", &gml)],
+                ROOMS_AND_UNITS,
+                true,
+                None,
+            );
+            let (xml, diagnostics) = write3(features, json!({}));
+            assert_eq!(xml.matches("<bldg:BuildingRoom ").count(), 2, "{xml}");
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            for (building, room) in [("b1", "r1"), ("b3", "r2")] {
+                assert!(
+                    inside(
+                        &xml,
+                        &format!(r#"<bldg:Building gml:id="{building}">"#),
+                        "</bldg:Building>"
+                    )
+                    .contains(&format!(
+                        r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="{room}">"#
+                    )),
+                    "{room}: {xml}"
+                );
+            }
+            assert!(xml.contains(&unit_with_rooms(&["r1"])), "{xml}");
+        }
+    }
+
+    #[test]
+    fn a_room_a_unit_holds_does_not_move_its_buildings_room() {
+        // `b1` holds `r1` and its unit holds `r2`, so `b1` is named the parent
+        // of both, and `b1` relates to `r3`, which arrives ahead of them.
+        let relation = r##"<core:relatedTo><core:CityObjectRelation><core:relationType>adjacent</core:relationType><core:relatedTo xlink:href="#r3"/></core:CityObjectRelation></core:relatedTo>"##;
+        let storey = format!(
+            r#"<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name>{}</bldg:Storey></bldg:buildingSubdivision>"#,
+            room_3_0("r2")
+        );
+        let b1 = building_member_3_0("b1", 0, &format!("{}{storey}", room_3_0("r1"))).replace(
+            r#"<bldg:Building gml:id="b1">"#,
+            &format!(r#"<bldg:Building gml:id="b1">{relation}"#),
+        );
+        let b2 = building_member_3_0("b2", 2, &unit_with_rooms(&["r1"]));
+        let b3 = building_member_3_0("b3", 4, &room_3_0("r3"));
+        for members in [[&b1, &b2, &b3], [&b3, &b2, &b1]] {
+            let gml = linked_3_0(&members.map(String::as_str).concat());
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("holds.gml", &gml)],
+                ROOMS_AND_UNITS,
+                true,
+                None,
+            );
+            let (xml, diagnostics) = write3(features, json!({}));
+            for (building, room) in [("b1", "r1"), ("b3", "r3")] {
+                assert!(
+                    inside(
+                        &xml,
+                        &format!(r#"<bldg:Building gml:id="{building}">"#),
+                        "</bldg:Building>"
+                    )
+                    .contains(&format!(
+                        r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="{room}">"#
+                    )),
+                    "{room}: {xml}"
+                );
+            }
+            assert!(xml.contains(&unit_with_rooms(&["r1"])), "{xml}");
+            assert_eq!(xml.matches("#r3").count(), 1, "{xml}");
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn furniture_in_a_room_does_not_move_its_buildings_furniture() {
+        // 3.0 puts rooms ahead of the building's own furniture, so the room's
+        // `f2` arrives before the building's `f1`.
+        let furniture = |id: &str| {
+            format!(
+                r#"<bldg:buildingFurniture><bldg:BuildingFurniture gml:id="{id}">{}</bldg:BuildingFurniture></bldg:buildingFurniture>"#,
+                surface_3_0("lod3MultiSurface", 1)
+            )
+        };
+        let room = format!(
+            r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">{}</bldg:BuildingRoom></bldg:buildingRoom>"#,
+            furniture("f2")
+        );
+        let b1 = building_member_3_0("b1", 0, &format!("{room}{}", furniture("f1")));
+        let unit = r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingFurniture xlink:href="#f1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##;
+        let b2 = building_member_3_0("b2", 2, unit);
+        for members in [[&b1, &b2], [&b2, &b1]] {
+            let gml = linked_3_0(&members.map(String::as_str).concat());
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("furniture.gml", &gml)],
+                &[
+                    "bldg:Building",
+                    "bldg:BuildingFurniture",
+                    "bldg:BuildingUnit",
+                ],
+                true,
+                None,
+            );
+            let (xml, _) = write3(features, json!({}));
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:BuildingFurniture gml:id="f1">"#),
+                "{xml}"
+            );
+            assert!(xml.contains(unit), "{xml}");
+        }
+    }
+
+    /// `core:relatedTo` to `target`, as the 3 Writer writes it.
+    fn relation_3_0(target: &str) -> String {
+        format!(
+            r##"<core:relatedTo><core:CityObjectRelation><core:relationType>adjacent</core:relationType><core:relatedTo xlink:href="#{target}"/></core:CityObjectRelation></core:relatedTo>"##
+        )
+    }
+
+    /// Reads `members` with buildings and rooms, but not units, extracted.
+    fn write_without_units(members: &str) -> (String, Vec<Diagnostic>) {
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("nested.gml", &linked_3_0(members))],
+            &["bldg:Building", "bldg:BuildingRoom"],
+            true,
+            None,
+        );
+        write3(features, json!({}))
+    }
+
+    #[test]
+    fn a_repeated_room_is_kept_where_its_parent_can_hold_it() {
+        // A wall surface cannot hold a room, so the unit's deeper copy is kept.
+        let wall = |content: &str| {
+            format!(
+                r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{content}</con:WallSurface></core:boundary>"#
+            )
+        };
+        let part = |content: &str| {
+            format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1"><bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name>{content}</bldg:BuildingUnit></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#
+            )
+        };
+        let room = room_3_0("r1");
+        let link = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        for content in [
+            format!("{}{}", wall(&room), part(link)),
+            format!("{}{}", wall(link), part(&room)),
+        ] {
+            let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                "xmlns:gml=",
+                r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+            );
+            let features = read_as(CityGmlVersion::V3, &[("wall.gml", &gml)], &[], true, None);
+            let (xml, _) = write3(features, json!({}));
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingUnit gml:id="u1">"#,
+                    "</bldg:BuildingUnit>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_unit_and_its_room_are_each_written_once_wherever_they_are_linked() {
+        // Slots 0 to 3 are a wall surface, which holds neither, the building,
+        // a part and a storey in the part. Bit 0 of a slot's links is the
+        // unit's, bit 1 the room's; at most two links at once.
+        let unit_link = r##"<bldg:buildingRoom xlink:href="#u1"/>"##;
+        let room_link = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        let mut failures = Vec::new();
+        for (unit_at, room_at, links) in (0..4)
+            .flat_map(|unit| (0..5).map(move |room| (unit, room)))
+            .flat_map(|(unit, room)| (0..256usize).map(move |links| (unit, room, links)))
+            .filter(|(_, _, links)| links.count_ones() <= 2)
+        {
+            // A slot that holds an object does not link it too.
+            let linked = |slot: usize, bit: usize| links >> (2 * slot + bit) & 1 == 1;
+            if linked(unit_at, 0) || (room_at < 4 && linked(room_at, 1)) {
+                continue;
+            }
+            let room = room_3_0("r1");
+            let slot = |slot: usize| {
+                let mut content = String::new();
+                if unit_at == slot {
+                    let inner = if room_at == 4 {
+                        room.as_str()
+                    } else {
+                        room_link
+                    };
+                    let property = if slot == 3 {
+                        "buildingUnit"
+                    } else {
+                        "buildingSubdivision"
+                    };
+                    content += &format!(
+                        r#"<bldg:{property}><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name>{inner}</bldg:BuildingUnit></bldg:{property}>"#
+                    );
+                }
+                if room_at == slot {
+                    content += &room;
+                }
+                if linked(slot, 0) {
+                    content += unit_link;
+                }
+                if linked(slot, 1) {
+                    content += room_link;
+                }
+                content
+            };
+            let wall = format!(
+                r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{}</con:WallSurface></core:boundary>"#,
+                slot(0)
+            );
+            let part = format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1">{}<bldg:buildingSubdivision><bldg:Storey gml:id="st1"><gml:name>storey</gml:name>{}</bldg:Storey></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#,
+                slot(2),
+                slot(3)
+            );
+            for content in [
+                format!("{wall}{}{part}", slot(1)),
+                format!("{part}{}{wall}", slot(1)),
+            ] {
+                let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                    "xmlns:gml=",
+                    r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+                );
+                let features = read_as(CityGmlVersion::V3, &[("s.gml", &gml)], &[], true, None);
+                let (xml, diagnostics) = write3(features, json!({}));
+                let counts =
+                    ["u1", "r1"].map(|id| xml.matches(&format!(r#"gml:id="{id}""#)).count());
+                let dangling = reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten);
+                if counts != [1, 1] || dangling != 0 {
+                    failures.push((unit_at, room_at, links, counts, dangling));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} {:?}",
+            failures.len(),
+            &failures[..failures.len().min(12)]
+        );
+    }
+
+    #[test]
+    fn a_room_in_a_repeated_unit_is_written_with_the_unit_kept() {
+        // The unit under the wall surface is left out, so its room is no
+        // candidate, however shallow it is.
+        let unit =
+            unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{}", room_3_0("r1")));
+        let unit = unit.replace("bldg:buildingSubdivision", "bldg:buildingUnit");
+        let part = format!(
+            r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1"><bldg:buildingSubdivision><bldg:Storey gml:id="st1">{unit}</bldg:Storey></bldg:buildingSubdivision></bldg:BuildingPart></bldg:buildingPart>"#
+        );
+        let link = r##"<bldg:buildingRoom xlink:href="#u1"/>"##;
+        let wall = format!(
+            r#"<core:boundary><con:WallSurface gml:id="w1"><gml:name>wall</gml:name>{link}</con:WallSurface></core:boundary>"#
+        );
+        // A building that names the unit in its room property can hold it.
+        for content in [
+            format!("{wall}{part}"),
+            format!("{part}{wall}"),
+            format!("{link}{part}"),
+            format!("{part}{link}"),
+        ] {
+            let gml = linked_3_0(&building_member_3_0("b1", 0, &content)).replace(
+                "xmlns:gml=",
+                r#"xmlns:con="http://www.opengis.net/citygml/construction/3.0" xmlns:gml="#,
+            );
+            let features = read_as(CityGmlVersion::V3, &[("unit.gml", &gml)], &[], true, None);
+            let (xml, diagnostics) = write3(features, json!({}));
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingUnit gml:id="u1">"#,
+                    "</bldg:BuildingUnit>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{content}\n{xml}"
+            );
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+                0,
+                "{diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_room_an_unextracted_unit_relates_to_is_not_linked_from_its_building() {
+        let relation = relation_3_0("r1");
+        let unit = unit_with_rooms(&[]).replace("</gml:name>", &format!("</gml:name>{relation}"));
+        let b1 = building_member_3_0("b1", 0, &room_3_0("r1"));
+        let b2 = building_member_3_0("b2", 2, &unit);
+        for members in [[&b1, &b2], [&b2, &b1]] {
+            let (xml, diagnostics) = write_without_units(&members.map(String::as_str).concat());
+            assert!(xml.contains(&unit), "{xml}");
+            assert_eq!(xml.matches("#r1").count(), 1, "{xml}");
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_unit_relating_to_its_buildings_room_does_not_make_another_units_room_the_buildings() {
+        // `b1` holds `r1`, `u2` references `b2`'s `r2`, and `u3` relates to
+        // `r1`, so copies of `r1` arrive on both sides of `r2`.
+        let unit = |id: &str, content: &str| {
+            format!(
+                r#"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="{id}"><gml:name>unit</gml:name>{content}</bldg:BuildingUnit></bldg:buildingSubdivision>"#
+            )
+        };
+        let b1 = building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                "{}{}{}",
+                room_3_0("r1"),
+                unit("u2", r##"<bldg:buildingRoom xlink:href="#r2"/>"##),
+                unit("u3", &relation_3_0("r1")),
+            ),
+        );
+        let b2 = building_member_3_0(
+            "b2",
+            2,
+            &format!(
+                r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p2">{}</bldg:BuildingPart></bldg:buildingPart>"#,
+                room_3_0("r2")
+            ),
+        );
+        for members in [[&b1, &b2], [&b2, &b1]] {
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[(
+                    "nested.gml",
+                    &linked_3_0(&members.map(String::as_str).concat()),
+                )],
+                &["bldg:Building", "bldg:BuildingPart", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            let (xml, _) = write3(features, json!({}));
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingPart gml:id="p2">"#,
+                    "</bldg:BuildingPart>"
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r2">"#),
+                "{xml}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_unit_referencing_local_and_remote_rooms_is_written_once_in_any_order() {
+        for rooms in [["r1", "r2"], ["r2", "r1"]] {
+            let b1 = building_member_3_0(
+                "b1",
+                0,
+                &format!("{}{}", room_3_0("r1"), unit_with_rooms(&rooms)),
+            );
+            let b2 = building_member_3_0("b2", 2, STOREY_WITH_UNIT_LINK);
+            let b3 = building_member_3_0("b3", 4, &room_3_0("r2"));
+            for members in [[&b1, &b2, &b3], [&b3, &b2, &b1], [&b2, &b1, &b3]] {
+                assert_one_linked_unit(&members.map(String::as_str).concat(), &[], &rooms);
+            }
+        }
+    }
+
+    #[test]
+    fn a_shared_unit_keeps_both_room_links_when_each_building_owns_one_room() {
+        for rooms in [["r1", "r2"], ["r2", "r1"]] {
+            let b1 = building_member_3_0(
+                "b1",
+                0,
+                &format!("{}{}", room_3_0("r1"), unit_with_rooms(&rooms)),
+            );
+            let b2 = building_member_3_0(
+                "b2",
+                2,
+                &format!("{}{STOREY_WITH_UNIT_LINK}", room_3_0("r2")),
+            );
+            for members in [format!("{b1}{b2}"), format!("{b2}{b1}")] {
+                assert_one_linked_unit(&members, &[], &rooms);
+            }
+        }
+    }
+
+    #[test]
+    fn a_unit_keeps_its_relation_and_membership_to_another_buildings_room() {
+        let relation = relation_3_0("r1");
+        let membership = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        let unit =
+            unit_with_rooms(&["r1"]).replace("</gml:name>", &format!("</gml:name>{relation}"));
+        let b1 = building_member_3_0("b1", 0, &unit);
+        let b2 = building_member_3_0("b2", 2, &room_3_0("r1"));
+        for members in [format!("{b1}{b2}"), format!("{b2}{b1}")] {
+            let gml = linked_3_0(&members);
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("both.gml", &gml)],
+                ROOMS_AND_UNITS,
+                true,
+                None,
+            );
+            let (xml, diagnostics) = write3(features, json!({}));
+            let unit = inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>",
+            );
+            assert_eq!(unit.matches(&relation).count(), 1, "{xml}");
+            assert_eq!(unit.matches(membership).count(), 1, "{xml}");
+            let owner = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert!(
+                owner.contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{xml}"
+            );
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn an_extracted_room_a_unit_both_holds_and_relates_to_keeps_both_links() {
+        let relation = r##"<core:relatedTo><core:CityObjectRelation><core:relationType>adjacent</core:relationType><core:relatedTo xlink:href="#r1"/></core:CityObjectRelation></core:relatedTo>"##;
+        let membership = r##"<bldg:buildingRoom xlink:href="#r1"/>"##;
+        for (links, memberships) in [(&["r1"][..], 1), (&[][..], 0)] {
+            let unit =
+                unit_with_rooms(links).replace("</gml:name>", &format!("</gml:name>{relation}"));
+            let gml = linked_3_0(&building_member_3_0(
+                "b1",
+                0,
+                &format!("{}{unit}", room_3_0("r1")),
+            ));
+            for copies in [1, 2] {
+                let files = vec![("both.gml", gml.as_str()); copies];
+                let features = read_as(CityGmlVersion::V3, &files, ROOMS_AND_UNITS, true, None);
+                let (xml, diagnostics) = write3(features, json!({}));
+                assert_eq!(
+                    xml.matches(relation).count(),
+                    1,
+                    "{links:?} {copies}: {xml}"
+                );
+                assert_eq!(
+                    xml.matches(membership).count(),
+                    memberships,
+                    "{links:?} {copies}: {xml}"
+                );
+                assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+                if copies == 1 {
+                    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+                }
+            }
+        }
+    }
+
+    /// Building `b1` holding rooms `r1` and `r2`, unit `u1` that references
+    /// both rooms, and storey `s1` that references `r1` and `u1`.
+    fn spaces_3_0() -> String {
+        building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{r1}{r2}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/><bldg:buildingRoom xlink:href="#r2"/></bldg:BuildingUnit></bldg:buildingSubdivision>
+<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name><bldg:buildingRoom xlink:href="#r1"/><bldg:buildingUnit xlink:href="#u1"/></bldg:Storey></bldg:buildingSubdivision>"##,
+                r1 = room_3_0("r1"),
+                r2 = room_3_0("r2"),
+            ),
+        )
+    }
+
+    #[test]
+    fn a_unit_and_a_storey_reference_rooms_by_link_under_3_0() {
+        let gml = linked_3_0(&spaces_3_0());
+        let features = read_as(CityGmlVersion::V3, &[("spaces.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 1);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(
+            xml.contains(
+                r##"<bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/><bldg:buildingRoom xlink:href="#r2"/></bldg:BuildingUnit>"##
+            ),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(
+                r##"<bldg:Storey gml:id="s1"><gml:name>1F</gml:name><bldg:buildingRoom xlink:href="#r1"/><bldg:buildingUnit xlink:href="#u1"/></bldg:Storey>"##
+            ),
+            "{xml}"
+        );
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="r2""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+            0
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_unit_and_a_storey_that_reference_each_other_are_each_written_once() {
+        let gml = linked_3_0(&building_member_3_0(
+            "b1",
+            0,
+            r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:storey xlink:href="#s1"/></bldg:BuildingUnit></bldg:buildingSubdivision>
+<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name><bldg:buildingUnit xlink:href="#u1"/></bldg:Storey></bldg:buildingSubdivision>"##,
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("cycle.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 1);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="s1""#).count(), 1, "{xml}");
+        // The reader drops the reference that closes the cycle, so only the
+        // unit's link to the storey reaches the writer.
+        assert!(
+            xml.contains(
+                r##"<bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:storey xlink:href="#s1"/></bldg:BuildingUnit>"##
+            ),
+            "{xml}"
+        );
+        assert!(
+            xml.contains(r#"<bldg:Storey gml:id="s1"><gml:name>1F</gml:name></bldg:Storey>"#),
+            "{xml}"
+        );
+        assert_eq!(xml.matches("xlink:href").count(), 1, "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// Building `b1` with room `r1` and unit `u1` referencing it, read with
+    /// `tags` extracted.
+    fn extracted_spaces_3_0(tags: &[&str]) -> Vec<Feature> {
+        let gml = linked_3_0(&building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{r1}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                r1 = room_3_0("r1"),
+            ),
+        ));
+        read_as(
+            CityGmlVersion::V3,
+            &[("spaces.gml", &gml)],
+            tags,
+            true,
+            None,
+        )
+    }
+
+    #[test]
+    fn an_extracted_room_copy_in_a_unit_becomes_a_link() {
+        let features =
+            extracted_spaces_3_0(&["bldg:Building", "bldg:BuildingRoom", "bldg:BuildingUnit"]);
+        // The room twice: once from the building, once from the unit.
+        let rooms = features
+            .iter()
+            .filter(|feature| gml_id_of(feature).as_deref() == Some("r1"))
+            .count();
+        assert_eq!(rooms, 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert!(
+            inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+            "{xml}"
+        );
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_extracted_room_copy_whose_unit_is_not_extracted_is_left_out() {
+        let features = extracted_spaces_3_0(&["bldg:Building", "bldg:BuildingRoom"]);
+        let rooms: Vec<String> = features
+            .iter()
+            .filter(|feature| gml_id_of(feature).as_deref() == Some("r1"))
+            .map(|feature| feature.id.to_string())
+            .collect();
+        assert_eq!(rooms.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        // The reader names the building as the copy's parent here, so it cannot be put back in the unit.
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert!(
+            xml.contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+            "{xml}"
+        );
+        assert!(!xml.contains("xlink:href"), "{xml}");
+        let duplicates = reported_for(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten);
+        assert_eq!(duplicates.len(), 1, "{diagnostics:?}");
+        assert!(rooms.contains(&duplicates[0]), "{diagnostics:?}");
+        assert_eq!(
+            codes(&diagnostics),
+            HashSet::from([ErrorCode::CitygmlDuplicateObjectNotWritten])
+        );
+    }
+
+    /// Building `b1` holding unit `u1` that references room `r1`, and storey
+    /// `s1` that holds `r1`, in the order `unit_first` gives.
+    fn rooms_at_equal_depth_3_0(unit_first: bool) -> String {
+        let unit = r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##;
+        let storey = format!(
+            r#"<bldg:buildingSubdivision><bldg:Storey gml:id="s1"><gml:name>1F</gml:name>{}</bldg:Storey></bldg:buildingSubdivision>"#,
+            room_3_0("r1")
+        );
+        let content = if unit_first {
+            format!("{unit}\n{storey}")
+        } else {
+            format!("{storey}\n{unit}")
+        };
+        linked_3_0(&building_member_3_0("b1", 0, &content))
+    }
+
+    #[test]
+    fn copies_at_equal_depth_go_by_arrival_order_under_3_0() {
+        for unit_first in [true, false] {
+            let gml = rooms_at_equal_depth_3_0(unit_first);
+            let features = read_as(CityGmlVersion::V3, &[("depth.gml", &gml)], &[], true, None);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            let (holder, linker) = if unit_first {
+                ("BuildingUnit", "Storey")
+            } else {
+                ("Storey", "BuildingUnit")
+            };
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+            assert!(
+                inside(
+                    &xml,
+                    &format!("<bldg:{holder} "),
+                    &format!("</bldg:{holder}>")
+                )
+                .contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+                "{unit_first}: {xml}"
+            );
+            assert!(
+                inside(
+                    &xml,
+                    &format!("<bldg:{linker} "),
+                    &format!("</bldg:{linker}>")
+                )
+                .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+                "{unit_first}: {xml}"
+            );
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_shallower_copy_in_a_later_feature_is_kept_under_3_0() {
+        // `b2`, first, reaches room `r1` through its unit, deeper than `b1` holds it.
+        let gml = linked_3_0(&format!(
+            "{}\n{}",
+            building_member_3_0(
+                "b2",
+                4,
+                r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+            ),
+            building_member_3_0("b1", 0, &room_3_0("r1")),
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("later.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert!(
+            inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+            "{xml}"
+        );
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u2">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_whole_copy_whose_parent_cannot_hold_it_is_still_reported() {
+        // No written object has the key, or the one that has it is a room,
+        // which holds no room.
+        for parent in ["nowhere", "r2"] {
+            let gml = linked_3_0(&building_member_3_0(
+                "b1",
+                0,
+                &format!("{}{}", room_3_0("r1"), room_3_0("r2")),
+            ));
+            let mut features = read_as(
+                CityGmlVersion::V3,
+                &[("rooms.gml", &gml)],
+                &["bldg:Building", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            let room = features
+                .iter()
+                .find(|feature| gml_id_of(feature).as_deref() == Some("r1"))
+                .unwrap()
+                .clone();
+            let mut copy = room.clone();
+            copy.id = uuid::Uuid::new_v4();
+            copy.insert(
+                reearth_flow_types::CITYGML_PARENT_GML_ID_KEY,
+                AttributeValue::String(parent.into()),
+            );
+            let copy_id = copy.id.to_string();
+            features.push(copy);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{parent}: {xml}");
+            assert!(!xml.contains(r##"xlink:href="#r1""##), "{parent}: {xml}");
+            assert_eq!(
+                reported_for(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+                [copy_id],
+                "{parent}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_3_0_document_read_twice_links_no_room_to_itself() {
+        let gml = linked_3_0(&building_member_3_0("b1", 0, &room_3_0("r1")));
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("a.gml", &gml), ("a.gml", &gml)],
+            &["bldg:Building", "bldg:BuildingRoom"],
+            true,
+            None,
+        );
+        assert_eq!(features.len(), 4);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert!(!xml.contains("xlink:href"), "{xml}");
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+            2
+        );
+    }
+
+    #[test]
+    fn a_room_copy_in_a_group_and_a_unit_resolves_to_the_one_room() {
+        let gml = group_3_0(
+            r##"<grp:groupMember><grp:Role><grp:role>office</grp:role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>
+<grp:groupMember><grp:Role><grp:groupMember xlink:href="#u1"/></grp:Role></grp:groupMember>"##,
+            &spaces_3_0(),
+        );
+        let features = read_as(CityGmlVersion::V3, &[("group.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        let group = inside(
+            &xml,
+            r#"<grp:CityObjectGroup gml:id="g1">"#,
+            "</grp:CityObjectGroup>",
+        );
+        assert!(
+            group.contains(
+                r##"<grp:groupMember><grp:Role><grp:role>office</grp:role><grp:groupMember xlink:href="#r1"/></grp:Role></grp:groupMember>"##
+            ),
+            "{xml}"
+        );
+        assert!(
+            group.contains(
+                r##"<grp:groupMember><grp:Role><grp:groupMember xlink:href="#u1"/></grp:Role></grp:groupMember>"##
+            ),
+            "{xml}"
+        );
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+            "{xml}"
+        );
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_nested_copy_in_another_feature_becomes_a_link_under_3_0() {
+        let gml = linked_3_0(&format!(
+            "{}\n{}",
+            building_member_3_0(
+                "b1",
+                0,
+                &format!(
+                    r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1">{}</bldg:BuildingPart></bldg:buildingPart>"#,
+                    surface_3_0("lod2MultiSurface", 2)
+                ),
+            ),
+            building_member_3_0("b2", 4, r##"<bldg:buildingPart xlink:href="#p1"/>"##),
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("parts.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="p1""#).count(), 1, "{xml}");
+        assert!(
+            inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                .contains(r#"<bldg:buildingPart><bldg:BuildingPart gml:id="p1">"#),
+            "{xml}"
+        );
+        assert!(
+            inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>")
+                .contains(r##"<bldg:buildingPart xlink:href="#p1"/>"##),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    /// Building `b2`, holding unit `u2` that references room `r1`, and
+    /// building `b1` holding `r1`, `b2` first unless `holder_first`, read with
+    /// `tags` extracted.
+    fn cross_building_unit_3_0(tags: &[&str], holder_first: bool) -> Vec<Feature> {
+        let referencing = building_member_3_0(
+            "b2",
+            4,
+            r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+        );
+        let holding = building_member_3_0("b1", 0, &room_3_0("r1"));
+        let gml = linked_3_0(&if holder_first {
+            format!("{holding}\n{referencing}")
+        } else {
+            format!("{referencing}\n{holding}")
+        });
+        read_as(CityGmlVersion::V3, &[("cross.gml", &gml)], tags, true, None)
+    }
+
+    #[test]
+    fn a_unit_in_another_building_links_to_the_room_when_units_are_extracted() {
+        for (tags, holder_first) in [
+            &["bldg:Building", "bldg:BuildingUnit"][..],
+            &["bldg:Building", "bldg:BuildingRoom", "bldg:BuildingUnit"][..],
+        ]
+        .into_iter()
+        .flat_map(|tags| [(tags, false), (tags, true)])
+        {
+            let features = cross_building_unit_3_0(tags, holder_first);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{tags:?} {holder_first}: {xml}"
+            );
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+                "{tags:?} {holder_first}: {xml}"
+            );
+            assert!(
+                inside(
+                    &xml,
+                    r#"<bldg:BuildingUnit gml:id="u2">"#,
+                    "</bldg:BuildingUnit>"
+                )
+                .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+                "{tags:?} {holder_first}: {xml}"
+            );
+            assert!(
+                diagnostics.is_empty(),
+                "{tags:?} {holder_first}: {diagnostics:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_room_another_building_references_stays_in_its_holder_without_units_extracted() {
+        // The unit is not extracted, so the reader names `b2` as the parent of
+        // the room copy it inlines there, alike in place and depth to `b1`'s.
+        for holder_first in [false, true] {
+            let features =
+                cross_building_unit_3_0(&["bldg:Building", "bldg:BuildingRoom"], holder_first);
+            assert_eq!(features.len(), 4);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+                "{holder_first}: {xml}"
+            );
+            let b2 = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert_eq!(
+                b2.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                    .count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(!b2.contains("<bldg:BuildingRoom"), "{holder_first}: {xml}");
+            assert!(diagnostics.is_empty(), "{holder_first}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_room_two_buildings_hold_alike_is_written_once_and_reported() {
+        // Each building holds the room directly, so neither is known to be
+        // its real holder: the first is kept and the other copy reported.
+        for b1_first in [false, true] {
+            let referencing =
+                building_member_3_0("b2", 4, r##"<bldg:buildingRoom xlink:href="#r1"/>"##);
+            let holding = building_member_3_0("b1", 0, &room_3_0("r1"));
+            let gml = linked_3_0(&if b1_first {
+                format!("{holding}\n{referencing}")
+            } else {
+                format!("{referencing}\n{holding}")
+            });
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("cross.gml", &gml)],
+                &["bldg:Building", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            assert_eq!(features.len(), 4);
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{b1_first}: {xml}"
+            );
+            assert!(!xml.contains(r##"xlink:href="#r1""##), "{b1_first}: {xml}");
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+                1,
+                "{b1_first}"
+            );
+        }
+    }
+
+    /// Building `b1` holding room `r1` and unit `u1` that references it, and
+    /// building `b2` holding unit `u2` that references `r1`, `b2` first unless
+    /// `holder_first`.
+    fn shared_room_3_0(holder_first: bool) -> String {
+        let referencing = building_member_3_0(
+            "b2",
+            4,
+            r##"<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+        );
+        let holding = building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{room}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                room = room_3_0("r1")
+            ),
+        );
+        linked_3_0(&if holder_first {
+            format!("{holding}\n{referencing}")
+        } else {
+            format!("{referencing}\n{holding}")
+        })
+    }
+
+    #[test]
+    fn a_room_its_own_unit_and_another_building_reference_stays_in_its_holder() {
+        // Without units extracted, `b1` is named the parent of two copies of
+        // `r1` but holds one directly, and `b2` of one through its unit.
+        for holder_first in [false, true] {
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("cross.gml", &shared_room_3_0(holder_first))],
+                &["bldg:Building", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            assert_eq!(features.len(), 5, "{holder_first}");
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+                "{holder_first}: {xml}"
+            );
+            let b2 = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert_eq!(
+                b2.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                    .count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(!b2.contains("<bldg:BuildingRoom"), "{holder_first}: {xml}");
+            // Only the copy `u1` inlined is left out, as without `b2`.
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+                1,
+                "{holder_first}: {diagnostics:?}"
+            );
+            assert_eq!(diagnostics.len(), 1, "{holder_first}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_room_another_building_holding_its_own_references_stays_in_its_holder() {
+        // `b2` holds `r2` directly, so it has an emptied room property, but
+        // one for two rooms it is named the parent of.
+        for holder_first in [false, true] {
+            let referencing = building_member_3_0(
+                "b2",
+                4,
+                &format!(
+                    r##"{room}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u2"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                    room = room_3_0("r2")
+                ),
+            );
+            let holding = building_member_3_0("b1", 0, &room_3_0("r1"));
+            let gml = linked_3_0(&if holder_first {
+                format!("{holding}\n{referencing}")
+            } else {
+                format!("{referencing}\n{holding}")
+            });
+            let features = read_as(
+                CityGmlVersion::V3,
+                &[("cross.gml", &gml)],
+                &["bldg:Building", "bldg:BuildingRoom"],
+                true,
+                None,
+            );
+            assert_eq!(features.len(), 5, "{holder_first}");
+
+            let (xml, diagnostics) = write3(features, json!({}));
+
+            assert_eq!(
+                xml.matches(r#"gml:id="r1""#).count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(
+                inside(&xml, r#"<bldg:Building gml:id="b1">"#, "</bldg:Building>")
+                    .contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r1">"#),
+                "{holder_first}: {xml}"
+            );
+            let b2 = inside(&xml, r#"<bldg:Building gml:id="b2">"#, "</bldg:Building>");
+            assert!(
+                b2.contains(r#"<bldg:buildingRoom><bldg:BuildingRoom gml:id="r2">"#),
+                "{holder_first}: {xml}"
+            );
+            assert_eq!(
+                b2.matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+                    .count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            assert!(diagnostics.is_empty(), "{holder_first}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_copy_link_whose_room_goes_to_another_document_dangles_and_warns() {
+        let mut features = cross_building_unit_3_0(&[], false);
+        assert_eq!(features.len(), 2);
+        for feature in &mut features {
+            let document = match gml_id_of(feature).as_deref() {
+                Some("b1") => "other",
+                _ => "out",
+            };
+            feature.insert("_document", AttributeValue::String(document.to_string()));
+        }
+        let b2 = features
+            .iter()
+            .find(|feature| gml_id_of(feature).as_deref() == Some("b2"))
+            .unwrap()
+            .id
+            .to_string();
+        let tmp = tempdir().unwrap();
+        let handle = diagnostics();
+        let ctx = context(tmp.path(), Some(handle.clone()));
+        let with: HashMap<String, Value> = HashMap::from([
+            (
+                "output".to_string(),
+                json!({"type": "flowExpr", "value": r#"attributes["_document"] + ".gml""#}),
+            ),
+            ("prettyPrint".to_string(), json!(false)),
+        ]);
+
+        run_as(CityGmlWriterFactory::V3, &ctx, with, features).unwrap();
+
+        let xml = std::fs::read_to_string(tmp.path().join("out.gml")).unwrap();
+        let other = std::fs::read_to_string(tmp.path().join("other.gml")).unwrap();
+        assert!(
+            other.contains(r#"<bldg:BuildingRoom gml:id="r1">"#),
+            "{other}"
+        );
+        assert!(!xml.contains(r#"gml:id="r1""#), "{xml}");
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u2">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(r##"<bldg:buildingRoom xlink:href="#r1"/>"##),
+            "{xml}"
+        );
+        let diagnostics = handle.inner.drain_summaries();
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlLinkTargetNotWritten),
+            [b2]
+        );
+    }
+
+    #[test]
+    fn a_copy_link_names_the_id_minted_for_its_room() {
+        // `1r` is not an NCName, so the room is written under a minted id.
+        let gml = linked_3_0(&building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{room}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#1r"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                room = room_3_0("1r"),
+            ),
+        ));
+        let features = read_as(CityGmlVersion::V3, &[("minted.gml", &gml)], &[], true, None);
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert!(!xml.contains(r#""1r""#) && !xml.contains("#1r"), "{xml}");
+        let room = xml
+            .split(r#"<bldg:BuildingRoom gml:id=""#)
+            .nth(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .unwrap_or_else(|| panic!("{xml}"));
+        assert!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .contains(&format!(r##"<bldg:buildingRoom xlink:href="#{room}"/>"##)),
+            "{xml}"
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_document_read_twice_with_units_extracted_links_each_room_once() {
+        let gml = linked_3_0(&building_member_3_0(
+            "b1",
+            0,
+            &format!(
+                r##"{r1}
+<bldg:buildingSubdivision><bldg:BuildingUnit gml:id="u1"><gml:name>unit</gml:name><bldg:buildingRoom xlink:href="#r1"/></bldg:BuildingUnit></bldg:buildingSubdivision>"##,
+                r1 = room_3_0("r1"),
+            ),
+        ));
+        let features = read_as(
+            CityGmlVersion::V3,
+            &[("a.gml", &gml), ("a.gml", &gml)],
+            &["bldg:Building", "bldg:BuildingRoom", "bldg:BuildingUnit"],
+            true,
+            None,
+        );
+
+        let (xml, diagnostics) = write3(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="r1""#).count(), 1, "{xml}");
+        assert_eq!(xml.matches(r#"gml:id="u1""#).count(), 1, "{xml}");
+        assert_eq!(
+            inside(
+                &xml,
+                r#"<bldg:BuildingUnit gml:id="u1">"#,
+                "</bldg:BuildingUnit>"
+            )
+            .matches(r##"<bldg:buildingRoom xlink:href="#r1"/>"##)
+            .count(),
+            1,
+            "{xml}"
+        );
+        // The second read's building, unit, room and the unit's room copy.
+        assert_eq!(
+            reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+            4,
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn a_nested_copy_under_2_0_is_still_left_out_and_reported() {
+        let gml = format!(
+            r##"{HEADER}<bldg:Building gml:id="b1">{own}
+<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="p1">{part}</bldg:BuildingPart></bldg:consistsOfBuildingPart>
+</bldg:Building></core:cityObjectMember>
+<core:cityObjectMember><bldg:Building gml:id="b2">{other}
+<bldg:consistsOfBuildingPart xlink:href="#p1"/>
+</bldg:Building>{FOOTER}"##,
+            own = surface("lod2MultiSurface", 0),
+            part = surface("lod2MultiSurface", 2),
+            other = surface("lod2MultiSurface", 4),
+        )
+        .replace(
+            "xmlns:gml=",
+            r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:gml="#,
+        );
+        let features = read(&[("parts.gml", &gml)], &[], true, None);
+        assert_eq!(features.len(), 2);
+        let second = features[1].id.to_string();
+
+        let (xml, diagnostics) = write(features, json!({}));
+
+        assert_eq!(xml.matches(r#"gml:id="p1""#).count(), 1, "{xml}");
+        assert!(!xml.contains(r##"xlink:href="#p1""##), "{xml}");
+        assert_eq!(
+            reported_for(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+            [second]
+        );
     }
 
     #[test]
@@ -6294,15 +8152,6 @@ mod hierarchy_tests {
         }
     }
 
-    /// An LOD 2 surface at height `z` in the 3.0 core property.
-    fn surface_3_0(z: u32) -> String {
-        format!(
-            "<core:lod2MultiSurface><gml:MultiSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing>\
-             <gml:posList>35.0 135.0 {z} 35.0 135.001 {z} 35.001 135.0 {z} 35.0 135.0 {z}</gml:posList>\
-             </gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface>"
-        )
-    }
-
     /// `members` in a 3.0 document that also binds the construction and
     /// XLink namespaces.
     fn citygml3_with_walls(members: &str) -> String {
@@ -6327,9 +8176,9 @@ mod hierarchy_tests {
         let gml = citygml3_with_walls(&format!(
             r##"<core:cityObjectMember><bldg:Building gml:id="b1">{own1}<core:boundary><con:WallSurface gml:id="w1">{wall}</con:WallSurface></core:boundary></bldg:Building></core:cityObjectMember>
 <core:cityObjectMember><bldg:Building gml:id="b2">{own2}<core:boundary xlink:href="#w1"/></bldg:Building></core:cityObjectMember>"##,
-            own1 = surface_3_0(0),
-            own2 = surface_3_0(2),
-            wall = surface_3_0(1),
+            own1 = surface_3_0("lod2MultiSurface", 0),
+            own2 = surface_3_0("lod2MultiSurface", 2),
+            wall = surface_3_0("lod2MultiSurface", 1),
         ));
         let mut features = read_as(CityGmlVersion::V3, &[("shared.gml", &gml)], &[], true, None);
         assert_eq!(features.len(), 2);
@@ -6375,8 +8224,8 @@ mod hierarchy_tests {
         let document = |building: &str, z: u32| {
             citygml3_with_walls(&format!(
                 r#"<core:cityObjectMember><bldg:Building gml:id="{building}">{own}<core:boundary><con:WallSurface gml:id="w1">{wall}</con:WallSurface></core:boundary></bldg:Building></core:cityObjectMember>"#,
-                own = surface_3_0(z),
-                wall = surface_3_0(1),
+                own = surface_3_0("lod2MultiSurface", z),
+                wall = surface_3_0("lod2MultiSurface", 1),
             ))
         };
         let (stamped, clean) = (document("bA", 0), document("bB", 2));
@@ -7571,6 +9420,77 @@ mod hierarchy_tests {
             "xmlns:gml=",
             r#"xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:grp="http://www.opengis.net/citygml/cityobjectgroup/2.0" xmlns:gml="#,
         )
+    }
+
+    /// Building `b2`, whose part `p2` references room `r1`, and building `b1`
+    /// holding `r1`, under 2.0, `b2` first unless `holder_first`.
+    fn shared_room_2_0(holder_first: bool) -> String {
+        let referencing = format!(
+            r##"<bldg:Building gml:id="b2">{own}
+<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="p2"><bldg:interiorRoom xlink:href="#r1"/></bldg:BuildingPart></bldg:consistsOfBuildingPart>
+</bldg:Building>"##,
+            own = surface("lod2MultiSurface", 4),
+        );
+        let holding = format!(
+            r#"<bldg:Building gml:id="b1">{own}
+<bldg:interiorRoom><bldg:Room gml:id="r1"><bldg:function>office</bldg:function>{room}</bldg:Room></bldg:interiorRoom>
+</bldg:Building>"#,
+            own = surface("lod2MultiSurface", 0),
+            room = surface("lod4MultiSurface", 1),
+        );
+        let (first, second) = if holder_first {
+            (holding, referencing)
+        } else {
+            (referencing, holding)
+        };
+        format!(
+            "{header}{first}</core:cityObjectMember>\n<core:cityObjectMember>{second}{FOOTER}",
+            header = header_with_groups(),
+        )
+    }
+
+    #[test]
+    fn a_room_copy_under_2_0_is_kept_by_arrival() {
+        // Under 2.0 copies placed alike are kept by arrival, so the room is
+        // written in whichever building comes first, the referencing one
+        // included. That misplacement is a defect; this pins that 2.0 output
+        // does not depend on the 3.0 tie-break.
+        for holder_first in [false, true] {
+            let features = read(
+                &[("cross.gml", &shared_room_2_0(holder_first))],
+                &["bldg:Building", "bldg:Room"],
+                true,
+                None,
+            );
+            assert_eq!(features.len(), 4, "{holder_first}");
+
+            let (xml, diagnostics) = write(features, json!({}));
+
+            assert_eq!(
+                xml.matches("<bldg:Room ").count(),
+                1,
+                "{holder_first}: {xml}"
+            );
+            let first = if holder_first { "b1" } else { "b2" };
+            assert!(
+                inside(
+                    &xml,
+                    &format!(r#"<bldg:Building gml:id="{first}""#),
+                    "</bldg:Building>"
+                )
+                .contains(r#"<bldg:Room gml:id="r1">"#),
+                "{holder_first}: {xml}"
+            );
+            assert!(
+                !xml.contains(r##"xlink:href="#r1""##),
+                "{holder_first}: {xml}"
+            );
+            assert_eq!(
+                reported(&diagnostics, ErrorCode::CitygmlDuplicateObjectNotWritten),
+                1,
+                "{holder_first}"
+            );
+        }
     }
 
     #[test]

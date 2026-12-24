@@ -26,9 +26,12 @@
 </bldg:BuildingRoom></bldg:buildingRoom>
 <bldg:buildingSubdivision><bldg:BuildingUnit gml:id="U1">
 <gml:name>unit 1</gml:name>
+<bldg:buildingRoom xlink:href="#R1"/>
 </bldg:BuildingUnit></bldg:buildingSubdivision>
 <bldg:buildingSubdivision><bldg:Storey gml:id="ST1">
 <gml:name>1F</gml:name>
+<bldg:buildingRoom xlink:href="#R2"/>
+<bldg:buildingUnit xlink:href="#U1"/>
 </bldg:Storey></bldg:buildingSubdivision>
 <bldg:buildingPart><bldg:BuildingPart gml:id="BP1">
 <core:lod1Solid><gml:Solid><gml:exterior><gml:Shell><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700000 139.801000 0 35.700400 139.801000 0 35.700400 139.801400 0 35.700000 139.801400 0 35.700000 139.801000 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700000 139.801000 5 35.700000 139.801400 5 35.700400 139.801400 5 35.700400 139.801000 5 35.700000 139.801000 5</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700000 139.801000 0 35.700000 139.801400 0 35.700000 139.801400 5 35.700000 139.801000 5 35.700000 139.801000 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700000 139.801400 0 35.700400 139.801400 0 35.700400 139.801400 5 35.700000 139.801400 5 35.700000 139.801400 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700400 139.801400 0 35.700400 139.801000 0 35.700400 139.801000 5 35.700400 139.801400 5 35.700400 139.801400 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>35.700400 139.801000 0 35.700000 139.801000 0 35.700000 139.801000 5 35.700400 139.801000 5 35.700400 139.801000 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:Shell></gml:exterior></gml:Solid></core:lod1Solid>

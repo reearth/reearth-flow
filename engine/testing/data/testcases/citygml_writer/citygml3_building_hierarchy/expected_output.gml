@@ -240,11 +240,14 @@
       <bldg:buildingSubdivision>
         <bldg:BuildingUnit gml:id="U1">
           <gml:name>unit 1</gml:name>
+          <bldg:buildingRoom xlink:href="#R1"/>
         </bldg:BuildingUnit>
       </bldg:buildingSubdivision>
       <bldg:buildingSubdivision>
         <bldg:Storey gml:id="ST1">
           <gml:name>1F</gml:name>
+          <bldg:buildingRoom xlink:href="#R2"/>
+          <bldg:buildingUnit xlink:href="#U1"/>
         </bldg:Storey>
       </bldg:buildingSubdivision>
       <bldg:buildingPart>

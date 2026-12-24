@@ -113,7 +113,7 @@ code = "citygml.duplicate_object_not_written"
 category = "schema"
 default_disposition = "warn_drop"
 message = "left out a second copy of a city object already written in the document"
-help = "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice; the first copy is written. Writing an xlink:href instead is not supported yet."
+help = "The CityGML reader inlines an object reached through xlink:href, so the same gml:id can arrive twice, and the best-placed copy is written. The CityGML Writer leaves every other copy out. The CityGML 3 Writer writes a copy placed worse as an xlink:href in its parent instead, unless that parent is not written or cannot hold it; a copy placed as well as the written one is left out, as when extractTags names the room but not a unit of the room's own building that references it."
 
 # Raised only through `NodeDiagnosticsHandle::report_warn`, as
 # `citygml.unknown_feature_type` is, so `warn_drop` here is equally inert: the
@@ -132,7 +132,7 @@ code = "citygml.link_target_not_written"
 category = "schema"
 default_disposition = "warn_drop"
 message = "wrote a link such as grp:groupMember to a city object that is not in the document"
-help = "A grp:groupMember, grp:parent or core:generalizesTo names a gml:id that no object in the written document has: an upstream filter removed the object, it had nothing to write, or it was never read. An object held only inline inside the reference arrives the same way as the copy the CityGML reader inlines for an xlink:href, so it too is written as a link, and its own content is not written. The xlink:href is written as given so the reference is kept, and a reader resolving it will not find it. No other element in the document is given that gml:id. Route the referenced object to the same output document, or remove the reference."
+help = "A grp:groupMember, grp:parent, core:generalizesTo, a CityGML 3.0 core:relatedTo, or a later copy of an object written as a link names a gml:id that no object in the written document has: an upstream filter removed the object, it had nothing to write, or it was never read. An object held only inline inside the reference arrives the same way as the copy the CityGML reader inlines for an xlink:href, so it too is written as a link, and its own content is not written. The xlink:href is written as given so the reference is kept, and a reader resolving it will not find it. No other element in the document is given that gml:id. Route the referenced object to the same output document, or remove the reference."
 
 # Raised through `NodeDiagnosticsHandle::report_warn`: the link is written, so
 # the feature is never dropped and `warn_drop` is inert.
