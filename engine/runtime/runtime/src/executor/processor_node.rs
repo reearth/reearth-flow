@@ -185,7 +185,7 @@ impl<F: Future + Unpin + Debug> ProcessorNode<F> {
     }
 
     // on_terminate() is only reached via the Terminate arm below — an early
-    // return (upstream failed, spilled file corrupted, ...) must still flush
+    // return (upstream failed, file-backed op corrupted, ...) must still flush
     // accumulated summaries here or they're silently dropped from RunSummary.
     fn flush_summaries_on_abort(&self) {
         let summaries = crate::diagnostics::emit_summaries(&self.event_hub, &self.diagnostics);
@@ -513,8 +513,6 @@ impl<F: Future + Unpin + Debug> ReceiverLoop for ProcessorNode<F> {
             None
         };
 
-        // Spill excess finish()-emitted features to disk instead of blocking send() — avoids shutdown deadlock on a full channel.
-        channel_manager.enable_spill_mode();
         channel_manager.reset_send_count();
         let result = processor
             .write()
@@ -523,7 +521,6 @@ impl<F: Future + Unpin + Debug> ReceiverLoop for ProcessorNode<F> {
         // Summaries are emitted regardless of finish() outcome — must not be dropped just because finish() failed.
         let summaries = crate::diagnostics::emit_summaries(&self.event_hub, &self.diagnostics);
         *self.summaries_sink.lock() = summaries;
-        channel_manager.flush_spill_files(&ctx.as_context());
         let finish_feature_count = channel_manager.get_send_count();
         self.finish_feature_count
             .store(finish_feature_count, std::sync::atomic::Ordering::Relaxed);
