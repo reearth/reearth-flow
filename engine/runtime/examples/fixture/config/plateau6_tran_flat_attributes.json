@@ -13,8 +13,16 @@
       "sourcePath": "attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:lodType",
       "sourcePath": "attributes core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
+    },
+    {
+      "destinationPath": "__flat urc:lodType",
+      "sourcePath": "attributes core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "__flat tran:class",
@@ -126,8 +134,16 @@
       "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:lodType",
       "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
+    },
+    {
+      "destinationPath": "__flat urc:lodType",
+      "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "__flat tran:class",
@@ -248,8 +264,16 @@
       "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:geometrySrcDescLod1"
     },
     {
+      "destinationPath": "__flat urc:geometrySrcDescLod1",
+      "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:geometrySrcDescLod1"
+    },
+    {
       "destinationPath": "__flat urc:lodType",
       "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:DataQualityAttribute] [0] urc:lodType"
+    },
+    {
+      "destinationPath": "__flat urc:lodType",
+      "sourcePath": "attributes ancestors [0] core:adeOfAbstractCityObject [] [*] [urc:ExteriorDataQualityAttribute] [0] urc:lodType"
     },
     {
       "destinationPath": "__flat tran:class",

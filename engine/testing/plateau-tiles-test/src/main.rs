@@ -13,7 +13,6 @@ use plateau_tiles_test::tester::mvt_lines::{self, MvtLinesConfig};
 use plateau_tiles_test::tester::mvt_points::{self, MvtPointsConfig};
 use plateau_tiles_test::tester::mvt_polygons::{self, MvtPolygonsConfig};
 use plateau_tiles_test::tester::output_files::{self, OutputFilesConfig};
-use plateau_tiles_test::tester::raster::{self, RasterConfig};
 use plateau_tiles_test::tester::raster3d::{self, Raster3dConfig};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -66,7 +65,7 @@ struct Tests {
     #[serde(default)]
     cesium: Option<CesiumConfig>,
     #[serde(default)]
-    raster: Option<HashMap<String, RasterConfig>>,
+    raster: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
     raster3d: Option<HashMap<String, Raster3dConfig>>,
     #[serde(default)]
@@ -350,13 +349,10 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                 for entry in profile.convs.mvt_png.values() {
                     let mvt_dir = output_dir.join("flow_extracted").join(&entry.path);
                     let png_dir = output_dir.join("flow_extracted").join(&entry.truth_path);
-                    let (w, h) = entry.size.dimensions();
                     mvt_png::write_png_truth(
                         &mvt_dir,
                         &png_dir,
-                        entry.tiles.as_deref(),
-                        w,
-                        h,
+                        &entry.cameras,
                         entry.stroke,
                         entry.mode,
                     )?;
@@ -470,7 +466,7 @@ fn run_testcase(testcases_dir: &Path, results_dir: &Path, name: &str, stages: &s
                 let truth_dir = truth_extracted_dir.join(&conv_entry.truth_path);
                 let id = id.clone();
                 run_test(&format!("raster/{}", id), &relative_path_display, || {
-                    raster::test_raster(&truth_dir, &flow_png_dir, cfg)
+                    raster3d::test_raster3d(Raster3dKind::Attribute, &truth_dir, &flow_png_dir, cfg)
                 });
             }
         }

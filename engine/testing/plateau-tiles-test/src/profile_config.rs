@@ -21,14 +21,26 @@ pub struct ConvMvtPngEntry {
     pub path: String,
     pub truth_path: String,
     pub generate_truth: bool,
-    #[serde(default)]
-    pub tiles: Option<Vec<String>>,
-    #[serde(default)]
-    pub size: RasterSize,
     #[serde(default = "default_stroke")]
     pub stroke: f64,
     #[serde(default)]
     pub mode: RasterMode,
+    pub cameras: HashMap<String, MvtCamera>,
+}
+
+/// A map view: the region a viewer shows and the tile zoom it draws from.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MvtCamera {
+    /// `[min_lon, min_lat, max_lon, max_lat]` in WGS84 degrees.
+    pub bbox: [f64; 4],
+    /// The tile zoom level drawn.
+    pub zoom: u8,
+    /// Image width in pixels; give this or `height`, and the other follows the bbox.
+    #[serde(default)]
+    pub width: Option<usize>,
+    #[serde(default)]
+    pub height: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
