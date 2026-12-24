@@ -2,7 +2,6 @@ use image::ImageEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use serde::Deserialize;
 
-pub const RASTER_SIZE: usize = 1024;
 pub const RASTER3D_SIZE: usize = 256;
 pub const DEFAULT_STROKE: f64 = 4.0;
 
@@ -31,12 +30,6 @@ impl RasterSize {
             RasterSize::Square(s) => (s, s),
             RasterSize::Rect([w, h]) => (w, h),
         }
-    }
-}
-
-impl Default for RasterSize {
-    fn default() -> Self {
-        RasterSize::Square(RASTER_SIZE)
     }
 }
 
@@ -341,7 +334,7 @@ mod tests {
     // The square (100,100)-(200,200) contains the centres of pixels 100..=199 on each axis.
     #[test]
     fn test_scanline_fill_polygon_geometry() {
-        let mut canvas = Canvas::new(RASTER_SIZE, RASTER_SIZE);
+        let mut canvas = Canvas::new(256, 256);
         let ring = vec![
             (100.0, 100.0),
             (200.0, 100.0),
