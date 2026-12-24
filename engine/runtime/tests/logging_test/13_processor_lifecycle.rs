@@ -1,5 +1,6 @@
 //! Regression guard: initialize() failure used to leave the node stuck at
 //! Starting instead of emitting NodeStatusChanged{Failed}.
+//! Also checks that features sent from finish() arrive in the order they were sent.
 
 #[allow(dead_code)]
 mod logging_helper;
@@ -23,7 +24,7 @@ use reearth_flow_runtime::{
 };
 use reearth_flow_state::State;
 use reearth_flow_storage::resolve::StorageResolver;
-use reearth_flow_types::Workflow;
+use reearth_flow_types::{Attributes, Feature, Workflow};
 use serde_json::Value;
 
 static INIT: Once = Once::new();
@@ -405,4 +406,205 @@ fn processor_success_emits_processor_finished_once_with_metrics() {
         })
         .expect("expected the sink node's Completed metrics to report features_written == FEATURE_COUNT");
     assert_eq!(sink_terminal.features_processed, 0);
+}
+
+// More than the default channel capacity, so finish() must wait for the downstream node.
+const FINISH_FEATURE_COUNT: usize = 2000;
+
+type FeatureIds = Arc<Mutex<Vec<uuid::Uuid>>>;
+
+/// Sends `FINISH_FEATURE_COUNT` features from finish(), alternating between two output ports.
+#[derive(Debug, Clone)]
+struct EmitOnFinishProcessor {
+    sent: FeatureIds,
+}
+
+impl Processor for EmitOnFinishProcessor {
+    fn process(
+        &mut self,
+        _ctx: ExecutorContext,
+        _fw: &ProcessorChannelForwarder,
+    ) -> Result<(), BoxedError> {
+        Ok(())
+    }
+
+    fn finish(
+        &mut self,
+        ctx: NodeContext,
+        fw: &ProcessorChannelForwarder,
+    ) -> Result<(), BoxedError> {
+        let ports = [FEATURES_PORT.clone(), Port::new("other")];
+        for i in 0..FINISH_FEATURE_COUNT {
+            let feature = Feature::new_with_attributes(Attributes::new());
+            self.sent.lock().unwrap().push(feature.id);
+            fw.send(ExecutorContext::new_with_node_context_feature_and_port(
+                &ctx,
+                feature,
+                ports[i % ports.len()].clone(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn name(&self) -> &str {
+        "EmitOnFinishProcessor"
+    }
+}
+
+/// Records the id of each feature it receives, more slowly than they are sent.
+#[derive(Debug, Clone)]
+struct SlowRecorderProcessor {
+    received: FeatureIds,
+}
+
+impl Processor for SlowRecorderProcessor {
+    fn process(
+        &mut self,
+        ctx: ExecutorContext,
+        _fw: &ProcessorChannelForwarder,
+    ) -> Result<(), BoxedError> {
+        std::thread::sleep(std::time::Duration::from_micros(50));
+        self.received.lock().unwrap().push(ctx.feature.id);
+        Ok(())
+    }
+
+    fn finish(
+        &mut self,
+        _ctx: NodeContext,
+        _fw: &ProcessorChannelForwarder,
+    ) -> Result<(), BoxedError> {
+        Ok(())
+    }
+
+    fn name(&self) -> &str {
+        "SlowRecorderProcessor"
+    }
+}
+
+/// Builds clones of an existing processor, so a test can keep a handle on its shared state.
+#[derive(Debug, Clone)]
+struct PrebuiltProcessorFactory {
+    processor: Box<dyn Processor>,
+    output_ports: Vec<Port>,
+}
+
+impl ProcessorFactory for PrebuiltProcessorFactory {
+    fn name(&self) -> &str {
+        self.processor.name()
+    }
+
+    fn parameter_schema(&self) -> Option<schemars::schema::RootSchema> {
+        None
+    }
+
+    fn get_input_ports(&self) -> Vec<Port> {
+        vec![FEATURES_PORT.clone()]
+    }
+
+    fn get_output_ports(&self) -> Vec<Port> {
+        self.output_ports.clone()
+    }
+
+    fn build(
+        &self,
+        _ctx: NodeContext,
+        _event_hub: EventHub,
+        _action: String,
+        _with: Option<HashMap<String, Value>>,
+    ) -> Result<Box<dyn Processor>, BoxedError> {
+        Ok(self.processor.clone())
+    }
+}
+
+#[test]
+fn features_sent_from_finish_arrive_in_order_across_ports() {
+    let sent = FeatureIds::default();
+    let received = FeatureIds::default();
+    let mut factories = BUILTIN_ACTION_FACTORIES.clone();
+    for (processor, output_ports) in [
+        (
+            Box::new(EmitOnFinishProcessor { sent: sent.clone() }) as Box<dyn Processor>,
+            vec![FEATURES_PORT.clone(), Port::new("other")],
+        ),
+        (
+            Box::new(SlowRecorderProcessor {
+                received: received.clone(),
+            }),
+            vec![],
+        ),
+    ] {
+        factories.insert(
+            processor.name().to_string(),
+            NodeKind::Processor(Box::new(PrebuiltProcessorFactory {
+                processor,
+                output_ports,
+            })),
+        );
+    }
+
+    let [
+        workflow_id,
+        graph_id,
+        source_id,
+        emitter_id,
+        recorder_id,
+        edge1_id,
+        edge2_id,
+        edge3_id,
+    ] = std::array::from_fn(|_| uuid::Uuid::new_v4());
+    let workflow_yaml = format!(
+        r#"
+id: {workflow_id}
+name: "Finish Order Test"
+entryGraphId: {graph_id}
+with:
+graphs:
+  - id: {graph_id}
+    name: main_graph
+    nodes:
+      - id: {source_id}
+        name: Feature Creator
+        type: action
+        action: Feature Creator
+        with:
+          creator:
+            type: flowExpr
+            value: '[{{"id": 1}}]'
+      - id: {emitter_id}
+        name: Emitter
+        type: action
+        action: EmitOnFinishProcessor
+      - id: {recorder_id}
+        name: Recorder
+        type: action
+        action: SlowRecorderProcessor
+    edges:
+      - id: {edge1_id}
+        from: {source_id}
+        to: {emitter_id}
+        fromPort: features
+        toPort: features
+      - id: {edge2_id}
+        from: {emitter_id}
+        to: {recorder_id}
+        fromPort: features
+        toPort: features
+      - id: {edge3_id}
+        from: {emitter_id}
+        to: {recorder_id}
+        fromPort: other
+        toPort: features
+"#
+    );
+
+    let summary = run_workflow_yaml(&workflow_yaml, factories, vec![])
+        .expect("the workflow is expected to succeed");
+    assert!(summary.failed_nodes.is_empty());
+
+    let sent = sent.lock().unwrap();
+    let received = received.lock().unwrap();
+    assert_eq!(sent.len(), FINISH_FEATURE_COUNT);
+    assert_eq!(received.len(), sent.len(), "every feature must arrive once");
+    let first_mismatch = sent.iter().zip(received.iter()).position(|(s, r)| s != r);
+    assert_eq!(first_mismatch, None, "features arrived out of order");
 }
