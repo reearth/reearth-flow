@@ -29,7 +29,7 @@ func (r fakeActionsReader) ReadActions(context.Context, string) (io.ReadCloser, 
 
 func resetTestData() {
 	actionsDataMap = make(map[string]ActionsData)
-	actionsRepo = fakeActionsReader{}
+	setActionsRepo(fakeActionsReader{})
 	actionsFallbackBaseURL = "https://raw.githubusercontent.com/reearth/reearth-flow/main/engine/schema/"
 }
 
@@ -46,7 +46,7 @@ func TestLoadActionsData_FallbackToHTTP(t *testing.T) {
 		_, _ = w.Write([]byte(testActionsJSON))
 	}))
 	defer srv.Close()
-	actionsRepo = fakeActionsReader{err: errors.New("bucket down")}
+	setActionsRepo(fakeActionsReader{err: errors.New("bucket down")})
 	actionsFallbackBaseURL = srv.URL + "/"
 
 	data, err := loadActionsData("en")

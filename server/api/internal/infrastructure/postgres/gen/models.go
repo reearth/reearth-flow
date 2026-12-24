@@ -146,6 +146,11 @@ type JobLog struct {
 	CreatedAt   time.Time
 }
 
+type JobSweep struct {
+	JobID   string
+	SweptAt time.Time
+}
+
 type JobUserFacingLog struct {
 	ID         int64
 	JobID      string

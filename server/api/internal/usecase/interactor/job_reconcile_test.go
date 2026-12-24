@@ -113,7 +113,7 @@ func runningCloudRunJob(t *testing.T, jobs repo.Job) *job.Job {
 	t.Helper()
 	debug := true
 	j := job.New().NewID().Workspace(accountsid.NewWorkspaceID()).Debug(&debug).
-		Status(job.StatusRunning).StartedAt(time.Now().Add(-25 * time.Hour)).MustBuild()
+		Status(job.StatusRunning).StartedAt(time.Now().Add(-10 * time.Minute)).MustBuild()
 	require.NoError(t, jobs.Save(context.Background(), j))
 	return j
 }

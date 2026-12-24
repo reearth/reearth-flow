@@ -182,3 +182,44 @@ func TestListQueries_CompositeIndexesExist(t *testing.T) {
 		})
 	}
 }
+
+// TestListJobIDsToReconcile_UsesTheSweepIndex checks the sweep reads only due jobs, from the partial index, instead of scanning the table.
+func TestListJobIDsToReconcile_UsesTheSweepIndex(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.Connect(t)(t)
+	ctx := context.Background()
+	for _, s := range []string{
+		`INSERT INTO jobs (id, workspace_id, started_at, debug, status)
+		 SELECT 'sweep_done_' || i, 'ws', now() - (i || ' minutes')::interval, false, 'COMPLETED'
+		 FROM generate_series(1, 2000) i`,
+		`INSERT INTO jobs (id, workspace_id, started_at, debug, status)
+		 SELECT 'sweep_running_' || i, 'ws', now() - (i || ' minutes')::interval, false, 'RUNNING'
+		 FROM generate_series(1, 20) i`,
+		`ANALYZE jobs`,
+	} {
+		_, err := pool.Exec(ctx, s)
+		require.NoError(t, err)
+	}
+
+	var b strings.Builder
+	rows, err := pool.Query(ctx, `EXPLAIN SELECT j.id FROM jobs j
+		LEFT JOIN job_sweeps s ON s.job_id = j.id
+		WHERE j.started_at >= now() - interval '7 days'
+		  AND (j.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+		       OR j.artifacts_pending
+		       OR (j.notification_url IS NOT NULL AND j.notified_at IS NULL
+		           AND (j.notify_claimed_until IS NULL OR j.notify_claimed_until < now())))
+		ORDER BY s.swept_at NULLS FIRST, j.started_at
+		LIMIT 200`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var line string
+		require.NoError(t, rows.Scan(&line))
+		b.WriteString(line + "\n")
+	}
+	require.NoError(t, rows.Err())
+	plan := b.String()
+
+	assert.Regexp(t, indexScanRegexp("jobs_reconcile_due_idx"), plan, "plan should use the sweep index:\n%s", plan)
+	assert.NotContains(t, plan, "Seq Scan on jobs", "plan should not scan the jobs table:\n%s", plan)
+}

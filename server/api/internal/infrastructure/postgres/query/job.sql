@@ -122,3 +122,24 @@ WHERE id = sqlc.arg(id) AND notified_at IS NULL
 -- name: MarkJobNotified :exec
 -- The claim is held for good, so a stale job save that clears notified_at cannot make it claimable again.
 UPDATE jobs SET notified_at = $2, notify_claimed_until = '9999-12-31T00:00:00Z' WHERE id = $1;
+
+-- name: ListJobIDsToReconcile :many
+-- Jobs started at or after since that are unfinished, or finished owing outputs or a webhook not held for a retry; never swept first, then least recently swept.
+SELECT j.id FROM jobs j
+LEFT JOIN job_sweeps s ON s.job_id = j.id
+WHERE j.started_at >= sqlc.arg(since)::timestamptz
+  AND (j.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+       OR j.artifacts_pending
+       OR (j.notification_url IS NOT NULL AND j.notified_at IS NULL
+           AND (j.notify_claimed_until IS NULL OR j.notify_claimed_until < sqlc.arg(now)::timestamptz)))
+ORDER BY s.swept_at NULLS FIRST, j.started_at
+LIMIT sqlc.arg(max_jobs);
+
+-- name: MarkJobSwept :exec
+INSERT INTO job_sweeps (job_id, swept_at) VALUES ($1, $2)
+ON CONFLICT (job_id) DO UPDATE SET swept_at = EXCLUDED.swept_at;
+
+-- name: DeferJobNotification :exec
+-- Holds an unsent webhook until the given time, so no instance retries it sooner; a longer claim, such as a sent webhook's, is kept.
+UPDATE jobs SET notify_claimed_until = GREATEST(COALESCE(notify_claimed_until, sqlc.arg(until)::timestamptz), sqlc.arg(until)::timestamptz)
+WHERE id = sqlc.arg(id) AND notified_at IS NULL;
