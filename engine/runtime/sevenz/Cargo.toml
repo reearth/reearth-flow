@@ -12,7 +12,7 @@ version.workspace = true
 
 [dependencies]
 bit-set = "0.11.1"
-byteorder = "1.5.0"
+byteorder = "1.5.1"
 crc = "3.4.0"
 filetime_creation = "0.2.0"
 lzma-rust = "0.1.7"
