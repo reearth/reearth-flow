@@ -5,7 +5,7 @@
   "description": "End-to-end tests for Re:Earth Flow",
   "type": "commonjs",
   "engines": {
-    "node": ">=22.11.0"
+    "node": ">=22.24.0"
   },
   "scripts": {
     "test": "playwright test",
@@ -22,11 +22,11 @@
     "install:browsers": "playwright install"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0",
-    "@types/node": "^25.7.0",
-    "allure": "3.17.0",
-    "allure-playwright": "3.4.1",
-    "dotenv": "^17.2.3"
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^25.9.13",
+    "allure": "3.34.1",
+    "allure-playwright": "3.16.0",
+    "dotenv": "^17.4.2"
   },
   "overrides": {
     "glob": "14.0.9"
