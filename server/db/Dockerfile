@@ -1,4 +1,4 @@
-FROM arigaio/atlas:1.3.4-community-alpine
+FROM arigaio/atlas:1.4.8-community-alpine
 
 WORKDIR /db
 COPY atlas.hcl .
