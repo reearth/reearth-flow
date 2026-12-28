@@ -1,4 +1,4 @@
-FROM golang:1.26.12-alpine AS build
+FROM golang:1.27.5-alpine AS build
 ARG TAG=release
 ARG VERSION
 

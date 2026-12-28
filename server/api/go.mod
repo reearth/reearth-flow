@@ -1,6 +1,6 @@
 module github.com/reearth/reearth-flow/api
 
-go 1.26.12
+go 1.27.5
 
 // The Postgres schema is shared with the subscriber, so it lives in its own
 // module rather than under api/internal.
@@ -10,7 +10,7 @@ require (
 	cloud.google.com/go/profiler v0.4.3
 	cloud.google.com/go/scheduler v1.11.8
 	cloud.google.com/go/storage v1.57.2
-	github.com/99designs/gqlgen v0.17.84
+	github.com/99designs/gqlgen v0.17.98
 	github.com/exaring/otelpgx v0.7.0
 	github.com/gavv/httpexpect/v2 v2.17.0
 	github.com/go-faker/faker/v4 v4.7.0
@@ -37,7 +37,7 @@ require (
 	github.com/swaggo/echo-swagger v1.5.2
 	github.com/swaggo/swag v1.16.6
 	github.com/vektah/dataloaden v0.3.0
-	github.com/vektah/gqlparser/v2 v2.5.31
+	github.com/vektah/gqlparser/v2 v2.5.67
 	github.com/xeipuuv/gojsonschema v1.2.0
 	go.mongodb.org/mongo-driver v1.17.7
 	go.opentelemetry.io/contrib/detectors/gcp v1.47.0
