@@ -13,7 +13,7 @@ services:
       - reearth-flow-net
 
   jaeger:
-    image: jaegertracing/all-in-one:1.53
+    image: jaegertracing/all-in-one:1.60
     container_name: subscriber-jaeger
     restart: always
     ports:
